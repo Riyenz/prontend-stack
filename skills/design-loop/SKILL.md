@@ -91,11 +91,12 @@ round against the brief.
 ## 5. Variants and rounds
 
 `round-1/` holds 3 variants of the chosen concept that differ in hierarchy, density or emphasis.
-Build, check, open. For each round, write one line in `brief.md` before you build it, as
-`- round-2: <what the user said, what changed>` (`- concepts: ...` for the concepts). The
-studio shows that line when the user points at the round's title, so keep it to one line. Copy the chosen
-round to the next folder, apply the feedback, and repeat until the user says final. When the user picks one variant, the next round can hold just that
-variant and its states. Feedback comes as chat, as studio notes, or both.
+Build, check, open. For each round, write one line in `brief.md` before you build it, as `-
+round-2: <what the user said, what changed>` (`- concepts: ...` for the concepts). The studio
+shows that line when the user points at the round's title, so keep it to one line. Copy the
+chosen round to the next folder, apply the feedback, and repeat until the user says final. When
+the user picks one variant, the next round can hold just that variant and its states. Feedback
+comes as chat, as studio notes, or both.
 
 ### Studio notes
 
@@ -182,12 +183,12 @@ node <skill>/scripts/inbox.mjs .design-lab/<screen>
 ```
 
 It waits up to 110 minutes on a private port of this machine and writes `inbox.js`, so the
-studio says the agent is waiting and Send goes straight to it. Only a local file can read the token in `inbox.js`, so a
-web page cannot send notes to it. When the user sends, it saves the message in `notes/`, prints
-it and ends. Run it only where a background command that ends wakes you: in Claude Code, Bash
-with `run_in_background` and a timeout of 7200000. When it ends with notes, apply them as
-[studio notes](#studio-notes) and start it again after the next build. When it ends with no
-notes, start it again. Where nothing wakes you, skip it: the button copies the notes and the user
-pastes them.
+studio says the agent is waiting and Send goes straight to it. Only a local file can read the
+token in `inbox.js`, so a web page cannot send notes to it. When the user sends, it saves the
+message in `notes/`, prints it and ends. Run it only where a background command that ends wakes
+you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. When it ends with
+notes, apply them as [studio notes](#studio-notes) and start it again after the next build. When
+it ends with no notes, start it again. Where nothing wakes you, skip it: the button copies the
+notes and the user pastes them.
 
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).
