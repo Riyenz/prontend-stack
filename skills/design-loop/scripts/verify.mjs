@@ -59,6 +59,7 @@ mkdirSync(shotsDir, { recursive: true })
 const problems = []
 const shots = []
 const slop = new Map()
+const layout = new Map()
 
 // Runs inside the screen. The 4 tells of references/ui-slop.md that computed styles can show.
 function findSlop() {
@@ -102,6 +103,39 @@ function findSlop() {
   }
   return found
 }
+
+// Runs inside the screen, at each device. Layout faults a person sees at once: text squeezed to
+// one word a line, a label cut down to a few letters, a page wider than the device.
+function findLayout() {
+  const found = []
+  const describe = (element) => {
+    const text = (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ')
+    return element.tagName.toLowerCase() + (text ? ` "${text.slice(0, 50)}${text.length > 50 ? '…' : ''}"` : '')
+  }
+  const root = document.documentElement
+  if (root.scrollWidth > window.innerWidth + 1) found.push(`the page is ${root.scrollWidth - window.innerWidth}px wider than the screen`)
+  const squeezed = new Set()
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const words = node.data.trim().split(/\s+/).filter(Boolean).length
+    const parent = node.parentElement
+    if (words < 3 || !parent || squeezed.has(parent)) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const lines = new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size
+    if (lines >= 3 && words / lines < 1.5) {
+      squeezed.add(parent)
+      found.push(`text squeezed to one word a line in ${describe(parent)}`)
+    }
+  }
+  for (const element of document.body.querySelectorAll('*')) {
+    const style = getComputedStyle(element)
+    if (style.textOverflow !== 'ellipsis' || element.scrollWidth <= element.clientWidth + 1 || !element.clientWidth) continue
+    if (element.clientWidth < 3 * Number.parseFloat(style.fontSize)) found.push(`label cut to a few letters in ${describe(element)}`)
+  }
+  return found
+}
+
 const browser = await launch(chromium)
 const context = await browser.newContext({ viewport: { width: 1760, height: 1100 }, deviceScaleFactor: 2 })
 const page = await context.newPage()
@@ -141,11 +175,15 @@ for (const device of ['desktop', 'phone']) {
       const path = join(shotsDir, `${device}-${label.trim().replace(/[^\w.-]+/g, '_')}.png`)
       await page.locator('#screen').screenshot({ path })
       shots.push(path)
+      const screenFrame = await (await page.$('#screen')).contentFrame()
       if (device === 'desktop') {
-        const screenFrame = await (await page.$('#screen')).contentFrame()
         for (const line of await screenFrame.evaluate(findSlop)) {
           if (!slop.has(line)) slop.set(line, label)
         }
+      }
+      for (const line of await screenFrame.evaluate(findLayout)) {
+        const key = `${device}: ${line}`
+        if (!layout.has(key)) layout.set(key, label)
       }
     }
   }
@@ -190,7 +228,8 @@ if (labels.size) await checkAnnotate()
 await browser.close()
 
 console.log(shots.join('\n'))
-console.log(`screens: ${labels.size}  problems: ${problems.length}  slop: ${slop.size}`)
+console.log(`screens: ${labels.size}  problems: ${problems.length}  slop: ${slop.size}  layout: ${layout.size}`)
 for (const line of problems) console.log(`  ${line}`)
 for (const [line, label] of slop) console.log(`  slop: ${line}  (first in ${label})`)
+for (const [line, label] of layout) console.log(`  layout: ${line}  (first in ${label})`)
 process.exit(problems.length || !labels.size ? 1 : 0)

@@ -13,7 +13,8 @@ above them and Send to agent below. The real screen, built from the repo's own c
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z`
 fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `?` all
-keys. The user keeps one tab open for the whole loop: it moves to each new round by itself.
+keys. A variant switch keeps the screen with the same name. The user keeps one tab open for the
+whole loop: it moves to each new round by itself.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
 selects it for a numbered note, on that variant, screen and device. The note box lists the
@@ -55,13 +56,15 @@ there that ignores it all):
   notes/              each message the user sent from the studio
 ```
 
-Each variant is one file, labelled with its file name, in name order. A variant with several
-screens or states has one file per screen, named `<variant>--<screen>`: `A-card--1-contract`,
-`A-card--2-photos`, `A-card--empty`. The viewer shows `A-card` once in the variant row and its
-screens in the row below, so 3 concepts of 4 screens are 3 tabs, not 12. A file with no `--`
-is the variant's only screen. Use the same screen names in every variant, so the user can keep
-a screen and switch variants to compare it. Never edit an old round; copy it forward so the user can
-go back.
+Each variant is one file, labelled with its file name. A variant with several screens or states
+has one file per screen, named `<variant>--<screen>`: `A-card--1-contract`, `A-card--2-photos`,
+`A-card--empty`. The panel shows `A-card` once, as « A Card », with its screens under it as
+« 1 Contract », « 2 Photos », « Empty », so 3 concepts of 4 screens are 3 variants, not 12. A
+file with no `--` is the variant's only screen. Start a variant name with a capital letter and a
+screen name with a number: the studio sorts numbers by value, so screen 10 comes after screen 9.
+Use the same screen names in every variant: a variant switch keeps the screen with the same
+name, so the user compares one screen across variants. Never edit an old round; copy it forward
+so the user can go back.
 
 ## 1. Understand
 
@@ -143,6 +146,14 @@ and its UI rules. A variant that needs a new component builds it inside the roun
 data looks like a real customer of this product, never lorem ipsum. Start from the repo's
 stories, fixtures or seed data.
 
+Some variants come from outside the repo: another person's prototype, or a product that the
+user names. Name the variant after its source (`B-pierre`, `C-harvey`). When the user asks to
+restyle another person's prototype, change only the look. Keep each flow, step, field, tab,
+panel type and text. Before the round, list every change that is not a look change, and ask. To
+show an outside HTML prototype as it is, put its file into the variant (an `<iframe srcdoc>`
+works); the page must not load it over the network. For a variant based on another product, say
+in the reply which parts come from its public pages and which are guesses.
+
 Avoid the patterns in [references/ui-slop.md](references/ui-slop.md): side stripes on boxes,
 cards inside cards, chip soup, emoji icons, gradients, tracked uppercase labels and the rest.
 Read it before the first variant of a loop, and check every screen against it before the user
@@ -164,7 +175,9 @@ every screen of every variant at desktop (1440 px) and phone (390 px), saves PNG
 error, any network request, or a screen that never loads. Fix every problem it prints before
 the user sees the file. It also prints a `slop:` line for each side stripe, gradient text,
 frosted panel or emoji icon it finds. Fix each one that comes from the variant's code; one in
-the repo's own shell stays. It uses the repo's Playwright, or installs one once into
+the repo's own shell stays. At each device it prints a `layout:` line for text squeezed to one
+word a line, a label cut to a few letters, or a page wider than the screen. Fix each one; most
+show only at phone size. It uses the repo's Playwright, or installs one once into
 `~/.cache/design-loop/playwright`. Look at a PNG only to judge a layout problem; the user looks
 at the HTML. Last, it turns on annotate mode on the first screen and clicks a text element. It
 fails when the note names no element, when typing in the note switches variant or device, or
