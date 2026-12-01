@@ -1,0 +1,308 @@
+// Drives the design-loop studio in Chromium. Builds rounds with the fixture lab in a temp repo, then
+// checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
+// old keys. Run: node test/design-loop/studio.test.mjs [folder for screenshots]
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { homedir, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const scripts = resolve(here, '../../skills/design-loop/scripts')
+const shotsDir = process.argv[2] ? resolve(process.argv[2]) : null
+
+const repo = mkdtempSync(join(tmpdir(), 'design-loop-test-'))
+mkdirSync(join(repo, '.claude/skills/design-lab'), { recursive: true })
+writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({ build: `node ${JSON.stringify(join(here, 'lab/build.mjs'))} {round} {dist}` }))
+const screenDir = join(repo, '.design-lab/billing')
+cpSync(join(here, 'round-1'), join(screenDir, 'round-1'), { recursive: true })
+const run = (script, arg) => execFileSync(process.execPath, [join(scripts, script), arg], { cwd: repo, encoding: 'utf8' })
+run('round.mjs', '.design-lab/billing/round-1')
+console.log(`verify.mjs: ${run('verify.mjs', '.design-lab/billing/round-1.html').split('\n').find(line => line.startsWith('screens:'))}`)
+
+async function loadChromium() {
+  for (const dir of [process.cwd(), join(homedir(), '.cache/design-loop/playwright')]) {
+    try {
+      const playwright = await import(pathToFileURL(createRequire(join(dir, 'package.json')).resolve('playwright')).href)
+      return playwright.chromium ?? playwright.default.chromium
+    }
+    catch {}
+  }
+  throw new Error('No Playwright found. Run verify.mjs once; it installs one into ~/.cache/design-loop/playwright.')
+}
+
+const browser = await (await loadChromium()).launch()
+const errors = []
+const roundUrl = file => pathToFileURL(join(screenDir, file)).href
+
+async function openStudio({ clipboard }) {
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: clipboard ? ['clipboard-read', 'clipboard-write'] : [] })
+  // Playwright sets navigator.webdriver, which stops the studio from following new rounds. Hide it.
+  await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
+  if (!clipboard) {
+    await context.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'))
+      document.execCommand = () => false
+    })
+  }
+  const page = await context.newPage()
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+  await page.goto(roundUrl('round-1.html'))
+  await page.waitForSelector('body[data-ready="true"]')
+  return page
+}
+
+const page = await openStudio({ clipboard: true })
+const screen = page.frameLocator('#screen')
+const noteText = page.locator('#note-text')
+const view = () => page.evaluate(() => `${document.body.dataset.variant} ${document.body.dataset.device}`)
+async function shot(name) {
+  if (!shotsDir) return
+  await settle()
+  await page.screenshot({ path: join(shotsDir, name) })
+}
+const pinCount = () => page.locator('#pins .pin').count()
+const rows = () => page.locator('#notes-list .note-row').allTextContents()
+
+// Waits until the screen has handled every message the studio sent it, such as a variant switch.
+const settle = () => page.evaluate(() => new Promise((resolve) => {
+  const screenWindow = document.getElementById('screen').contentWindow
+  screenWindow.addEventListener('message', function onPing(event) {
+    if (event.data !== 'test:settle') return
+    screenWindow.removeEventListener('message', onPing)
+    resolve()
+  })
+  screenWindow.postMessage('test:settle', '*')
+}))
+
+// The centre of an element inside the scaled frame, in page pixels.
+async function pointOn(target) {
+  const box = await target.evaluate(element => element.getBoundingClientRect().toJSON())
+  const frame = await page.evaluate(() => {
+    const iframe = document.getElementById('screen')
+    const rect = iframe.getBoundingClientRect()
+    return { x: rect.x, y: rect.y, scale: rect.width / iframe.offsetWidth }
+  })
+  return [frame.x + (box.x + box.width / 2) * frame.scale, frame.y + (box.y + box.height / 2) * frame.scale]
+}
+
+async function clickScreen(selector) {
+  await settle()
+  const [x, y] = await pointOn(screen.locator(selector).first())
+  await page.mouse.click(x, y)
+  await noteText.waitFor()
+}
+
+async function pin(selector, text) {
+  await clickScreen(selector)
+  const hint = await page.locator('#note-target').textContent()
+  await noteText.fill(text)
+  await page.keyboard.press('Enter')
+  await noteText.waitFor({ state: 'hidden' })
+  return hint
+}
+
+const toastSays = text => page.waitForFunction(expected => document.getElementById('toast').textContent === expected, text, { timeout: 3000 })
+
+async function key(name, expected) {
+  await page.keyboard.press(name)
+  if (expected) assert.equal(await view(), expected, `after key ${name}`)
+}
+
+// The old keys.
+if (shotsDir) mkdirSync(shotsDir, { recursive: true })
+await page.waitForSelector('body[data-live="true"]')
+assert.equal(await view(), 'A-card desktop')
+await key('2', 'B-list desktop')
+await key('ArrowDown', 'B-list--empty desktop')
+await key('ArrowUp', 'B-list desktop')
+await key('p', 'B-list phone')
+await key('t', 'B-list tablet')
+await key('d', 'B-list desktop')
+await key('?')
+assert.equal(await page.locator('#help').isVisible(), true, '? opens the shortcuts card')
+await key('Escape')
+assert.equal(await page.locator('#help').isVisible(), false, 'Esc closes the shortcuts card')
+await key('1', 'A-card desktop')
+await screen.locator('#customer-note').click()
+await page.keyboard.type('2p')
+assert.equal(await view(), 'A-card desktop', 'typing in a field inside the screen fires no key')
+await screen.locator('h1').click()
+await key('2', 'B-list desktop')
+await key('1', 'A-card desktop')
+console.log('ok  old keys, also inside the screen')
+
+// Annotate mode: N, then pins on 2 variants and 2 devices.
+await key('n')
+assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true')
+await clickScreen('[data-testid="invoice-total"]')
+assert.equal(await page.locator('#note-target').textContent(), 'dd "₱12,400.00", nearest [data-testid="invoice-total"]')
+await noteText.pressSequentially('Make the total the biggest thing on the card. 1 2 p t d n c ?')
+for (const name of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) await page.keyboard.press(name)
+assert.equal(await view(), 'A-card desktop', 'typing in a note switches no variant or device')
+assert.equal(await page.locator('#help').isVisible(), false, 'typing ? in a note opens no card')
+assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true', 'typing n in a note keeps annotate mode')
+await noteText.fill('Make the total the biggest thing on the card.')
+await shot('annotate-note-open.png')
+await page.keyboard.press('Enter')
+await noteText.waitFor({ state: 'hidden' })
+await pin('[data-testid="send-invoice"]', 'Put Send invoice on the right, next to the total.')
+await clickScreen('#customer-note')
+assert.equal(await screen.locator('#customer-note').evaluate(input => input === document.activeElement), false, 'a click in annotate mode never reaches the screen')
+await page.keyboard.press('Escape')
+await key('p', 'A-card phone')
+assert.equal(await pin('#customer-note', 'On phone this field is too low; move it above the totals.'), 'input "Thanks for your order", nearest #customer-note')
+await key('2', 'B-list phone')
+await pin('tbody tr:nth-child(2) td', 'Item names wrap on phone. Let the amount column shrink first.')
+await key('d', 'B-list desktop')
+assert.equal(await pin('.button:not(.primary)', 'Make Download PDF a text link.'), 'button "Download PDF", nearest button.button', 'the app\'s mount point is no hint')
+assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['5'])
+console.log('ok  pins on A-card and B-list, desktop and phone; typing in a note fires no key')
+
+// Esc cancels a new pin, and drops nothing.
+await clickScreen('h1')
+await noteText.fill('discard me')
+await page.keyboard.press('Escape')
+assert.equal(await noteText.isVisible(), false)
+assert.equal(await pinCount(), 1, 'Esc leaves no pin')
+assert.equal((await rows()).length, 5)
+console.log('ok  Esc cancels a new note')
+
+// One general note for the round.
+await page.click('#general-button')
+await noteText.fill('Too many boxes. Keep one level of card.')
+await page.keyboard.press('Enter')
+assert.equal(await page.locator('#general-button').isVisible(), false, 'only one general note per round')
+console.log('ok  general note')
+
+// Pins show only on their own screen and device.
+await key('ArrowDown', 'B-list--empty desktop')
+assert.equal(await pinCount(), 0)
+await key('ArrowUp', 'B-list desktop')
+await key('t', 'B-list tablet')
+assert.equal(await pinCount(), 0)
+await key('d', 'B-list desktop')
+await key('1', 'A-card desktop')
+assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['1', '2'])
+console.log('ok  pins show only for their variant, screen and device')
+
+// Pins keep their place when the frame shrinks to fit.
+const pinPlace = () => page.evaluate(() => {
+  const device = document.getElementById('device').getBoundingClientRect()
+  const pin = document.querySelector('#pins .pin').getBoundingClientRect()
+  return [(pin.x + pin.width / 2 - device.x) / device.width, (pin.y + pin.height / 2 - device.y) / device.height, device.width]
+})
+const before = await pinPlace()
+await page.setViewportSize({ width: 1100, height: 760 })
+await page.waitForFunction(width => document.getElementById('device').getBoundingClientRect().width < width - 100, before[2])
+const after = await pinPlace()
+assert.ok(Math.abs(after[0] - before[0]) < 0.005 && Math.abs(after[1] - before[1]) < 0.005, `pin moved: ${before} -> ${after}`)
+await shot('annotate-small-window.png')
+await page.setViewportSize({ width: 1600, height: 1000 })
+console.log(`ok  pin stays at ${(before[0] * 100).toFixed(1)}%, ${(before[1] * 100).toFixed(1)}% when the frame shrinks from ${Math.round(before[2])} to ${Math.round(after[2])} px`)
+
+// Notes survive a reload.
+await page.reload()
+await page.waitForSelector('body[data-ready="true"]')
+assert.equal((await rows()).length, 6)
+assert.equal(await view(), 'A-card desktop')
+assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['1', '2'])
+console.log('ok  6 notes and their pins survive a reload')
+
+// The list: a click jumps to the pin and opens it to edit or delete.
+await page.locator('#notes-list .note-row', { hasText: 'Item names wrap' }).click()
+assert.equal(await view(), 'B-list phone')
+assert.equal(await noteText.inputValue(), 'Item names wrap on phone. Let the amount column shrink first.')
+await noteText.fill('Item names wrap on phone. Shrink the amount column first.')
+await page.keyboard.press('Enter')
+assert.ok((await rows()).some(row => row.includes('Shrink the amount column first.')))
+await pin('h1', 'temporary')
+await page.locator('#notes-list .note-row', { hasText: 'temporary' }).click()
+await page.click('#note-delete')
+assert.equal((await rows()).length, 6)
+assert.ok(!(await rows()).some(row => row.includes('temporary')))
+await key('Escape')
+assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'false', 'Esc with no note open stops annotating')
+await key('1', 'A-card phone')
+await key('d', 'A-card desktop')
+await shot('annotate-notes-list.png')
+console.log('ok  list jumps, edits and deletes')
+
+// Copy for agent.
+await key('c')
+await toastSays('Copied 6 notes. Paste into your agent.')
+await shot('copied.png')
+const copied = await page.evaluate(() => navigator.clipboard.readText())
+for (const part of [
+  'Screen folder: .design-lab/billing',
+  'Round: round-1 (.design-lab/billing/round-1.html)',
+  '## General note\n\nToo many boxes. Keep one level of card.',
+  '## Variant A-card\n\n### Screen Default (file round-1/A-card.*)\n\nDesktop, 1440 × 900:\n- Pin 1: Make the total the biggest thing on the card.',
+  'on dd "₱12,400.00", nearest [data-testid="invoice-total"].',
+  'Phone, 390 × 844:\n- Pin 3:',
+  '## Variant B-list',
+  'Next: use the design-loop skill. In .design-lab/billing, copy round-1/ to round-2/',
+]) assert.ok(copied.includes(part), `clipboard lacks: ${part}`)
+assert.ok(copied.indexOf('## Variant A-card') < copied.indexOf('## Variant B-list'))
+assert.ok(copied.indexOf('Pin 5') < copied.indexOf('Pin 4'), 'B-list desktop comes before B-list phone')
+assert.ok((await rows()).every(row => row.includes('sent')), 'every copied note is marked sent')
+assert.equal(await page.locator('#unsent-count').textContent(), '')
+console.log(`ok  copy for agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
+
+// After a copy, C sends only new notes.
+await key('n')
+await pin('h1', 'Say which customer this is in the title.')
+await key('c')
+await toastSays('Copied 1 note. Paste into your agent.')
+const second = await page.evaluate(() => navigator.clipboard.readText())
+assert.ok(second.includes('Pin 6: Say which customer') && !second.includes('Pin 1:'), 'second copy holds only the new note')
+console.log('ok  a second copy holds only notes not sent yet')
+
+// A new round: the tab waits while a note is open, then moves, keeping variant, screen, device and mode.
+await key('2', 'B-list desktop')
+await clickScreen('h1')
+await noteText.fill('draft written while round 2 builds')
+cpSync(join(screenDir, 'round-1'), join(screenDir, 'round-2'), { recursive: true })
+run('round.mjs', '.design-lab/billing/round-2')
+await page.waitForTimeout(3500)
+assert.ok(page.url().endsWith('round-1.html#v=2&s=1&d=desktop&n=1'), `moved while a note was open: ${page.url()}`)
+await page.keyboard.press('Enter')
+await page.waitForURL(/round-2\.html/, { timeout: 5000 })
+await page.waitForSelector('body[data-ready="true"]')
+assert.equal(await view(), 'B-list desktop')
+assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true')
+assert.equal((await rows()).length, 0, 'round 2 starts with no notes')
+await page.waitForSelector('body[data-live="true"]')
+await key('ArrowLeft')
+await page.waitForURL(/round-1\.html/)
+await page.waitForSelector('body[data-ready="true"]')
+assert.equal((await rows()).length, 8, 'round 1 keeps its notes, with the draft saved')
+await key('ArrowRight')
+await page.waitForURL(/round-2\.html/)
+console.log('ok  new round waits for the open note, then moves; round 1 keeps its notes')
+
+// Clipboard blocked: the text shows in a selected box instead.
+const blocked = await openStudio({ clipboard: false })
+await blocked.keyboard.press('n')
+const blockedFrame = await blocked.evaluate(() => document.getElementById('screen').getBoundingClientRect().toJSON())
+await blocked.mouse.click(blockedFrame.x + blockedFrame.width / 2, blockedFrame.y + 60)
+await blocked.locator('#note-text').fill('Fallback check.')
+await blocked.keyboard.press('Enter')
+await blocked.keyboard.press('c')
+await blocked.locator('#copy-dialog').waitFor()
+const selection = await blocked.evaluate(() => {
+  const area = document.getElementById('copy-text')
+  return { selected: area.selectionStart === 0 && area.selectionEnd === area.value.length, text: area.value }
+})
+assert.ok(selection.selected && selection.text.includes('Pin 1: Fallback check.'), 'fallback box holds the selected text')
+if (shotsDir) await blocked.screenshot({ path: join(shotsDir, 'copy-fallback.png') })
+await blocked.keyboard.press('Escape')
+assert.equal(await blocked.locator('#copy-dialog').isVisible(), false)
+console.log('ok  blocked clipboard falls back to a selected text box')
+
+await browser.close()
+assert.deepEqual(errors, [], 'no page errors')
+console.log('all checks passed')
