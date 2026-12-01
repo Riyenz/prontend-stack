@@ -24,8 +24,8 @@ a double-click; no server runs. Keep that one tab open: it moves to each new rou
 To give feedback, press C or click Annotate. Hover outlines the component under the mouse, and
 a click selects it for a numbered note, on the variant, screen and device you are looking at.
 The note box lists the containers above it, so you can note a whole card or section instead.
-Add one general note for the whole round if you like. Then press ⌘↵, or click Send to agent in
-the top bar or under the notes. When your agent waits for notes, they go straight to it. Claude
+Add one general note for the whole round if you like. Then press ⌘↵, or click Send to agent under
+the notes. When your agent waits for notes, they go straight to it. Claude
 Code waits this way, through a small helper it starts after each build. The line under the notes
 says whether an agent is waiting. When none is, Send puts the notes on the clipboard as one
 message, and you paste them into Claude Code or any other coding agent. Either way the agent applies each note in the next round, and your tab

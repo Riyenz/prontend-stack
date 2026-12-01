@@ -28,7 +28,7 @@ const live = document.getElementById('live');
 const help = document.getElementById('help');
 const annotateButton = document.getElementById('annotate-button');
 const zoomButton = document.getElementById('zoom-button');
-const sendButtons = [document.getElementById('send-button'), document.getElementById('panel-send')];
+const sendButton = document.getElementById('send-button');
 const notesList = document.getElementById('notes-list');
 const notesHint = document.getElementById('notes-hint');
 const generalButton = document.getElementById('general-button');
@@ -597,11 +597,11 @@ function renderNotes() {
 // Send goes straight to a waiting inbox.mjs, else copies the notes for the user to paste.
 function renderSendButtons() {
   const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
-  const status = inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.';
+  const status = (inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.') + ' ' + SEND_KEY + ' sends.';
   document.body.dataset.agent = inbox ? 'waiting' : 'away';
   document.getElementById('send-status').textContent = status;
   for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';
-  for (const button of sendButtons) button.title = SEND_KEY + '. ' + status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+  sendButton.title = status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -958,7 +958,7 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
-for (const button of sendButtons) button.addEventListener('click', function onSendButton() { sendNotes(false); });
+sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });

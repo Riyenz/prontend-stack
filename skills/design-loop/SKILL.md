@@ -6,11 +6,12 @@ description: Design a screen with the user before anyone builds it - learn who u
 # Design loop
 
 The user reviews designs as files, never as a running app. Each round is one HTML file that
-opens in Design Studio, this skill's studio. Its top bar holds the screen and its rounds on the left,
-Desktop/Tablet/Phone and the zoom in the middle, and Annotate and Send to agent on the right.
-A left panel holds the variants, the screens of a variant when it has several, and the round's
-notes. The real screen, built from the repo's own components with demo data, fills the rest at
-its true size, shrunk to fit: desktop is a 1440 x 900 laptop. Buttons, tabs and modals work.
+opens in Design Studio, this skill's studio. Its top bar holds the screen and its round on the
+left, and Desktop/Tablet/Phone and the zoom in the middle. A left panel holds the rounds, the
+variants, the screens of a variant when it has several, and the round's notes with Annotate
+above them and Send to agent below. The real screen, built from the repo's own components with
+demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
+Buttons, tabs and modals work.
 Keys: ← → round, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z` fit or actual size, `c`
 annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `?` all keys. The user keeps one
 tab open for the whole loop: it moves to each new round by itself.
@@ -19,7 +20,7 @@ The user marks up a round in that tab. In annotate mode, hover outlines a compon
 selects it for a numbered note, on that variant, screen and device. The note box lists the
 containers above it, so a note can cover a whole card or section. One general note covers the
 whole round.
-Send to agent, in the top bar and under the notes, hands you every new note as one message
+Send to agent, under the notes, hands you every new note as one message
 while `inbox.mjs` waits. When nothing waits, Send puts the message on the clipboard, and the user
 pastes it into the chat. See [Studio notes](#studio-notes).
 

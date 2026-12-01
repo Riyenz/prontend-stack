@@ -67,9 +67,12 @@ body[data-live="true"] .live { display: inline-flex; }
 .send kbd { border: 0; background: rgba(0,0,0,0.12); color: var(--on-accent); font-family: var(--font); }
 .count { min-width: 18px; padding: 2px 6px; border-radius: 9px; background: var(--on-accent); color: var(--accent); font-size: 11px; font-weight: 700; text-align: center; }
 .count:empty { display: none; }
-.send-panel { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-body:not([data-notes="true"]) .send-panel { display: none; }
+/* Send stays at the foot of the panel, also when the notes list scrolls. */
+.notes-panel { flex: 1 0 auto; }
+.send-panel { position: sticky; bottom: -16px; display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 12px 0 16px; border-top: 1px solid var(--line); background: var(--chrome); }
 .send-panel .send { justify-content: center; width: 100%; height: 36px; }
+.annotate { justify-content: flex-start; width: 100%; height: 36px; }
+.annotate kbd { margin-left: auto; }
 .send-status { margin: 0; padding: 0 8px; color: var(--text-3); font-size: 12px; line-height: 1.45; }
 .icon-button { justify-content: center; width: 32px; padding: 0; font-weight: 700; }
 
@@ -78,7 +81,7 @@ body:not([data-notes="true"]) .send-panel { display: none; }
   .topbar kbd, .live { display: none !important; }
 }
 @media (max-width: 1080px) {
-  .topbar-center .label, .tool .label { display: none; }
+  .topbar-center .label { display: none; }
 }
 
 /* Shown on an older round: going back starts the next round from it. */
