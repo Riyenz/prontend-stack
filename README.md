@@ -20,9 +20,9 @@ theme and layout, with demo data. Buttons, tabs and modals work. Controls around
 round, the variant, the screen of that variant, and between desktop, tablet and phone. You open it with a double-click; no server
 runs. Keep that one tab open: it moves to each new round by itself.
 
-To give feedback, press N or click Annotate, then click the screen where something should
-change. Each click pins a numbered note to that spot, on the variant, screen and device you
-are looking at. Add one general note for the whole round if you like. Press C or click Copy for
+To give feedback, press N or click Annotate. Hover outlines the component under the mouse, and
+a click selects it for a numbered note, on the variant, screen and device you are looking at.
+The note box lists the containers above it, so you can note a whole card or section instead. Add one general note for the whole round if you like. Press C or click Copy for
 agent: every new note goes on the clipboard as one message, with the element each pin sits on.
 Paste it into Claude Code or any other coding agent. The agent applies each note in the next
 round, and your tab moves to it. Notes stay in your browser, saved per round, so a reload keeps

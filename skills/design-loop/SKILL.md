@@ -14,8 +14,10 @@ work. Keys: ← → round, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `n` a
 `?` all keys. Each control shows its key. The user keeps one tab open for the whole loop: it
 moves to each new round by itself.
 
-The user marks up a round in that tab. In annotate mode a click on the screen pins a numbered
-note to that spot, for that variant, screen and device. One general note covers the whole round.
+The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
+selects it for a numbered note, on that variant, screen and device. The note box lists the
+containers above it, so a note can cover a whole card or section. One general note covers the
+whole round.
 Copy for agent puts every new note on the clipboard as one message, and the user pastes it into
 the chat. See [Studio notes](#studio-notes).
 
@@ -93,9 +95,10 @@ variant and its states. Feedback comes as chat, as pasted studio notes, or both.
 
 Pasted studio notes start with `Design notes from the design-loop studio.` The message names
 the screen folder and the round. Then it lists the notes by variant, screen and device. Each
-pin note gives its pin number, its spot as a percent of the frame, and the element it sits on:
-the tag, the visible text, and the nearest id, data attribute or classes. Find the element by
-searching the named variant file in the round folder for that text or hook.
+pin note gives its pin number and the element it is on: the tag, the visible text, the nearest
+id, data attribute or classes, and the path of containers round it. It also gives the element's
+box as a percent of the frame. Find the element by searching the named variant file in the round
+folder for that text, hook or path.
 
 1. Copy the round folder the message names to the next round folder.
 2. Apply each note to the variant, screen and device it names. A note on phone changes the

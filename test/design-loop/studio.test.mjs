@@ -78,15 +78,20 @@ const settle = () => page.evaluate(() => new Promise((resolve) => {
   screenWindow.postMessage('test:settle', '*')
 }))
 
-// The centre of an element inside the scaled frame, in page pixels.
-async function pointOn(target) {
+// An element's box inside the scaled frame, in page pixels.
+async function boxOnPage(target) {
   const box = await target.evaluate(element => element.getBoundingClientRect().toJSON())
   const frame = await page.evaluate(() => {
     const iframe = document.getElementById('screen')
     const rect = iframe.getBoundingClientRect()
     return { x: rect.x, y: rect.y, scale: rect.width / iframe.offsetWidth }
   })
-  return [frame.x + (box.x + box.width / 2) * frame.scale, frame.y + (box.y + box.height / 2) * frame.scale]
+  return { x: frame.x + box.x * frame.scale, y: frame.y + box.y * frame.scale, width: box.width * frame.scale, height: box.height * frame.scale }
+}
+
+async function pointOn(target) {
+  const box = await boxOnPage(target)
+  return [box.x + box.width / 2, box.y + box.height / 2]
 }
 
 async function clickScreen(selector) {
@@ -138,8 +143,18 @@ console.log('ok  old keys, also inside the screen')
 // Annotate mode: N, then pins on 2 variants and 2 devices.
 await key('n')
 assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true')
+await settle()
+await page.mouse.move(...await pointOn(screen.locator('[data-testid="invoice-total"]')))
+await page.locator('#hover-box').waitFor()
+assert.equal(await page.locator('#hover-label').textContent(), 'dd', 'hover outlines the element a click selects')
 await clickScreen('[data-testid="invoice-total"]')
 assert.equal(await page.locator('#note-target').textContent(), 'dd "₱12,400.00", nearest [data-testid="invoice-total"]')
+assert.deepEqual(await page.locator('#note-crumbs .crumb').allTextContents(), ['main.page', 'section#invoice-summary', 'dl.totals', 'div.total', 'dd'])
+await page.locator('#note-crumbs .crumb', { hasText: 'dl.totals' }).click()
+assert.match(await page.locator('#note-target').textContent(), /^dl "Subtotal .*", nearest #invoice-summary$/, 'a crumb widens the note to its container')
+const outline = await page.locator('.pin-box[data-active="true"]').boundingBox()
+const totals = await boxOnPage(screen.locator('dl.totals'))
+assert.ok(['x', 'y', 'width', 'height'].every(side => Math.abs(outline[side] - totals[side]) < 2), `outline ${JSON.stringify(outline)} is not on dl.totals ${JSON.stringify(totals)}`)
 await noteText.pressSequentially('Make the total the biggest thing on the card. 1 2 p t d n c ?')
 for (const name of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) await page.keyboard.press(name)
 assert.equal(await view(), 'A-card desktop', 'typing in a note switches no variant or device')
@@ -160,7 +175,7 @@ await pin('tbody tr:nth-child(2) td', 'Item names wrap on phone. Let the amount 
 await key('d', 'B-list desktop')
 assert.equal(await pin('.button:not(.primary)', 'Make Download PDF a text link.'), 'button "Download PDF", nearest button.button', 'the app\'s mount point is no hint')
 assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['5'])
-console.log('ok  pins on A-card and B-list, desktop and phone; typing in a note fires no key')
+console.log('ok  hover outline, a note widened to its container, pins on A-card and B-list, desktop and phone; typing in a note fires no key')
 
 // Esc cancels a new pin, and drops nothing.
 await clickScreen('h1')
@@ -212,6 +227,22 @@ assert.equal(await view(), 'A-card desktop')
 assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['1', '2'])
 console.log('ok  6 notes and their pins survive a reload')
 
+// Outlines follow their element when the screen scrolls.
+await screen.locator('body').evaluate((body) => { body.style.paddingBottom = '1500px' })
+await settle()
+const badgeTop = () => page.evaluate(() => document.querySelector('#pins .pin').getBoundingClientRect().top)
+const topBefore = await badgeTop()
+await screen.locator('body').evaluate(() => window.scrollBy(0, 150))
+await page.waitForFunction(before => document.querySelector('#pins .pin').getBoundingClientRect().top < before - 50, topBefore)
+const frameScale = await page.evaluate(() => document.getElementById('screen').getBoundingClientRect().width / 1440)
+const moved = topBefore - await badgeTop()
+assert.ok(Math.abs(moved - 150 * frameScale) < 2, `pin moved ${moved}px, expected ${150 * frameScale}`)
+await screen.locator('body').evaluate((body) => {
+  window.scrollTo(0, 0)
+  body.style.paddingBottom = ''
+})
+console.log(`ok  a scroll of 150 px moves the pin ${moved.toFixed(1)} px at ${Math.round(frameScale * 100)}% scale`)
+
 // The list: a click jumps to the pin and opens it to edit or delete.
 await page.locator('#notes-list .note-row', { hasText: 'Item names wrap' }).click()
 assert.equal(await view(), 'B-list phone')
@@ -241,7 +272,9 @@ for (const part of [
   'Round: round-1 (.design-lab/billing/round-1.html)',
   '## General note\n\nToo many boxes. Keep one level of card.',
   '## Variant A-card\n\n### Screen Default (file round-1/A-card.*)\n\nDesktop, 1440 × 900:\n- Pin 1: Make the total the biggest thing on the card.',
-  'on dd "₱12,400.00", nearest [data-testid="invoice-total"].',
+  '  Element: dl "Subtotal',
+  '  Path: main.page > section#invoice-summary > dl.totals\n  Box: ',
+  '  Element: button "Send invoice", nearest [data-testid="send-invoice"]',
   'Phone, 390 × 844:\n- Pin 3:',
   '## Variant B-list',
   'Next: use the design-loop skill. In .design-lab/billing, copy round-1/ to round-2/',

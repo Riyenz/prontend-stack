@@ -55,16 +55,30 @@
   body[data-device="tablet"] .device { border-radius: 20px; box-shadow: 0 0 0 12px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
   body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
 
-  /* Annotate mode: an outline round the screen says a click drops a pin. Pins sit at a percent of the frame. */
+  /* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
+     selects; each note outlines its element and carries a numbered pin on its corner. */
   body[data-annotate="true"] .device { outline: 2px solid #c2410c; outline-offset: 4px; }
   body[data-annotate="true"][data-device="tablet"] .device { outline-offset: 16px; }
   body[data-annotate="true"][data-device="phone"] .device { outline-offset: 14px; }
   .pins { position: absolute; inset: 0; pointer-events: none; }
   body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-events: auto; cursor: crosshair; }
   .pin, .badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; padding: 0; background: #c2410c; color: #fff; font: 700 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
-  .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.45); }
+  .pin { position: absolute; transform: translate(-75%, -75%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.45); }
   .pin[data-sent="true"], .badge[data-sent="true"] { background: #475569; }
   .pin[data-active="true"] { outline: 2px solid #0f172a; outline-offset: 1px; }
+  .boxes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .pin-box, .hover-box { position: absolute; border-radius: 3px; }
+  .pin-box { border: 2px solid #c2410c; }
+  .pin-box[data-sent="true"] { border-color: #475569; }
+  .pin-box[data-active="true"] { background: rgba(194,65,12,0.08); }
+  .hover-box { border: 2px dashed #c2410c; }
+  .hover-label { position: absolute; top: 0; left: 0; padding: 3px 6px; border-radius: 0 0 4px 0; background: #c2410c; color: #fff; font: 600 11px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif; white-space: nowrap; }
+  .pin[hidden], .pin-box[hidden], .hover-box[hidden] { display: none; }
+  .note-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 8px; }
+  .note-crumbs[hidden] { display: none; }
+  .crumb { border: 0; border-radius: 4px; padding: 4px 6px; background: rgba(255,255,255,0.08); color: #cbd5e1; font: 500 11px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif; cursor: pointer; }
+  .crumb:hover { background: rgba(255,255,255,0.16); }
+  .crumb[aria-pressed="true"] { background: #fff; color: #0f172a; }
 
   /* Notes list, in the panel. */
   .notes-hint { margin: 0; padding: 0 2px; color: #94a3b8; font-size: 12px; font-weight: 500; line-height: 1.45; white-space: normal; }
@@ -158,12 +172,14 @@
   <main class="stage" id="stage">
     <div class="device-wrap">
       <div class="device" id="device"><iframe id="screen" title="Design"></iframe></div>
+      <div class="boxes"><div id="pin-boxes"></div><div class="hover-box" id="hover-box" hidden><span class="hover-label" id="hover-label"></span></div></div>
       <div class="pins" id="pins"></div>
     </div>
   </main>
 </div>
 <form class="note-box" id="note-box" hidden>
   <div class="note-head"><span id="note-title"></span><span class="detail" id="note-where"></span></div>
+  <div class="note-crumbs" id="note-crumbs" hidden></div>
   <p class="note-target" id="note-target"></p>
   <textarea id="note-text" rows="3" placeholder="What should change here?" aria-label="Note"></textarea>
   <div class="actions">
@@ -182,7 +198,7 @@
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a concept or variant, on the same screen</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>
-      <dt><kbd>N</kbd></dt><dd>Annotate: click the screen to pin a note</dd>
+      <dt><kbd>N</kbd></dt><dd>Annotate: click a component or container to note it</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
       <dt><kbd>C</kbd></dt><dd>Copy new notes for your coding agent</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
@@ -218,6 +234,9 @@ const frame = document.getElementById('screen');
 const stage = document.getElementById('stage');
 const deviceBox = document.getElementById('device');
 const pinLayer = document.getElementById('pins');
+const boxLayer = document.getElementById('pin-boxes');
+const hoverBox = document.getElementById('hover-box');
+const crumbs = document.getElementById('note-crumbs');
 const variantBar = document.getElementById('variants');
 const screenBar = document.getElementById('screens');
 const roundBar = document.getElementById('rounds');
@@ -241,8 +260,9 @@ let currentScreen = startIndex('s');
 let rounds = [];
 let seenBuild = null;
 let listensInScreen = false;
-// Each pin is { label, device, x, y, target, text, sent }: x and y in percent of the frame, target
-// what was clicked. A pin's number is its place in the list. general is { text, sent } or null.
+// Each pin is { label, device, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's box
+// in percent of the frame, selector finds the element again, target describes it for the agent. A pin's
+// number is its place in the list. general is { text, sent } or null.
 let notes = loadNotes();
 let annotating = false;
 // The open note box: { pin } or { general: true, anchor }. A pin not in notes.pins yet is a new one.
@@ -250,6 +270,10 @@ let editor = null;
 // A round built while a note box or the copy box was open; the tab moves there once it closes.
 let pendingRound = null;
 let toastTimer = 0;
+// The pins on screen as { pin, badge, outline }, and the element under the mouse in annotate mode.
+let drawn = [];
+let hovered = null;
+let positionQueued = false;
 
 frame.srcdoc = SCREEN;
 setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
@@ -427,7 +451,10 @@ function setAnnotating(on) {
   annotateButton.setAttribute('aria-pressed', String(on));
   try { frame.contentDocument.documentElement.toggleAttribute('data-design-annotate', on); }
   catch {}
-  if (!on) closeNote(true);
+  if (!on) {
+    hovered = null;
+    closeNote(true);
+  }
   renderNotes();
   saveState();
 }
@@ -452,20 +479,62 @@ function clip(text, length) {
   return flat.length > length ? flat.slice(0, length - 1) + '…' : flat;
 }
 
-// What a pin sits on, so an agent can find it in the variant's source: the tag, its visible text, and
-// the nearest id or data attribute, else the nearest classes.
-function describeElement(element) {
-  let node = element;
-  while (node && node.namespaceURI !== XHTML) node = node.parentElement;
-  if (!node || node.tagName === 'HTML' || node.tagName === 'BODY') return null;
-  const text = node.innerText || node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('alt') || node.getAttribute('title') || '';
-  return { tag: node.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(node) };
+// The app's mount point (#app, #root, #__nuxt) names the whole app, so it is never a note's element.
+function isMountPoint(node) {
+  return node.parentElement?.tagName === 'BODY';
 }
 
-// Looks 5 levels up, and never at the app's mount point (#app, #root, #__nuxt): it names the whole app.
+// What a click or hover in annotate mode selects: an icon counts as its button and inline text as its
+// block, so a note lands on a component or a container.
+function pickable(element) {
+  let node = element;
+  while (node && node.namespaceURI !== XHTML) node = node.parentElement;
+  const isInline = function isInline(candidate) {
+    return !/^(A|BUTTON|IMG|INPUT|LABEL|SELECT|TEXTAREA)$/.test(candidate.tagName) && /^(inline|contents)$/.test(candidate.ownerDocument.defaultView.getComputedStyle(candidate).display);
+  };
+  while (node && node.tagName !== 'BODY' && isInline(node) && !isMountPoint(node.parentElement)) node = node.parentElement;
+  return node && node.tagName !== 'HTML' && node.tagName !== 'BODY' && !isMountPoint(node) ? node : null;
+}
+
+// The element and up to 4 containers above it, outermost first.
+function containersOf(element) {
+  const chain = [];
+  for (let node = element; node && node.tagName !== 'BODY' && !isMountPoint(node) && chain.length < 5; node = node.parentElement) chain.unshift(node);
+  return chain;
+}
+
+function shortName(element) {
+  const classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  return element.tagName.toLowerCase() + (element.id ? '#' + element.id : classes.map(function dot(name) { return '.' + name; }).join(''));
+}
+
+// A selector that finds the same element after a scroll, a re-render or a reload.
+function selectorOf(element) {
+  const parts = [];
+  for (let node = element; node.tagName !== 'BODY'; node = node.parentElement) {
+    if (node.id) return ['#' + CSS.escape(node.id), ...parts].join(' > ');
+    const twins = [...node.parentElement.children].filter(function isTwin(child) { return child.tagName === node.tagName; });
+    parts.unshift(node.tagName.toLowerCase() + (twins.length > 1 ? ':nth-of-type(' + (twins.indexOf(node) + 1) + ')' : ''));
+  }
+  return ['body', ...parts].join(' > ');
+}
+
+function boxOf(element) {
+  const rect = element.getBoundingClientRect();
+  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
+  const percent = function percent(value, total) { return Math.round(value / total * 1000) / 10; };
+  return { x: percent(rect.left, width), y: percent(rect.top, height), w: percent(rect.width, width), h: percent(rect.height, height) };
+}
+
+// What a note is on, so an agent can find it in the variant's source: the tag, its visible text, the
+// nearest id or data attribute (else classes), and the containers it sits in.
+function describeElement(element) {
+  const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
+  return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
+}
+
 function nearestHook(element) {
-  const ancestors = [];
-  for (let node = element; node && node.tagName !== 'BODY' && ancestors.length < 5 && (node === element || node.parentElement?.tagName !== 'BODY'); node = node.parentElement) ancestors.push(node);
+  const ancestors = containersOf(element).reverse();
   for (const node of ancestors) {
     if (node.id) return '#' + node.id;
     const data = [...node.attributes].find(function isHook(attribute) { return attribute.name.startsWith('data-') && !attribute.name.startsWith('data-v-'); });
@@ -478,39 +547,95 @@ function nearestHook(element) {
   return '';
 }
 
-function dropPin(x, y, target) {
-  if (!currentLabel()) return;
-  closeNote(true);
-  const percent = function percent(fraction) { return Math.round(Math.min(Math.max(fraction, 0), 1) * 1000) / 10; };
-  openNote({ pin: { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), target, text: '', sent: false } });
+function aim(element) {
+  return { ...boxOf(element), selector: selectorOf(element), target: describeElement(element) };
 }
 
+function liveElement(pin) {
+  try { return pin.selector ? frame.contentDocument.querySelector(pin.selector) : null; }
+  catch { return null; }
+}
+
+// A new note on an element, or on a bare spot (x, y as fractions of the frame) when there is none.
+function selectElement(element, x, y) {
+  if (!currentLabel()) return;
+  closeNote(true);
+  const percent = function percent(fraction) { return Math.round(fraction * 1000) / 10; };
+  const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false };
+  openNote({ pin: element ? Object.assign(pin, aim(element)) : pin, chain: element ? containersOf(element) : [] });
+}
+
+// editor.chain holds the containers the note box offers, so the user can widen a note to its container.
 function openNote(state) {
   editor = state;
   const { pin } = state;
+  if (pin && !state.chain) {
+    const element = liveElement(pin);
+    state.chain = element ? containersOf(element) : [];
+  }
   document.getElementById('note-title').textContent = pin ? 'Note ' + pinNumber(pin) : 'General note';
   document.getElementById('note-where').textContent = pin ? where(pin) : 'Whole round';
-  const target = document.getElementById('note-target');
-  target.textContent = pin ? describeTarget(pin.target) : '';
-  target.hidden = !target.textContent;
   noteText.value = pin ? pin.text : notes.general?.text ?? '';
   noteDelete.hidden = pin ? !notes.pins.includes(pin) : !notes.general;
   noteBox.hidden = false;
+  showTarget();
   renderPins();
   placeNoteBox();
   noteText.focus();
 }
 
+function showTarget() {
+  const { pin } = editor;
+  const target = document.getElementById('note-target');
+  target.textContent = pin ? describeTarget(pin.target) : '';
+  target.hidden = !target.textContent;
+  const chain = editor.chain ?? [];
+  const live = pin && liveElement(pin);
+  const caption = document.createElement('span');
+  caption.className = 'detail';
+  caption.textContent = 'Select';
+  crumbs.replaceChildren(caption, ...chain.map(function makeCrumb(element) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'crumb';
+    button.textContent = shortName(element);
+    button.setAttribute('aria-pressed', String(element === live));
+    button.addEventListener('click', function onCrumb() { retarget(element); });
+    return button;
+  }));
+  crumbs.hidden = chain.length < 2;
+}
+
+function retarget(element) {
+  Object.assign(editor.pin, aim(element));
+  if (notes.pins.includes(editor.pin)) {
+    editor.pin.sent = false;
+    saveNotes();
+  }
+  showTarget();
+  renderPins();
+  placeNoteBox();
+  noteText.focus();
+}
+
+// Opens the note box beside the note's outline: right, else left, below or above it.
 function placeNoteBox() {
   if (!editor) return;
-  const pin = editor.pin && pinLayer.querySelector('[data-active="true"]');
-  const anchor = pin ? pin.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
+  const active = editor.pin && (boxLayer.querySelector('[data-active="true"]:not([hidden])') ?? pinLayer.querySelector('[data-active="true"]'));
+  const anchor = active ? active.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
   const width = noteBox.offsetWidth;
   const height = noteBox.offsetHeight;
   const gap = 10;
-  const left = anchor.right + gap + width <= innerWidth - 8 ? anchor.right + gap : anchor.left - gap - width;
-  noteBox.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + 'px';
-  noteBox.style.top = Math.max(8, Math.min(anchor.top - 8, innerHeight - height - 8)) + 'px';
+  const margin = 8;
+  const clampX = function clampX(left) { return Math.max(margin, Math.min(left, innerWidth - width - margin)); };
+  const clampY = function clampY(top) { return Math.max(margin, Math.min(top, innerHeight - height - margin)); };
+  let spot = [clampX(anchor.right + gap), clampY(anchor.top)];
+  if (anchor.right + gap + width <= innerWidth - margin) spot = [anchor.right + gap, clampY(anchor.top)];
+  else if (anchor.left - gap - width >= margin) spot = [anchor.left - gap - width, clampY(anchor.top)];
+  else if (anchor.bottom + gap + height <= innerHeight - margin) spot = [clampX(anchor.left), anchor.bottom + gap];
+  else if (anchor.top - gap - height >= margin) spot = [clampX(anchor.left), anchor.top - gap - height];
+  noteBox.style.left = spot[0] + 'px';
+  noteBox.style.top = spot[1] + 'px';
 }
 
 // Saves what the note box holds. An empty box saves nothing; a changed note is not sent yet.
@@ -562,30 +687,66 @@ function jumpTo(pin) {
   openNote({ pin });
 }
 
+// Draws the notes on this variant, screen and device: an outline round each element and its pin.
 function renderPins() {
   const label = currentLabel();
   const device = document.body.dataset.device;
   const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device; });
   if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
-  pinLayer.replaceChildren(...pins.map(function makePin(pin) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'pin';
-    button.textContent = pinNumber(pin);
-    button.style.left = pin.x + '%';
-    button.style.top = pin.y + '%';
-    button.dataset.sent = String(pin.sent);
-    button.dataset.active = String(editor?.pin === pin);
-    button.title = pin.text;
-    button.setAttribute('aria-label', 'Note ' + pinNumber(pin));
-    button.addEventListener('click', function onPin(event) {
+  drawn = pins.map(function drawPin(pin) {
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'pin';
+    badge.textContent = pinNumber(pin);
+    badge.title = pin.text;
+    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin));
+    badge.addEventListener('click', function onPin(event) {
       event.stopPropagation();
       if (editor?.pin === pin) return;
       closeNote(true);
       openNote({ pin });
     });
-    return button;
-  }));
+    const outline = document.createElement('div');
+    outline.className = 'pin-box';
+    for (const node of [badge, outline]) {
+      node.dataset.sent = String(pin.sent);
+      node.dataset.active = String(editor?.pin === pin);
+    }
+    return { pin, badge, outline };
+  });
+  pinLayer.replaceChildren(...drawn.map(function badgeOf(entry) { return entry.badge; }));
+  boxLayer.replaceChildren(...drawn.map(function outlineOf(entry) { return entry.outline; }));
+  positionPins();
+}
+
+// Keeps each outline on its element as the screen scrolls or changes. A note whose element is gone
+// stays where it was saved.
+function positionPins() {
+  for (const { pin, badge, outline } of drawn) {
+    const element = liveElement(pin);
+    const place = element ? boxOf(element) : pin;
+    const away = place.y > 100 || place.y + place.h < 0 || place.x > 100 || place.x + place.w < 0;
+    badge.hidden = away;
+    badge.style.left = Math.min(Math.max(place.x, 0), 100) + '%';
+    badge.style.top = Math.min(Math.max(place.y, 0), 100) + '%';
+    outline.hidden = away || !place.w;
+    Object.assign(outline.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
+  }
+  const showHover = annotating && Boolean(hovered?.isConnected);
+  hoverBox.hidden = !showHover;
+  if (!showHover) return;
+  const place = boxOf(hovered);
+  Object.assign(hoverBox.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
+  document.getElementById('hover-label').textContent = shortName(hovered);
+}
+
+function queuePositions() {
+  if (positionQueued) return;
+  positionQueued = true;
+  requestAnimationFrame(function onFrame() {
+    positionQueued = false;
+    positionPins();
+  });
 }
 
 function makeNoteRow(number, text, place, sent, onClick) {
@@ -624,7 +785,7 @@ function renderNotes() {
   document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
   copyButton.title = unsent ? 'Key C. ' + unsent + ' not sent yet' : 'Key C';
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? 'Click the screen to pin a note. Esc stops.' : 'Press N, then click the screen to pin a note.';
+  notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press N, then click a component to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
@@ -673,7 +834,9 @@ function agentMessage(picked) {
       lines.push('', DEVICE_NAMES[device] + ', ' + DEVICE_SIZES[device].join(' × ') + ':');
     }
     lines.push('- Pin ' + pinNumber(pin) + ': ' + pin.text.replace(/\n/g, '\n  '));
-    lines.push('  At ' + pin.x + '% across, ' + pin.y + '% down' + (pin.target ? ', on ' + describeTarget(pin.target) : '') + '.');
+    if (pin.target) lines.push('  Element: ' + describeTarget(pin.target));
+    if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
+    lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
   }
   lines.push('', nextStep());
   return lines.join('\n') + '\n';
@@ -707,7 +870,7 @@ async function copyForAgent() {
   const picked = isFresh ? fresh : notes;
   const count = picked.pins.length + (picked.general ? 1 : 0);
   if (!count) {
-    showToast('No notes yet. Press N, then click the screen.');
+    showToast('No notes yet. Press N, then click a component.');
     return;
   }
   const text = agentMessage(picked);
@@ -808,15 +971,27 @@ frame.addEventListener('load', function onFrameLoad() {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
       if (onKey(event)) event.preventDefault();
     });
-    // In annotate mode a click drops a pin and never reaches the screen. Hover and scroll still work.
+    // In annotate mode a click selects an element and never reaches the screen. Scroll still works.
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
       screenWindow.addEventListener(type, function onScreenPointer(event) {
         if (!annotating) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (type === 'click') dropPin(event.clientX / screenWindow.innerWidth, event.clientY / screenWindow.innerHeight, describeElement(event.target));
+        if (type === 'click') selectElement(pickable(event.target), event.clientX / screenWindow.innerWidth, event.clientY / screenWindow.innerHeight);
       }, true);
     }
+    screenWindow.addEventListener('pointermove', function onScreenHover(event) {
+      if (!annotating || pickable(event.target) === hovered) return;
+      hovered = pickable(event.target);
+      queuePositions();
+    }, true);
+    screenWindow.document.documentElement.addEventListener('mouseleave', function onScreenLeave() {
+      hovered = null;
+      queuePositions();
+    });
+    screenWindow.addEventListener('scroll', queuePositions, { capture: true, passive: true });
+    screenWindow.addEventListener('resize', queuePositions);
+    new screenWindow.MutationObserver(queuePositions).observe(screenWindow.document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     const cursor = screenWindow.document.createElement('style');
     cursor.textContent = 'html[data-design-annotate] * { cursor: crosshair !important; }';
     screenWindow.document.head.append(cursor);
@@ -832,7 +1007,7 @@ frame.addEventListener('load', function onFrameLoad() {
 pinLayer.addEventListener('click', function onPinLayerClick(event) {
   if (!annotating || event.target !== pinLayer) return;
   const box = pinLayer.getBoundingClientRect();
-  dropPin((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height, null);
+  selectElement(null, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
 });
 
 window.addEventListener('message', function onMessage(event) {
