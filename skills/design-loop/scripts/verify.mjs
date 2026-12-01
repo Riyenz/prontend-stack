@@ -150,6 +150,43 @@ for (const device of ['desktop', 'phone']) {
     }
   }
 }
+
+// Annotate mode on the first screen: a click on a text element opens a note that names it, typing in
+// the note fires no studio key, and Esc leaves no pin.
+async function checkAnnotate() {
+  await page.click('[data-design-devices] button[data-device="desktop"]')
+  await variantButtons.first().click()
+  if (await screenButtons.count()) await screenButtons.first().click()
+  await page.waitForTimeout(900)
+  const screenFrame = await (await page.$('#screen')).contentFrame()
+  const spot = await screenFrame.evaluate(() => {
+    const inView = (box) => box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth
+    const leaf = [...document.body.querySelectorAll('*')].find(node => !node.children.length && node.textContent.trim() && inView(node.getBoundingClientRect()))
+    const box = (leaf ?? document.body).getBoundingClientRect()
+    return { x: (box.left + box.width / 2) / innerWidth, y: (box.top + box.height / 2) / innerHeight }
+  })
+  const frameBox = await page.locator('#screen').boundingBox()
+  const view = () => page.evaluate(() => `${document.body.dataset.variant} ${document.body.dataset.device}`)
+  const before = await view()
+  await page.keyboard.press('n')
+  await page.mouse.click(frameBox.x + spot.x * frameBox.width, frameBox.y + spot.y * frameBox.height)
+  const note = page.locator('#note-text')
+  try {
+    await note.waitFor({ timeout: 3000 })
+  }
+  catch {
+    problems.push('annotate: a click on the screen in annotate mode opened no note')
+    return
+  }
+  if (!(await page.locator('#note-target').textContent()).trim()) problems.push('annotate: the studio cannot read the element under a pin, so notes carry no element hint')
+  await note.pressSequentially('1 2 p t d ? n c')
+  for (const key of ['ArrowRight', 'ArrowDown']) await page.keyboard.press(key)
+  const after = await view()
+  if (after !== before || await page.locator('#help').isVisible()) problems.push(`annotate: typing in a note fired studio keys (${before} became ${after})`)
+  await page.keyboard.press('Escape')
+  if (await page.locator('#pins .pin').count()) problems.push('annotate: Esc left a pin behind')
+}
+if (labels.size) await checkAnnotate()
 await browser.close()
 
 console.log(shots.join('\n'))
