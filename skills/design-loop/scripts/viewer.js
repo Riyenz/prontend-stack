@@ -28,7 +28,7 @@ const live = document.getElementById('live');
 const help = document.getElementById('help');
 const annotateButton = document.getElementById('annotate-button');
 const zoomButton = document.getElementById('zoom-button');
-const copyButton = document.getElementById('copy-button');
+const sendButtons = [document.getElementById('send-button'), document.getElementById('panel-send')];
 const notesList = document.getElementById('notes-list');
 const notesHint = document.getElementById('notes-hint');
 const generalButton = document.getElementById('general-button');
@@ -581,7 +581,7 @@ function renderNotes() {
     rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
   }
   notesList.replaceChildren(...rows);
-  renderCopyButton();
+  renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
   notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press C, then click a component to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
@@ -590,11 +590,14 @@ function renderNotes() {
   fit();
 }
 
-function renderCopyButton() {
+// Send goes straight to a waiting inbox.mjs, else copies the notes for the user to paste.
+function renderSendButtons() {
   const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
-  copyButton.querySelector('.label').textContent = inbox ? 'Send to agent' : 'Copy for agent';
-  document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
-  copyButton.title = SEND_KEY + '. ' + (inbox ? 'Your agent is waiting for notes.' : 'Copies the notes to paste into your agent.') + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+  const status = inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.';
+  document.body.dataset.agent = inbox ? 'waiting' : 'away';
+  document.getElementById('send-status').textContent = status;
+  for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';
+  for (const button of sendButtons) button.title = SEND_KEY + '. ' + status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -701,7 +704,7 @@ async function sendNotes() {
   saveNotes();
   const amount = count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again');
   if (sent) showToast('Sent ' + amount + ' to your agent.');
-  else if (copied) showToast((waited ? 'Your agent was not listening. ' : '') + 'Copied ' + amount + '. Paste into your agent.');
+  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.');
   if (sent || copied) return;
   copyText.value = text;
   copyDialog.hidden = false;
@@ -782,7 +785,7 @@ window.designLabInbox = function onInbox(info) {
   const waiting = info && info.token !== spentToken ? info : null;
   if (waiting?.token === inbox?.token) return;
   inbox = waiting;
-  renderCopyButton();
+  renderSendButtons();
   fit();
 };
 
@@ -885,7 +888,7 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
-copyButton.addEventListener('click', function onCopyButton() { sendNotes(); });
+for (const button of sendButtons) button.addEventListener('click', function onSendButton() { sendNotes(); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
   event.preventDefault();

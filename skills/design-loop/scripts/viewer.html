@@ -28,7 +28,7 @@ __STYLE__
   </div>
   <div class="topbar-end">
     <button type="button" class="tool" id="annotate-button" aria-pressed="false" title="Annotate, key C"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Annotate</span><kbd>C</kbd></button>
-    <button type="button" class="send" id="copy-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Copy for agent</span><span class="count" id="unsent-count"></span><kbd class="send-key" id="send-key">⌘↵</kbd></button>
+    <button type="button" class="send" id="send-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send to agent</span><span class="count unsent-count"></span><kbd class="send-key">⌘↵</kbd></button>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
   </div>
 </header>
@@ -47,6 +47,10 @@ __STYLE__
       <p class="notes-hint" id="notes-hint"></p>
       <div class="notes-list" id="notes-list" data-design-notes></div>
       <button type="button" class="text-button" id="general-button">Add general note</button>
+      <div class="send-panel">
+        <button type="button" class="send" id="panel-send"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send to agent</span><span class="count unsent-count"></span></button>
+        <p class="send-status" id="send-status"></p>
+      </div>
     </section>
   </aside>
   <main class="stage" id="stage">

@@ -19,8 +19,8 @@ The user marks up a round in that tab. In annotate mode, hover outlines a compon
 selects it for a numbered note, on that variant, screen and device. The note box lists the
 containers above it, so a note can cover a whole card or section. One general note covers the
 whole round.
-Send to agent hands you every new note as one message while `inbox.mjs` waits. When nothing
-waits, the same button reads Copy for agent: it puts the message on the clipboard, and the user
+Send to agent, in the top bar and under the notes, hands you every new note as one message
+while `inbox.mjs` waits. When nothing waits, Send puts the message on the clipboard, and the user
 pastes it into the chat. See [Studio notes](#studio-notes).
 
 ```
@@ -174,7 +174,7 @@ node <skill>/scripts/inbox.mjs .design-lab/<screen>
 ```
 
 It waits up to 110 minutes on a private port of this machine and writes `inbox.js`, so the
-studio's button reads Send to agent. Only a local file can read the token in `inbox.js`, so a
+studio says the agent is waiting and Send goes straight to it. Only a local file can read the token in `inbox.js`, so a
 web page cannot send notes to it. When the user sends, it saves the message in `notes/`, prints
 it and ends. Run it only where a background command that ends wakes you: in Claude Code, Bash
 with `run_in_background` and a timeout of 7200000. When it ends with notes, apply them as
