@@ -24,7 +24,6 @@ const hoverBox = document.getElementById('hover-box');
 const crumbs = document.getElementById('note-crumbs');
 const variantBar = document.getElementById('variants');
 const screenBar = document.getElementById('screens');
-const live = document.getElementById('live');
 const help = document.getElementById('help');
 const annotateButton = document.getElementById('annotate-button');
 const zoomButton = document.getElementById('zoom-button');
@@ -774,8 +773,6 @@ window.designLabRounds = function onRounds(manifest) {
     return;
   }
   rounds = manifest.rounds;
-  const here = rounds.find(function isHere(round) { return round.file === HERE; });
-  live.textContent = here ? 'Live · built ' + new Date(here.built).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live';
   document.body.dataset.live = 'true';
   if (JSON.stringify(rounds) === renderedRounds) return;
   renderedRounds = JSON.stringify(rounds);

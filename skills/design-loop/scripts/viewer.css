@@ -17,7 +17,6 @@
   --accent-hover: #c2311a;
   --on-accent: #ffffff;
   --sent: #8a847a;
-  --live: #1f9d55;
   --shadow: 28, 26, 23;
   --radius: 8px;
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -47,9 +46,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .round-name { color: var(--text-2); white-space: nowrap; }
 .rounds { max-width: 40vw; overflow-x: auto; scrollbar-width: none; }
 .rounds[hidden], body[data-rounds="true"] .round-name { display: none; }
-.live { display: none; align-items: center; gap: 6px; color: var(--text-3); font-size: 12px; white-space: nowrap; }
-.live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
-body[data-live="true"] .live { display: inline-flex; }
 
 /* Segmented controls: rounds and devices. */
 .segmented { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chrome-2); }
@@ -81,9 +77,6 @@ body[data-live="true"] .live { display: inline-flex; }
 
 /* Narrow windows drop key hints and labels before the bar has to wrap. */
 body:not([data-rounds="true"]) .round-keys { display: none; }
-@media (max-width: 1280px) {
-  .live { display: none !important; }
-}
 @media (max-width: 1180px) {
   .size { display: none; }
 }
