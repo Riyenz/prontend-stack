@@ -15,7 +15,7 @@ Skills for frontend work with Claude Code.
 screen and what it must do, shows 3 UX concepts, writes a design brief for the one you pick,
 then shows A/B/C variants and repeats rounds of feedback until you say final.
 
-Every round is one HTML file that opens in Loop, the design-loop studio. It holds the real
+Every round is one HTML file that opens in Proof, the design-loop studio. It holds the real
 screen, built from your repo's own components, theme and layout, with demo data. Buttons, tabs
 and modals work. Controls around it switch the round, the variant, the screen of that variant,
 and between desktop, tablet and phone, fitted to the window or at actual size. You open it with

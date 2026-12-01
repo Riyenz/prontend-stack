@@ -1,21 +1,24 @@
-/* Brand: Loop. Graphite chrome, so the screen under review carries the colour, and one signal
-   orange for the user's marks and the one main action. Every colour below comes from here. */
+/* Brand: Proof, after the printer's proof a client marks up before a run. Warm paper chrome and
+   ink text, so the screen under review carries the colour, and one vermilion for the user's marks
+   and the one main action. Every colour below comes from here. */
 :root {
-  --chrome: #121316;
-  --chrome-2: #1b1c20;
-  --chrome-3: #26272c;
-  --line: #2a2b31;
-  --text: #ececef;
-  --text-2: #a5a5ae;
-  --text-3: #8a8a94;
-  --selected: #ececef;
-  --selected-text: #121316;
-  --canvas: #e6e6e9;
-  --accent: #ff5b1f;
-  --accent-hover: #ff7340;
-  --on-accent: #16110e;
-  --sent: #5c5f66;
-  --live: #3ecf8e;
+  --chrome: #fbfaf7;
+  --chrome-2: #f1efea;
+  --chrome-3: #e7e3dc;
+  --line: #e2ddd4;
+  --text: #1c1a17;
+  --text-2: #57524a;
+  --text-3: #6d675e;
+  --selected: #1c1a17;
+  --selected-text: #fbfaf7;
+  --canvas: #e9e6df;
+  --bezel: #1c1a17;
+  --accent: #d9381e;
+  --accent-hover: #c2311a;
+  --on-accent: #ffffff;
+  --sent: #8a847a;
+  --live: #1f9d55;
+  --shadow: 28, 26, 23;
   --radius: 8px;
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -93,9 +96,9 @@ body[data-zoom="actual"] .stage { overflow: auto; }
 .device { overflow: hidden; background: #fff; }
 .device iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
 body:not([data-ready="true"]) .device-wrap::after { content: 'Loading the screen'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #6b6b73; font-size: 13px; }
-body[data-device="desktop"] .device { border-radius: 10px; box-shadow: 0 0 0 1px rgba(18,19,22,0.14), 0 8px 24px rgba(18,19,22,0.12); }
-body[data-device="tablet"] .device { border-radius: 20px; box-shadow: 0 0 0 12px var(--chrome), 0 16px 40px rgba(18,19,22,0.3); }
-body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px var(--chrome), 0 16px 40px rgba(18,19,22,0.3); }
+body[data-device="desktop"] .device { border-radius: 10px; box-shadow: 0 0 0 1px rgba(var(--shadow), 0.14), 0 8px 24px rgba(var(--shadow), 0.12); }
+body[data-device="tablet"] .device { border-radius: 20px; box-shadow: 0 0 0 12px var(--bezel), 0 16px 40px rgba(var(--shadow), 0.3); }
+body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px var(--bezel), 0 16px 40px rgba(var(--shadow), 0.3); }
 
 /* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
    selects; each note outlines its element and carries a numbered pin on its corner. */
@@ -106,7 +109,7 @@ body[data-pins="hidden"] .pins, body[data-pins="hidden"] #pin-boxes { display: n
 .pins { position: absolute; inset: 0; pointer-events: none; }
 body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-events: auto; cursor: crosshair; }
 .pin, .badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; padding: 0; background: var(--accent); color: var(--on-accent); font: 700 11px/1 var(--font); font-variant-numeric: tabular-nums; }
-.pin { position: absolute; transform: translate(-75%, -75%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(18,19,22,0.45); }
+.pin { position: absolute; transform: translate(-75%, -75%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(var(--shadow), 0.45); }
 .pin[data-sent="true"], .badge[data-sent="true"] { background: var(--sent); color: #fff; }
 .pin[data-active="true"] { outline: 2px solid var(--chrome); outline-offset: 1px; }
 .boxes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -135,7 +138,7 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .section-title .text-button { padding: 0; font-weight: 500; }
 
 /* The note box opens beside its outline, or beside the general note button. */
-.note-box { position: fixed; z-index: 10; width: 312px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 16px 40px rgba(18,19,22,0.35); }
+.note-box { position: fixed; z-index: 10; width: 312px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px rgba(var(--shadow), 0.16); }
 .note-box[hidden] { display: none; }
 .note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-weight: 650; }
 .note-target { margin: 0 0 10px; color: var(--text-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -157,12 +160,12 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .button[hidden] { display: none; }
 .note-keys { margin: 10px 0 0; color: var(--text-3); font-size: 11px; line-height: 1.4; }
 
-.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); line-height: 1.4; box-shadow: 0 8px 24px rgba(18,19,22,0.3); }
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); line-height: 1.4; box-shadow: 0 8px 24px rgba(var(--shadow), 0.14); }
 .toast[hidden] { display: none; }
 
-.overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(18,19,22,0.5); }
+.overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(var(--shadow), 0.35); }
 .overlay[hidden] { display: none; }
-.dialog { width: min(420px, 100%); padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--chrome); color: var(--text); box-shadow: 0 24px 60px rgba(18,19,22,0.45); }
+.dialog { width: min(420px, 100%); padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--chrome); color: var(--text); box-shadow: 0 24px 60px rgba(var(--shadow), 0.2); }
 .dialog h2 { margin: 0 0 16px; font-size: 15px; font-weight: 650; }
 .dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; align-items: center; }
 .dialog dt { display: flex; gap: 4px; }
