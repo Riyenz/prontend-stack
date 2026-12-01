@@ -1,0 +1,894 @@
+const SCREEN = __SCREEN__;
+// The screen's folder from the repo root, such as ".design-lab/settings". Notes name it for the agent.
+const FOLDER = __FOLDER__;
+const DEVICE_KEYS = { d: 'desktop', t: 'tablet', p: 'phone' };
+const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone' };
+// Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
+const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
+const STAGE_PADDING = 24;
+const SCREEN_SEPARATOR = '--';
+const POLL_MS = 1500;
+const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
+const ROUND = HERE.replace(/\.html$/, '');
+// Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
+const NOTES_KEY = 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + HERE;
+const XHTML = 'http://www.w3.org/1999/xhtml';
+const frame = document.getElementById('screen');
+const stage = document.getElementById('stage');
+const deviceBox = document.getElementById('device');
+const pinLayer = document.getElementById('pins');
+const boxLayer = document.getElementById('pin-boxes');
+const hoverBox = document.getElementById('hover-box');
+const crumbs = document.getElementById('note-crumbs');
+const variantBar = document.getElementById('variants');
+const screenBar = document.getElementById('screens');
+const roundBar = document.getElementById('rounds');
+const live = document.getElementById('live');
+const help = document.getElementById('help');
+const annotateButton = document.getElementById('annotate-button');
+const copyButton = document.getElementById('copy-button');
+const notesList = document.getElementById('notes-list');
+const notesHint = document.getElementById('notes-hint');
+const generalButton = document.getElementById('general-button');
+const noteBox = document.getElementById('note-box');
+const noteText = document.getElementById('note-text');
+const noteDelete = document.getElementById('note-delete');
+const toast = document.getElementById('toast');
+const copyDialog = document.getElementById('copy-dialog');
+const copyText = document.getElementById('copy-text');
+const start = new URLSearchParams(location.hash.slice(1));
+let groups = [];
+let currentGroup = startIndex('v');
+let currentScreen = startIndex('s');
+let rounds = [];
+let seenBuild = null;
+let listensInScreen = false;
+// Each pin is { label, device, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's box
+// in percent of the frame, selector finds the element again, target describes it for the agent. A pin's
+// number is its place in the list. general is { text, sent } or null.
+let notes = loadNotes();
+let annotating = false;
+// The open note box: { pin } or { general: true, anchor }. A pin not in notes.pins yet is a new one.
+let editor = null;
+// A round built while a note box or the copy box was open; the tab moves there once it closes.
+let pendingRound = null;
+let toastTimer = 0;
+// { port, token } while the agent's inbox.mjs waits for notes. A token is spent after one send.
+let inbox = null;
+let spentToken = null;
+// The pins on screen as { pin, badge, outline }, and the element under the mouse in annotate mode.
+let drawn = [];
+let hovered = null;
+let positionQueued = false;
+
+frame.srcdoc = SCREEN;
+setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
+setAnnotating(start.get('n') === '1');
+
+function startIndex(name) {
+  return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
+}
+
+function stateHash() {
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '');
+}
+
+function saveState() {
+  try { history.replaceState(null, '', stateHash()); }
+  catch {}
+}
+
+function fit() {
+  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
+  const scale = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
+  frame.style.width = width + 'px';
+  frame.style.height = height + 'px';
+  frame.style.transform = 'scale(' + scale + ')';
+  deviceBox.style.width = width * scale + 'px';
+  deviceBox.style.height = height * scale + 'px';
+  document.getElementById('size').textContent = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
+  placeNoteBox();
+}
+
+// Labels are file names. "A-card--empty" is the "empty" screen of variant "A-card"; "A-card" alone is its default screen.
+function splitLabel(label) {
+  const cut = label.indexOf(SCREEN_SEPARATOR);
+  return cut < 0 ? { name: label, screen: 'Default' } : { name: label.slice(0, cut), screen: label.slice(cut + SCREEN_SEPARATOR.length) };
+}
+
+function groupLabels(labels) {
+  const byName = new Map();
+  for (const label of labels) {
+    const { name, screen } = splitLabel(label);
+    if (!byName.has(name)) byName.set(name, { name, screens: [] });
+    byName.get(name).screens.push({ label, screen });
+  }
+  return [...byName.values()];
+}
+
+function currentLabel() {
+  return groups[currentGroup]?.screens[currentScreen]?.label;
+}
+
+function makeTab(text, keyHint, onClick, count) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = text;
+  button.append(label);
+  if (count || keyHint) {
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    if (count) {
+      const counter = document.createElement('span');
+      counter.className = 'count';
+      counter.textContent = count;
+      counter.title = count + ' screens';
+      meta.append(counter);
+    }
+    if (keyHint) {
+      const hint = document.createElement('kbd');
+      hint.textContent = keyHint;
+      meta.append(hint);
+      button.title = 'Key ' + keyHint.toUpperCase();
+    }
+    button.append(meta);
+  }
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function renderScreens() {
+  const screens = groups[currentGroup].screens;
+  screenBar.replaceChildren(...screens.map(function makeScreenTab(screen, index) {
+    const button = makeTab(screen.screen, '', function onClick() { show(currentGroup, index); });
+    button.dataset.label = screen.label;
+    button.setAttribute('aria-pressed', String(index === currentScreen));
+    return button;
+  }));
+  document.getElementById('position').textContent = screens.length > 1 ? (currentScreen + 1) + ' / ' + screens.length : '';
+}
+
+function show(groupIndex, screenIndex) {
+  const group = groups[groupIndex];
+  if (!group) return;
+  closeNote(true);
+  currentGroup = groupIndex;
+  currentScreen = Math.min(Math.max(screenIndex, 0), group.screens.length - 1);
+  const label = group.screens[currentScreen].label;
+  frame.contentWindow.postMessage({ type: 'design-lab:show', variant: label }, '*');
+  for (const button of variantBar.children) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.index) === groupIndex));
+  }
+  if (document.body.dataset.screens === 'true') renderScreens();
+  document.body.dataset.variant = label;
+  renderPins();
+  saveState();
+}
+
+function stepScreen(step) {
+  const next = currentScreen + step;
+  if (groups[currentGroup]?.screens[next]) show(currentGroup, next);
+}
+
+function setDevice(device) {
+  closeNote(true);
+  document.body.dataset.device = device;
+  for (const button of document.querySelectorAll('[data-design-devices] button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.device === device));
+  }
+  fit();
+  renderPins();
+  saveState();
+}
+
+function goToRound(file) {
+  pendingRound = null;
+  closeNote(true);
+  if (file === HERE) location.reload();
+  else location.href = encodeURIComponent(file) + stateHash();
+}
+
+function followPendingRound() {
+  if (pendingRound && !editor && copyDialog.hidden) goToRound(pendingRound);
+}
+
+function stepRound(step) {
+  const index = rounds.findIndex(function isHere(round) { return round.file === HERE; });
+  const next = rounds[index + step];
+  if (index >= 0 && next) goToRound(next.file);
+}
+
+function roundLabel(file) {
+  const name = file.replace(/\.html$/, '').replace(/-/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function toggleHelp(open) {
+  help.hidden = open === undefined ? !help.hidden : !open;
+}
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function hideToast() { toast.hidden = true; }, 4000);
+}
+
+function loadNotes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NOTES_KEY));
+    if (saved && Array.isArray(saved.pins)) return saved;
+  }
+  catch {}
+  return { general: null, pins: [] };
+}
+
+function saveNotes() {
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
+  catch { showToast('This browser does not keep notes for this file. Copy them before you close the tab.'); }
+  renderNotes();
+}
+
+function setAnnotating(on) {
+  annotating = on;
+  document.body.dataset.annotate = String(on);
+  annotateButton.setAttribute('aria-pressed', String(on));
+  try { frame.contentDocument.documentElement.toggleAttribute('data-design-annotate', on); }
+  catch {}
+  if (!on) {
+    hovered = null;
+    closeNote(true);
+  }
+  renderNotes();
+  saveState();
+}
+
+function pinNumber(pin) {
+  const index = notes.pins.indexOf(pin);
+  return index < 0 ? notes.pins.length + 1 : index + 1;
+}
+
+function where(pin) {
+  const { name, screen } = splitLabel(pin.label);
+  return [name, screen === 'Default' ? '' : screen, DEVICE_NAMES[pin.device]].filter(Boolean).join(' · ');
+}
+
+function describeTarget(target) {
+  if (!target) return '';
+  return target.tag + (target.text ? ' "' + target.text + '"' : '') + (target.near ? ', nearest ' + target.near : '');
+}
+
+function clip(text, length) {
+  const flat = String(text || '').trim().replace(/\s+/g, ' ');
+  return flat.length > length ? flat.slice(0, length - 1) + '…' : flat;
+}
+
+// The app's mount point (#app, #root, #__nuxt) names the whole app, so it is never a note's element.
+function isMountPoint(node) {
+  return node.parentElement?.tagName === 'BODY';
+}
+
+// What a click or hover in annotate mode selects: an icon counts as its button and inline text as its
+// block, so a note lands on a component or a container.
+function pickable(element) {
+  let node = element;
+  while (node && node.namespaceURI !== XHTML) node = node.parentElement;
+  const isInline = function isInline(candidate) {
+    return !/^(A|BUTTON|IMG|INPUT|LABEL|SELECT|TEXTAREA)$/.test(candidate.tagName) && /^(inline|contents)$/.test(candidate.ownerDocument.defaultView.getComputedStyle(candidate).display);
+  };
+  while (node && node.tagName !== 'BODY' && isInline(node) && !isMountPoint(node.parentElement)) node = node.parentElement;
+  return node && node.tagName !== 'HTML' && node.tagName !== 'BODY' && !isMountPoint(node) ? node : null;
+}
+
+// The element and up to 4 containers above it, outermost first.
+function containersOf(element) {
+  const chain = [];
+  for (let node = element; node && node.tagName !== 'BODY' && !isMountPoint(node) && chain.length < 5; node = node.parentElement) chain.unshift(node);
+  return chain;
+}
+
+function shortName(element) {
+  const classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  return element.tagName.toLowerCase() + (element.id ? '#' + element.id : classes.map(function dot(name) { return '.' + name; }).join(''));
+}
+
+// A selector that finds the same element after a scroll, a re-render or a reload.
+function selectorOf(element) {
+  const parts = [];
+  for (let node = element; node.tagName !== 'BODY'; node = node.parentElement) {
+    if (node.id) return ['#' + CSS.escape(node.id), ...parts].join(' > ');
+    const twins = [...node.parentElement.children].filter(function isTwin(child) { return child.tagName === node.tagName; });
+    parts.unshift(node.tagName.toLowerCase() + (twins.length > 1 ? ':nth-of-type(' + (twins.indexOf(node) + 1) + ')' : ''));
+  }
+  return ['body', ...parts].join(' > ');
+}
+
+function boxOf(element) {
+  const rect = element.getBoundingClientRect();
+  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
+  const percent = function percent(value, total) { return Math.round(value / total * 1000) / 10; };
+  return { x: percent(rect.left, width), y: percent(rect.top, height), w: percent(rect.width, width), h: percent(rect.height, height) };
+}
+
+// What a note is on, so an agent can find it in the variant's source: the tag, its visible text, the
+// nearest id or data attribute (else classes), and the containers it sits in.
+function describeElement(element) {
+  const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
+  return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
+}
+
+function nearestHook(element) {
+  const ancestors = containersOf(element).reverse();
+  for (const node of ancestors) {
+    if (node.id) return '#' + node.id;
+    const data = [...node.attributes].find(function isHook(attribute) { return attribute.name.startsWith('data-') && !attribute.name.startsWith('data-v-'); });
+    if (data) return '[' + data.name + (data.value ? '="' + clip(data.value, 40) + '"' : '') + ']';
+  }
+  for (const node of ancestors) {
+    const classes = (node.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) return node.tagName.toLowerCase() + '.' + classes.join('.');
+  }
+  return '';
+}
+
+function aim(element) {
+  return { ...boxOf(element), selector: selectorOf(element), target: describeElement(element) };
+}
+
+function liveElement(pin) {
+  try { return pin.selector ? frame.contentDocument.querySelector(pin.selector) : null; }
+  catch { return null; }
+}
+
+// A new note on an element, or on a bare spot (x, y as fractions of the frame) when there is none.
+function selectElement(element, x, y) {
+  if (!currentLabel()) return;
+  closeNote(true);
+  const percent = function percent(fraction) { return Math.round(fraction * 1000) / 10; };
+  const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false };
+  openNote({ pin: element ? Object.assign(pin, aim(element)) : pin, chain: element ? containersOf(element) : [] });
+}
+
+// editor.chain holds the containers the note box offers, so the user can widen a note to its container.
+function openNote(state) {
+  editor = state;
+  const { pin } = state;
+  if (pin && !state.chain) {
+    const element = liveElement(pin);
+    state.chain = element ? containersOf(element) : [];
+  }
+  document.getElementById('note-title').textContent = pin ? 'Note ' + pinNumber(pin) : 'General note';
+  document.getElementById('note-where').textContent = pin ? where(pin) : 'Whole round';
+  noteText.value = pin ? pin.text : notes.general?.text ?? '';
+  noteDelete.hidden = pin ? !notes.pins.includes(pin) : !notes.general;
+  noteBox.hidden = false;
+  showTarget();
+  renderPins();
+  placeNoteBox();
+  noteText.focus();
+}
+
+function showTarget() {
+  const { pin } = editor;
+  const target = document.getElementById('note-target');
+  target.textContent = pin ? describeTarget(pin.target) : '';
+  target.hidden = !target.textContent;
+  const chain = editor.chain ?? [];
+  const live = pin && liveElement(pin);
+  const caption = document.createElement('span');
+  caption.className = 'detail';
+  caption.textContent = 'Select';
+  crumbs.replaceChildren(caption, ...chain.map(function makeCrumb(element) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'crumb';
+    button.textContent = shortName(element);
+    button.setAttribute('aria-pressed', String(element === live));
+    button.addEventListener('click', function onCrumb() { retarget(element); });
+    return button;
+  }));
+  crumbs.hidden = chain.length < 2;
+}
+
+function retarget(element) {
+  Object.assign(editor.pin, aim(element));
+  if (notes.pins.includes(editor.pin)) {
+    editor.pin.sent = false;
+    saveNotes();
+  }
+  showTarget();
+  renderPins();
+  placeNoteBox();
+  noteText.focus();
+}
+
+// Opens the note box beside the note's outline: right, else left, below or above it.
+function placeNoteBox() {
+  if (!editor) return;
+  const active = editor.pin && (boxLayer.querySelector('[data-active="true"]:not([hidden])') ?? pinLayer.querySelector('[data-active="true"]'));
+  const anchor = active ? active.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
+  const width = noteBox.offsetWidth;
+  const height = noteBox.offsetHeight;
+  const gap = 10;
+  const margin = 8;
+  const clampX = function clampX(left) { return Math.max(margin, Math.min(left, innerWidth - width - margin)); };
+  const clampY = function clampY(top) { return Math.max(margin, Math.min(top, innerHeight - height - margin)); };
+  let spot = [clampX(anchor.right + gap), clampY(anchor.top)];
+  if (anchor.right + gap + width <= innerWidth - margin) spot = [anchor.right + gap, clampY(anchor.top)];
+  else if (anchor.left - gap - width >= margin) spot = [anchor.left - gap - width, clampY(anchor.top)];
+  else if (anchor.bottom + gap + height <= innerHeight - margin) spot = [clampX(anchor.left), anchor.bottom + gap];
+  else if (anchor.top - gap - height >= margin) spot = [clampX(anchor.left), anchor.top - gap - height];
+  noteBox.style.left = spot[0] + 'px';
+  noteBox.style.top = spot[1] + 'px';
+}
+
+// Saves what the note box holds. An empty box saves nothing; a changed note is not sent yet.
+function commitNote() {
+  const text = noteText.value.trim();
+  if (!text) return;
+  if (editor.general) {
+    if (notes.general?.text !== text) notes.general = { text, sent: false };
+  }
+  else {
+    if (!notes.pins.includes(editor.pin)) notes.pins.push(editor.pin);
+    if (editor.pin.text !== text) Object.assign(editor.pin, { text, sent: false });
+  }
+  saveNotes();
+}
+
+// Esc and Cancel drop what was typed. Every other way out (a new pin, another tab, a new round) keeps it.
+function closeNote(keep) {
+  if (!editor) return;
+  if (keep) commitNote();
+  editor = null;
+  // Blur now: a hidden box keeps focus until the next paint and would swallow the next key.
+  if (noteBox.contains(document.activeElement)) document.activeElement.blur();
+  noteBox.hidden = true;
+  renderPins();
+  followPendingRound();
+}
+
+function deleteNote() {
+  if (editor.general) notes.general = null;
+  else notes.pins = notes.pins.filter(function isOther(pin) { return pin !== editor.pin; });
+  closeNote(false);
+  saveNotes();
+}
+
+function openGeneral(anchorElement) {
+  closeNote(true);
+  openNote({ general: true, anchor: anchorElement.getBoundingClientRect() });
+}
+
+function jumpTo(pin) {
+  const groupIndex = groups.findIndex(function hasPin(group) { return group.screens.some(function isPin(screen) { return screen.label === pin.label; }); });
+  if (groupIndex < 0) {
+    showToast(pin.label + ' is not in this round.');
+    return;
+  }
+  show(groupIndex, groups[groupIndex].screens.findIndex(function isPin(screen) { return screen.label === pin.label; }));
+  setDevice(pin.device);
+  openNote({ pin });
+}
+
+// Draws the notes on this variant, screen and device: an outline round each element and its pin.
+function renderPins() {
+  const label = currentLabel();
+  const device = document.body.dataset.device;
+  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device; });
+  if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
+  drawn = pins.map(function drawPin(pin) {
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'pin';
+    badge.textContent = pinNumber(pin);
+    badge.title = pin.text;
+    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin));
+    badge.addEventListener('click', function onPin(event) {
+      event.stopPropagation();
+      if (editor?.pin === pin) return;
+      closeNote(true);
+      openNote({ pin });
+    });
+    const outline = document.createElement('div');
+    outline.className = 'pin-box';
+    for (const node of [badge, outline]) {
+      node.dataset.sent = String(pin.sent);
+      node.dataset.active = String(editor?.pin === pin);
+    }
+    return { pin, badge, outline };
+  });
+  pinLayer.replaceChildren(...drawn.map(function badgeOf(entry) { return entry.badge; }));
+  boxLayer.replaceChildren(...drawn.map(function outlineOf(entry) { return entry.outline; }));
+  positionPins();
+}
+
+// Keeps each outline on its element as the screen scrolls or changes. A note whose element is gone
+// stays where it was saved.
+function positionPins() {
+  for (const { pin, badge, outline } of drawn) {
+    const element = liveElement(pin);
+    const place = element ? boxOf(element) : pin;
+    const away = place.y > 100 || place.y + place.h < 0 || place.x > 100 || place.x + place.w < 0;
+    badge.hidden = away;
+    badge.style.left = Math.min(Math.max(place.x, 0), 100) + '%';
+    badge.style.top = Math.min(Math.max(place.y, 0), 100) + '%';
+    outline.hidden = away || !place.w;
+    Object.assign(outline.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
+  }
+  const showHover = annotating && Boolean(hovered?.isConnected);
+  hoverBox.hidden = !showHover;
+  if (!showHover) return;
+  const place = boxOf(hovered);
+  Object.assign(hoverBox.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
+  document.getElementById('hover-label').textContent = shortName(hovered);
+}
+
+function queuePositions() {
+  if (positionQueued) return;
+  positionQueued = true;
+  requestAnimationFrame(function onFrame() {
+    positionQueued = false;
+    positionPins();
+  });
+}
+
+function makeNoteRow(number, text, place, sent, onClick) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'note-row';
+  row.title = place;
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = number;
+  badge.dataset.sent = String(sent);
+  const body = document.createElement('span');
+  body.className = 'note-body';
+  const textLine = document.createElement('span');
+  textLine.className = 'note-text';
+  textLine.textContent = text;
+  const placeLine = document.createElement('span');
+  placeLine.className = 'note-where';
+  placeLine.textContent = place + (sent ? ' · sent' : '');
+  body.append(textLine, placeLine);
+  if (number) row.append(badge);
+  row.append(body);
+  row.addEventListener('click', onClick);
+  return row;
+}
+
+function renderNotes() {
+  const rows = notes.pins.map(function makePinRow(pin) {
+    return makeNoteRow(String(pinNumber(pin)), pin.text, where(pin), pin.sent, function onRow() { jumpTo(pin); });
+  });
+  if (notes.general) {
+    rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
+  }
+  notesList.replaceChildren(...rows);
+  renderCopyButton();
+  generalButton.hidden = Boolean(notes.general);
+  notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press N, then click a component to note it.';
+  notesHint.hidden = rows.length > 0 && !annotating;
+  document.body.dataset.notes = String(rows.length > 0);
+  renderPins();
+  fit();
+}
+
+function renderCopyButton() {
+  const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
+  copyButton.querySelector('.label').textContent = inbox ? 'Send to agent' : 'Copy for agent';
+  document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
+  copyButton.title = 'Key C. ' + (inbox ? 'Your agent is waiting for notes.' : 'Copies the notes to paste into your agent.') + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+}
+
+// Sorts pins by variant, screen and device in tab order, then by pin number.
+function byPlace(a, b) {
+  const labels = groups.flatMap(function labelsOf(group) { return group.screens.map(function labelOf(screen) { return screen.label; }); });
+  const rank = function rank(pin) { const index = labels.indexOf(pin.label); return index < 0 ? labels.length : index; };
+  const devices = Object.keys(DEVICE_SIZES);
+  return rank(a) - rank(b) || a.label.localeCompare(b.label) || devices.indexOf(a.device) - devices.indexOf(b.device) || notes.pins.indexOf(a) - notes.pins.indexOf(b);
+}
+
+function nextStep() {
+  const tail = ' In your reply, say what you changed for each note.';
+  if (ROUND === 'concepts') {
+    return 'Next: use the design-loop skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in round-1.' + tail;
+  }
+  const number = /^round-(\d+)$/.exec(ROUND)?.[1];
+  const next = number ? 'round-' + (Number(number) + 1) : 'the next round';
+  return 'Next: use the design-loop skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + (number ? next + '/' : 'a new round folder') + ', apply every note above there, log each note in brief.md, then build and check ' + next + '.' + tail;
+}
+
+// One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
+function agentMessage(picked) {
+  const lines = ['Design notes from the design-loop studio.', '', 'Screen folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+  if (picked.general) lines.push('', '## General note', '', picked.general.text);
+  let variant = null;
+  let label = null;
+  let device = null;
+  for (const pin of picked.pins.slice().sort(byPlace)) {
+    const parts = splitLabel(pin.label);
+    if (parts.name !== variant) {
+      variant = parts.name;
+      label = null;
+      lines.push('', '## Variant ' + variant);
+    }
+    if (pin.label !== label) {
+      label = pin.label;
+      device = null;
+      lines.push('', '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+    }
+    if (pin.device !== device) {
+      device = pin.device;
+      lines.push('', DEVICE_NAMES[device] + ', ' + DEVICE_SIZES[device].join(' × ') + ':');
+    }
+    lines.push('- Pin ' + pinNumber(pin) + ': ' + pin.text.replace(/\n/g, '\n  '));
+    if (pin.target) lines.push('  Element: ' + describeTarget(pin.target));
+    if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
+    lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
+  }
+  lines.push('', nextStep());
+  return lines.join('\n') + '\n';
+}
+
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  catch {}
+  // Some browsers give file:// pages no clipboard API. The old copy command still works after a click or key.
+  const scratch = document.createElement('textarea');
+  scratch.value = text;
+  scratch.style.position = 'fixed';
+  scratch.style.opacity = '0';
+  document.body.append(scratch);
+  scratch.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); }
+  catch {}
+  scratch.remove();
+  return copied;
+}
+
+async function postToAgent(text) {
+  const { port, token } = inbox;
+  spentToken = token;
+  inbox = null;
+  try {
+    const response = await fetch('http://127.0.0.1:' + port + '/notes?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text });
+    return response.ok;
+  }
+  catch {
+    return false;
+  }
+}
+
+// Sends the notes not sent yet to the agent's inbox.mjs, or copies them when none waits. When every
+// note was sent, it sends or copies all of them again.
+async function sendNotes() {
+  closeNote(true);
+  const fresh = { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
+  const isFresh = Boolean(fresh.general || fresh.pins.length);
+  const picked = isFresh ? fresh : notes;
+  const count = picked.pins.length + (picked.general ? 1 : 0);
+  if (!count) {
+    showToast('No notes yet. Press N, then click a component.');
+    return;
+  }
+  const text = agentMessage(picked);
+  const waited = Boolean(inbox);
+  const sent = waited && await postToAgent(text);
+  const copied = !sent && await writeClipboard(text);
+  for (const pin of picked.pins) pin.sent = true;
+  if (picked.general) picked.general.sent = true;
+  saveNotes();
+  const amount = count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again');
+  if (sent) showToast('Sent ' + amount + ' to your agent.');
+  else if (copied) showToast((waited ? 'Your agent was not listening. ' : '') + 'Copied ' + amount + '. Paste into your agent.');
+  if (sent || copied) return;
+  copyText.value = text;
+  copyDialog.hidden = false;
+  copyText.focus();
+  copyText.select();
+}
+
+function closeCopyDialog() {
+  copyText.blur();
+  copyDialog.hidden = true;
+  followPendingRound();
+}
+
+function closeTopLayer() {
+  if (!copyDialog.hidden) closeCopyDialog();
+  else if (!help.hidden) toggleHelp(false);
+  else if (editor) closeNote(false);
+  else if (annotating) setAnnotating(false);
+  else return false;
+  return true;
+}
+
+// Takes a KeyboardEvent or { key, code }. Returns true when the key did something.
+function onKey(event) {
+  const key = String(event.key);
+  if (key === 'Escape') return closeTopLayer();
+  if (!copyDialog.hidden) return false;
+  if (key === '?') { toggleHelp(); return true; }
+  if (key.toLowerCase() === 'n') { setAnnotating(!annotating); return true; }
+  if (key.toLowerCase() === 'c') { sendNotes(); return true; }
+  // Digits by key position, so 1 2 3 work on AZERTY without Shift.
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
+  if (digit && groups[digit - 1]) { show(digit - 1, currentScreen); return true; }
+  const device = DEVICE_KEYS[key.toLowerCase()];
+  if (device) { setDevice(device); return true; }
+  if (key === 'ArrowLeft' || key === 'ArrowRight') { stepRound(key === 'ArrowLeft' ? -1 : 1); return true; }
+  if (key === 'ArrowUp' || key === 'ArrowDown') { stepScreen(key === 'ArrowUp' ? -1 : 1); return true; }
+  return false;
+}
+
+function isTyping(target) {
+  return Boolean(target && (target.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.readOnly)));
+}
+
+// rounds.js sits next to the round files; round.mjs rewrites it after every build.
+window.designLabRounds = function onRounds(manifest) {
+  const build = manifest.latest + '@' + manifest.built;
+  if (seenBuild === null) seenBuild = build;
+  if (build !== seenBuild) {
+    if (editor || !copyDialog.hidden) pendingRound = manifest.latest;
+    else goToRound(manifest.latest);
+    return;
+  }
+  rounds = manifest.rounds;
+  const here = rounds.find(function isHere(round) { return round.file === HERE; });
+  live.textContent = here ? 'Live · built ' + new Date(here.built).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live';
+  const firstLoad = document.body.dataset.live !== 'true';
+  document.body.dataset.live = 'true';
+  document.getElementById('round-control').hidden = rounds.length < 2;
+  roundBar.replaceChildren(...rounds.map(function makeRoundTab(round) {
+    const button = makeTab(roundLabel(round.file), '', function onClick() { goToRound(round.file); });
+    button.setAttribute('aria-pressed', String(round.file === HERE));
+    button.dataset.latest = String(round.file === manifest.latest);
+    button.title = round.file === manifest.latest ? 'Latest round' : '';
+    return button;
+  }));
+  if (firstLoad) fit();
+};
+
+// inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes.
+window.designLabInbox = function onInbox(info) {
+  const waiting = info && info.token !== spentToken ? info : null;
+  if (waiting?.token === inbox?.token) return;
+  inbox = waiting;
+  renderCopyButton();
+  fit();
+};
+
+function loadScript(file, onDone) {
+  const script = document.createElement('script');
+  script.src = file + '?t=' + Date.now();
+  script.onload = script.onerror = function onLoaded(event) {
+    script.remove();
+    onDone(event.type === 'load');
+  };
+  document.head.append(script);
+}
+
+function poll(everLoaded) {
+  loadScript('inbox.js', function onInboxScript(loaded) {
+    if (!loaded) window.designLabInbox(null);
+  });
+  loadScript('rounds.js', function onRoundsScript(loaded) {
+    if (!loaded) document.body.dataset.live = 'false';
+    if (loaded || everLoaded) setTimeout(poll, POLL_MS, everLoaded || loaded);
+  });
+}
+
+// The screen is a srcdoc frame of this page, so the viewer can hear its keys and clicks itself.
+// A lab's forwarded design-lab:key message is the fallback for keys; for clicks, the pin layer is.
+frame.addEventListener('load', function onFrameLoad() {
+  try {
+    const screenWindow = frame.contentWindow;
+    screenWindow.addEventListener('keydown', function onScreenKey(event) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      if (onKey(event)) event.preventDefault();
+    });
+    // In annotate mode a click selects an element and never reaches the screen. Scroll still works.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+      screenWindow.addEventListener(type, function onScreenPointer(event) {
+        if (!annotating) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (type === 'click') selectElement(pickable(event.target), event.clientX / screenWindow.innerWidth, event.clientY / screenWindow.innerHeight);
+      }, true);
+    }
+    screenWindow.addEventListener('pointermove', function onScreenHover(event) {
+      if (!annotating || pickable(event.target) === hovered) return;
+      hovered = pickable(event.target);
+      queuePositions();
+    }, true);
+    screenWindow.document.documentElement.addEventListener('mouseleave', function onScreenLeave() {
+      hovered = null;
+      queuePositions();
+    });
+    screenWindow.addEventListener('scroll', queuePositions, { capture: true, passive: true });
+    screenWindow.addEventListener('resize', queuePositions);
+    new screenWindow.MutationObserver(queuePositions).observe(screenWindow.document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const cursor = screenWindow.document.createElement('style');
+    cursor.textContent = 'html[data-design-annotate] * { cursor: crosshair !important; }';
+    screenWindow.document.head.append(cursor);
+    screenWindow.document.documentElement.toggleAttribute('data-design-annotate', annotating);
+    listensInScreen = true;
+  }
+  catch {
+    listensInScreen = false;
+  }
+  document.body.dataset.screenAccess = String(listensInScreen);
+});
+
+pinLayer.addEventListener('click', function onPinLayerClick(event) {
+  if (!annotating || event.target !== pinLayer) return;
+  const box = pinLayer.getBoundingClientRect();
+  selectElement(null, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+});
+
+window.addEventListener('message', function onMessage(event) {
+  if (event.source !== frame.contentWindow || !event.data) return;
+  if (event.data.type === 'design-lab:ready') {
+    groups = groupLabels(event.data.variants);
+    document.body.dataset.screens = String(event.data.variants.some(function hasScreen(label) { return label.includes(SCREEN_SEPARATOR); }));
+    variantBar.replaceChildren(...groups.map(function makeVariantTab(group, index) {
+      const button = makeTab(group.name, index < 9 ? String(index + 1) : '', function onClick() { show(index, currentScreen); }, group.screens.length > 1 ? group.screens.length : 0);
+      button.dataset.index = String(index);
+      button.dataset.label = group.name;
+      return button;
+    }));
+    show(Math.min(currentGroup, groups.length - 1), currentScreen);
+    fit();
+    document.body.dataset.ready = 'true';
+  }
+  if (event.data.type === 'design-lab:key' && !listensInScreen) onKey(event.data);
+});
+
+document.querySelector('[data-design-devices]').addEventListener('click', function onDevice(event) {
+  const device = event.target.closest('button')?.dataset.device;
+  if (device) setDevice(device);
+});
+
+annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
+copyButton.addEventListener('click', function onCopyButton() { sendNotes(); });
+generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
+noteBox.addEventListener('submit', function onNoteSubmit(event) {
+  event.preventDefault();
+  closeNote(true);
+});
+document.getElementById('note-cancel').addEventListener('click', function onNoteCancel() { closeNote(false); });
+noteDelete.addEventListener('click', deleteNote);
+noteText.addEventListener('keydown', function onNoteKey(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeNote(false);
+  }
+  else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    closeNote(true);
+  }
+});
+document.getElementById('copy-close').addEventListener('click', closeCopyDialog);
+copyDialog.addEventListener('click', function onCopyBackdrop(event) { if (event.target === copyDialog) closeCopyDialog(); });
+document.getElementById('help-button').addEventListener('click', function onHelpButton() { toggleHelp(); });
+help.addEventListener('click', function onHelpBackdrop(event) { if (event.target === help) toggleHelp(false); });
+
+window.addEventListener('keydown', function onKeydown(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+  if (onKey(event)) event.preventDefault();
+});
+
+window.addEventListener('resize', fit);
+// A reload while a note is open keeps what was typed.
+window.addEventListener('pagehide', function onPageHide() { if (editor) commitNote(); });
+
+// verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
+if (!navigator.webdriver) poll(false);

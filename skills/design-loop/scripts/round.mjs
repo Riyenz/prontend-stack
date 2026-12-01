@@ -78,7 +78,11 @@ if (leftovers.length) {
 
 const title = `${basename(designDir)} · ${round}`
 const folder = relative(repoDir, designDir).split(sep).join('/')
-const viewer = readFileSync(new URL('./viewer.html', import.meta.url), 'utf8')
+// The studio is viewer.html with viewer.css and viewer.js packed in, then this round's screen.
+const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
+const viewer = studioFile('viewer.html')
+  .replace('__STYLE__', () => studioFile('viewer.css'))
+  .replace('__SCRIPT__', () => studioFile('viewer.js'))
   .replaceAll('__TITLE__', title.replace(/[<>&"]/g, ''))
   .replaceAll('__NAME__', basename(designDir).replace(/[<>&"]/g, ''))
   .replace('__FOLDER__', () => JSON.stringify(folder).replace(/</g, '\\u003c'))

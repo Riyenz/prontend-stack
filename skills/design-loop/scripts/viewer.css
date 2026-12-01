@@ -1,0 +1,119 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; background: #e5e7eb; font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+
+/* Top bar: the screen's name and its rounds (left and right keys) on the left, notes and the device on the right. */
+.topbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 48px; padding: 6px 12px; background: #0f172a; color: #e2e8f0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live { display: none; align-items: center; gap: 6px; color: #94a3b8; font-size: 12px; white-space: nowrap; }
+.live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+body[data-live="true"] .live { display: inline-flex; }
+.topbar .notes-control { margin-left: auto; }
+
+/* Workspace: the panel on the left, the screen beside it. */
+.workspace { display: flex; flex: 1; min-height: 0; }
+.panel { display: flex; flex: none; flex-direction: column; gap: 22px; width: 224px; padding: 16px 12px; overflow-y: auto; background: #0f172a; color: #e2e8f0; }
+
+.control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.control[hidden] { display: none; }
+.panel .control { flex-direction: column; align-items: stretch; }
+body:not([data-screens="true"]) .screens-control { display: none; }
+.caption { display: flex; align-items: center; gap: 8px; color: #94a3b8; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.panel .caption { justify-content: space-between; padding: 0 2px; }
+.keys { display: flex; align-items: center; gap: 3px; }
+.detail { color: #94a3b8; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.group { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.08); }
+.panel .group { flex-direction: column; flex-wrap: nowrap; }
+.group button, .help-button { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; border: 0; border-radius: 6px; padding: 7px 10px; background: transparent; color: #cbd5e1; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.group button:hover, .help-button:hover { background: rgba(255,255,255,0.1); }
+.group button[aria-pressed="true"] { background: #fff; color: #0f172a; }
+.group button[data-latest="true"] .label::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: #22c55e; vertical-align: 2px; }
+.label { overflow: hidden; text-overflow: ellipsis; }
+.meta { display: flex; align-items: center; gap: 6px; flex: none; }
+.count { color: #94a3b8; font-size: 11px; font-weight: 600; }
+.group button[aria-pressed="true"] .count { color: #475569; }
+.help-button { background: rgba(255,255,255,0.08); }
+.panel .help-button { margin-top: auto; flex: none; }
+
+kbd { min-width: 16px; padding: 2px 4px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; color: #94a3b8; font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; text-transform: uppercase; }
+.group button[aria-pressed="true"] kbd { border-color: #cbd5e1; color: #475569; }
+
+.stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.device-wrap { position: relative; flex: none; }
+.device { overflow: hidden; background: #fff; }
+.device iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
+body[data-device="desktop"] .device { border-radius: 10px; box-shadow: 0 0 0 1px rgba(15,23,42,0.16); }
+body[data-device="tablet"] .device { border-radius: 20px; box-shadow: 0 0 0 12px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
+body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
+
+/* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
+   selects; each note outlines its element and carries a numbered pin on its corner. */
+body[data-annotate="true"] .device { outline: 2px solid #c2410c; outline-offset: 4px; }
+body[data-annotate="true"][data-device="tablet"] .device { outline-offset: 16px; }
+body[data-annotate="true"][data-device="phone"] .device { outline-offset: 14px; }
+.pins { position: absolute; inset: 0; pointer-events: none; }
+body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-events: auto; cursor: crosshair; }
+.pin, .badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; padding: 0; background: #c2410c; color: #fff; font: 700 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.pin { position: absolute; transform: translate(-75%, -75%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.45); }
+.pin[data-sent="true"], .badge[data-sent="true"] { background: #475569; }
+.pin[data-active="true"] { outline: 2px solid #0f172a; outline-offset: 1px; }
+.boxes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pin-box, .hover-box { position: absolute; border-radius: 3px; }
+.pin-box { border: 2px solid #c2410c; }
+.pin-box[data-sent="true"] { border-color: #475569; }
+.pin-box[data-active="true"] { background: rgba(194,65,12,0.08); }
+.hover-box { border: 2px dashed #c2410c; }
+.hover-label { position: absolute; top: 0; left: 0; padding: 3px 6px; border-radius: 0 0 4px 0; background: #c2410c; color: #fff; font: 600 11px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif; white-space: nowrap; }
+.pin[hidden], .pin-box[hidden], .hover-box[hidden] { display: none; }
+.note-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 8px; }
+.note-crumbs[hidden] { display: none; }
+.crumb { border: 0; border-radius: 4px; padding: 4px 6px; background: rgba(255,255,255,0.08); color: #cbd5e1; font: 500 11px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif; cursor: pointer; }
+.crumb:hover { background: rgba(255,255,255,0.16); }
+.crumb[aria-pressed="true"] { background: #fff; color: #0f172a; }
+
+/* Notes list, in the panel. */
+.notes-hint { margin: 0; padding: 0 2px; color: #94a3b8; font-size: 12px; font-weight: 500; line-height: 1.45; white-space: normal; }
+.notes-hint[hidden] { display: none; }
+.notes-list { display: flex; flex-direction: column; gap: 2px; }
+.notes-list:empty { display: none; }
+.note-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; border: 0; border-radius: 6px; padding: 7px 6px; background: transparent; color: #e2e8f0; font: inherit; text-align: left; cursor: pointer; }
+.note-row:hover { background: rgba(255,255,255,0.1); }
+.note-body { grid-column: 2; min-width: 0; }
+.note-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; overflow-wrap: anywhere; }
+.note-where { display: block; margin-top: 2px; color: #94a3b8; font-size: 11px; line-height: 1.35; }
+.text-button { align-self: flex-start; border: 0; padding: 4px 2px; background: none; color: #cbd5e1; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.text-button[hidden] { display: none; }
+
+/* The note box opens beside its pin, or beside the general note button. */
+.note-box { position: fixed; z-index: 10; width: 300px; padding: 12px; border-radius: 10px; background: #0f172a; color: #e2e8f0; box-shadow: 0 12px 32px rgba(15,23,42,0.35); }
+.note-box[hidden] { display: none; }
+.note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-weight: 600; line-height: 1.3; }
+.note-target { margin: 0 0 8px; color: #94a3b8; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.note-target[hidden] { display: none; }
+.note-box textarea, .copy-dialog textarea { display: block; width: 100%; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 8px; background: #1e293b; color: #f1f5f9; font: 400 13px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; resize: vertical; }
+.note-box textarea:focus, .copy-dialog textarea:focus { outline: 2px solid #94a3b8; outline-offset: 1px; }
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.button { border: 0; border-radius: 6px; padding: 7px 12px; background: rgba(255,255,255,0.1); color: #e2e8f0; font: inherit; cursor: pointer; }
+.button:hover { background: rgba(255,255,255,0.16); }
+.button.primary { background: #fff; color: #0f172a; }
+.button.primary:hover { background: #e2e8f0; }
+.button.end { margin-left: auto; background: none; }
+.button[hidden] { display: none; }
+.note-keys { margin: 8px 0 0; color: #94a3b8; font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border-radius: 8px; background: #0f172a; color: #f8fafc; line-height: 1.4; box-shadow: 0 8px 24px rgba(15,23,42,0.3); }
+.toast[hidden] { display: none; }
+
+.overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,0.45); }
+.overlay[hidden] { display: none; }
+.dialog { width: min(380px, 100%); padding: 20px; border-radius: 12px; background: #0f172a; color: #e2e8f0; box-shadow: 0 20px 50px rgba(15,23,42,0.4); }
+.dialog h2 { margin: 0 0 16px; font-size: 14px; font-weight: 600; }
+.dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; margin: 0; align-items: center; }
+.dialog dt { display: flex; gap: 4px; }
+.dialog dd { margin: 0; color: #cbd5e1; line-height: 1.3; }
+.dialog kbd { padding: 3px 6px; }
+.copy-dialog { width: min(640px, 100%); }
+.copy-dialog p { margin: 0 0 12px; color: #cbd5e1; line-height: 1.45; }
+.copy-dialog textarea { height: min(360px, 50vh); font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
