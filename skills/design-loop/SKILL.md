@@ -6,8 +6,8 @@ description: Design a screen with the user before anyone builds it - learn who u
 # Design loop
 
 The user reviews designs as files, never as a running app. Each round is one HTML file that
-opens in Design Studio, this skill's studio. Its top bar holds the screen and its round on the
-left, and Desktop/Tablet/Phone and the zoom in the middle. A left panel holds the rounds, the
+opens in Design Studio, this skill's studio. Its top bar holds the screen and its rounds, by
+title, on the left, and Desktop/Tablet/Phone and the zoom in the middle. A left panel holds the
 variants, the screens of a variant when it has several, and the round's notes with Annotate
 above them and Send to agent below. The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
@@ -93,7 +93,7 @@ round against the brief.
 `round-1/` holds 3 variants of the chosen concept that differ in hierarchy, density or emphasis.
 Build, check, open. For each round, write one line in `brief.md` before you build it, as
 `- round-2: <what the user said, what changed>` (`- concepts: ...` for the concepts). The
-studio's Rounds list shows that line under the round, so keep it to one line. Copy the chosen
+studio shows that line when the user points at the round's title, so keep it to one line. Copy the chosen
 round to the next folder, apply the feedback, and repeat until the user says final. When the user picks one variant, the next round can hold just that
 variant and its states. Feedback comes as chat, as studio notes, or both.
 
@@ -115,11 +115,11 @@ folder for that text, hook or path.
 5. In the reply, give the pin number and the change for each note. Name each note you did not
    apply, and say why.
 
-The user can open any older round from the studio's Rounds list and go back to it. Then the
-message has a `Go back:` line, and the Next line names the round to copy: the older round, not
-the latest, into the round after the newest (round-1 to round-4 when round-3 exists). It may
-hold no notes at all. Keep the rounds after it; the user can still open them. Log the go-back in
-`brief.md` as that new round's line.
+The user can open any older round from the round titles in the studio's top bar and go back to
+it. Then the message has a `Go back:` line, and the Next line names the round to copy: the older
+round, not the latest, into the round after the newest (round-1 to round-4 when round-3 exists).
+It may hold no notes at all. Keep the rounds after it; the user can still open them. Log the
+go-back in `brief.md` as that new round's line.
 
 The notes stay in the user's browser, saved per round, so always build the changes as a new
 round. A rebuild of the same round keeps its old pins, which can then point at moved elements.

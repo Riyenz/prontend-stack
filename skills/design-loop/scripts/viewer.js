@@ -244,7 +244,6 @@ function saveNotes() {
   try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
   catch { showToast('This browser does not keep notes for this file. Copy them before you close the tab.'); }
   renderNotes();
-  if (rounds.length) renderRounds();
 }
 
 function setAnnotating(on) {
@@ -799,55 +798,22 @@ function nextRoundName() {
   return 'round-' + ((numbers.length ? Math.max(...numbers) : 0) + 1);
 }
 
-function noteCount(file) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(notesKey(file)));
-    return (saved?.pins?.length ?? 0) + (saved?.general ? 1 : 0);
-  }
-  catch {
-    return 0;
-  }
-}
-
-function builtAt(time) {
-  const date = new Date(time);
-  const today = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-// The Rounds list, newest first, and the strip that says when this round is an older one.
+// The rounds as titles in the top bar, oldest first, and the strip that says when this round is an older one.
 function renderRounds() {
-  document.getElementById('rounds-panel').hidden = !rounds.length;
-  document.getElementById('history').replaceChildren(...rounds.slice().reverse().map(function makeRoundRow(round) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'round-row';
-    row.setAttribute('aria-pressed', String(round.file === HERE));
-    const top = document.createElement('span');
-    top.className = 'round-top';
-    const name = document.createElement('span');
-    name.textContent = roundLabel(round.file);
-    const time = document.createElement('span');
-    time.className = 'detail';
-    time.textContent = builtAt(round.built);
-    top.append(name, time);
-    const summary = document.createElement('span');
-    summary.className = 'round-summary';
-    summary.textContent = round.summary ?? '';
-    const meta = document.createElement('span');
-    meta.className = 'round-meta';
-    const count = noteCount(round.file);
-    meta.textContent = [round.file === newestRound() ? 'Latest' : '', count ? count + (count === 1 ? ' note' : ' notes') : ''].filter(Boolean).join(' · ');
-    row.append(top, summary, meta);
-    row.addEventListener('click', function onRoundRow() { if (round.file !== HERE) goToRound(round.file); });
-    return row;
+  const tabs = document.getElementById('rounds');
+  tabs.hidden = rounds.length < 2;
+  document.body.dataset.rounds = String(!tabs.hidden);
+  tabs.replaceChildren(...rounds.map(function makeRoundTab(round) {
+    const tab = makeTab(roundLabel(round.file), '', function onRoundTab() { if (round.file !== HERE) goToRound(round.file); });
+    tab.setAttribute('aria-pressed', String(round.file === HERE));
+    tab.title = round.summary ?? '';
+    return tab;
   }));
   const strip = document.getElementById('older-strip');
-  const wasHidden = strip.hidden;
   strip.hidden = !isOlderRound();
   document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + ', an older round. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
   document.getElementById('continue-here').textContent = 'Continue from ' + roundLabel(HERE);
-  if (wasHidden !== strip.hidden) fit();
+  fit();
 }
 
 // inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes.
