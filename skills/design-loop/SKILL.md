@@ -6,7 +6,7 @@ description: Design a screen with the user before anyone builds it - learn who u
 # Design loop
 
 The user reviews designs as files, never as a running app. Each round is one HTML file that
-opens in Proof, this skill's studio. Its top bar holds the screen and its rounds on the left,
+opens in Design Studio, this skill's studio. Its top bar holds the screen and its rounds on the left,
 Desktop/Tablet/Phone and the zoom in the middle, and Annotate and Send to agent on the right.
 A left panel holds the variants, the screens of a variant when it has several, and the round's
 notes. The real screen, built from the repo's own components with demo data, fills the rest at
