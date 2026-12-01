@@ -14,7 +14,8 @@ __STYLE__
   <div class="topbar-start">
     <span class="brand" title="Design Studio, the design-loop studio"><svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v17M1.5 10h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="2.2" class="brand-dot"/></svg><span class="brand-name">Design Studio</span></span>
     <span class="screen-name" title="Screen folder">__NAME__</span>
-    <div class="segmented rounds" id="round-control" hidden><div class="segmented-items" id="rounds" title="Keys ← →"></div></div>
+    <span class="crumb-sep" aria-hidden="true">/</span>
+    <span class="round-name" id="round-name"></span>
     <span class="live" id="live" title="This tab moves to each new round by itself">Live</span>
   </div>
   <div class="topbar-center">
@@ -32,8 +33,17 @@ __STYLE__
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
   </div>
 </header>
+<div class="older-strip" id="older-strip" hidden>
+  <span id="older-text"></span>
+  <button type="button" class="button" id="go-latest">Go to latest</button>
+  <button type="button" class="button primary" id="continue-here">Continue from this round</button>
+</div>
 <div class="workspace">
   <aside class="panel">
+    <section class="panel-section rounds-panel" id="rounds-panel" hidden>
+      <h2 class="section-title">Rounds <span class="keys"><kbd>←</kbd><kbd>→</kbd></span></h2>
+      <div class="history" id="history" data-design-rounds></div>
+    </section>
     <section class="panel-section">
       <h2 class="section-title">Variants</h2>
       <div class="list" id="variants" data-design-variants></div>

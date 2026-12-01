@@ -31,6 +31,11 @@ says whether an agent is waiting. When none is, Send puts the notes on the clipb
 message, and you paste them into Claude Code or any other coding agent. Either way the agent applies each note in the next round, and your tab
 moves to it. Notes stay in your browser, saved per round, so a reload keeps them.
 
+The Rounds list on the left holds every iteration, newest first: the concepts and each round,
+with when it was built, what changed and how many notes it got. Open any of them to look back.
+To go back to one, open it and click Continue from that round: the agent builds the next round
+from it, and the rounds after it stay in the list.
+
 ```
 1 Understand → 2 Requirements → 3 Concepts → you pick
 → 4 Brief → 5 Variants A/B/C → feedback → next round … → you say "final"

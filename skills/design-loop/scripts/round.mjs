@@ -95,12 +95,22 @@ writeRounds(designDir, basename(htmlFile))
 // asking for a missing file.
 if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
 
+// What changed in each round, from the "- round-2: ..." lines of brief.md, for the studio's Rounds list.
+function roundSummaries(dir) {
+  const brief = join(dir, 'brief.md')
+  const summaries = {}
+  if (!existsSync(brief)) return summaries
+  for (const [, round, text] of readFileSync(brief, 'utf8').matchAll(/^[-*]\s*(concepts|round-\d+):\s*(.+)$/gim)) summaries[round.toLowerCase()] = text.trim()
+  return summaries
+}
+
 // Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
 function writeRounds(dir, latest) {
+  const summaries = roundSummaries(dir)
   const rounds = readdirSync(dir)
     .filter(file => file.endsWith('.html'))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map(file => ({ file, built: Math.round(statSync(join(dir, file)).mtimeMs) }))
+    .map(file => ({ file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '' }))
   const latestBuilt = rounds.find(round => round.file === latest).built
   const temp = join(dir, '.rounds.js.tmp')
   writeFileSync(temp, `designLabRounds(${JSON.stringify({ latest, built: latestBuilt, rounds })})\n`)

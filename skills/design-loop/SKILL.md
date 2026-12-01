@@ -90,9 +90,10 @@ round against the brief.
 ## 5. Variants and rounds
 
 `round-1/` holds 3 variants of the chosen concept that differ in hierarchy, density or emphasis.
-Build, check, open. After each round, write one line in `brief.md`: the round, what the user
-said, what changed. Copy the chosen round to the next folder, apply the feedback, and repeat
-until the user says final. When the user picks one variant, the next round can hold just that
+Build, check, open. For each round, write one line in `brief.md` before you build it, as
+`- round-2: <what the user said, what changed>` (`- concepts: ...` for the concepts). The
+studio's Rounds list shows that line under the round, so keep it to one line. Copy the chosen
+round to the next folder, apply the feedback, and repeat until the user says final. When the user picks one variant, the next round can hold just that
 variant and its states. Feedback comes as chat, as studio notes, or both.
 
 ### Studio notes
@@ -112,6 +113,12 @@ folder for that text, hook or path.
 4. Build and check the new round. The open tab moves to it by itself.
 5. In the reply, give the pin number and the change for each note. Name each note you did not
    apply, and say why.
+
+The user can open any older round from the studio's Rounds list and go back to it. Then the
+message has a `Go back:` line, and the Next line names the round to copy: the older round, not
+the latest, into the round after the newest (round-1 to round-4 when round-3 exists). It may
+hold no notes at all. Keep the rounds after it; the user can still open them. Log the go-back in
+`brief.md` as that new round's line.
 
 The notes stay in the user's browser, saved per round, so always build the changes as a new
 round. A rebuild of the same round keeps its old pins, which can then point at moved elements.

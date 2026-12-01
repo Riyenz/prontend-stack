@@ -12,7 +12,8 @@ const POLL_MS = 1500;
 const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
 const ROUND = HERE.replace(/\.html$/, '');
 // Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
-const NOTES_KEY = 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + HERE;
+const notesKey = function notesKey(file) { return 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + file; };
+const NOTES_KEY = notesKey(HERE);
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const frame = document.getElementById('screen');
 const stage = document.getElementById('stage');
@@ -23,7 +24,6 @@ const hoverBox = document.getElementById('hover-box');
 const crumbs = document.getElementById('note-crumbs');
 const variantBar = document.getElementById('variants');
 const screenBar = document.getElementById('screens');
-const roundBar = document.getElementById('rounds');
 const live = document.getElementById('live');
 const help = document.getElementById('help');
 const annotateButton = document.getElementById('annotate-button');
@@ -42,7 +42,9 @@ const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
 let currentScreen = startIndex('s');
+// rounds.js lists every built round, oldest first: { file, built, summary }.
 let rounds = [];
+let renderedRounds = '';
 let seenBuild = null;
 let listensInScreen = false;
 // Each pin is { label, device, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's box
@@ -70,6 +72,7 @@ frame.srcdoc = SCREEN;
 setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
 setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
+document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
 
 function startIndex(name) {
@@ -241,6 +244,7 @@ function saveNotes() {
   try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
   catch { showToast('This browser does not keep notes for this file. Copy them before you close the tab.'); }
   renderNotes();
+  if (rounds.length) renderRounds();
 }
 
 function setAnnotating(on) {
@@ -608,19 +612,23 @@ function byPlace(a, b) {
   return rank(a) - rank(b) || a.label.localeCompare(b.label) || devices.indexOf(a.device) - devices.indexOf(b.device) || notes.pins.indexOf(a) - notes.pins.indexOf(b);
 }
 
-function nextStep() {
-  const tail = ' In your reply, say what you changed for each note.';
-  if (ROUND === 'concepts') {
-    return 'Next: use the design-loop skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in round-1.' + tail;
+function nextStep(hasNotes) {
+  const next = nextRoundName();
+  const tail = hasNotes ? ' In your reply, say what you changed for each note.' : '';
+  if (ROUND === 'concepts' && isOlderRound()) {
+    return 'Next: use the design-loop skill. The user went back to the concepts. Log this in ' + FOLDER + '/brief.md, settle the concept with the user if the notes do not name one, then update the brief and build ' + next + ' from it.' + tail;
   }
-  const number = /^round-(\d+)$/.exec(ROUND)?.[1];
-  const next = number ? 'round-' + (Number(number) + 1) : 'the next round';
-  return 'Next: use the design-loop skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + (number ? next + '/' : 'a new round folder') + ', apply every note above there, log each note in brief.md, then build and check ' + next + '.' + tail;
+  if (ROUND === 'concepts') {
+    return 'Next: use the design-loop skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in ' + next + '.' + tail;
+  }
+  const apply = hasNotes ? 'apply every note above there, log each note in brief.md' : 'log the go-back in brief.md';
+  return 'Next: use the design-loop skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + apply + ', then build and check ' + next + '.' + tail;
 }
 
 // One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
 function agentMessage(picked) {
   const lines = ['Design notes from the design-loop studio.', '', 'Screen folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+  if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
   if (picked.general) lines.push('', '## General note', '', picked.general.text);
   let variant = null;
   let label = null;
@@ -646,7 +654,7 @@ function agentMessage(picked) {
     if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
     lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
   }
-  lines.push('', nextStep());
+  lines.push('', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
   return lines.join('\n') + '\n';
 }
 
@@ -685,13 +693,14 @@ async function postToAgent(text) {
 
 // Sends the notes not sent yet to the agent's inbox.mjs, or copies them when none waits. When every
 // note was sent, it sends or copies all of them again.
-async function sendNotes() {
+// goBack sends even with no notes: it asks the agent to start the next round from this older one.
+async function sendNotes(goBack) {
   closeNote(true);
   const fresh = { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
   const isFresh = Boolean(fresh.general || fresh.pins.length);
-  const picked = isFresh ? fresh : notes;
+  const picked = isFresh || goBack ? fresh : notes;
   const count = picked.pins.length + (picked.general ? 1 : 0);
-  if (!count) {
+  if (!count && !goBack) {
     showToast('No notes yet. Press C, then click a component.');
     return;
   }
@@ -702,9 +711,10 @@ async function sendNotes() {
   for (const pin of picked.pins) pin.sent = true;
   if (picked.general) picked.general.sent = true;
   saveNotes();
-  const amount = count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again');
-  if (sent) showToast('Sent ' + amount + ' to your agent.');
-  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.');
+  const amount = count ? count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
+  const from = count && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '';
+  if (sent) showToast('Sent ' + amount + ' to your agent.' + from);
+  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + from);
   if (sent || copied) return;
   copyText.value = text;
   copyDialog.hidden = false;
@@ -767,18 +777,78 @@ window.designLabRounds = function onRounds(manifest) {
   rounds = manifest.rounds;
   const here = rounds.find(function isHere(round) { return round.file === HERE; });
   live.textContent = here ? 'Live · built ' + new Date(here.built).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live';
-  const firstLoad = document.body.dataset.live !== 'true';
   document.body.dataset.live = 'true';
-  document.getElementById('round-control').hidden = rounds.length < 2;
-  roundBar.replaceChildren(...rounds.map(function makeRoundTab(round) {
-    const button = makeTab(roundLabel(round.file), '', function onClick() { goToRound(round.file); });
-    button.setAttribute('aria-pressed', String(round.file === HERE));
-    button.dataset.latest = String(round.file === manifest.latest);
-    button.title = round.file === manifest.latest ? 'Latest round' : '';
-    return button;
-  }));
-  if (firstLoad) fit();
+  if (JSON.stringify(rounds) === renderedRounds) return;
+  renderedRounds = JSON.stringify(rounds);
+  renderRounds();
 };
+
+function newestRound() {
+  return rounds[rounds.length - 1]?.file ?? HERE;
+}
+
+function isOlderRound() {
+  return newestRound() !== HERE;
+}
+
+// The next round's number comes after the newest, also when the user went back to an older one.
+function nextRoundName() {
+  const numbers = rounds.map(function numberOf(round) { return /^round-(\d+)\.html$/.exec(round.file)?.[1]; }).filter(Boolean).map(Number);
+  const own = /^round-(\d+)$/.exec(ROUND)?.[1];
+  if (own) numbers.push(Number(own));
+  return 'round-' + ((numbers.length ? Math.max(...numbers) : 0) + 1);
+}
+
+function noteCount(file) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(notesKey(file)));
+    return (saved?.pins?.length ?? 0) + (saved?.general ? 1 : 0);
+  }
+  catch {
+    return 0;
+  }
+}
+
+function builtAt(time) {
+  const date = new Date(time);
+  const today = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+// The Rounds list, newest first, and the strip that says when this round is an older one.
+function renderRounds() {
+  document.getElementById('rounds-panel').hidden = !rounds.length;
+  document.getElementById('history').replaceChildren(...rounds.slice().reverse().map(function makeRoundRow(round) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'round-row';
+    row.setAttribute('aria-pressed', String(round.file === HERE));
+    const top = document.createElement('span');
+    top.className = 'round-top';
+    const name = document.createElement('span');
+    name.textContent = roundLabel(round.file);
+    const time = document.createElement('span');
+    time.className = 'detail';
+    time.textContent = builtAt(round.built);
+    top.append(name, time);
+    const summary = document.createElement('span');
+    summary.className = 'round-summary';
+    summary.textContent = round.summary ?? '';
+    const meta = document.createElement('span');
+    meta.className = 'round-meta';
+    const count = noteCount(round.file);
+    meta.textContent = [round.file === newestRound() ? 'Latest' : '', count ? count + (count === 1 ? ' note' : ' notes') : ''].filter(Boolean).join(' · ');
+    row.append(top, summary, meta);
+    row.addEventListener('click', function onRoundRow() { if (round.file !== HERE) goToRound(round.file); });
+    return row;
+  }));
+  const strip = document.getElementById('older-strip');
+  const wasHidden = strip.hidden;
+  strip.hidden = !isOlderRound();
+  document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + ', an older round. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
+  document.getElementById('continue-here').textContent = 'Continue from ' + roundLabel(HERE);
+  if (wasHidden !== strip.hidden) fit();
+}
 
 // inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes.
 window.designLabInbox = function onInbox(info) {
@@ -888,7 +958,9 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
-for (const button of sendButtons) button.addEventListener('click', function onSendButton() { sendNotes(); });
+for (const button of sendButtons) button.addEventListener('click', function onSendButton() { sendNotes(false); });
+document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
+document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
   event.preventDefault();
