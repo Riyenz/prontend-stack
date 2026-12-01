@@ -9,14 +9,14 @@
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body { display: flex; flex-direction: column; background: #e5e7eb; font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; }
 
-  /* Top bar: the screen's name and its rounds (left and right keys) on the left, the device on the right. */
+  /* Top bar: the screen's name and its rounds (left and right keys) on the left, notes and the device on the right. */
   .topbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 48px; padding: 6px 12px; background: #0f172a; color: #e2e8f0; border-bottom: 1px solid rgba(255,255,255,0.06); }
   .title { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .live { display: none; align-items: center; gap: 6px; color: #94a3b8; font-size: 12px; white-space: nowrap; }
-  .live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.2); }
+  .live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
   body[data-live="true"] .live { display: inline-flex; }
-  .topbar .device-control { margin-left: auto; }
+  .topbar .notes-control { margin-left: auto; }
 
   /* Workspace: the panel sits left or under the top bar, whichever leaves the bigger screen. */
   .workspace { display: flex; flex: 1; min-height: 0; }
@@ -29,12 +29,14 @@
   .control { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .control[hidden] { display: none; }
   body[data-layout="side"] .panel .control { flex-direction: column; align-items: stretch; }
-  body[data-layout="top"] .screens-control { order: 10; flex-basis: calc(100% + 24px); margin: 0 -12px -6px; padding: 6px 12px; background: #1e293b; border-top: 1px solid rgba(255,255,255,0.06); }
+  body[data-layout="top"] .screens-control, body[data-layout="top"] .notes-panel { flex-basis: calc(100% + 24px); margin: 0 -12px -6px; padding: 6px 12px; background: #1e293b; border-top: 1px solid rgba(255,255,255,0.06); }
+  body[data-layout="top"] .screens-control { order: 10; }
+  body[data-layout="top"] .notes-panel { order: 11; }
   body:not([data-screens="true"]) .screens-control { display: none; }
-  .caption { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+  .caption { display: flex; align-items: center; gap: 8px; color: #94a3b8; font-size: 12px; font-weight: 600; white-space: nowrap; }
   body[data-layout="side"] .panel .caption { justify-content: space-between; padding: 0 2px; }
   .keys { display: flex; align-items: center; gap: 3px; }
-  .note { color: #94a3b8; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+  .detail { color: #94a3b8; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
   .group { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.08); }
   body[data-layout="side"] .panel .group { flex-direction: column; flex-wrap: nowrap; }
@@ -44,29 +46,86 @@
   .group button[data-latest="true"] .label::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: #22c55e; vertical-align: 2px; }
   .label { overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 6px; flex: none; }
-  .count { color: #64748b; font-size: 10px; font-weight: 600; }
-  .group button[aria-pressed="true"] .count { color: #94a3b8; }
+  .count { color: #94a3b8; font-size: 11px; font-weight: 600; }
+  .group button[aria-pressed="true"] .count { color: #475569; }
   .help-button { background: rgba(255,255,255,0.08); }
   body[data-layout="side"] .panel .help-button { margin-top: auto; flex: none; }
 
-  kbd { min-width: 16px; padding: 2px 4px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; color: #94a3b8; font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; text-align: center; text-transform: uppercase; }
-  .group button[aria-pressed="true"] kbd { border-color: #cbd5e1; color: #64748b; }
+  kbd { min-width: 16px; padding: 2px 4px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; color: #94a3b8; font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; text-transform: uppercase; }
+  .group button[aria-pressed="true"] kbd { border-color: #cbd5e1; color: #475569; }
 
   .stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .device { flex: none; overflow: hidden; background: #fff; }
+  .device-wrap { position: relative; flex: none; }
+  .device { overflow: hidden; background: #fff; }
   .device iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
-  body[data-device="desktop"] .device { border-radius: 10px; box-shadow: 0 0 0 1px rgba(15,23,42,0.12), 0 12px 40px rgba(15,23,42,0.18); }
+  body[data-device="desktop"] .device { border-radius: 10px; box-shadow: 0 0 0 1px rgba(15,23,42,0.16); }
   body[data-device="tablet"] .device { border-radius: 20px; box-shadow: 0 0 0 12px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
   body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px #0f172a, 0 20px 50px rgba(15,23,42,0.35); }
 
-  .help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,0.45); }
-  .help[hidden] { display: none; }
-  .help-card { width: min(360px, 100%); padding: 20px; border-radius: 12px; background: #0f172a; color: #e2e8f0; box-shadow: 0 20px 50px rgba(15,23,42,0.4); }
-  .help-card h2 { margin: 0 0 16px; font-size: 14px; font-weight: 600; }
-  .help-card dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; margin: 0; align-items: center; }
-  .help-card dt { display: flex; gap: 4px; }
-  .help-card dd { margin: 0; color: #cbd5e1; line-height: 1.3; }
-  .help-card kbd { font-size: 11px; padding: 3px 6px; }
+  /* Annotate mode: an outline round the screen says a click drops a pin. Pins sit at a percent of the frame. */
+  body[data-annotate="true"] .device { outline: 2px solid #c2410c; outline-offset: 4px; }
+  body[data-annotate="true"][data-device="tablet"] .device { outline-offset: 16px; }
+  body[data-annotate="true"][data-device="phone"] .device { outline-offset: 14px; }
+  .pins { position: absolute; inset: 0; pointer-events: none; }
+  body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-events: auto; cursor: crosshair; }
+  .pin, .badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; padding: 0; background: #c2410c; color: #fff; font: 700 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.45); }
+  .pin[data-sent="true"], .badge[data-sent="true"] { background: #475569; }
+  .pin[data-active="true"] { outline: 2px solid #0f172a; outline-offset: 1px; }
+
+  /* Notes list: in the panel on the left, or one scrolling row under the top bar. */
+  .notes-hint { margin: 0; padding: 0 2px; color: #94a3b8; font-size: 12px; font-weight: 500; line-height: 1.45; white-space: normal; }
+  .notes-hint[hidden] { display: none; }
+  .notes-list { display: flex; flex-direction: column; gap: 2px; }
+  .notes-list:empty { display: none; }
+  .note-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; border: 0; border-radius: 6px; padding: 7px 6px; background: transparent; color: #e2e8f0; font: inherit; text-align: left; cursor: pointer; }
+  .note-row:hover { background: rgba(255,255,255,0.1); }
+  .note-body { grid-column: 2; min-width: 0; }
+  .note-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; overflow-wrap: anywhere; }
+  .note-where { display: block; margin-top: 2px; color: #94a3b8; font-size: 11px; line-height: 1.35; }
+  .text-button { align-self: flex-start; border: 0; padding: 4px 2px; background: none; color: #cbd5e1; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .text-button[hidden] { display: none; }
+  body[data-layout="top"] .notes-panel { overflow-x: auto; }
+  body[data-layout="top"]:not([data-notes="true"]):not([data-annotate="true"]) .notes-panel { display: none; }
+  body[data-layout="top"] .notes-list { flex-direction: row; }
+  body[data-layout="top"] .note-row { width: auto; max-width: 240px; flex: none; align-items: center; }
+  body[data-layout="top"] .note-text { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  body[data-layout="top"] .note-where { display: none; }
+  body[data-layout="top"] .note-row.general { grid-template-columns: minmax(0, 1fr); }
+  body[data-layout="top"] .note-row.general .note-body { grid-column: 1; }
+  body[data-layout="top"] .notes-hint, body[data-layout="top"] .text-button { white-space: nowrap; flex: none; }
+
+  /* The note box opens beside its pin, or beside the general note button. */
+  .note-box { position: fixed; z-index: 10; width: 300px; padding: 12px; border-radius: 10px; background: #0f172a; color: #e2e8f0; box-shadow: 0 12px 32px rgba(15,23,42,0.35); }
+  .note-box[hidden] { display: none; }
+  .note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-weight: 600; line-height: 1.3; }
+  .note-target { margin: 0 0 8px; color: #94a3b8; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  .note-target[hidden] { display: none; }
+  .note-box textarea, .copy-dialog textarea { display: block; width: 100%; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 8px; background: #1e293b; color: #f1f5f9; font: 400 13px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; resize: vertical; }
+  .note-box textarea:focus, .copy-dialog textarea:focus { outline: 2px solid #94a3b8; outline-offset: 1px; }
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .button { border: 0; border-radius: 6px; padding: 7px 12px; background: rgba(255,255,255,0.1); color: #e2e8f0; font: inherit; cursor: pointer; }
+  .button:hover { background: rgba(255,255,255,0.16); }
+  .button.primary { background: #fff; color: #0f172a; }
+  .button.primary:hover { background: #e2e8f0; }
+  .button.end { margin-left: auto; background: none; }
+  .button[hidden] { display: none; }
+  .note-keys { margin: 8px 0 0; color: #94a3b8; font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border-radius: 8px; background: #0f172a; color: #f8fafc; line-height: 1.4; box-shadow: 0 8px 24px rgba(15,23,42,0.3); }
+  .toast[hidden] { display: none; }
+
+  .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,0.45); }
+  .overlay[hidden] { display: none; }
+  .dialog { width: min(380px, 100%); padding: 20px; border-radius: 12px; background: #0f172a; color: #e2e8f0; box-shadow: 0 20px 50px rgba(15,23,42,0.4); }
+  .dialog h2 { margin: 0 0 16px; font-size: 14px; font-weight: 600; }
+  .dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; margin: 0; align-items: center; }
+  .dialog dt { display: flex; gap: 4px; }
+  .dialog dd { margin: 0; color: #cbd5e1; line-height: 1.3; }
+  .dialog kbd { padding: 3px 6px; }
+  .copy-dialog { width: min(640px, 100%); }
+  .copy-dialog p { margin: 0 0 12px; color: #cbd5e1; line-height: 1.45; }
+  .copy-dialog textarea { height: min(360px, 50vh); font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 </style>
 </head>
 <body data-device="desktop" data-layout="side">
@@ -79,8 +138,14 @@
     <div class="caption">Round <span class="keys"><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="group" id="rounds"></div>
   </section>
+  <section class="control notes-control">
+    <div class="group">
+      <button type="button" id="annotate-button" aria-pressed="false" title="Key N"><span class="label">Annotate</span><span class="meta"><kbd>N</kbd></span></button>
+      <button type="button" id="copy-button" title="Key C"><span class="label">Copy for agent</span><span class="meta"><span class="count" id="unsent-count"></span><kbd>C</kbd></span></button>
+    </div>
+  </section>
   <section class="control device-control">
-    <div class="caption">Device <span class="note" id="size"></span></div>
+    <div class="caption">Device <span class="detail" id="size"></span></div>
     <div class="group" id="devices" data-design-devices>
       <button type="button" data-device="desktop" aria-pressed="true" title="Key D"><span class="label">Desktop</span><span class="meta"><kbd>D</kbd></span></button>
       <button type="button" data-device="tablet" aria-pressed="false" title="Key T"><span class="label">Tablet</span><span class="meta"><kbd>T</kbd></span></button>
@@ -95,42 +160,96 @@
       <div class="group" id="variants" data-design-variants></div>
     </section>
     <section class="control screens-control">
-      <div class="caption">Screen <span class="keys"><span class="note" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+      <div class="caption">Screen <span class="keys"><span class="detail" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></div>
       <div class="group" id="screens" data-design-screens></div>
+    </section>
+    <section class="control notes-panel" id="notes-panel">
+      <div class="caption">Notes</div>
+      <p class="notes-hint" id="notes-hint"></p>
+      <div class="notes-list" id="notes-list" data-design-notes></div>
+      <button type="button" class="text-button" id="general-button">Add general note</button>
     </section>
     <button type="button" class="help-button" id="help-button" title="Shortcuts (?)" aria-label="Shortcuts"><span class="label">Shortcuts</span><kbd>?</kbd></button>
   </aside>
-  <main class="stage" id="stage"><div class="device" id="device"><iframe id="screen" title="Design"></iframe></div></main>
+  <main class="stage" id="stage">
+    <div class="device-wrap">
+      <div class="device" id="device"><iframe id="screen" title="Design"></iframe></div>
+      <div class="pins" id="pins"></div>
+    </div>
+  </main>
 </div>
-<div class="help" id="help" hidden>
-  <div class="help-card" role="dialog" aria-label="Shortcuts">
+<form class="note-box" id="note-box" hidden>
+  <div class="note-head"><span id="note-title"></span><span class="detail" id="note-where"></span></div>
+  <p class="note-target" id="note-target"></p>
+  <textarea id="note-text" rows="3" placeholder="What should change here?" aria-label="Note"></textarea>
+  <div class="actions">
+    <button type="submit" class="button primary">Save note</button>
+    <button type="button" class="button" id="note-cancel">Cancel</button>
+    <button type="button" class="button end" id="note-delete">Delete</button>
+  </div>
+  <p class="note-keys">Enter saves, Shift+Enter adds a line, Esc cancels.</p>
+</form>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="overlay" id="help" hidden>
+  <div class="dialog" role="dialog" aria-label="Shortcuts">
     <h2>Shortcuts</h2>
     <dl>
       <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Previous or next round</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a concept or variant, on the same screen</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>
+      <dt><kbd>N</kbd></dt><dd>Annotate: click the screen to pin a note</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
+      <dt><kbd>C</kbd></dt><dd>Copy new notes for your coding agent</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>
     </dl>
   </div>
 </div>
+<div class="overlay" id="copy-dialog" hidden>
+  <div class="dialog copy-dialog" role="dialog" aria-label="Copy for agent">
+    <h2>Copy these notes into your agent</h2>
+    <p>The browser blocked the clipboard for this file. The text below is selected: press ⌘C or Ctrl+C, then paste it into your coding agent.</p>
+    <textarea id="copy-text" readonly></textarea>
+    <div class="actions"><button type="button" class="button primary" id="copy-close">Close</button></div>
+  </div>
+</div>
 <script>
 const SCREEN = __SCREEN__;
+// The screen's folder from the repo root, such as ".design-lab/settings". Notes name it for the agent.
+const FOLDER = __FOLDER__;
 const DEVICE_KEYS = { d: 'desktop', t: 'tablet', p: 'phone' };
+const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
 const STAGE_PADDING = 24;
 const SCREEN_SEPARATOR = '--';
 const POLL_MS = 1500;
 const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
+const ROUND = HERE.replace(/\.html$/, '');
+// Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
+const NOTES_KEY = 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + HERE;
+const XHTML = 'http://www.w3.org/1999/xhtml';
 const frame = document.getElementById('screen');
 const stage = document.getElementById('stage');
 const deviceBox = document.getElementById('device');
+const pinLayer = document.getElementById('pins');
 const variantBar = document.getElementById('variants');
 const screenBar = document.getElementById('screens');
 const roundBar = document.getElementById('rounds');
 const live = document.getElementById('live');
 const help = document.getElementById('help');
+const annotateButton = document.getElementById('annotate-button');
+const copyButton = document.getElementById('copy-button');
+const notesList = document.getElementById('notes-list');
+const notesHint = document.getElementById('notes-hint');
+const generalButton = document.getElementById('general-button');
+const noteBox = document.getElementById('note-box');
+const noteText = document.getElementById('note-text');
+const noteDelete = document.getElementById('note-delete');
+const toast = document.getElementById('toast');
+const copyDialog = document.getElementById('copy-dialog');
+const copyText = document.getElementById('copy-text');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
@@ -138,16 +257,26 @@ let currentScreen = startIndex('s');
 let rounds = [];
 let seenBuild = null;
 let listensInScreen = false;
+// Each pin is { label, device, x, y, target, text, sent }: x and y in percent of the frame, target
+// what was clicked. A pin's number is its place in the list. general is { text, sent } or null.
+let notes = loadNotes();
+let annotating = false;
+// The open note box: { pin } or { general: true, anchor }. A pin not in notes.pins yet is a new one.
+let editor = null;
+// A round built while a note box or the copy box was open; the tab moves there once it closes.
+let pendingRound = null;
+let toastTimer = 0;
 
 frame.srcdoc = SCREEN;
 setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
+setAnnotating(start.get('n') === '1');
 
 function startIndex(name) {
   return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
 }
 
 function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device;
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '');
 }
 
 function saveState() {
@@ -174,19 +303,27 @@ function fit() {
   deviceBox.style.width = width * scale + 'px';
   deviceBox.style.height = height * scale + 'px';
   document.getElementById('size').textContent = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
+  placeNoteBox();
 }
 
 // Labels are file names. "A-card--empty" is the "empty" screen of variant "A-card"; "A-card" alone is its default screen.
+function splitLabel(label) {
+  const cut = label.indexOf(SCREEN_SEPARATOR);
+  return cut < 0 ? { name: label, screen: 'Default' } : { name: label.slice(0, cut), screen: label.slice(cut + SCREEN_SEPARATOR.length) };
+}
+
 function groupLabels(labels) {
   const byName = new Map();
   for (const label of labels) {
-    const cut = label.indexOf(SCREEN_SEPARATOR);
-    const name = cut < 0 ? label : label.slice(0, cut);
-    const screen = cut < 0 ? 'Default' : label.slice(cut + SCREEN_SEPARATOR.length);
+    const { name, screen } = splitLabel(label);
     if (!byName.has(name)) byName.set(name, { name, screens: [] });
     byName.get(name).screens.push({ label, screen });
   }
   return [...byName.values()];
+}
+
+function currentLabel() {
+  return groups[currentGroup]?.screens[currentScreen]?.label;
 }
 
 function makeTab(text, keyHint, onClick, count) {
@@ -232,6 +369,7 @@ function renderScreens() {
 function show(groupIndex, screenIndex) {
   const group = groups[groupIndex];
   if (!group) return;
+  closeNote(true);
   currentGroup = groupIndex;
   currentScreen = Math.min(Math.max(screenIndex, 0), group.screens.length - 1);
   const label = group.screens[currentScreen].label;
@@ -241,6 +379,7 @@ function show(groupIndex, screenIndex) {
   }
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
+  renderPins();
   saveState();
 }
 
@@ -250,17 +389,25 @@ function stepScreen(step) {
 }
 
 function setDevice(device) {
+  closeNote(true);
   document.body.dataset.device = device;
   for (const button of document.querySelectorAll('[data-design-devices] button')) {
     button.setAttribute('aria-pressed', String(button.dataset.device === device));
   }
   fit();
+  renderPins();
   saveState();
 }
 
 function goToRound(file) {
+  pendingRound = null;
+  closeNote(true);
   if (file === HERE) location.reload();
   else location.href = encodeURIComponent(file) + stateHash();
+}
+
+function followPendingRound() {
+  if (pendingRound && !editor && copyDialog.hidden) goToRound(pendingRound);
 }
 
 function stepRound(step) {
@@ -278,11 +425,355 @@ function toggleHelp(open) {
   help.hidden = open === undefined ? !help.hidden : !open;
 }
 
+function showToast(text) {
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function hideToast() { toast.hidden = true; }, 4000);
+}
+
+function loadNotes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NOTES_KEY));
+    if (saved && Array.isArray(saved.pins)) return saved;
+  }
+  catch {}
+  return { general: null, pins: [] };
+}
+
+function saveNotes() {
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
+  catch { showToast('This browser does not keep notes for this file. Copy them before you close the tab.'); }
+  renderNotes();
+}
+
+function setAnnotating(on) {
+  annotating = on;
+  document.body.dataset.annotate = String(on);
+  annotateButton.setAttribute('aria-pressed', String(on));
+  try { frame.contentDocument.documentElement.toggleAttribute('data-design-annotate', on); }
+  catch {}
+  if (!on) closeNote(true);
+  renderNotes();
+  saveState();
+}
+
+function pinNumber(pin) {
+  const index = notes.pins.indexOf(pin);
+  return index < 0 ? notes.pins.length + 1 : index + 1;
+}
+
+function where(pin) {
+  const { name, screen } = splitLabel(pin.label);
+  return [name, screen === 'Default' ? '' : screen, DEVICE_NAMES[pin.device]].filter(Boolean).join(' · ');
+}
+
+function describeTarget(target) {
+  if (!target) return '';
+  return target.tag + (target.text ? ' "' + target.text + '"' : '') + (target.near ? ', nearest ' + target.near : '');
+}
+
+function clip(text, length) {
+  const flat = String(text || '').trim().replace(/\s+/g, ' ');
+  return flat.length > length ? flat.slice(0, length - 1) + '…' : flat;
+}
+
+// What a pin sits on, so an agent can find it in the variant's source: the tag, its visible text, and
+// the nearest id or data attribute, else the nearest classes.
+function describeElement(element) {
+  let node = element;
+  while (node && node.namespaceURI !== XHTML) node = node.parentElement;
+  if (!node || node.tagName === 'HTML' || node.tagName === 'BODY') return null;
+  const text = node.innerText || node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('alt') || node.getAttribute('title') || '';
+  return { tag: node.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(node) };
+}
+
+// Looks 5 levels up, and never at the app's mount point (#app, #root, #__nuxt): it names the whole app.
+function nearestHook(element) {
+  const ancestors = [];
+  for (let node = element; node && node.tagName !== 'BODY' && ancestors.length < 5 && (node === element || node.parentElement?.tagName !== 'BODY'); node = node.parentElement) ancestors.push(node);
+  for (const node of ancestors) {
+    if (node.id) return '#' + node.id;
+    const data = [...node.attributes].find(function isHook(attribute) { return attribute.name.startsWith('data-') && !attribute.name.startsWith('data-v-'); });
+    if (data) return '[' + data.name + (data.value ? '="' + clip(data.value, 40) + '"' : '') + ']';
+  }
+  for (const node of ancestors) {
+    const classes = (node.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) return node.tagName.toLowerCase() + '.' + classes.join('.');
+  }
+  return '';
+}
+
+function dropPin(x, y, target) {
+  if (!currentLabel()) return;
+  closeNote(true);
+  const percent = function percent(fraction) { return Math.round(Math.min(Math.max(fraction, 0), 1) * 1000) / 10; };
+  openNote({ pin: { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), target, text: '', sent: false } });
+}
+
+function openNote(state) {
+  editor = state;
+  const { pin } = state;
+  document.getElementById('note-title').textContent = pin ? 'Note ' + pinNumber(pin) : 'General note';
+  document.getElementById('note-where').textContent = pin ? where(pin) : 'Whole round';
+  const target = document.getElementById('note-target');
+  target.textContent = pin ? describeTarget(pin.target) : '';
+  target.hidden = !target.textContent;
+  noteText.value = pin ? pin.text : notes.general?.text ?? '';
+  noteDelete.hidden = pin ? !notes.pins.includes(pin) : !notes.general;
+  noteBox.hidden = false;
+  renderPins();
+  placeNoteBox();
+  noteText.focus();
+}
+
+function placeNoteBox() {
+  if (!editor) return;
+  const pin = editor.pin && pinLayer.querySelector('[data-active="true"]');
+  const anchor = pin ? pin.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
+  const width = noteBox.offsetWidth;
+  const height = noteBox.offsetHeight;
+  const gap = 10;
+  const left = anchor.right + gap + width <= innerWidth - 8 ? anchor.right + gap : anchor.left - gap - width;
+  noteBox.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + 'px';
+  noteBox.style.top = Math.max(8, Math.min(anchor.top - 8, innerHeight - height - 8)) + 'px';
+}
+
+// Saves what the note box holds. An empty box saves nothing; a changed note is not sent yet.
+function commitNote() {
+  const text = noteText.value.trim();
+  if (!text) return;
+  if (editor.general) {
+    if (notes.general?.text !== text) notes.general = { text, sent: false };
+  }
+  else {
+    if (!notes.pins.includes(editor.pin)) notes.pins.push(editor.pin);
+    if (editor.pin.text !== text) Object.assign(editor.pin, { text, sent: false });
+  }
+  saveNotes();
+}
+
+// Esc and Cancel drop what was typed. Every other way out (a new pin, another tab, a new round) keeps it.
+function closeNote(keep) {
+  if (!editor) return;
+  if (keep) commitNote();
+  editor = null;
+  // Blur now: a hidden box keeps focus until the next paint and would swallow the next key.
+  if (noteBox.contains(document.activeElement)) document.activeElement.blur();
+  noteBox.hidden = true;
+  renderPins();
+  followPendingRound();
+}
+
+function deleteNote() {
+  if (editor.general) notes.general = null;
+  else notes.pins = notes.pins.filter(function isOther(pin) { return pin !== editor.pin; });
+  closeNote(false);
+  saveNotes();
+}
+
+function openGeneral(anchorElement) {
+  closeNote(true);
+  openNote({ general: true, anchor: anchorElement.getBoundingClientRect() });
+}
+
+function jumpTo(pin) {
+  const groupIndex = groups.findIndex(function hasPin(group) { return group.screens.some(function isPin(screen) { return screen.label === pin.label; }); });
+  if (groupIndex < 0) {
+    showToast(pin.label + ' is not in this round.');
+    return;
+  }
+  show(groupIndex, groups[groupIndex].screens.findIndex(function isPin(screen) { return screen.label === pin.label; }));
+  setDevice(pin.device);
+  openNote({ pin });
+}
+
+function renderPins() {
+  const label = currentLabel();
+  const device = document.body.dataset.device;
+  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device; });
+  if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
+  pinLayer.replaceChildren(...pins.map(function makePin(pin) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pin';
+    button.textContent = pinNumber(pin);
+    button.style.left = pin.x + '%';
+    button.style.top = pin.y + '%';
+    button.dataset.sent = String(pin.sent);
+    button.dataset.active = String(editor?.pin === pin);
+    button.title = pin.text;
+    button.setAttribute('aria-label', 'Note ' + pinNumber(pin));
+    button.addEventListener('click', function onPin(event) {
+      event.stopPropagation();
+      if (editor?.pin === pin) return;
+      closeNote(true);
+      openNote({ pin });
+    });
+    return button;
+  }));
+}
+
+function makeNoteRow(number, text, place, sent, onClick) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = number ? 'note-row' : 'note-row general';
+  row.title = place;
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = number;
+  badge.dataset.sent = String(sent);
+  const body = document.createElement('span');
+  body.className = 'note-body';
+  const textLine = document.createElement('span');
+  textLine.className = 'note-text';
+  textLine.textContent = text;
+  const placeLine = document.createElement('span');
+  placeLine.className = 'note-where';
+  placeLine.textContent = place + (sent ? ' · sent' : '');
+  body.append(textLine, placeLine);
+  if (number) row.append(badge);
+  row.append(body);
+  row.addEventListener('click', onClick);
+  return row;
+}
+
+function renderNotes() {
+  const rows = notes.pins.map(function makePinRow(pin) {
+    return makeNoteRow(String(pinNumber(pin)), pin.text, where(pin), pin.sent, function onRow() { jumpTo(pin); });
+  });
+  if (notes.general) {
+    rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
+  }
+  notesList.replaceChildren(...rows);
+  const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
+  document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
+  copyButton.title = unsent ? 'Key C. ' + unsent + ' not sent yet' : 'Key C';
+  generalButton.hidden = Boolean(notes.general);
+  notesHint.textContent = annotating ? 'Click the screen to pin a note. Esc stops.' : 'Press N, then click the screen to pin a note.';
+  notesHint.hidden = rows.length > 0 && !annotating;
+  document.body.dataset.notes = String(rows.length > 0);
+  renderPins();
+  fit();
+}
+
+// Sorts pins by variant, screen and device in tab order, then by pin number.
+function byPlace(a, b) {
+  const labels = groups.flatMap(function labelsOf(group) { return group.screens.map(function labelOf(screen) { return screen.label; }); });
+  const rank = function rank(pin) { const index = labels.indexOf(pin.label); return index < 0 ? labels.length : index; };
+  const devices = Object.keys(DEVICE_SIZES);
+  return rank(a) - rank(b) || a.label.localeCompare(b.label) || devices.indexOf(a.device) - devices.indexOf(b.device) || notes.pins.indexOf(a) - notes.pins.indexOf(b);
+}
+
+function nextStep() {
+  const tail = ' In your reply, say what you changed for each note.';
+  if (ROUND === 'concepts') {
+    return 'Next: use the design-loop skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in round-1.' + tail;
+  }
+  const number = /^round-(\d+)$/.exec(ROUND)?.[1];
+  const next = number ? 'round-' + (Number(number) + 1) : 'the next round';
+  return 'Next: use the design-loop skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + (number ? next + '/' : 'a new round folder') + ', apply every note above there, log each note in brief.md, then build and check ' + next + '.' + tail;
+}
+
+// One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
+function agentMessage(picked) {
+  const lines = ['Design notes from the design-loop studio.', '', 'Screen folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+  if (picked.general) lines.push('', '## General note', '', picked.general.text);
+  let variant = null;
+  let label = null;
+  let device = null;
+  for (const pin of picked.pins.slice().sort(byPlace)) {
+    const parts = splitLabel(pin.label);
+    if (parts.name !== variant) {
+      variant = parts.name;
+      label = null;
+      lines.push('', '## Variant ' + variant);
+    }
+    if (pin.label !== label) {
+      label = pin.label;
+      device = null;
+      lines.push('', '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+    }
+    if (pin.device !== device) {
+      device = pin.device;
+      lines.push('', DEVICE_NAMES[device] + ', ' + DEVICE_SIZES[device].join(' × ') + ':');
+    }
+    lines.push('- Pin ' + pinNumber(pin) + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('  At ' + pin.x + '% across, ' + pin.y + '% down' + (pin.target ? ', on ' + describeTarget(pin.target) : '') + '.');
+  }
+  lines.push('', nextStep());
+  return lines.join('\n') + '\n';
+}
+
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  catch {}
+  // Some browsers give file:// pages no clipboard API. The old copy command still works after a click or key.
+  const scratch = document.createElement('textarea');
+  scratch.value = text;
+  scratch.style.position = 'fixed';
+  scratch.style.opacity = '0';
+  document.body.append(scratch);
+  scratch.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); }
+  catch {}
+  scratch.remove();
+  return copied;
+}
+
+// Copies the notes not sent yet, or all of them again when every note was sent.
+async function copyForAgent() {
+  closeNote(true);
+  const fresh = { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
+  const isFresh = Boolean(fresh.general || fresh.pins.length);
+  const picked = isFresh ? fresh : notes;
+  const count = picked.pins.length + (picked.general ? 1 : 0);
+  if (!count) {
+    showToast('No notes yet. Press N, then click the screen.');
+    return;
+  }
+  const text = agentMessage(picked);
+  const copied = await writeClipboard(text);
+  for (const pin of picked.pins) pin.sent = true;
+  if (picked.general) picked.general.sent = true;
+  saveNotes();
+  if (copied) {
+    showToast('Copied ' + count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') + '. Paste into your agent.');
+    return;
+  }
+  copyText.value = text;
+  copyDialog.hidden = false;
+  copyText.focus();
+  copyText.select();
+}
+
+function closeCopyDialog() {
+  copyText.blur();
+  copyDialog.hidden = true;
+  followPendingRound();
+}
+
+function closeTopLayer() {
+  if (!copyDialog.hidden) closeCopyDialog();
+  else if (!help.hidden) toggleHelp(false);
+  else if (editor) closeNote(false);
+  else if (annotating) setAnnotating(false);
+  else return false;
+  return true;
+}
+
 // Takes a KeyboardEvent or { key, code }. Returns true when the key did something.
 function onKey(event) {
   const key = String(event.key);
+  if (key === 'Escape') return closeTopLayer();
+  if (!copyDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }
-  if (key === 'Escape' && !help.hidden) { toggleHelp(false); return true; }
+  if (key.toLowerCase() === 'n') { setAnnotating(!annotating); return true; }
+  if (key.toLowerCase() === 'c') { copyForAgent(); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
   if (digit && groups[digit - 1]) { show(digit - 1, currentScreen); return true; }
@@ -294,7 +785,7 @@ function onKey(event) {
 }
 
 function isTyping(target) {
-  return Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  return Boolean(target && (target.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.readOnly)));
 }
 
 // rounds.js sits next to the round files; round.mjs rewrites it after every build.
@@ -302,7 +793,8 @@ window.designLabRounds = function onRounds(manifest) {
   const build = manifest.latest + '@' + manifest.built;
   if (seenBuild === null) seenBuild = build;
   if (build !== seenBuild) {
-    goToRound(manifest.latest);
+    if (editor || !copyDialog.hidden) pendingRound = manifest.latest;
+    else goToRound(manifest.latest);
     return;
   }
   rounds = manifest.rounds;
@@ -333,19 +825,40 @@ function poll(everLoaded) {
   document.head.append(script);
 }
 
-// The screen is a srcdoc frame of this page, so the viewer can hear its keys itself, with key
-// position. A lab's forwarded design-lab:key message is the fallback.
+// The screen is a srcdoc frame of this page, so the viewer can hear its keys and clicks itself.
+// A lab's forwarded design-lab:key message is the fallback for keys; for clicks, the pin layer is.
 frame.addEventListener('load', function onFrameLoad() {
   try {
-    frame.contentWindow.addEventListener('keydown', function onScreenKey(event) {
+    const screenWindow = frame.contentWindow;
+    screenWindow.addEventListener('keydown', function onScreenKey(event) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
       if (onKey(event)) event.preventDefault();
     });
+    // In annotate mode a click drops a pin and never reaches the screen. Hover and scroll still work.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+      screenWindow.addEventListener(type, function onScreenPointer(event) {
+        if (!annotating) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (type === 'click') dropPin(event.clientX / screenWindow.innerWidth, event.clientY / screenWindow.innerHeight, describeElement(event.target));
+      }, true);
+    }
+    const cursor = screenWindow.document.createElement('style');
+    cursor.textContent = 'html[data-design-annotate] * { cursor: crosshair !important; }';
+    screenWindow.document.head.append(cursor);
+    screenWindow.document.documentElement.toggleAttribute('data-design-annotate', annotating);
     listensInScreen = true;
   }
   catch {
     listensInScreen = false;
   }
+  document.body.dataset.screenAccess = String(listensInScreen);
+});
+
+pinLayer.addEventListener('click', function onPinLayerClick(event) {
+  if (!annotating || event.target !== pinLayer) return;
+  const box = pinLayer.getBoundingClientRect();
+  dropPin((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height, null);
 });
 
 window.addEventListener('message', function onMessage(event) {
@@ -371,6 +884,27 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
   if (device) setDevice(device);
 });
 
+annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
+copyButton.addEventListener('click', function onCopyButton() { copyForAgent(); });
+generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
+noteBox.addEventListener('submit', function onNoteSubmit(event) {
+  event.preventDefault();
+  closeNote(true);
+});
+document.getElementById('note-cancel').addEventListener('click', function onNoteCancel() { closeNote(false); });
+noteDelete.addEventListener('click', deleteNote);
+noteText.addEventListener('keydown', function onNoteKey(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeNote(false);
+  }
+  else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    closeNote(true);
+  }
+});
+document.getElementById('copy-close').addEventListener('click', closeCopyDialog);
+copyDialog.addEventListener('click', function onCopyBackdrop(event) { if (event.target === copyDialog) closeCopyDialog(); });
 document.getElementById('help-button').addEventListener('click', function onHelpButton() { toggleHelp(); });
 help.addEventListener('click', function onHelpBackdrop(event) { if (event.target === help) toggleHelp(false); });
 
@@ -380,6 +914,8 @@ window.addEventListener('keydown', function onKeydown(event) {
 });
 
 window.addEventListener('resize', fit);
+// A reload while a note is open keeps what was typed.
+window.addEventListener('pagehide', function onPageHide() { if (editor) commitNote(); });
 
 // verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
 if (!navigator.webdriver) poll(false);

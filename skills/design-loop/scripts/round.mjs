@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { inlineSite } from './inline.mjs'
 
 const LAB_CONFIG = '.claude/skills/design-lab/lab.json'
@@ -77,9 +77,11 @@ if (leftovers.length) {
 }
 
 const title = `${basename(designDir)} · ${round}`
+const folder = relative(repoDir, designDir).split(sep).join('/')
 const viewer = readFileSync(new URL('./viewer.html', import.meta.url), 'utf8')
   .replaceAll('__TITLE__', title.replace(/[<>&"]/g, ''))
   .replaceAll('__NAME__', basename(designDir).replace(/[<>&"]/g, ''))
+  .replace('__FOLDER__', () => JSON.stringify(folder).replace(/</g, '\\u003c'))
   .replace('__SCREEN__', () => JSON.stringify(screen).replace(/</g, '\\u003c'))
 
 const htmlFile = join(designDir, `${round}.html`)
