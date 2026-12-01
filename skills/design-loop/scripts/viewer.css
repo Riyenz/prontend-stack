@@ -100,6 +100,10 @@ body:not([data-screens="true"]) .screens-control { display: none; }
 .list button:hover { background: var(--chrome-2); color: var(--text); }
 .list button[aria-pressed="true"] { background: var(--chrome-3); color: var(--text); }
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mark { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--chrome-3); color: var(--text); font-size: 11px; font-weight: 700; }
+.list button[aria-pressed="true"] .mark { background: var(--selected); color: var(--selected-text); }
+.number { flex: none; min-width: 16px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; }
 
 .stage { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; padding: 24px; }
 body[data-zoom="actual"] .stage { overflow: auto; }

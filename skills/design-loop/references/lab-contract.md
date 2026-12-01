@@ -43,8 +43,9 @@ The page must speak 3 messages:
 | page → viewer | `{ type: 'design-lab:key', key }` | on keydown outside a text field. The viewer also listens inside the frame itself; this message is its fallback |
 
 Send to `window.parent` with target `'*'`. Each variant is one file in the round folder; its
-label is the file name without the extension, in name order. Pass labels through unchanged: the
-viewer groups `A-card--empty` under variant `A-card` as its `empty` screen. A non-component file in the round
+label is the file name without the extension. Pass labels through unchanged: the viewer groups
+`A-card--empty` under variant `A-card` as its `empty` screen, and sorts the labels by name with
+numbers by value, so the order that the page sends does not matter. A non-component file in the round
 (demo data) is the lab's choice; name it in the lab's SKILL.md.
 
 ## Proof

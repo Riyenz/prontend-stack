@@ -109,7 +109,8 @@ function writeRounds(dir, latest) {
   const summaries = roundSummaries(dir)
   const rounds = readdirSync(dir)
     .filter(file => file.endsWith('.html'))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    // Compare names without « .html », so « concepts » comes before « concepts-2 ».
+    .sort((a, b) => a.replace(/\.html$/, '').localeCompare(b.replace(/\.html$/, ''), undefined, { numeric: true }))
     .map(file => ({ file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '' }))
   const latestBuilt = rounds.find(round => round.file === latest).built
   const temp = join(dir, '.rounds.js.tmp')

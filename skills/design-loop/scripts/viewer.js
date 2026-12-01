@@ -8,6 +8,10 @@ const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 8
 const STAGE_PADDING = 24;
 const SEND_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
 const SCREEN_SEPARATOR = '--';
+// "A-card" shows as a letter mark and "Card"; "1-new-task" as a number and "New task". Other names
+// show with their dashes as spaces.
+const VARIANT_PATTERN = /^([A-Z])[-_ ](.+)$/;
+const SCREEN_PATTERN = /^(\d+)[-_ ](.+)$/;
 const POLL_MS = 1500;
 const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
 const ROUND = HERE.replace(/\.html$/, '');
@@ -122,27 +126,55 @@ function splitLabel(label) {
   return cut < 0 ? { name: label, screen: 'Default' } : { name: label.slice(0, cut), screen: label.slice(cut + SCREEN_SEPARATOR.length) };
 }
 
+// Numbers sort by value, so screen 10 comes after screen 9 whatever order the lab sends.
+function byName(a, b) {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
 function groupLabels(labels) {
-  const byName = new Map();
-  for (const label of labels) {
+  const groupsByName = new Map();
+  for (const label of [...labels].sort(byName)) {
     const { name, screen } = splitLabel(label);
-    if (!byName.has(name)) byName.set(name, { name, screens: [] });
-    byName.get(name).screens.push({ label, screen });
+    if (!groupsByName.has(name)) groupsByName.set(name, { name, screens: [] });
+    groupsByName.get(name).screens.push({ label, screen });
   }
-  return [...byName.values()];
+  return [...groupsByName.values()];
+}
+
+function pretty(text) {
+  const words = String(text).replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function labelParts(name, pattern, markClass) {
+  const match = pattern.exec(name);
+  return match ? { mark: match[1], markClass, text: pretty(match[2]) } : { mark: '', text: pretty(name) };
 }
 
 function currentLabel() {
   return groups[currentGroup]?.screens[currentScreen]?.label;
 }
 
+// text is a string, or { mark, markClass, text } for a letter or number before the name.
 function makeTab(text, keyHint, onClick) {
+  const parts = typeof text === 'string' ? { mark: '', text } : text;
   const button = document.createElement('button');
   button.type = 'button';
   const label = document.createElement('span');
   label.className = 'label';
-  label.textContent = text;
-  button.append(label);
+  label.textContent = parts.text;
+  if (parts.mark) {
+    const lead = document.createElement('span');
+    lead.className = 'lead';
+    const mark = document.createElement('span');
+    mark.className = parts.markClass;
+    mark.textContent = parts.mark;
+    lead.append(mark, label);
+    button.append(lead);
+  }
+  else {
+    button.append(label);
+  }
   if (keyHint) {
     const hint = document.createElement('kbd');
     hint.textContent = keyHint;
@@ -156,8 +188,9 @@ function makeTab(text, keyHint, onClick) {
 function renderScreens() {
   const screens = groups[currentGroup].screens;
   screenBar.replaceChildren(...screens.map(function makeScreenTab(screen, index) {
-    const button = makeTab(screen.screen, '', function onClick() { show(currentGroup, index); });
+    const button = makeTab(labelParts(screen.screen, SCREEN_PATTERN, 'number'), '', function onClick() { show(currentGroup, index); });
     button.dataset.label = screen.label;
+    button.title = screen.screen;
     button.setAttribute('aria-pressed', String(index === currentScreen));
     return button;
   }));
@@ -179,6 +212,16 @@ function show(groupIndex, screenIndex) {
   document.body.dataset.variant = label;
   renderPins();
   saveState();
+}
+
+// A variant switch keeps the screen with the same name, so one screen compares across variants.
+// A variant without that screen opens at the same place in its list.
+function showVariant(groupIndex) {
+  const group = groups[groupIndex];
+  if (!group) return;
+  const screen = groups[currentGroup]?.screens[currentScreen]?.screen;
+  const same = group.screens.findIndex(function isSame(item) { return item.screen === screen; });
+  show(groupIndex, same >= 0 ? same : currentScreen);
 }
 
 function stepScreen(step) {
@@ -746,7 +789,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
-  if (digit && groups[digit - 1]) { show(digit - 1, currentScreen); return true; }
+  if (digit && groups[digit - 1]) { showVariant(digit - 1); return true; }
   const device = DEVICE_KEYS[key.toLowerCase()];
   if (device) { setDevice(device); return true; }
   if (key === 'ArrowLeft' || key === 'ArrowRight') { stepRound(key === 'ArrowLeft' ? -1 : 1); return true; }
@@ -806,6 +849,13 @@ function renderRounds() {
     tab.title = round.summary ?? '';
     return tab;
   }));
+  // With many rounds the titles scroll sideways; bring this round's title to the middle.
+  const current = tabs.querySelector('[aria-pressed="true"]');
+  if (current) {
+    const box = tabs.getBoundingClientRect();
+    const tab = current.getBoundingClientRect();
+    tabs.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }
   const strip = document.getElementById('older-strip');
   strip.hidden = !isOlderRound();
   document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + ', an older round. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
@@ -901,7 +951,7 @@ window.addEventListener('message', function onMessage(event) {
     groups = groupLabels(event.data.variants);
     document.body.dataset.screens = String(event.data.variants.some(function hasScreen(label) { return label.includes(SCREEN_SEPARATOR); }));
     variantBar.replaceChildren(...groups.map(function makeVariantTab(group, index) {
-      const button = makeTab(group.name, index < 9 ? String(index + 1) : '', function onClick() { show(index, currentScreen); });
+      const button = makeTab(labelParts(group.name, VARIANT_PATTERN, 'mark'), index < 9 ? String(index + 1) : '', function onClick() { showVariant(index); });
       button.dataset.index = String(index);
       button.dataset.label = group.name;
       return button;

@@ -18,7 +18,8 @@ then shows A/B/C variants and repeats rounds of feedback until you say final.
 Every round is one HTML file that opens in Prontend Studio, the design-loop studio. It holds the
 real screen, built from your repo's own components, theme and layout, with demo data. Buttons,
 tabs and modals work. Controls around it switch the round, the variant, the screen of that
-variant, and between desktop, tablet and phone, fitted to the window or at actual size. You open
+variant, and between desktop, tablet and phone, fitted to the window or at actual size. A variant
+switch keeps the same screen, so you compare one screen across variants. You open
 it with a double-click; no server runs. Keep that one tab open: it moves to each new round by
 itself.
 
