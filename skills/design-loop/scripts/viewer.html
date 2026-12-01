@@ -18,28 +18,21 @@
   body[data-live="true"] .live { display: inline-flex; }
   .topbar .notes-control { margin-left: auto; }
 
-  /* Workspace: the panel sits left or under the top bar, whichever leaves the bigger screen. */
+  /* Workspace: the panel on the left, the screen beside it. */
   .workspace { display: flex; flex: 1; min-height: 0; }
-  body[data-layout="side"] .workspace { flex-direction: row; }
-  body[data-layout="top"] .workspace { flex-direction: column; }
-  .panel { display: flex; flex: none; background: #0f172a; color: #e2e8f0; }
-  body[data-layout="side"] .panel { flex-direction: column; gap: 22px; width: 224px; padding: 16px 12px; overflow-y: auto; }
-  body[data-layout="top"] .panel { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 6px 12px; }
+  .panel { display: flex; flex: none; flex-direction: column; gap: 22px; width: 224px; padding: 16px 12px; overflow-y: auto; background: #0f172a; color: #e2e8f0; }
 
   .control { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .control[hidden] { display: none; }
-  body[data-layout="side"] .panel .control { flex-direction: column; align-items: stretch; }
-  body[data-layout="top"] .screens-control, body[data-layout="top"] .notes-panel { flex-basis: calc(100% + 24px); margin: 0 -12px -6px; padding: 6px 12px; background: #1e293b; border-top: 1px solid rgba(255,255,255,0.06); }
-  body[data-layout="top"] .screens-control { order: 10; }
-  body[data-layout="top"] .notes-panel { order: 11; }
+  .panel .control { flex-direction: column; align-items: stretch; }
   body:not([data-screens="true"]) .screens-control { display: none; }
   .caption { display: flex; align-items: center; gap: 8px; color: #94a3b8; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  body[data-layout="side"] .panel .caption { justify-content: space-between; padding: 0 2px; }
+  .panel .caption { justify-content: space-between; padding: 0 2px; }
   .keys { display: flex; align-items: center; gap: 3px; }
   .detail { color: #94a3b8; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
   .group { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.08); }
-  body[data-layout="side"] .panel .group { flex-direction: column; flex-wrap: nowrap; }
+  .panel .group { flex-direction: column; flex-wrap: nowrap; }
   .group button, .help-button { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; border: 0; border-radius: 6px; padding: 7px 10px; background: transparent; color: #cbd5e1; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
   .group button:hover, .help-button:hover { background: rgba(255,255,255,0.1); }
   .group button[aria-pressed="true"] { background: #fff; color: #0f172a; }
@@ -49,7 +42,7 @@
   .count { color: #94a3b8; font-size: 11px; font-weight: 600; }
   .group button[aria-pressed="true"] .count { color: #475569; }
   .help-button { background: rgba(255,255,255,0.08); }
-  body[data-layout="side"] .panel .help-button { margin-top: auto; flex: none; }
+  .panel .help-button { margin-top: auto; flex: none; }
 
   kbd { min-width: 16px; padding: 2px 4px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; color: #94a3b8; font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; text-transform: uppercase; }
   .group button[aria-pressed="true"] kbd { border-color: #cbd5e1; color: #475569; }
@@ -73,7 +66,7 @@
   .pin[data-sent="true"], .badge[data-sent="true"] { background: #475569; }
   .pin[data-active="true"] { outline: 2px solid #0f172a; outline-offset: 1px; }
 
-  /* Notes list: in the panel on the left, or one scrolling row under the top bar. */
+  /* Notes list, in the panel. */
   .notes-hint { margin: 0; padding: 0 2px; color: #94a3b8; font-size: 12px; font-weight: 500; line-height: 1.45; white-space: normal; }
   .notes-hint[hidden] { display: none; }
   .notes-list { display: flex; flex-direction: column; gap: 2px; }
@@ -85,15 +78,6 @@
   .note-where { display: block; margin-top: 2px; color: #94a3b8; font-size: 11px; line-height: 1.35; }
   .text-button { align-self: flex-start; border: 0; padding: 4px 2px; background: none; color: #cbd5e1; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .text-button[hidden] { display: none; }
-  body[data-layout="top"] .notes-panel { overflow-x: auto; }
-  body[data-layout="top"]:not([data-notes="true"]):not([data-annotate="true"]) .notes-panel { display: none; }
-  body[data-layout="top"] .notes-list { flex-direction: row; }
-  body[data-layout="top"] .note-row { width: auto; max-width: 240px; flex: none; align-items: center; }
-  body[data-layout="top"] .note-text { display: block; white-space: nowrap; text-overflow: ellipsis; }
-  body[data-layout="top"] .note-where { display: none; }
-  body[data-layout="top"] .note-row.general { grid-template-columns: minmax(0, 1fr); }
-  body[data-layout="top"] .note-row.general .note-body { grid-column: 1; }
-  body[data-layout="top"] .notes-hint, body[data-layout="top"] .text-button { white-space: nowrap; flex: none; }
 
   /* The note box opens beside its pin, or beside the general note button. */
   .note-box { position: fixed; z-index: 10; width: 300px; padding: 12px; border-radius: 10px; background: #0f172a; color: #e2e8f0; box-shadow: 0 12px 32px rgba(15,23,42,0.35); }
@@ -128,7 +112,7 @@
   .copy-dialog textarea { height: min(360px, 50vh); font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 </style>
 </head>
-<body data-device="desktop" data-layout="side">
+<body data-device="desktop">
 <header class="topbar">
   <div class="title">
     <span class="name">__NAME__</span>
@@ -284,19 +268,9 @@ function saveState() {
   catch {}
 }
 
-function scaleIn(layout) {
-  document.body.dataset.layout = layout;
-  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
-  return Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height);
-}
-
-// The panel goes on the left or under the top bar, whichever leaves the bigger screen. Ties go to the left.
 function fit() {
-  const scales = { side: scaleIn('side'), top: scaleIn('top') };
-  const layout = scales.side >= scales.top - 0.01 ? 'side' : 'top';
-  const scale = Math.max(0.1, scales[layout]);
   const [width, height] = DEVICE_SIZES[document.body.dataset.device];
-  document.body.dataset.layout = layout;
+  const scale = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
   frame.style.width = width + 'px';
   frame.style.height = height + 'px';
   frame.style.transform = 'scale(' + scale + ')';
@@ -617,7 +591,7 @@ function renderPins() {
 function makeNoteRow(number, text, place, sent, onClick) {
   const row = document.createElement('button');
   row.type = 'button';
-  row.className = number ? 'note-row' : 'note-row general';
+  row.className = 'note-row';
   row.title = place;
   const badge = document.createElement('span');
   badge.className = 'badge';
