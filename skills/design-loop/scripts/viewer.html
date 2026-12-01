@@ -3,53 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__TITLE__</title>
+<title>__TITLE__ · Loop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23121316'/%3E%3Ccircle cx='10' cy='10' r='5.2' fill='none' stroke='%23ececef' stroke-width='2' stroke-dasharray='26 6.7' stroke-linecap='round' transform='rotate(-62 10 10)'/%3E%3Ccircle cx='13.9' cy='6.1' r='1.9' fill='%23ff5b1f'/%3E%3C/svg%3E">
 <style>
 __STYLE__
 </style>
 </head>
 <body data-device="desktop">
 <header class="topbar">
-  <div class="title">
-    <span class="name">__NAME__</span>
+  <div class="topbar-start">
+    <span class="brand" title="Loop, the design-loop studio"><svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.75" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="34 8.4" stroke-linecap="round" transform="rotate(-62 10 10)"/><circle cx="15.1" cy="4.9" r="2.4" class="brand-dot"/></svg><span class="brand-name">Loop</span></span>
+    <span class="screen-name" title="Screen folder">__NAME__</span>
+    <div class="segmented rounds" id="round-control" hidden><div class="segmented-items" id="rounds" title="Keys ← →"></div></div>
     <span class="live" id="live" title="This tab moves to each new round by itself">Live</span>
   </div>
-  <section class="control" id="round-control" hidden>
-    <div class="caption">Round <span class="keys"><kbd>←</kbd><kbd>→</kbd></span></div>
-    <div class="group" id="rounds"></div>
-  </section>
-  <section class="control notes-control">
-    <div class="group">
-      <button type="button" id="annotate-button" aria-pressed="false" title="Key N"><span class="label">Annotate</span><span class="meta"><kbd>N</kbd></span></button>
-      <button type="button" id="copy-button" title="Key C"><span class="label">Copy for agent</span><span class="meta"><span class="count" id="unsent-count"></span><kbd>C</kbd></span></button>
+  <div class="topbar-center">
+    <div class="segmented" id="devices" data-design-devices>
+      <button type="button" data-device="desktop" aria-pressed="true" title="Desktop, key D"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.25"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg><span class="label">Desktop</span><kbd>D</kbd></button>
+      <button type="button" data-device="tablet" aria-pressed="false" title="Tablet, key T"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.25" y="1.75" width="9.5" height="12.5" rx="1.5"/><path d="M7 11.75h2"/></svg><span class="label">Tablet</span><kbd>T</kbd></button>
+      <button type="button" data-device="phone" aria-pressed="false" title="Phone, key P"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.75" y="1.75" width="6.5" height="12.5" rx="1.5"/><path d="M7.25 11.75h1.5"/></svg><span class="label">Phone</span><kbd>P</kbd></button>
     </div>
-  </section>
-  <section class="control device-control">
-    <div class="caption">Device <span class="detail" id="size"></span></div>
-    <div class="group" id="devices" data-design-devices>
-      <button type="button" data-device="desktop" aria-pressed="true" title="Key D"><span class="label">Desktop</span><span class="meta"><kbd>D</kbd></span></button>
-      <button type="button" data-device="tablet" aria-pressed="false" title="Key T"><span class="label">Tablet</span><span class="meta"><kbd>T</kbd></span></button>
-      <button type="button" data-device="phone" aria-pressed="false" title="Key P"><span class="label">Phone</span><span class="meta"><kbd>P</kbd></span></button>
-    </div>
-  </section>
+    <span class="detail size" id="size"></span>
+    <button type="button" class="tool zoom" id="zoom-button" aria-pressed="false" title="Fit or actual size, key Z">Fit</button>
+  </div>
+  <div class="topbar-end">
+    <button type="button" class="tool" id="annotate-button" aria-pressed="false" title="Annotate, key C"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Annotate</span><kbd>C</kbd></button>
+    <button type="button" class="send" id="copy-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Copy for agent</span><span class="count" id="unsent-count"></span><kbd class="send-key" id="send-key">⌘↵</kbd></button>
+    <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
+  </div>
 </header>
 <div class="workspace">
   <aside class="panel">
-    <section class="control">
-      <div class="caption">Variant</div>
-      <div class="group" id="variants" data-design-variants></div>
+    <section class="panel-section">
+      <h2 class="section-title">Variants</h2>
+      <div class="list" id="variants" data-design-variants></div>
     </section>
-    <section class="control screens-control">
-      <div class="caption">Screen <span class="keys"><span class="detail" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></div>
-      <div class="group" id="screens" data-design-screens></div>
+    <section class="panel-section screens-control">
+      <h2 class="section-title">Screens <span class="detail" id="position"></span></h2>
+      <div class="list" id="screens" data-design-screens></div>
     </section>
-    <section class="control notes-panel" id="notes-panel">
-      <div class="caption">Notes</div>
+    <section class="panel-section notes-panel" id="notes-panel">
+      <h2 class="section-title">Notes <button type="button" class="text-button" id="pins-toggle" title="Show or hide notes on the screen, Shift+C">Hide on screen</button></h2>
       <p class="notes-hint" id="notes-hint"></p>
       <div class="notes-list" id="notes-list" data-design-notes></div>
       <button type="button" class="text-button" id="general-button">Add general note</button>
     </section>
-    <button type="button" class="help-button" id="help-button" title="Shortcuts (?)" aria-label="Shortcuts"><span class="label">Shortcuts</span><kbd>?</kbd></button>
   </aside>
   <main class="stage" id="stage">
     <div class="device-wrap">
@@ -80,9 +78,11 @@ __STYLE__
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a concept or variant, on the same screen</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>
-      <dt><kbd>N</kbd></dt><dd>Annotate: click a component or container to note it</dd>
+      <dt><kbd>Z</kbd></dt><dd>Fit the screen, or show it at actual size</dd>
+      <dt><kbd>C</kbd></dt><dd>Annotate: click a component or container to note it</dd>
+      <dt><kbd>Shift</kbd><kbd>C</kbd></dt><dd>Show or hide notes on the screen</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
-      <dt><kbd>C</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
+      <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>
     </dl>

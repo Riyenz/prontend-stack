@@ -6,6 +6,7 @@ const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
 const STAGE_PADDING = 24;
+const SEND_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
 const SCREEN_SEPARATOR = '--';
 const POLL_MS = 1500;
 const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
@@ -26,6 +27,7 @@ const roundBar = document.getElementById('rounds');
 const live = document.getElementById('live');
 const help = document.getElementById('help');
 const annotateButton = document.getElementById('annotate-button');
+const zoomButton = document.getElementById('zoom-button');
 const copyButton = document.getElementById('copy-button');
 const notesList = document.getElementById('notes-list');
 const notesHint = document.getElementById('notes-hint');
@@ -48,6 +50,9 @@ let listensInScreen = false;
 // number is its place in the list. general is { text, sent } or null.
 let notes = loadNotes();
 let annotating = false;
+// 'fit' shrinks the screen to the stage; 'actual' shows it at 100% and scrolls the stage.
+let zoom = start.get('z') === '1' ? 'actual' : 'fit';
+let pinsShown = start.get('h') !== '1';
 // The open note box: { pin } or { general: true, anchor }. A pin not in notes.pins yet is a new one.
 let editor = null;
 // A round built while a note box or the copy box was open; the tab moves there once it closes.
@@ -64,13 +69,15 @@ let positionQueued = false;
 frame.srcdoc = SCREEN;
 setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
 setAnnotating(start.get('n') === '1');
+setPinsShown(pinsShown);
+for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
 
 function startIndex(name) {
   return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
 }
 
 function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '');
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1');
 }
 
 function saveState() {
@@ -80,7 +87,11 @@ function saveState() {
 
 function fit() {
   const [width, height] = DEVICE_SIZES[document.body.dataset.device];
-  const scale = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
+  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
+  const scale = zoom === 'actual' ? 1 : fitted;
+  document.body.dataset.zoom = zoom;
+  zoomButton.textContent = zoom === 'actual' ? '100%' : 'Fit';
+  zoomButton.setAttribute('aria-pressed', String(zoom === 'actual'));
   frame.style.width = width + 'px';
   frame.style.height = height + 'px';
   frame.style.transform = 'scale(' + scale + ')';
@@ -91,6 +102,19 @@ function fit() {
 }
 
 // Labels are file names. "A-card--empty" is the "empty" screen of variant "A-card"; "A-card" alone is its default screen.
+function toggleZoom() {
+  zoom = zoom === 'actual' ? 'fit' : 'actual';
+  fit();
+  saveState();
+}
+
+function setPinsShown(shown) {
+  pinsShown = shown;
+  document.body.dataset.pins = shown ? 'shown' : 'hidden';
+  document.getElementById('pins-toggle').textContent = shown ? 'Hide on screen' : 'Show on screen';
+  saveState();
+}
+
 function splitLabel(label) {
   const cut = label.indexOf(SCREEN_SEPARATOR);
   return cut < 0 ? { name: label, screen: 'Default' } : { name: label.slice(0, cut), screen: label.slice(cut + SCREEN_SEPARATOR.length) };
@@ -110,30 +134,18 @@ function currentLabel() {
   return groups[currentGroup]?.screens[currentScreen]?.label;
 }
 
-function makeTab(text, keyHint, onClick, count) {
+function makeTab(text, keyHint, onClick) {
   const button = document.createElement('button');
   button.type = 'button';
   const label = document.createElement('span');
   label.className = 'label';
   label.textContent = text;
   button.append(label);
-  if (count || keyHint) {
-    const meta = document.createElement('span');
-    meta.className = 'meta';
-    if (count) {
-      const counter = document.createElement('span');
-      counter.className = 'count';
-      counter.textContent = count;
-      counter.title = count + ' screens';
-      meta.append(counter);
-    }
-    if (keyHint) {
-      const hint = document.createElement('kbd');
-      hint.textContent = keyHint;
-      meta.append(hint);
-      button.title = 'Key ' + keyHint.toUpperCase();
-    }
-    button.append(meta);
+  if (keyHint) {
+    const hint = document.createElement('kbd');
+    hint.textContent = keyHint;
+    button.append(hint);
+    button.title = 'Key ' + keyHint.toUpperCase();
   }
   button.addEventListener('click', onClick);
   return button;
@@ -518,11 +530,13 @@ function positionPins() {
     outline.hidden = away || !place.w;
     Object.assign(outline.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
   }
-  const showHover = annotating && Boolean(hovered?.isConnected);
+  // While a note is open its outline shows the selection, so the hover box steps aside.
+  const showHover = annotating && !editor && Boolean(hovered?.isConnected);
   hoverBox.hidden = !showHover;
   if (!showHover) return;
   const place = boxOf(hovered);
   Object.assign(hoverBox.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
+  hoverBox.dataset.labelInside = String(place.y < 3);
   document.getElementById('hover-label').textContent = shortName(hovered);
 }
 
@@ -569,7 +583,7 @@ function renderNotes() {
   notesList.replaceChildren(...rows);
   renderCopyButton();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press N, then click a component to note it.';
+  notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press C, then click a component to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
@@ -580,7 +594,7 @@ function renderCopyButton() {
   const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
   copyButton.querySelector('.label').textContent = inbox ? 'Send to agent' : 'Copy for agent';
   document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
-  copyButton.title = 'Key C. ' + (inbox ? 'Your agent is waiting for notes.' : 'Copies the notes to paste into your agent.') + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+  copyButton.title = SEND_KEY + '. ' + (inbox ? 'Your agent is waiting for notes.' : 'Copies the notes to paste into your agent.') + (unsent ? ' ' + unsent + ' not sent yet.' : '');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -675,7 +689,7 @@ async function sendNotes() {
   const picked = isFresh ? fresh : notes;
   const count = picked.pins.length + (picked.general ? 1 : 0);
   if (!count) {
-    showToast('No notes yet. Press N, then click a component.');
+    showToast('No notes yet. Press C, then click a component.');
     return;
   }
   const text = agentMessage(picked);
@@ -716,8 +730,9 @@ function onKey(event) {
   if (key === 'Escape') return closeTopLayer();
   if (!copyDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }
-  if (key.toLowerCase() === 'n') { setAnnotating(!annotating); return true; }
-  if (key.toLowerCase() === 'c') { sendNotes(); return true; }
+  if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
+  if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
+  if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
   if (digit && groups[digit - 1]) { show(digit - 1, currentScreen); return true; }
@@ -726,6 +741,11 @@ function onKey(event) {
   if (key === 'ArrowLeft' || key === 'ArrowRight') { stepRound(key === 'ArrowLeft' ? -1 : 1); return true; }
   if (key === 'ArrowUp' || key === 'ArrowDown') { stepScreen(key === 'ArrowUp' ? -1 : 1); return true; }
   return false;
+}
+
+// ⌘↵ or Ctrl+↵ sends, also while typing a note: the note is saved first.
+function isSendKey(event) {
+  return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && copyDialog.hidden;
 }
 
 function isTyping(target) {
@@ -792,6 +812,11 @@ frame.addEventListener('load', function onFrameLoad() {
   try {
     const screenWindow = frame.contentWindow;
     screenWindow.addEventListener('keydown', function onScreenKey(event) {
+      if (isSendKey(event)) {
+        event.preventDefault();
+        sendNotes();
+        return;
+      }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
       if (onKey(event)) event.preventDefault();
     });
@@ -840,7 +865,7 @@ window.addEventListener('message', function onMessage(event) {
     groups = groupLabels(event.data.variants);
     document.body.dataset.screens = String(event.data.variants.some(function hasScreen(label) { return label.includes(SCREEN_SEPARATOR); }));
     variantBar.replaceChildren(...groups.map(function makeVariantTab(group, index) {
-      const button = makeTab(group.name, index < 9 ? String(index + 1) : '', function onClick() { show(index, currentScreen); }, group.screens.length > 1 ? group.screens.length : 0);
+      const button = makeTab(group.name, index < 9 ? String(index + 1) : '', function onClick() { show(index, currentScreen); });
       button.dataset.index = String(index);
       button.dataset.label = group.name;
       return button;
@@ -858,6 +883,8 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 });
 
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
+zoomButton.addEventListener('click', toggleZoom);
+document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 copyButton.addEventListener('click', function onCopyButton() { sendNotes(); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
@@ -882,6 +909,11 @@ document.getElementById('help-button').addEventListener('click', function onHelp
 help.addEventListener('click', function onHelpBackdrop(event) { if (event.target === help) toggleHelp(false); });
 
 window.addEventListener('keydown', function onKeydown(event) {
+  if (isSendKey(event)) {
+    event.preventDefault();
+    sendNotes();
+    return;
+  }
   if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
   if (onKey(event)) event.preventDefault();
 });

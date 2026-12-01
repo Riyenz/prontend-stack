@@ -142,8 +142,8 @@ await key('2', 'B-list desktop')
 await key('1', 'A-card desktop')
 console.log('ok  old keys, also inside the screen')
 
-// Annotate mode: N, then pins on 2 variants and 2 devices.
-await key('n')
+// Annotate mode: C, then pins on 2 variants and 2 devices.
+await key('c')
 assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true')
 await settle()
 await page.mouse.move(...await pointOn(screen.locator('[data-testid="invoice-total"]')))
@@ -161,7 +161,7 @@ await noteText.pressSequentially('Make the total the biggest thing on the card. 
 for (const name of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) await page.keyboard.press(name)
 assert.equal(await view(), 'A-card desktop', 'typing in a note switches no variant or device')
 assert.equal(await page.locator('#help').isVisible(), false, 'typing ? in a note opens no card')
-assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true', 'typing n in a note keeps annotate mode')
+assert.equal(await page.evaluate(() => document.body.dataset.annotate), 'true', 'typing c in a note keeps annotate mode')
 await noteText.fill('Make the total the biggest thing on the card.')
 await shot('annotate-note-open.png')
 await page.keyboard.press('Enter')
@@ -205,6 +205,18 @@ await key('d', 'B-list desktop')
 await key('1', 'A-card desktop')
 assert.deepEqual(await page.locator('#pins .pin').allTextContents(), ['1', '2'])
 console.log('ok  pins show only for their variant, screen and device')
+
+// Shift+C hides the notes on the screen, and Z switches between fit and actual size.
+await key('Shift+C')
+assert.equal(await page.locator('#pins .pin').first().isVisible(), false, 'Shift+C hides the pins')
+await key('Shift+C')
+assert.equal(await page.locator('#pins .pin').first().isVisible(), true, 'Shift+C shows them again')
+await key('z')
+assert.equal(await page.evaluate(() => document.getElementById('screen').getBoundingClientRect().width), 1440, 'Z shows the screen at actual size')
+assert.equal(await page.locator('#zoom-button').textContent(), '100%')
+await key('z')
+assert.equal(await page.locator('#zoom-button').textContent(), 'Fit')
+console.log('ok  Shift+C hides and shows notes; Z toggles actual size')
 
 // Pins keep their place when the frame shrinks to fit.
 const pinPlace = () => page.evaluate(() => {
@@ -264,8 +276,8 @@ await key('d', 'A-card desktop')
 await shot('annotate-notes-list.png')
 console.log('ok  list jumps, edits and deletes')
 
-// Copy for agent.
-await key('c')
+// Copy for agent: ⌘↵ or Ctrl+↵.
+await key('ControlOrMeta+Enter')
 await toastSays('Copied 6 notes. Paste into your agent.')
 await shot('copied.png')
 const copied = await page.evaluate(() => navigator.clipboard.readText())
@@ -288,9 +300,9 @@ assert.equal(await page.locator('#unsent-count').textContent(), '')
 console.log(`ok  copy for agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
 
 // After a copy, C sends only new notes.
-await key('n')
-await pin('h1', 'Say which customer this is in the title.')
 await key('c')
+await pin('h1', 'Say which customer this is in the title.')
+await key('ControlOrMeta+Enter')
 await toastSays('Copied 1 note. Paste into your agent.')
 const second = await page.evaluate(() => navigator.clipboard.readText())
 assert.ok(second.includes('Pin 6: Say which customer') && !second.includes('Pin 1:'), 'second copy holds only the new note')
@@ -318,7 +330,7 @@ const { port, token } = readInbox()
 assert.equal(await post(port, 'wrong', {}), 403, 'a wrong token is refused')
 assert.equal(await post(port, token, { Origin: 'https://example.com' }), 403, 'a web page is refused')
 await pin('h1', 'Name the bakery in the title.')
-await key('c')
+await key('ControlOrMeta+Enter')
 await toastSays('Sent 1 note to your agent.')
 assert.equal(await helperExit, 0)
 assert.ok(helperOut.includes('Design notes from the design-loop studio.') && helperOut.includes('- Pin 7: Name the bakery in the title.'), helperOut)
@@ -330,7 +342,7 @@ console.log(`ok  send to agent: inbox.mjs got the notes and ended\n\n----- inbox
 // An inbox.js left by a helper that died: C falls back to the clipboard.
 writeFileSync(inboxFile, `designLabInbox(${JSON.stringify({ port, token: 'left-behind' })})\n`)
 await buttonSays('Send to agent')
-await key('c')
+await key('ControlOrMeta+Enter')
 await toastSays('Your agent was not listening. Copied 8 notes again. Paste into your agent.')
 assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('Pin 7: Name the bakery'))
 await page.waitForTimeout(2000)
@@ -363,12 +375,12 @@ console.log('ok  new round waits for the open note, then moves; round 1 keeps it
 
 // Clipboard blocked: the text shows in a selected box instead.
 const blocked = await openStudio({ clipboard: false })
-await blocked.keyboard.press('n')
+await blocked.keyboard.press('c')
 const blockedFrame = await blocked.evaluate(() => document.getElementById('screen').getBoundingClientRect().toJSON())
 await blocked.mouse.click(blockedFrame.x + blockedFrame.width / 2, blockedFrame.y + 60)
 await blocked.locator('#note-text').fill('Fallback check.')
 await blocked.keyboard.press('Enter')
-await blocked.keyboard.press('c')
+await blocked.keyboard.press('ControlOrMeta+Enter')
 await blocked.locator('#copy-dialog').waitFor()
 const selection = await blocked.evaluate(() => {
   const area = document.getElementById('copy-text')

@@ -168,7 +168,7 @@ async function checkAnnotate() {
   const frameBox = await page.locator('#screen').boundingBox()
   const view = () => page.evaluate(() => `${document.body.dataset.variant} ${document.body.dataset.device}`)
   const before = await view()
-  await page.keyboard.press('n')
+  await page.keyboard.press('c')
   await page.mouse.click(frameBox.x + spot.x * frameBox.width, frameBox.y + spot.y * frameBox.height)
   const note = page.locator('#note-text')
   try {
