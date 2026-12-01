@@ -22,11 +22,13 @@ runs. Keep that one tab open: it moves to each new round by itself.
 
 To give feedback, press N or click Annotate. Hover outlines the component under the mouse, and
 a click selects it for a numbered note, on the variant, screen and device you are looking at.
-The note box lists the containers above it, so you can note a whole card or section instead. Add one general note for the whole round if you like. Press C or click Copy for
-agent: every new note goes on the clipboard as one message, with the element each pin sits on.
-Paste it into Claude Code or any other coding agent. The agent applies each note in the next
-round, and your tab moves to it. Notes stay in your browser, saved per round, so a reload keeps
-them.
+The note box lists the containers above it, so you can note a whole card or section instead.
+Add one general note for the whole round if you like. Then press C. When your agent waits for
+notes, the button reads Send to agent and the notes go straight to it. Claude Code waits this
+way, through a small helper it starts after each build. Otherwise the button reads Copy for
+agent: the notes go on the clipboard as one message, and you paste them into Claude Code or any
+other coding agent. Either way the agent applies each note in the next round, and your tab
+moves to it. Notes stay in your browser, saved per round, so a reload keeps them.
 
 ```
 1 Understand → 2 Requirements → 3 Concepts → you pick

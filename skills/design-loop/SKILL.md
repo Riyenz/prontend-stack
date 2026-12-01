@@ -6,7 +6,7 @@ description: Design a screen with the user before anyone builds it - learn who u
 # Design loop
 
 The user reviews designs as files, never as a running app. Each round is one HTML file. A top
-bar holds the rounds on the left, and Annotate, Copy for agent and Desktop/Tablet/Phone on the
+bar holds the rounds on the left, and Annotate, Send to agent and Desktop/Tablet/Phone on the
 right; a left panel holds the variants, the screens of a variant when it has several, and the
 round's notes. The real screen, built from the repo's own components with demo data, fills the
 rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop. Buttons, tabs and modals
@@ -18,8 +18,9 @@ The user marks up a round in that tab. In annotate mode, hover outlines a compon
 selects it for a numbered note, on that variant, screen and device. The note box lists the
 containers above it, so a note can cover a whole card or section. One general note covers the
 whole round.
-Copy for agent puts every new note on the clipboard as one message, and the user pastes it into
-the chat. See [Studio notes](#studio-notes).
+Send to agent hands you every new note as one message while `inbox.mjs` waits. When nothing
+waits, the same button reads Copy for agent: it puts the message on the clipboard, and the user
+pastes it into the chat. See [Studio notes](#studio-notes).
 
 ```
 1 Understand → 2 Requirements → 3 Concepts (HTML) → user picks
@@ -49,6 +50,8 @@ there that ignores it all):
   round-2/            copy of the round it builds on, then edited → round-2.html
   round-2-shots/      PNGs from verify.mjs
   rounds.js           list of built rounds; open tabs read it to follow new builds
+  inbox.js            written by inbox.mjs while it waits; open tabs read it to send notes
+  notes/              each message the user sent from the studio
 ```
 
 Each variant is one file, labelled with its file name, in name order. A variant with several
@@ -89,11 +92,12 @@ round against the brief.
 Build, check, open. After each round, write one line in `brief.md`: the round, what the user
 said, what changed. Copy the chosen round to the next folder, apply the feedback, and repeat
 until the user says final. When the user picks one variant, the next round can hold just that
-variant and its states. Feedback comes as chat, as pasted studio notes, or both.
+variant and its states. Feedback comes as chat, as studio notes, or both.
 
 ### Studio notes
 
-Pasted studio notes start with `Design notes from the design-loop studio.` The message names
+Studio notes come as the output of `inbox.mjs`, or pasted by the user. They start with
+`Design notes from the design-loop studio.` The message names
 the screen folder and the round. Then it lists the notes by variant, screen and device. Each
 pin note gives its pin number and the element it is on: the tag, the visible text, the nearest
 id, data attribute or classes, and the path of containers round it. It also gives the element's
@@ -161,5 +165,20 @@ Run `open` only for the first build of a screen. After that the open tab checks 
 every 1.5 s and moves to the new round within 2 seconds, so never open the file again: a second
 `open` gives the user a second tab. In the reply, say the round is in their open tab and give the
 path in case they closed it. On macOS `open` shows the file; elsewhere give the path.
+
+Then start the inbox in the background, unless the last one still waits:
+
+```bash
+node <skill>/scripts/inbox.mjs .design-lab/<screen>
+```
+
+It waits up to 110 minutes on a private port of this machine and writes `inbox.js`, so the
+studio's button reads Send to agent. Only a local file can read the token in `inbox.js`, so a
+web page cannot send notes to it. When the user sends, it saves the message in `notes/`, prints
+it and ends. Run it only where a background command that ends wakes you: in Claude Code, Bash
+with `run_in_background` and a timeout of 7200000. When it ends with notes, apply them as
+[studio notes](#studio-notes) and start it again after the next build. When it ends with no
+notes, start it again. Where nothing wakes you, skip it: the button copies the notes and the user
+pastes them.
 
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).

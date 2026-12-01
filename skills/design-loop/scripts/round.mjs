@@ -87,6 +87,9 @@ const viewer = readFileSync(new URL('./viewer.html', import.meta.url), 'utf8')
 const htmlFile = join(designDir, `${round}.html`)
 writeFileSync(htmlFile, viewer)
 writeRounds(designDir, basename(htmlFile))
+// Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
+// asking for a missing file.
+if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
 
 // Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
 function writeRounds(dir, latest) {

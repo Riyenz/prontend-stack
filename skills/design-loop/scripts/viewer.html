@@ -200,7 +200,7 @@
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>
       <dt><kbd>N</kbd></dt><dd>Annotate: click a component or container to note it</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
-      <dt><kbd>C</kbd></dt><dd>Copy new notes for your coding agent</dd>
+      <dt><kbd>C</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>
     </dl>
@@ -270,6 +270,9 @@ let editor = null;
 // A round built while a note box or the copy box was open; the tab moves there once it closes.
 let pendingRound = null;
 let toastTimer = 0;
+// { port, token } while the agent's inbox.mjs waits for notes. A token is spent after one send.
+let inbox = null;
+let spentToken = null;
 // The pins on screen as { pin, badge, outline }, and the element under the mouse in annotate mode.
 let drawn = [];
 let hovered = null;
@@ -781,15 +784,20 @@ function renderNotes() {
     rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
   }
   notesList.replaceChildren(...rows);
-  const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
-  document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
-  copyButton.title = unsent ? 'Key C. ' + unsent + ' not sent yet' : 'Key C';
+  renderCopyButton();
   generalButton.hidden = Boolean(notes.general);
   notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press N, then click a component to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
   fit();
+}
+
+function renderCopyButton() {
+  const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
+  copyButton.querySelector('.label').textContent = inbox ? 'Send to agent' : 'Copy for agent';
+  document.getElementById('unsent-count').textContent = unsent ? unsent + ' new' : '';
+  copyButton.title = 'Key C. ' + (inbox ? 'Your agent is waiting for notes.' : 'Copies the notes to paste into your agent.') + (unsent ? ' ' + unsent + ' not sent yet.' : '');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -862,8 +870,22 @@ async function writeClipboard(text) {
   return copied;
 }
 
-// Copies the notes not sent yet, or all of them again when every note was sent.
-async function copyForAgent() {
+async function postToAgent(text) {
+  const { port, token } = inbox;
+  spentToken = token;
+  inbox = null;
+  try {
+    const response = await fetch('http://127.0.0.1:' + port + '/notes?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text });
+    return response.ok;
+  }
+  catch {
+    return false;
+  }
+}
+
+// Sends the notes not sent yet to the agent's inbox.mjs, or copies them when none waits. When every
+// note was sent, it sends or copies all of them again.
+async function sendNotes() {
   closeNote(true);
   const fresh = { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
   const isFresh = Boolean(fresh.general || fresh.pins.length);
@@ -874,14 +896,16 @@ async function copyForAgent() {
     return;
   }
   const text = agentMessage(picked);
-  const copied = await writeClipboard(text);
+  const waited = Boolean(inbox);
+  const sent = waited && await postToAgent(text);
+  const copied = !sent && await writeClipboard(text);
   for (const pin of picked.pins) pin.sent = true;
   if (picked.general) picked.general.sent = true;
   saveNotes();
-  if (copied) {
-    showToast('Copied ' + count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') + '. Paste into your agent.');
-    return;
-  }
+  const amount = count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again');
+  if (sent) showToast('Sent ' + amount + ' to your agent.');
+  else if (copied) showToast((waited ? 'Your agent was not listening. ' : '') + 'Copied ' + amount + '. Paste into your agent.');
+  if (sent || copied) return;
   copyText.value = text;
   copyDialog.hidden = false;
   copyText.focus();
@@ -910,7 +934,7 @@ function onKey(event) {
   if (!copyDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }
   if (key.toLowerCase() === 'n') { setAnnotating(!annotating); return true; }
-  if (key.toLowerCase() === 'c') { copyForAgent(); return true; }
+  if (key.toLowerCase() === 'c') { sendNotes(); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
   if (digit && groups[digit - 1]) { show(digit - 1, currentScreen); return true; }
@@ -950,16 +974,33 @@ window.designLabRounds = function onRounds(manifest) {
   if (firstLoad) fit();
 };
 
-function poll(everLoaded) {
+// inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes.
+window.designLabInbox = function onInbox(info) {
+  const waiting = info && info.token !== spentToken ? info : null;
+  if (waiting?.token === inbox?.token) return;
+  inbox = waiting;
+  renderCopyButton();
+  fit();
+};
+
+function loadScript(file, onDone) {
   const script = document.createElement('script');
-  script.src = 'rounds.js?t=' + Date.now();
-  script.onload = script.onerror = function onDone(event) {
+  script.src = file + '?t=' + Date.now();
+  script.onload = script.onerror = function onLoaded(event) {
     script.remove();
-    const loaded = event.type === 'load';
-    if (!loaded) document.body.dataset.live = 'false';
-    if (loaded || everLoaded) setTimeout(poll, POLL_MS, everLoaded || loaded);
+    onDone(event.type === 'load');
   };
   document.head.append(script);
+}
+
+function poll(everLoaded) {
+  loadScript('inbox.js', function onInboxScript(loaded) {
+    if (!loaded) window.designLabInbox(null);
+  });
+  loadScript('rounds.js', function onRoundsScript(loaded) {
+    if (!loaded) document.body.dataset.live = 'false';
+    if (loaded || everLoaded) setTimeout(poll, POLL_MS, everLoaded || loaded);
+  });
 }
 
 // The screen is a srcdoc frame of this page, so the viewer can hear its keys and clicks itself.
@@ -1034,7 +1075,7 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 });
 
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
-copyButton.addEventListener('click', function onCopyButton() { copyForAgent(); });
+copyButton.addEventListener('click', function onCopyButton() { sendNotes(); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
   event.preventDefault();

@@ -49,7 +49,7 @@ Write into `.claude/skills/design-lab/`:
   router's browser history, server-only modules. Alias the real package or module to the
   stand-in at build time (see the recipe); never edit the app's source.
 - `.gitignore` for the lab's caches and for the example round's output (`example/.build`,
-  `example/round-1.html`, `example/round-1-shots`).
+  `example/round-1.html`, `example/round-1-shots`, `example/rounds.js`, `example/inbox.js`).
 - `example/round-1/`: 3 small variants of one real, data-heavy screen of the app, plus its demo
   data, taken from an existing story or fixture.
 

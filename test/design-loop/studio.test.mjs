@@ -2,8 +2,9 @@
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
 // old keys. Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -49,7 +50,8 @@ async function openStudio({ clipboard }) {
   }
   const page = await context.newPage()
   page.on('pageerror', error => errors.push(error.message))
-  page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+  // A refused connection is expected once: the send to an inbox that is gone.
+  page.on('console', message => message.type() === 'error' && !message.text().includes('ERR_CONNECTION_REFUSED') && errors.push(message.text()))
   await page.goto(roundUrl('round-1.html'))
   await page.waitForSelector('body[data-ready="true"]')
   return page
@@ -294,6 +296,48 @@ const second = await page.evaluate(() => navigator.clipboard.readText())
 assert.ok(second.includes('Pin 6: Say which customer') && !second.includes('Pin 1:'), 'second copy holds only the new note')
 console.log('ok  a second copy holds only notes not sent yet')
 
+// Send to agent: while inbox.mjs waits, C sends the notes straight to it.
+const inboxFile = join(screenDir, 'inbox.js')
+const readInbox = () => JSON.parse(readFileSync(inboxFile, 'utf8').match(/designLabInbox\((.*)\)/s)[1])
+const post = (port, token, headers) => new Promise((resolve, reject) => {
+  const sending = request({ host: '127.0.0.1', port, path: `/notes?token=${token}`, method: 'POST', headers: { 'Content-Type': 'text/plain', ...headers } }, (response) => {
+    response.resume()
+    resolve(response.statusCode)
+  })
+  sending.on('error', reject)
+  sending.end('Pin 1: injected')
+})
+const buttonSays = text => page.waitForFunction(expected => document.querySelector('#copy-button .label').textContent === expected, text, { timeout: 5000 })
+assert.equal(readInbox(), null, 'round.mjs writes an empty inbox.js')
+const helper = spawn(process.execPath, [join(scripts, 'inbox.mjs'), '.design-lab/billing'], { cwd: repo })
+let helperOut = ''
+helper.stdout.on('data', (chunk) => { helperOut += chunk })
+const helperExit = new Promise(resolve => helper.on('exit', resolve))
+await buttonSays('Send to agent')
+const { port, token } = readInbox()
+assert.equal(await post(port, 'wrong', {}), 403, 'a wrong token is refused')
+assert.equal(await post(port, token, { Origin: 'https://example.com' }), 403, 'a web page is refused')
+await pin('h1', 'Name the bakery in the title.')
+await key('c')
+await toastSays('Sent 1 note to your agent.')
+assert.equal(await helperExit, 0)
+assert.ok(helperOut.includes('Design notes from the design-loop studio.') && helperOut.includes('- Pin 7: Name the bakery in the title.'), helperOut)
+assert.equal(readInbox(), null, 'inbox.mjs clears inbox.js when it ends')
+assert.equal(readdirSync(join(screenDir, 'notes')).length, 1, 'inbox.mjs saves the notes')
+await buttonSays('Copy for agent')
+console.log(`ok  send to agent: inbox.mjs got the notes and ended\n\n----- inbox.mjs output -----\n${helperOut}----- end -----\n`)
+
+// An inbox.js left by a helper that died: C falls back to the clipboard.
+writeFileSync(inboxFile, `designLabInbox(${JSON.stringify({ port, token: 'left-behind' })})\n`)
+await buttonSays('Send to agent')
+await key('c')
+await toastSays('Your agent was not listening. Copied 8 notes again. Paste into your agent.')
+assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('Pin 7: Name the bakery'))
+await page.waitForTimeout(2000)
+assert.equal(await page.locator('#copy-button .label').textContent(), 'Copy for agent', 'a dead inbox is not offered again')
+writeFileSync(inboxFile, 'designLabInbox(null)\n')
+console.log('ok  a dead inbox falls back to copy')
+
 // A new round: the tab waits while a note is open, then moves, keeping variant, screen, device and mode.
 await key('2', 'B-list desktop')
 await clickScreen('h1')
@@ -312,7 +356,7 @@ await page.waitForSelector('body[data-live="true"]')
 await key('ArrowLeft')
 await page.waitForURL(/round-1\.html/)
 await page.waitForSelector('body[data-ready="true"]')
-assert.equal((await rows()).length, 8, 'round 1 keeps its notes, with the draft saved')
+assert.equal((await rows()).length, 9, 'round 1 keeps its notes, with the draft saved')
 await key('ArrowRight')
 await page.waitForURL(/round-2\.html/)
 console.log('ok  new round waits for the open note, then moves; round 1 keeps its notes')
