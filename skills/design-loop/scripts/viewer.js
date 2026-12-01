@@ -93,7 +93,7 @@ function fit() {
   const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
   const scale = zoom === 'actual' ? 1 : fitted;
   document.body.dataset.zoom = zoom;
-  zoomButton.textContent = zoom === 'actual' ? '100%' : 'Fit';
+  document.getElementById('zoom-label').textContent = zoom === 'actual' ? '100%' : 'Fit';
   zoomButton.setAttribute('aria-pressed', String(zoom === 'actual'));
   frame.style.width = width + 'px';
   frame.style.height = height + 'px';
@@ -114,7 +114,7 @@ function toggleZoom() {
 function setPinsShown(shown) {
   pinsShown = shown;
   document.body.dataset.pins = shown ? 'shown' : 'hidden';
-  document.getElementById('pins-toggle').textContent = shown ? 'Hide on screen' : 'Show on screen';
+  document.getElementById('pins-label').textContent = shown ? 'Hide on screen' : 'Show on screen';
   saveState();
 }
 
@@ -596,7 +596,7 @@ function renderNotes() {
 // Send goes straight to a waiting inbox.mjs, else copies the notes for the user to paste.
 function renderSendButtons() {
   const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
-  const status = (inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.') + ' ' + SEND_KEY + ' sends.';
+  const status = inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.';
   document.body.dataset.agent = inbox ? 'waiting' : 'away';
   document.getElementById('send-status').textContent = status;
   for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';

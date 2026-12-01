@@ -30,7 +30,8 @@ body { display: flex; flex-direction: column; background: var(--canvas); color: 
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; color: var(--text-3); font: 600 11px/1 var(--mono); text-transform: uppercase; }
+kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent); border-bottom-width: 2px; border-radius: 4px; background: var(--chrome); color: var(--text-2); font: 600 11px/1 var(--mono); text-transform: uppercase; white-space: nowrap; }
+.keys { display: inline-flex; align-items: center; gap: 3px; }
 .detail { color: var(--text-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Top bar: brand, screen and rounds on the left; device and zoom in the middle; actions on the right. */
@@ -55,7 +56,7 @@ body[data-live="true"] .live { display: inline-flex; }
 .segmented button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .segmented button:hover { background: var(--chrome-3); color: var(--text); }
 .segmented button[aria-pressed="true"] { background: var(--selected); color: var(--selected-text); }
-.segmented button[aria-pressed="true"] kbd { border-color: rgba(0,0,0,0.15); color: var(--selected-text); opacity: 0.6; }
+.segmented button[aria-pressed="true"] kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
 .size { min-width: 9ch; }
 
 /* Tools and the main action. */
@@ -66,7 +67,7 @@ body[data-live="true"] .live { display: inline-flex; }
 .zoom { min-width: 54px; justify-content: center; font-variant-numeric: tabular-nums; }
 .send { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .send:hover { background: var(--accent-hover); }
-.send kbd { border: 0; background: rgba(0,0,0,0.12); color: var(--on-accent); font-family: var(--font); }
+.send kbd { border-color: rgba(255,255,255,0.4); background: rgba(0,0,0,0.12); color: var(--on-accent); font-family: var(--font); }
 .count { min-width: 18px; padding: 2px 6px; border-radius: 9px; background: var(--on-accent); color: var(--accent); font-size: 11px; font-weight: 700; text-align: center; }
 .count:empty { display: none; }
 /* Send stays at the foot of the panel, also when the notes list scrolls. */
@@ -79,8 +80,12 @@ body[data-live="true"] .live { display: inline-flex; }
 .icon-button { justify-content: center; width: 32px; padding: 0; font-weight: 700; }
 
 /* Narrow windows drop key hints and labels before the bar has to wrap. */
+body:not([data-rounds="true"]) .round-keys { display: none; }
 @media (max-width: 1280px) {
-  .topbar kbd, .live { display: none !important; }
+  .live { display: none !important; }
+}
+@media (max-width: 1180px) {
+  .size { display: none; }
 }
 @media (max-width: 1080px) {
   .topbar-center .label { display: none; }
@@ -93,7 +98,7 @@ body[data-live="true"] .live { display: inline-flex; }
 
 /* Workspace: the panel on the left, the screen beside it. */
 .workspace { display: flex; flex: 1; min-height: 0; }
-.panel { display: flex; flex: none; flex-direction: column; gap: 24px; width: 240px; padding: 16px 12px; overflow-y: auto; background: var(--chrome); border-right: 1px solid var(--line); }
+.panel { display: flex; flex: none; flex-direction: column; gap: 24px; width: 256px; padding: 16px 12px; overflow-y: auto; background: var(--chrome); border-right: 1px solid var(--line); }
 .panel-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0 8px; color: var(--text-2); font-size: 12px; font-weight: 600; }
 body:not([data-screens="true"]) .screens-control { display: none; }
@@ -148,7 +153,7 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .text-button { align-self: flex-start; border: 0; padding: 4px 8px; background: none; color: var(--text-2); font-size: 12px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
 .text-button:hover { color: var(--text); text-decoration-color: currentColor; }
 .text-button[hidden] { display: none; }
-.section-title .text-button { padding: 0; font-weight: 500; }
+.section-title .text-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-weight: 500; }
 
 /* The note box opens beside its outline, or beside the general note button. */
 .note-box { position: fixed; z-index: 10; width: 312px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px rgba(var(--shadow), 0.16); }
@@ -171,7 +176,8 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .button.end { margin-left: auto; border-color: transparent; background: none; color: var(--text-2); }
 .button.end:hover { color: var(--text); }
 .button[hidden] { display: none; }
-.note-keys { margin: 10px 0 0; color: var(--text-3); font-size: 11px; line-height: 1.4; }
+.note-keys { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 0; color: var(--text-3); font-size: 11px; }
+.note-keys span { display: inline-flex; align-items: center; gap: 5px; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); line-height: 1.4; box-shadow: 0 8px 24px rgba(var(--shadow), 0.14); }
 .toast[hidden] { display: none; }

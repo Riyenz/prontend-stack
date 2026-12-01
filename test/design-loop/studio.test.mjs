@@ -213,9 +213,9 @@ await key('Shift+C')
 assert.equal(await page.locator('#pins .pin').first().isVisible(), true, 'Shift+C shows them again')
 await key('z')
 assert.equal(await page.evaluate(() => document.getElementById('screen').getBoundingClientRect().width), 1440, 'Z shows the screen at actual size')
-assert.equal(await page.locator('#zoom-button').textContent(), '100%')
+assert.equal(await page.locator('#zoom-label').textContent(), '100%')
 await key('z')
-assert.equal(await page.locator('#zoom-button').textContent(), 'Fit')
+assert.equal(await page.locator('#zoom-label').textContent(), 'Fit')
 console.log('ok  Shift+C hides and shows notes; Z toggles actual size')
 
 // Pins keep their place when the frame shrinks to fit.
@@ -303,7 +303,7 @@ console.log(`ok  copy for agent\n\n----- clipboard -----\n${copied}----- end ---
 // After a copy, C sends only new notes.
 await key('c')
 await pin('h1', 'Say which customer this is in the title.')
-assert.match(await page.locator('#send-status').textContent(), /^No agent is waiting, so Send copies the notes for you to paste\. (⌘↵|Ctrl ↵) sends\.$/)
+assert.equal(await page.locator('#send-status').textContent(), 'No agent is waiting, so Send copies the notes for you to paste.')
 await page.click('#send-button')
 await toastSays('No agent is waiting. Copied 1 note. Paste into your agent.')
 const second = await page.evaluate(() => navigator.clipboard.readText())
