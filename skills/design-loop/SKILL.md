@@ -6,12 +6,18 @@ description: Design a screen with the user before anyone builds it - learn who u
 # Design loop
 
 The user reviews designs as files, never as a running app. Each round is one HTML file. A top
-bar holds the rounds on the left and Desktop/Tablet/Phone on the right; a left panel holds the
-variants and, when a variant has several screens, its screens. The real screen, built from the
-repo's own components with demo data, fills the rest at its true size, shrunk to fit: desktop
-is a 1440 x 900 laptop. Buttons, tabs and modals work. Keys: ← → round, 1 to 9 variant, ↑ ↓
-screen, `d t p` device, `?` all keys. Each control shows its key. The user keeps one tab open for
-the whole loop: it moves to each new round by itself.
+bar holds the rounds on the left, and Annotate, Copy for agent and Desktop/Tablet/Phone on the
+right; a left panel holds the variants, the screens of a variant when it has several, and the
+round's notes. The real screen, built from the repo's own components with demo data, fills the
+rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop. Buttons, tabs and modals
+work. Keys: ← → round, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `n` annotate, `c` copy notes,
+`?` all keys. Each control shows its key. The user keeps one tab open for the whole loop: it
+moves to each new round by itself.
+
+The user marks up a round in that tab. In annotate mode a click on the screen pins a numbered
+note to that spot, for that variant, screen and device. One general note covers the whole round.
+Copy for agent puts every new note on the clipboard as one message, and the user pastes it into
+the chat. See [Studio notes](#studio-notes).
 
 ```
 1 Understand → 2 Requirements → 3 Concepts (HTML) → user picks
@@ -35,7 +41,7 @@ there that ignores it all):
 
 ```
 .design-lab/<screen>/
-  brief.md            stages 1, 2, 4, plus one line per round
+  brief.md            stages 1, 2, 4, plus one line per round and per studio note
   concepts/           one file per concept, plus demo data  → concepts.html
   round-1/            one file per variant, plus demo data  → round-1.html
   round-2/            copy of the round it builds on, then edited → round-2.html
@@ -81,7 +87,26 @@ round against the brief.
 Build, check, open. After each round, write one line in `brief.md`: the round, what the user
 said, what changed. Copy the chosen round to the next folder, apply the feedback, and repeat
 until the user says final. When the user picks one variant, the next round can hold just that
-variant and its states.
+variant and its states. Feedback comes as chat, as pasted studio notes, or both.
+
+### Studio notes
+
+Pasted studio notes start with `Design notes from the design-loop studio.` The message names
+the screen folder and the round. Then it lists the notes by variant, screen and device. Each
+pin note gives its pin number, its spot as a percent of the frame, and the element it sits on:
+the tag, the visible text, and the nearest id, data attribute or classes. Find the element by
+searching the named variant file in the round folder for that text or hook.
+
+1. Copy the round folder the message names to the next round folder.
+2. Apply each note to the variant, screen and device it names. A note on phone changes the
+   phone layout only. The general note applies to every variant in the round.
+3. Write one line per note in `brief.md`: the round, the pin number, the note, what changed.
+4. Build and check the new round. The open tab moves to it by itself.
+5. In the reply, give the pin number and the change for each note. Name each note you did not
+   apply, and say why.
+
+The notes stay in the user's browser, saved per round, so always build the changes as a new
+round. A rebuild of the same round keeps its old pins, which can then point at moved elements.
 
 ## 6. Final
 
@@ -125,7 +150,9 @@ the user sees the file. It also prints a `slop:` line for each side stripe, grad
 frosted panel or emoji icon it finds. Fix each one that comes from the variant's code; one in
 the repo's own shell stays. It uses the repo's Playwright, or installs one once into
 `~/.cache/design-loop/playwright`. Look at a PNG only to judge a layout problem; the user looks
-at the HTML.
+at the HTML. Last, it turns on annotate mode on the first screen and clicks a text element. It
+fails when the note names no element, when typing in the note switches variant or device, or
+when Esc leaves a pin.
 
 Run `open` only for the first build of a screen. After that the open tab checks `rounds.js`
 every 1.5 s and moves to the new round within 2 seconds, so never open the file again: a second

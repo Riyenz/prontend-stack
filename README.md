@@ -20,6 +20,14 @@ theme and layout, with demo data. Buttons, tabs and modals work. Controls around
 round, the variant, the screen of that variant, and between desktop, tablet and phone. You open it with a double-click; no server
 runs. Keep that one tab open: it moves to each new round by itself.
 
+To give feedback, press N or click Annotate, then click the screen where something should
+change. Each click pins a numbered note to that spot, on the variant, screen and device you
+are looking at. Add one general note for the whole round if you like. Press C or click Copy for
+agent: every new note goes on the clipboard as one message, with the element each pin sits on.
+Paste it into Claude Code or any other coding agent. The agent applies each note in the next
+round, and your tab moves to it. Notes stay in your browser, saved per round, so a reload keeps
+them.
+
 ```
 1 Understand → 2 Requirements → 3 Concepts → you pick
 → 4 Brief → 5 Variants A/B/C → feedback → next round … → you say "final"
@@ -45,6 +53,12 @@ no lab.
 
 Node 20 or later, and Playwright with Chromium in the repo for the check step
 (`npm i -D playwright && npx playwright install chromium`).
+
+## Tests
+
+`node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
+fixture lab and drives the studio in Chromium: keys, annotate mode, notes after a reload and a
+new round, and the copied message. It uses the Playwright that `verify.mjs` installs.
 
 ## License
 
