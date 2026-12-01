@@ -15,15 +15,16 @@ Skills for frontend work with Claude Code.
 screen and what it must do, shows 3 UX concepts, writes a design brief for the one you pick,
 then shows A/B/C variants and repeats rounds of feedback until you say final.
 
-Every round is one HTML file. It holds the real screen, built from your repo's own components,
-theme and layout, with demo data. Buttons, tabs and modals work. Controls around it switch the
-round, the variant, the screen of that variant, and between desktop, tablet and phone. You open it with a double-click; no server
-runs. Keep that one tab open: it moves to each new round by itself.
+Every round is one HTML file that opens in Loop, the design-loop studio. It holds the real
+screen, built from your repo's own components, theme and layout, with demo data. Buttons, tabs
+and modals work. Controls around it switch the round, the variant, the screen of that variant,
+and between desktop, tablet and phone, fitted to the window or at actual size. You open it with
+a double-click; no server runs. Keep that one tab open: it moves to each new round by itself.
 
-To give feedback, press N or click Annotate. Hover outlines the component under the mouse, and
+To give feedback, press C or click Annotate. Hover outlines the component under the mouse, and
 a click selects it for a numbered note, on the variant, screen and device you are looking at.
 The note box lists the containers above it, so you can note a whole card or section instead.
-Add one general note for the whole round if you like. Then press C. When your agent waits for
+Add one general note for the whole round if you like. Then press ⌘↵. When your agent waits for
 notes, the button reads Send to agent and the notes go straight to it. Claude Code waits this
 way, through a small helper it starts after each build. Otherwise the button reads Copy for
 agent: the notes go on the clipboard as one message, and you paste them into Claude Code or any
