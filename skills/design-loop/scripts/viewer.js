@@ -19,6 +19,10 @@ const ROUND = HERE.replace(/\.html$/, '');
 const notesKey = function notesKey(file) { return 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + file; };
 const NOTES_KEY = notesKey(HERE);
 const XHTML = 'http://www.w3.org/1999/xhtml';
+// A note on the whole screen: one variant and screen, at one device. It also stands in for an element,
+// as the outermost crumb and as what the mouse is over on the space round the screen in annotate mode.
+const WHOLE_SCREEN = { whole: true, x: 0, y: 0, w: 100, h: 100, selector: '', target: null };
+const STACK_GAP = 28;
 const frame = document.getElementById('screen');
 const stage = document.getElementById('stage');
 const deviceBox = document.getElementById('device');
@@ -35,6 +39,7 @@ const sendButton = document.getElementById('send-button');
 const notesList = document.getElementById('notes-list');
 const notesHint = document.getElementById('notes-hint');
 const generalButton = document.getElementById('general-button');
+const screenButton = document.getElementById('screen-button');
 const noteBox = document.getElementById('note-box');
 const noteText = document.getElementById('note-text');
 const noteDelete = document.getElementById('note-delete');
@@ -50,9 +55,10 @@ let rounds = [];
 let renderedRounds = '';
 let seenBuild = null;
 let listensInScreen = false;
-// Each pin is { label, device, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's box
-// in percent of the frame, selector finds the element again, target describes it for the agent. A pin's
-// number is its place in the list. general is { text, sent } or null.
+// Each pin is { label, device, whole, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's
+// box in percent of the frame, selector finds the element again, target describes it for the agent. A
+// whole-screen pin has whole true and no element. A pin's number is its place in the list. general is
+// { text, sent } or null.
 let notes = loadNotes();
 let annotating = false;
 // 'fit' shrinks the screen to the stage; 'actual' shows it at 100% and scrolls the stage.
@@ -391,7 +397,12 @@ function nearestHook(element) {
 }
 
 function aim(element) {
-  return { ...boxOf(element), selector: selectorOf(element), target: describeElement(element) };
+  return { whole: false, ...boxOf(element), selector: selectorOf(element), target: describeElement(element) };
+}
+
+// What the note box offers to select instead: the whole screen, then the element's containers.
+function chainOf(element) {
+  return element ? [WHOLE_SCREEN, ...containersOf(element)] : [];
 }
 
 function liveElement(pin) {
@@ -405,16 +416,22 @@ function selectElement(element, x, y) {
   closeNote(true);
   const percent = function percent(fraction) { return Math.round(fraction * 1000) / 10; };
   const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false };
-  openNote({ pin: element ? Object.assign(pin, aim(element)) : pin, chain: element ? containersOf(element) : [] });
+  openNote({ pin: element ? Object.assign(pin, aim(element)) : pin, chain: chainOf(element) });
 }
 
-// editor.chain holds the containers the note box offers, so the user can widen a note to its container.
+// A new note on the whole screen of this variant, at this device.
+function noteScreen() {
+  if (!currentLabel()) return;
+  closeNote(true);
+  openNote({ pin: { label: currentLabel(), device: document.body.dataset.device, ...WHOLE_SCREEN, text: '', sent: false }, chain: [] });
+}
+
+// editor.chain holds what the note box offers, so the user can widen a note to a container or the screen.
 function openNote(state) {
   editor = state;
   const { pin } = state;
   if (pin && !state.chain) {
-    const element = liveElement(pin);
-    state.chain = element ? containersOf(element) : [];
+    state.chain = chainOf(liveElement(pin));
   }
   document.getElementById('note-title').textContent = pin ? 'Note ' + pinNumber(pin) : 'General note';
   document.getElementById('note-where').textContent = pin ? where(pin) : 'Whole round';
@@ -430,7 +447,7 @@ function openNote(state) {
 function showTarget() {
   const { pin } = editor;
   const target = document.getElementById('note-target');
-  target.textContent = pin ? describeTarget(pin.target) : '';
+  target.textContent = pin?.whole ? 'Whole screen' : pin ? describeTarget(pin.target) : '';
   target.hidden = !target.textContent;
   const chain = editor.chain ?? [];
   const live = pin && liveElement(pin);
@@ -441,8 +458,8 @@ function showTarget() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'crumb';
-    button.textContent = shortName(element);
-    button.setAttribute('aria-pressed', String(element === live));
+    button.textContent = element === WHOLE_SCREEN ? 'Whole screen' : shortName(element);
+    button.setAttribute('aria-pressed', String(element === WHOLE_SCREEN ? Boolean(pin.whole) : element === live));
     button.addEventListener('click', function onCrumb() { retarget(element); });
     return button;
   }));
@@ -450,7 +467,7 @@ function showTarget() {
 }
 
 function retarget(element) {
-  Object.assign(editor.pin, aim(element));
+  Object.assign(editor.pin, element === WHOLE_SCREEN ? WHOLE_SCREEN : aim(element));
   if (notes.pins.includes(editor.pin)) {
     editor.pin.sent = false;
     saveNotes();
@@ -464,7 +481,9 @@ function retarget(element) {
 // Opens the note box beside the note's outline: right, else left, below or above it.
 function placeNoteBox() {
   if (!editor) return;
-  const active = editor.pin && (boxLayer.querySelector('[data-active="true"]:not([hidden])') ?? pinLayer.querySelector('[data-active="true"]'));
+  // A whole-screen note opens beside its pin: its outline is the size of the screen.
+  const outline = editor.pin?.whole ? null : boxLayer.querySelector('[data-active="true"]:not([hidden])');
+  const active = editor.pin && (outline ?? pinLayer.querySelector('[data-active="true"]'));
   const anchor = active ? active.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
   const width = noteBox.offsetWidth;
   const height = noteBox.offsetHeight;
@@ -542,7 +561,7 @@ function renderPins() {
     badge.className = 'pin';
     badge.textContent = pinNumber(pin);
     badge.title = pin.text;
-    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin));
+    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin) + (pin.whole ? ', whole screen' : ''));
     badge.addEventListener('click', function onPin(event) {
       event.stopPropagation();
       if (editor?.pin === pin) return;
@@ -563,26 +582,28 @@ function renderPins() {
 }
 
 // Keeps each outline on its element as the screen scrolls or changes. A note whose element is gone
-// stays where it was saved.
+// stays where it was saved. Whole-screen pins line up along the top edge from the screen's corner, and
+// outline the screen only while open.
 function positionPins() {
+  let stacked = 0;
   for (const { pin, badge, outline } of drawn) {
     const element = liveElement(pin);
     const place = element ? boxOf(element) : pin;
     const away = place.y > 100 || place.y + place.h < 0 || place.x > 100 || place.x + place.w < 0;
     badge.hidden = away;
-    badge.style.left = Math.min(Math.max(place.x, 0), 100) + '%';
+    badge.style.left = pin.whole ? stacked++ * STACK_GAP + 'px' : Math.min(Math.max(place.x, 0), 100) + '%';
     badge.style.top = Math.min(Math.max(place.y, 0), 100) + '%';
-    outline.hidden = away || !place.w;
+    outline.hidden = away || !place.w || (pin.whole && editor?.pin !== pin);
     Object.assign(outline.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
   }
   // While a note is open its outline shows the selection, so the hover box steps aside.
-  const showHover = annotating && !editor && Boolean(hovered?.isConnected);
+  const showHover = annotating && !editor && (hovered === WHOLE_SCREEN || Boolean(hovered?.isConnected));
   hoverBox.hidden = !showHover;
   if (!showHover) return;
-  const place = boxOf(hovered);
+  const place = hovered === WHOLE_SCREEN ? WHOLE_SCREEN : boxOf(hovered);
   Object.assign(hoverBox.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
   hoverBox.dataset.labelInside = String(place.y < 3);
-  document.getElementById('hover-label').textContent = shortName(hovered);
+  document.getElementById('hover-label').textContent = hovered === WHOLE_SCREEN ? 'Whole screen' : shortName(hovered);
 }
 
 function queuePositions() {
@@ -620,7 +641,7 @@ function makeNoteRow(number, text, place, sent, onClick) {
 
 function renderNotes() {
   const rows = notes.pins.map(function makePinRow(pin) {
-    return makeNoteRow(String(pinNumber(pin)), pin.text, where(pin), pin.sent, function onRow() { jumpTo(pin); });
+    return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? 'Whole screen · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); });
   });
   if (notes.general) {
     rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
@@ -628,7 +649,7 @@ function renderNotes() {
   notesList.replaceChildren(...rows);
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? 'Click a component to note it. Esc stops.' : 'Press C, then click a component to note it.';
+  notesHint.textContent = annotating ? 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' : 'Press C, then click a component to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
@@ -690,7 +711,8 @@ function agentMessage(picked) {
       device = pin.device;
       lines.push('', DEVICE_NAMES[device] + ', ' + DEVICE_SIZES[device].join(' × ') + ':');
     }
-    lines.push('- Pin ' + pinNumber(pin) + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', whole screen' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    if (pin.whole) continue;
     if (pin.target) lines.push('  Element: ' + describeTarget(pin.target));
     if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
     lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
@@ -939,6 +961,22 @@ frame.addEventListener('load', function onFrameLoad() {
   document.body.dataset.screenAccess = String(listensInScreen);
 });
 
+// In annotate mode the space round the screen stands for the whole screen.
+stage.addEventListener('pointermove', function onStageHover(event) {
+  const next = event.target === stage ? WHOLE_SCREEN : null;
+  if (!annotating || hovered === next) return;
+  hovered = next;
+  queuePositions();
+});
+stage.addEventListener('pointerleave', function onStageLeave() {
+  if (hovered !== WHOLE_SCREEN) return;
+  hovered = null;
+  queuePositions();
+});
+stage.addEventListener('click', function onStageClick(event) {
+  if (annotating && event.target === stage) noteScreen();
+});
+
 pinLayer.addEventListener('click', function onPinLayerClick(event) {
   if (!annotating || event.target !== pinLayer) return;
   const box = pinLayer.getBoundingClientRect();
@@ -975,6 +1013,7 @@ sendButton.addEventListener('click', function onSendButton() { sendNotes(false);
 document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
+screenButton.addEventListener('click', noteScreen);
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
   event.preventDefault();
   closeNote(true);

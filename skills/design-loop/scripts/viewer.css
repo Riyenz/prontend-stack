@@ -120,6 +120,7 @@ body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px 
 body[data-annotate="true"] .device { outline: 2px solid var(--accent); outline-offset: 4px; }
 body[data-annotate="true"][data-device="tablet"] .device { outline-offset: 16px; }
 body[data-annotate="true"][data-device="phone"] .device { outline-offset: 14px; }
+body[data-annotate="true"] .stage { cursor: crosshair; }
 body[data-pins="hidden"] .pins, body[data-pins="hidden"] #pin-boxes { display: none; }
 .pins { position: absolute; inset: 0; pointer-events: none; }
 body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-events: auto; cursor: crosshair; }
@@ -150,6 +151,7 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .text-button { align-self: flex-start; border: 0; padding: 4px 8px; background: none; color: var(--text-2); font-size: 12px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
 .text-button:hover { color: var(--text); text-decoration-color: currentColor; }
 .text-button[hidden] { display: none; }
+.note-adds { display: flex; flex-wrap: wrap; gap: 4px; }
 .section-title .text-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-weight: 500; }
 
 /* The note box opens beside its outline, or beside the general note button. */

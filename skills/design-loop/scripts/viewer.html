@@ -52,7 +52,10 @@ __STYLE__
       <button type="button" class="tool annotate" id="annotate-button" aria-pressed="false" title="Annotate, key C"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Annotate</span><kbd>C</kbd></button>
       <p class="notes-hint" id="notes-hint"></p>
       <div class="notes-list" id="notes-list" data-design-notes></div>
-      <button type="button" class="text-button" id="general-button">Add general note</button>
+      <div class="note-adds">
+        <button type="button" class="text-button" id="screen-button" title="A note on the whole screen of this variant, at this device">Add screen note</button>
+        <button type="button" class="text-button" id="general-button" title="One note for every variant in the round">Add general note</button>
+      </div>
       <div class="send-panel">
         <button type="button" class="send" id="send-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send to agent</span><span class="count unsent-count"></span><kbd class="send-key">⌘↵</kbd></button>
         <p class="send-status" id="send-status"></p>
@@ -89,7 +92,7 @@ __STYLE__
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>
       <dt><kbd>Z</kbd></dt><dd>Fit the screen, or show it at actual size</dd>
-      <dt><kbd>C</kbd></dt><dd>Annotate: click a component or container to note it</dd>
+      <dt><kbd>C</kbd></dt><dd>Annotate: click a component or container to note it, or the space round the screen to note the whole screen</dd>
       <dt><kbd>Shift</kbd><kbd>C</kbd></dt><dd>Show or hide notes on the screen</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>

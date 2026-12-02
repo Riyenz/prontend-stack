@@ -151,7 +151,7 @@ await page.locator('#hover-box').waitFor()
 assert.equal(await page.locator('#hover-label').textContent(), 'dd', 'hover outlines the element a click selects')
 await clickScreen('[data-testid="invoice-total"]')
 assert.equal(await page.locator('#note-target').textContent(), 'dd "₱12,400.00", nearest [data-testid="invoice-total"]')
-assert.deepEqual(await page.locator('#note-crumbs .crumb').allTextContents(), ['main.page', 'section#invoice-summary', 'dl.totals', 'div.total', 'dd'])
+assert.deepEqual(await page.locator('#note-crumbs .crumb').allTextContents(), ['Whole screen', 'main.page', 'section#invoice-summary', 'dl.totals', 'div.total', 'dd'])
 await page.locator('#note-crumbs .crumb', { hasText: 'dl.totals' }).click()
 assert.match(await page.locator('#note-target').textContent(), /^dl "Subtotal .*", nearest #invoice-summary$/, 'a crumb widens the note to its container')
 const outline = await page.locator('.pin-box[data-active="true"]').boundingBox()
@@ -421,7 +421,7 @@ for (const label of ['A-mine--1-start', 'A-mine--9-dossier', 'B-other--1-start',
   writeFileSync(join(compareDir, `${label}.html`), `<main class="page"><h1>${label}</h1></main>\n`)
 }
 run('round.mjs', '.design-lab/compare/round-1')
-const compare = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+const compare = await (await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 compare.on('pageerror', error => errors.push(error.message))
 await compare.goto(pathToFileURL(join(repo, '.design-lab/compare/round-1.html')).href)
 await compare.waitForSelector('body[data-ready="true"]')
@@ -437,6 +437,58 @@ await compare.keyboard.press('ArrowDown')
 await compare.keyboard.press('1')
 assert.equal(await compareView(), 'A-mine--9-dossier', 'a screen the variant does not have keeps the place in the list')
 console.log('ok  screens in number order with readable names; a variant switch keeps the screen')
+
+// A note on the whole screen: from the space round the screen in annotate mode, from the panel, or
+// widened from a pin. It shows on its own screen and device, and the agent gets no element for it.
+const compareNote = compare.locator('#note-text')
+const saveNote = async (text) => {
+  await compareNote.fill(text)
+  await compare.keyboard.press('Enter')
+  await compareNote.waitFor({ state: 'hidden' })
+}
+await compare.keyboard.press('c')
+const aside = await compare.evaluate(() => {
+  const box = document.getElementById('stage').getBoundingClientRect()
+  return [box.x + 8, box.y + 8]
+})
+await compare.mouse.move(...aside)
+await compare.locator('#hover-box').waitFor()
+assert.equal(await compare.locator('#hover-label').textContent(), 'Whole screen', 'the space round the screen outlines the whole screen')
+await compare.mouse.click(...aside)
+assert.equal(await compare.locator('#note-target').textContent(), 'Whole screen')
+await saveNote('Too much on one screen. Split the dossier in two.')
+await compare.keyboard.press('Escape')
+assert.equal(await compare.evaluate(() => document.body.dataset.annotate), 'false')
+await compare.click('#screen-button')
+assert.equal(await compare.locator('#note-target').textContent(), 'Whole screen', 'the panel button notes the screen without annotate mode')
+await saveNote('Say whose dossier this is in the title.')
+await compare.keyboard.press('c')
+await compare.frameLocator('#screen').locator('h1').click()
+const crumbs = compare.locator('#note-crumbs .crumb')
+assert.equal(await crumbs.first().textContent(), 'Whole screen')
+await crumbs.first().click()
+assert.equal(await compare.locator('#note-target').textContent(), 'Whole screen', 'a pin widens to the whole screen')
+await saveNote('Use the brand font here.')
+const placed = await compare.evaluate(() => ({
+  device: document.getElementById('device').getBoundingClientRect().toJSON(),
+  pins: [...document.querySelectorAll('#pins .pin')].map(pin => pin.getBoundingClientRect().toJSON()),
+}))
+assert.equal(placed.pins.length, 3)
+assert.ok(placed.pins.every((badge, index) => Math.abs(badge.x + badge.width * 0.75 - placed.device.x - index * 28) < 1 && Math.abs(badge.y + badge.height * 0.75 - placed.device.y) < 1), `whole-screen pins line up from the corner: ${JSON.stringify(placed)}`)
+assert.ok((await compare.locator('#notes-list .note-row').allTextContents()).every(row => row.includes('Whole screen · A-mine · 9-dossier · Desktop')))
+await compare.keyboard.press('ArrowUp')
+assert.equal(await compare.locator('#pins .pin').count(), 0, 'a whole-screen note shows on its own screen only')
+await compare.keyboard.press('ControlOrMeta+Enter')
+await compare.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 3 notes.'))
+const screenNotes = await compare.evaluate(() => navigator.clipboard.readText())
+assert.ok(screenNotes.includes('### Screen 9-dossier (file round-1/A-mine--9-dossier.*)\n\nDesktop, 1440 × 900:\n- Pin 1, whole screen: Too much on one screen. Split the dossier in two.\n- Pin 2, whole screen: Say whose dossier this is in the title.\n- Pin 3, whole screen: Use the brand font here.\n'), screenNotes)
+assert.ok(!screenNotes.includes('Element:') && !screenNotes.includes('Box:'), 'a whole-screen note names no element')
+if (shotsDir) {
+  await compare.keyboard.press('ArrowDown')
+  await compare.locator('#notes-list .note-row').first().click()
+  await compare.screenshot({ path: join(shotsDir, 'screen-note.png') })
+}
+console.log(`ok  whole-screen notes from the space round the screen, the panel and a crumb\n\n----- clipboard -----\n${screenNotes}----- end -----\n`)
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

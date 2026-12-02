@@ -18,8 +18,9 @@ whole loop: it moves to each new round by itself.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
 selects it for a numbered note, on that variant, screen and device. The note box lists the
-containers above it, so a note can cover a whole card or section. One general note covers the
-whole round.
+containers above it, so a note can cover a whole card or section, or the whole screen. A click on
+the space round the screen, or Add screen note in the panel, notes the whole screen. One general
+note covers the whole round.
 Send to agent, under the notes, hands you every new note as one message
 while `inbox.mjs` waits. When nothing waits, Send puts the message on the clipboard, and the user
 pastes it into the chat. See [Studio notes](#studio-notes).
@@ -108,7 +109,8 @@ the screen folder and the round. Then it lists the notes by variant, screen and 
 pin note gives its pin number and the element it is on: the tag, the visible text, the nearest
 id, data attribute or classes, and the path of containers round it. It also gives the element's
 box as a percent of the frame. Find the element by searching the named variant file in the round
-folder for that text, hook or path.
+folder for that text, hook or path. A pin marked `whole screen` names no element: it is about that
+whole screen of that variant, as seen at that device.
 
 1. Copy the round folder the message names to the next round folder.
 2. Apply each note to the variant, screen and device it names. A note on phone changes the
