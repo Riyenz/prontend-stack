@@ -51,6 +51,23 @@ sign-in, data calls, existing Storybook or test mocks), writes `.claude/skills/d
 and proves it on one real screen before it hands over. `design-loop` runs it when a repo has
 no lab.
 
+**blockout** agrees on the layout of an image with you before an image model draws it: a
+social post, a poster, a hero image, an ad, an app screen in a scene. Each blockout is a grey-box
+wireframe at the image's exact size, one SVG per variant, where each part of the image is a named
+box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
+tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rounds of feedback in
+Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
+that part of the image; a pin on empty space names the whole image. When you say final, it exports
+the PNG at the exact size and writes a `prompt.md`, and both go to an image model such as Gemini
+Image or GPT Image as the layout reference and the prompt. For a product shot or a room, where
+camera and depth matter, a variant can be a 3D scene of grey shapes drawn with Three.js instead.
+Files live in `.blockout/<image>/`, kept out of git.
+
+```
+1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
+→ you say "final" → 4 PNG + prompt.md → image model
+```
+
 ## Stacks
 
 | Stack | Status |
@@ -70,6 +87,11 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 `node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
 fixture lab and drives the studio in Chromium: keys, annotate mode, notes after a reload and a
 new round, and the copied message. It uses the Playwright that `verify.mjs` installs.
+
+`node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round and a 3D
+scene, drives them in the studio (sizes, pins on regions and on empty space, the copied message),
+makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It uses the same
+Playwright, and installs Three.js once into `~/.cache/blockout/three`.
 
 ## License
 
