@@ -1,0 +1,52 @@
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+
+const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
+const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
+const plain = text => text.replace(/[<>&"]/g, '')
+
+// Packs one round into Prontend Studio: viewer.html with viewer.css and viewer.js inlined, then the
+// round's screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow
+// new builds, and an empty inbox.js. canvas is null for app screens shown at device sizes; for a
+// blockout, the size of each image by label, as [width, height].
+export function writeStudioRound({ designDir, round, folder, screen, canvas = null }) {
+  const name = basename(designDir)
+  const viewer = studioFile('viewer.html')
+    .replace('__STYLE__', () => studioFile('viewer.css'))
+    .replace('__SCRIPT__', () => studioFile('viewer.js'))
+    .replaceAll('__TITLE__', plain(`${name} · ${round}`))
+    .replaceAll('__NAME__', plain(name))
+    .replace('__CANVAS__', () => json(canvas))
+    .replace('__FOLDER__', () => json(folder))
+    .replace('__SCREEN__', () => json(screen))
+  const htmlFile = join(designDir, `${round}.html`)
+  writeFileSync(htmlFile, viewer)
+  writeRounds(designDir, basename(htmlFile))
+  // Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
+  // asking for a missing file.
+  if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
+  return { htmlFile, bytes: Buffer.byteLength(viewer) }
+}
+
+// What changed in each round, from the "- round-2: ..." lines of brief.md, for the studio's Rounds list.
+function roundSummaries(dir) {
+  const brief = join(dir, 'brief.md')
+  const summaries = {}
+  if (!existsSync(brief)) return summaries
+  for (const [, round, text] of readFileSync(brief, 'utf8').matchAll(/^[-*]\s*(concepts|round-\d+):\s*(.+)$/gim)) summaries[round.toLowerCase()] = text.trim()
+  return summaries
+}
+
+// Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
+function writeRounds(dir, latest) {
+  const summaries = roundSummaries(dir)
+  const rounds = readdirSync(dir)
+    .filter(file => file.endsWith('.html'))
+    // Compare names without « .html », so « concepts » comes before « concepts-2 ».
+    .sort((a, b) => a.replace(/\.html$/, '').localeCompare(b.replace(/\.html$/, ''), undefined, { numeric: true }))
+    .map(file => ({ file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '' }))
+  const latestBuilt = rounds.find(round => round.file === latest).built
+  const temp = join(dir, '.rounds.js.tmp')
+  writeFileSync(temp, `designLabRounds(${JSON.stringify({ latest, built: latestBuilt, rounds })})\n`)
+  renameSync(temp, join(dir, 'rounds.js'))
+}
