@@ -33,6 +33,8 @@ const crumbs = document.getElementById('note-crumbs');
 const variantBar = document.getElementById('variants');
 const screenBar = document.getElementById('screens');
 const help = document.getElementById('help');
+const roundMenu = document.getElementById('round-menu');
+const roundTrigger = document.getElementById('round-trigger');
 const annotateButton = document.getElementById('annotate-button');
 const zoomButton = document.getElementById('zoom-button');
 const sendButton = document.getElementById('send-button');
@@ -266,6 +268,53 @@ function stepRound(step) {
 function roundLabel(file) {
   const name = file.replace(/\.html$/, '').replace(/-/g, ' ');
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function makeRoundRow(round, index) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'round-row';
+  row.setAttribute('aria-pressed', String(round.file === HERE));
+  const title = document.createElement('span');
+  title.className = 'round-row-title';
+  title.textContent = roundLabel(round.file);
+  if (index === rounds.length - 1) {
+    const tag = document.createElement('span');
+    tag.className = 'round-tag';
+    tag.textContent = 'Latest';
+    title.append(tag);
+  }
+  row.append(title);
+  if (round.summary) {
+    const summary = document.createElement('span');
+    summary.className = 'round-row-summary';
+    summary.textContent = round.summary;
+    row.append(summary);
+  }
+  row.addEventListener('click', function onRoundRow() {
+    setRoundMenu(false, true);
+    if (round.file !== HERE) goToRound(round.file);
+  });
+  return row;
+}
+
+// Opening puts focus on this round's row, scrolled into view; closing by key or pick returns it to the trigger.
+function setRoundMenu(open, moveFocus) {
+  if (open && document.getElementById('rounds').hidden) return;
+  roundMenu.hidden = !open;
+  roundTrigger.setAttribute('aria-expanded', String(open));
+  if (open) {
+    const current = roundMenu.querySelector('[aria-pressed="true"]') ?? roundMenu.firstElementChild;
+    current?.scrollIntoView({ block: 'nearest' });
+    if (moveFocus) current?.focus();
+  } else if (moveFocus) roundTrigger.focus();
+}
+
+function moveRoundFocus(step) {
+  const rows = [...roundMenu.children];
+  const at = rows.indexOf(document.activeElement);
+  const start = at >= 0 ? at : rows.findIndex(function isHere(row) { return row.getAttribute('aria-pressed') === 'true'; });
+  rows[Math.min(rows.length - 1, Math.max(0, start + step))]?.focus();
 }
 
 function toggleHelp(open) {
@@ -792,7 +841,8 @@ function closeCopyDialog() {
 }
 
 function closeTopLayer() {
-  if (!copyDialog.hidden) closeCopyDialog();
+  if (!roundMenu.hidden) setRoundMenu(false, true);
+  else if (!copyDialog.hidden) closeCopyDialog();
   else if (!help.hidden) toggleHelp(false);
   else if (editor) closeNote(false);
   else if (annotating) setAnnotating(false);
@@ -809,12 +859,14 @@ function onKey(event) {
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
+  if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
   if (digit && groups[digit - 1]) { showVariant(digit - 1); return true; }
   const device = DEVICE_KEYS[key.toLowerCase()];
   if (device) { setDevice(device); return true; }
   if (key === 'ArrowLeft' || key === 'ArrowRight') { stepRound(key === 'ArrowLeft' ? -1 : 1); return true; }
+  if ((key === 'ArrowUp' || key === 'ArrowDown') && !roundMenu.hidden) { moveRoundFocus(key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === 'ArrowUp' || key === 'ArrowDown') { stepScreen(key === 'ArrowUp' ? -1 : 1); return true; }
   return false;
 }
@@ -860,24 +912,18 @@ function nextRoundName() {
   return 'round-' + ((numbers.length ? Math.max(...numbers) : 0) + 1);
 }
 
-// The rounds as titles in the top bar, oldest first, and the strip that says when this round is an older one.
+// The round switcher in the top bar, and the strip that says when this round is an older one.
 function renderRounds() {
-  const tabs = document.getElementById('rounds');
-  tabs.hidden = rounds.length < 2;
-  document.body.dataset.rounds = String(!tabs.hidden);
-  tabs.replaceChildren(...rounds.map(function makeRoundTab(round) {
-    const tab = makeTab(roundLabel(round.file), '', function onRoundTab() { if (round.file !== HERE) goToRound(round.file); });
-    tab.setAttribute('aria-pressed', String(round.file === HERE));
-    tab.title = round.summary ?? '';
-    return tab;
-  }));
-  // With many rounds the titles scroll sideways; bring this round's title to the middle.
-  const current = tabs.querySelector('[aria-pressed="true"]');
-  if (current) {
-    const box = tabs.getBoundingClientRect();
-    const tab = current.getBoundingClientRect();
-    tabs.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
-  }
+  const switcher = document.getElementById('rounds');
+  switcher.hidden = rounds.length < 2;
+  document.body.dataset.rounds = String(!switcher.hidden);
+  const index = rounds.findIndex(function isHere(round) { return round.file === HERE; });
+  document.getElementById('round-current').textContent = roundLabel(HERE);
+  document.getElementById('round-count').textContent = 'of ' + rounds.length;
+  document.getElementById('round-prev').disabled = index <= 0;
+  document.getElementById('round-next').disabled = index < 0 || index >= rounds.length - 1;
+  if (switcher.hidden) setRoundMenu(false, false);
+  roundMenu.replaceChildren(...rounds.map(makeRoundRow).reverse());
   const strip = document.getElementById('older-strip');
   strip.hidden = !isOlderRound();
   document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + ', an older round. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
@@ -919,6 +965,7 @@ function poll(everLoaded) {
 frame.addEventListener('load', function onFrameLoad() {
   try {
     const screenWindow = frame.contentWindow;
+    screenWindow.addEventListener('pointerdown', function onScreenDown() { setRoundMenu(false, false); });
     screenWindow.addEventListener('keydown', function onScreenKey(event) {
       if (isSendKey(event)) {
         event.preventDefault();
@@ -1010,6 +1057,12 @@ annotateButton.addEventListener('click', function onAnnotateButton() { setAnnota
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
+roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });
+document.getElementById('round-prev').addEventListener('click', function onRoundPrev() { stepRound(-1); });
+document.getElementById('round-next').addEventListener('click', function onRoundNext() { stepRound(1); });
+document.addEventListener('pointerdown', function onOutsideRound(event) {
+  if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
+});
 document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });

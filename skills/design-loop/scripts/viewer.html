@@ -16,7 +16,14 @@ __STYLE__
     <span class="screen-name" title="Screen folder">__NAME__</span>
     <span class="crumb-sep" aria-hidden="true">/</span>
     <span class="round-name" id="round-name"></span>
-    <div class="segmented rounds" id="rounds" data-design-rounds title="Keys ← →" hidden></div>
+    <div class="round-switcher" id="rounds" hidden>
+      <div class="segmented">
+        <button type="button" class="step" id="round-prev" title="Previous round, key ←" aria-label="Previous round"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+        <button type="button" id="round-trigger" aria-expanded="false" aria-controls="round-menu" title="All rounds, key R"><span class="label" id="round-current"></span><span class="detail" id="round-count"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+        <button type="button" class="step" id="round-next" title="Next round, key →" aria-label="Next round"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+      </div>
+      <div class="round-menu" id="round-menu" aria-label="All rounds" role="group" hidden></div>
+    </div>
     <span class="keys round-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd></span>
   </div>
   <div class="topbar-center">
@@ -88,6 +95,7 @@ __STYLE__
     <h2>Shortcuts</h2>
     <dl>
       <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Previous or next round</dd>
+      <dt><kbd>R</kbd></dt><dd>List every round with what changed</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a concept or variant, on the same screen</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd>Desktop, tablet, phone</dd>

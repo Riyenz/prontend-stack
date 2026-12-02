@@ -44,10 +44,24 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .screen-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumb-sep { color: var(--text-3); }
 .round-name { color: var(--text-2); white-space: nowrap; }
-.rounds { max-width: 40vw; overflow-x: auto; scrollbar-width: none; }
-.rounds[hidden], body[data-rounds="true"] .round-name { display: none; }
+.round-switcher { position: relative; flex: none; }
+.round-switcher[hidden], body[data-rounds="true"] .round-name { display: none; }
+.segmented .step { justify-content: center; width: 28px; padding: 0; }
+.segmented button:disabled { color: var(--text-3); opacity: 0.45; cursor: default; }
+.segmented button:disabled:hover { background: transparent; color: var(--text-3); }
+#round-trigger[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+#round-trigger .caret { width: 14px; height: 14px; }
+#round-current { color: var(--text); }
+.round-menu { position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; display: flex; flex-direction: column; gap: 2px; width: 320px; max-height: min(420px, 70vh); padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px rgba(var(--shadow), 0.16); }
+.round-menu[hidden] { display: none; }
+.round-row { display: flex; flex: none; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.round-row:hover { background: var(--chrome-2); }
+.round-row[aria-pressed="true"] { background: var(--chrome-3); }
+.round-row-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.round-tag { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 11px; font-weight: 700; }
+.round-row-summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
 
-/* Segmented controls: rounds and devices. */
+/* Segmented controls: round switcher and devices. */
 .segmented { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chrome-2); }
 .segmented button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .segmented button:hover { background: var(--chrome-3); color: var(--text); }
