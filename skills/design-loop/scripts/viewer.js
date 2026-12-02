@@ -1,8 +1,17 @@
 const SCREEN = __SCREEN__;
 // The screen's folder from the repo root, such as ".design-lab/settings". Notes name it for the agent.
 const FOLDER = __FOLDER__;
-const DEVICE_KEYS = { d: 'desktop', t: 'tablet', p: 'phone' };
-const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone' };
+// null in a design-loop round, which shows app screens at device sizes. In a blockout round, the size
+// of each image by label, as [width, height]: the studio shows each at its own size, with no device
+// switch, and notes name the region (a <g id> with a label) under a pin.
+const CANVAS = __CANVAS__;
+// The words that differ between the two kinds of round.
+const WORDS = CANVAS
+  ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note' }
+  : { skill: 'design-loop', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note' };
+const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
+// A blockout's device is the image itself, so a note's place names no device.
+const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: '' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
 const STAGE_PADDING = 24;
@@ -80,7 +89,9 @@ let hovered = null;
 let positionQueued = false;
 
 frame.srcdoc = SCREEN;
-setDevice(Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
+if (CANVAS) document.body.dataset.canvas = 'true';
+screenButton.textContent = WORDS.screenNote;
+setDevice(CANVAS ? 'image' : Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
 setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
 document.getElementById('round-name').textContent = roundLabel(HERE);
@@ -99,8 +110,17 @@ function saveState() {
   catch {}
 }
 
+// The size the screen is drawn at: the device's, or in a blockout the image's own.
+function sizeOf(label, device) {
+  return device === 'image' ? CANVAS[label] ?? [1080, 1080] : DEVICE_SIZES[device];
+}
+
+function viewSize() {
+  return sizeOf(currentLabel(), document.body.dataset.device);
+}
+
 function fit() {
-  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
+  const [width, height] = viewSize();
   const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
   const scale = zoom === 'actual' ? 1 : fitted;
   document.body.dataset.zoom = zoom;
@@ -218,6 +238,7 @@ function show(groupIndex, screenIndex) {
   }
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
+  fit();
   renderPins();
   saveState();
 }
@@ -369,6 +390,7 @@ function where(pin) {
 
 function describeTarget(target) {
   if (!target) return '';
+  if (target.region) return '#' + target.region + ', labelled "' + target.text + '"';
   return target.tag + (target.text ? ' "' + target.text + '"' : '') + (target.near ? ', nearest ' + target.near : '');
 }
 
@@ -385,6 +407,7 @@ function isMountPoint(node) {
 // What a click or hover in annotate mode selects: an icon counts as its button and inline text as its
 // block, so a note lands on a component or a container.
 function pickable(element) {
+  if (CANVAS) return element?.closest?.('g[id]') ?? null;
   let node = element;
   while (node && node.namespaceURI !== XHTML) node = node.parentElement;
   const isInline = function isInline(candidate) {
@@ -397,11 +420,16 @@ function pickable(element) {
 // The element and up to 4 containers above it, outermost first.
 function containersOf(element) {
   const chain = [];
+  if (CANVAS) {
+    for (let node = element; node && chain.length < 5; node = node.parentElement?.closest('g[id]')) chain.unshift(node);
+    return chain;
+  }
   for (let node = element; node && node.tagName !== 'BODY' && !isMountPoint(node) && chain.length < 5; node = node.parentElement) chain.unshift(node);
   return chain;
 }
 
 function shortName(element) {
+  if (CANVAS) return element.id;
   const classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
   return element.tagName.toLowerCase() + (element.id ? '#' + element.id : classes.map(function dot(name) { return '.' + name; }).join(''));
 }
@@ -419,7 +447,7 @@ function selectorOf(element) {
 
 function boxOf(element) {
   const rect = element.getBoundingClientRect();
-  const [width, height] = DEVICE_SIZES[document.body.dataset.device];
+  const [width, height] = viewSize();
   const percent = function percent(value, total) { return Math.round(value / total * 1000) / 10; };
   return { x: percent(rect.left, width), y: percent(rect.top, height), w: percent(rect.width, width), h: percent(rect.height, height) };
 }
@@ -427,8 +455,14 @@ function boxOf(element) {
 // What a note is on, so an agent can find it in the variant's source: the tag, its visible text, the
 // nearest id or data attribute (else classes), and the containers it sits in.
 function describeElement(element) {
+  if (CANVAS) return { tag: 'g', region: element.id, text: clip(regionLabel(element), 80), path: containersOf(element).length > 1 ? containersOf(element).map(shortName).join(' > ') : '' };
   const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
   return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
+}
+
+// A region's label: the text of its own <text> elements, not of the regions inside it.
+function regionLabel(group) {
+  return [...group.children].filter(function isText(child) { return child.localName === 'text'; }).map(function textOf(child) { return child.textContent; }).join(' ');
 }
 
 function nearestHook(element) {
@@ -462,6 +496,10 @@ function liveElement(pin) {
 // A new note on an element, or on a bare spot (x, y as fractions of the frame) when there is none.
 function selectElement(element, x, y) {
   if (!currentLabel()) return;
+  if (!element && CANVAS) {
+    noteScreen();
+    return;
+  }
   closeNote(true);
   const percent = function percent(fraction) { return Math.round(fraction * 1000) / 10; };
   const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false };
@@ -496,7 +534,7 @@ function openNote(state) {
 function showTarget() {
   const { pin } = editor;
   const target = document.getElementById('note-target');
-  target.textContent = pin?.whole ? 'Whole screen' : pin ? describeTarget(pin.target) : '';
+  target.textContent = pin?.whole ? WORDS.whole : pin ? describeTarget(pin.target) : '';
   target.hidden = !target.textContent;
   const chain = editor.chain ?? [];
   const live = pin && liveElement(pin);
@@ -507,7 +545,7 @@ function showTarget() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'crumb';
-    button.textContent = element === WHOLE_SCREEN ? 'Whole screen' : shortName(element);
+    button.textContent = element === WHOLE_SCREEN ? WORDS.whole : shortName(element);
     button.setAttribute('aria-pressed', String(element === WHOLE_SCREEN ? Boolean(pin.whole) : element === live));
     button.addEventListener('click', function onCrumb() { retarget(element); });
     return button;
@@ -610,7 +648,7 @@ function renderPins() {
     badge.className = 'pin';
     badge.textContent = pinNumber(pin);
     badge.title = pin.text;
-    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin) + (pin.whole ? ', whole screen' : ''));
+    badge.setAttribute('aria-label', 'Note ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : ''));
     badge.addEventListener('click', function onPin(event) {
       event.stopPropagation();
       if (editor?.pin === pin) return;
@@ -652,7 +690,7 @@ function positionPins() {
   const place = hovered === WHOLE_SCREEN ? WHOLE_SCREEN : boxOf(hovered);
   Object.assign(hoverBox.style, { left: place.x + '%', top: place.y + '%', width: place.w + '%', height: place.h + '%' });
   hoverBox.dataset.labelInside = String(place.y < 3);
-  document.getElementById('hover-label').textContent = hovered === WHOLE_SCREEN ? 'Whole screen' : shortName(hovered);
+  document.getElementById('hover-label').textContent = hovered === WHOLE_SCREEN ? WORDS.whole : shortName(hovered);
 }
 
 function queuePositions() {
@@ -690,7 +728,7 @@ function makeNoteRow(number, text, place, sent, onClick) {
 
 function renderNotes() {
   const rows = notes.pins.map(function makePinRow(pin) {
-    return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? 'Whole screen · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); });
+    return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? WORDS.whole + ' · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); });
   });
   if (notes.general) {
     rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
@@ -698,7 +736,7 @@ function renderNotes() {
   notesList.replaceChildren(...rows);
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' : 'Press C, then click a component to note it.';
+  notesHint.textContent = annotating ? 'Click a ' + WORDS.item + ' to note it, or the space round ' + (CANVAS ? 'it' : 'the screen') + ' to note all of it. Esc stops.' : 'Press C, then click a ' + WORDS.item + ' to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
@@ -727,18 +765,18 @@ function nextStep(hasNotes) {
   const next = nextRoundName();
   const tail = hasNotes ? ' In your reply, say what you changed for each note.' : '';
   if (ROUND === 'concepts' && isOlderRound()) {
-    return 'Next: use the design-loop skill. The user went back to the concepts. Log this in ' + FOLDER + '/brief.md, settle the concept with the user if the notes do not name one, then update the brief and build ' + next + ' from it.' + tail;
+    return 'Next: use the ' + WORDS.skill + ' skill. The user went back to the concepts. Log this in ' + FOLDER + '/brief.md, settle the concept with the user if the notes do not name one, then update the brief and build ' + next + ' from it.' + tail;
   }
   if (ROUND === 'concepts') {
-    return 'Next: use the design-loop skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in ' + next + '.' + tail;
+    return 'Next: use the ' + WORDS.skill + ' skill. These notes are on the concepts. Log them in ' + FOLDER + '/brief.md and apply them in the brief and in ' + next + '.' + tail;
   }
   const apply = hasNotes ? 'apply every note above there, log each note in brief.md' : 'log the go-back in brief.md';
-  return 'Next: use the design-loop skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + apply + ', then build and check ' + next + '.' + tail;
+  return 'Next: use the ' + WORDS.skill + ' skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + apply + ', then build and check ' + next + '.' + tail;
 }
 
 // One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
 function agentMessage(picked) {
-  const lines = ['Design notes from the design-loop studio.', '', 'Screen folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+  const lines = ['Design notes from the ' + WORDS.skill + ' studio.', '', WORDS.folder + ': ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
   if (picked.general) lines.push('', '## General note', '', picked.general.text);
   let variant = null;
@@ -758,11 +796,11 @@ function agentMessage(picked) {
     }
     if (pin.device !== device) {
       device = pin.device;
-      lines.push('', DEVICE_NAMES[device] + ', ' + DEVICE_SIZES[device].join(' × ') + ':');
+      lines.push('', (DEVICE_NAMES[device] || 'Image') + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
-    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', whole screen' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     if (pin.whole) continue;
-    if (pin.target) lines.push('  Element: ' + describeTarget(pin.target));
+    if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));
     if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
     lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
   }
@@ -813,7 +851,7 @@ async function sendNotes(goBack) {
   const picked = isFresh || goBack ? fresh : notes;
   const count = picked.pins.length + (picked.general ? 1 : 0);
   if (!count && !goBack) {
-    showToast('No notes yet. Press C, then click a component.');
+    showToast('No notes yet. Press C, then click a ' + WORDS.item + '.');
     return;
   }
   const text = agentMessage(picked);
@@ -985,8 +1023,9 @@ frame.addEventListener('load', function onFrameLoad() {
       }, true);
     }
     screenWindow.addEventListener('pointermove', function onScreenHover(event) {
-      if (!annotating || pickable(event.target) === hovered) return;
-      hovered = pickable(event.target);
+      const next = pickable(event.target) ?? (CANVAS ? WHOLE_SCREEN : null);
+      if (!annotating || next === hovered) return;
+      hovered = next;
       queuePositions();
     }, true);
     screenWindow.document.documentElement.addEventListener('mouseleave', function onScreenLeave() {
