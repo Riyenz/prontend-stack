@@ -74,6 +74,11 @@ project's CLAUDE.md or AGENTS.md) and name the screen's user. Read the current s
 components, its stories or tests with demo data, and the repo's UI rules. If the screen exists,
 start `brief.md` with what is wrong with it today, from code or from what the user points at.
 
+Write the screen's frame in `brief.md` under `## Frame`: its route, and each file that draws
+round the part you design, from the app layout down to the page's own header, tabs, side menu
+and back link. A screen that is new but lives in an existing page, such as a new settings
+section, takes that page's frame, with a menu item of its own.
+
 ## 2. Requirements
 
 Write in `brief.md`: the user, the one job of the screen, what must be on it, what is out of
@@ -147,6 +152,14 @@ Use only what the repo has: its component library, its own components, its layou
 and its UI rules. A variant that needs a new component builds it inside the round folder. Demo
 data looks like a real customer of this product, never lorem ipsum. Start from the repo's
 stories, fixtures or seed data.
+
+Every variant shows its screen inside the frame from `brief.md`, so it looks like the page the
+user knows. Render the real page at its real route, opened on this screen's section or tab with
+its menu item selected; the lab's SKILL.md says how to set the route, and when it does not, find
+out once and add it there. To change a part inside the page, copy the page file into the round
+folder and swap only that part, written as the section's content under the page's own header.
+Before the user sees a round, hold one desktop PNG of each screen against the frame: the same
+header, menu, selected item and back link.
 
 Some variants come from outside the repo: another person's prototype, or a product that the
 user names. Name the variant after its source (`B-pierre`, `C-harvey`). When the user asks to

@@ -18,8 +18,9 @@ Answer these from the code. Ask the user only what the code cannot tell you.
 
 - **Stack:** the framework and its version, the bundler, the component library, the CSS setup
   (Tailwind entry file and config, CSS modules, CSS-in-JS), icons, fonts.
-- **Screens:** where pages and layouts live, and what the app shell around a page is (sidebar,
-  header, providers). Variants must sit inside that same shell.
+- **Screens:** where pages and layouts live, what the app shell around a page is (sidebar,
+  header, providers), and which pages sit inside a parent page or carry their own side menu or
+  tabs. Variants must sit inside that same shell and page frame.
 - **What a screen needs to start:** providers and plugins it reads (theme, i18n, router, store,
   query client), auth calls (Clerk, Auth0, NextAuth, Supabase, Firebase), data calls (fetch
   wrappers, API clients, server actions), feature flags, environment config. Note which plugins
@@ -62,7 +63,8 @@ Frontmatter `name: design-lab` and a `description` that names the repo and says 
 for `design-loop`. Then, from what this repo actually does:
 
 - **Variants:** the file type, a minimal variant that renders a real page inside the app shell,
-  and the import aliases that work.
+  how a variant sets the route so a page opens on one section or tab with its menu item
+  selected, and the import aliases that work.
 - **Demo data:** the file name, what it must set up (stand-in responses, the signed-in user, the
   selected account or location), and which existing stories or fixtures to start from.
 - **Stand-ins:** each one, what it replaces, and where it comes from.
