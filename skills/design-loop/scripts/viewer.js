@@ -10,8 +10,8 @@ const WORDS = CANVAS
   ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
   : { skill: 'design-loop', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
-// A blockout's device is the image itself, so a note's place names no device.
-const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: '' };
+// A blockout's only device is the image itself.
+const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
 const STAGE_PADDING = 24;
@@ -112,7 +112,7 @@ function saveState() {
 
 // The size the screen is drawn at: the device's, or in a blockout the image's own.
 function sizeOf(label, device) {
-  return device === 'image' ? CANVAS[label] ?? [1080, 1080] : DEVICE_SIZES[device];
+  return device === 'image' ? CANVAS[label] ?? Object.values(CANVAS)[0] : DEVICE_SIZES[device];
 }
 
 function viewSize() {
@@ -385,7 +385,7 @@ function pinNumber(pin) {
 
 function where(pin) {
   const { name, screen } = splitLabel(pin.label);
-  return [name, screen === 'Default' ? '' : screen, DEVICE_NAMES[pin.device]].filter(Boolean).join(' · ');
+  return [name, screen === 'Default' ? '' : screen, CANVAS ? '' : DEVICE_NAMES[pin.device]].filter(Boolean).join(' · ');
 }
 
 function describeTarget(target) {
@@ -407,7 +407,7 @@ function isMountPoint(node) {
 // What a click or hover in annotate mode selects: an icon counts as its button and inline text as its
 // block, so a note lands on a component or a container.
 function pickable(element) {
-  if (CANVAS) return element?.closest?.('g[id]') ?? null;
+  if (CANVAS) return element.closest('g[id]');
   let node = element;
   while (node && node.namespaceURI !== XHTML) node = node.parentElement;
   const isInline = function isInline(candidate) {
@@ -455,7 +455,10 @@ function boxOf(element) {
 // What a note is on, so an agent can find it in the variant's source: the tag, its visible text, the
 // nearest id or data attribute (else classes), and the containers it sits in.
 function describeElement(element) {
-  if (CANVAS) return { tag: 'g', region: element.id, text: clip(regionLabel(element), 80), path: containersOf(element).length > 1 ? containersOf(element).map(shortName).join(' > ') : '' };
+  if (CANVAS) {
+    const chain = containersOf(element);
+    return { tag: 'g', region: element.id, text: clip(regionLabel(element), 80), path: chain.length > 1 ? chain.map(shortName).join(' > ') : '' };
+  }
   const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
   return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
 }
@@ -796,7 +799,7 @@ function agentMessage(picked) {
     }
     if (pin.device !== device) {
       device = pin.device;
-      lines.push('', (DEVICE_NAMES[device] || 'Image') + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
+      lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
     lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     if (pin.whole) continue;
