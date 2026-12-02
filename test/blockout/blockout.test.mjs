@@ -169,4 +169,73 @@ for (const part of [
 ]) assert.ok(layout.includes(part), `layout.md lacks: ${part}\n${layout}`)
 console.log(`ok  export.mjs\n\n----- layout.md -----\n${layout}----- end -----\n`)
 
+// A 3D scene: drawn grey with Three.js at its exact size, an object a pin can name, and a scene that
+// asks for a colour or hides an object from the camera does not build.
+const deskDir = join(repo, '.blockout/desk')
+cpSync(join(here, 'scene'), join(deskDir, 'round-1'), { recursive: true })
+writeFileSync(join(deskDir, 'brief.md'), 'Output: 1600x900\n')
+const deskBuilt = run('round.mjs', '.blockout/desk/round-1')
+assert.equal(deskBuilt.code, 0, deskBuilt.out)
+const deskVerified = run('verify.mjs', '.blockout/desk/round-1.html')
+assert.equal(deskVerified.code, 0, deskVerified.out)
+assert.match(deskVerified.out, /screens: 1 {2}regions: 5 {2}problems: 0/)
+const deskShot = join(deskDir, 'round-1-shots/A-desk.png')
+assert.deepEqual(pngSize(deskShot), [1600, 900])
+const deskBrowser = await launchChromium()
+const deskPage = await (await deskBrowser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+deskPage.on('pageerror', error => errors.push(error.message))
+// The render is grey: every sampled pixel has equal red, green and blue, and there are many greys.
+await deskPage.goto(pathToFileURL(deskShot).href)
+const greys = await deskPage.evaluate(async () => {
+  const image = document.querySelector('img')
+  await image.decode()
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight })
+  const draw = canvas.getContext('2d')
+  draw.drawImage(image, 0, 0)
+  const { data } = draw.getImageData(0, 0, canvas.width, canvas.height)
+  const levels = new Set()
+  let coloured = 0
+  for (let index = 0; index < data.length; index += 4 * 97) {
+    if (Math.abs(data[index] - data[index + 1]) > 2 || Math.abs(data[index + 1] - data[index + 2]) > 2) coloured++
+    levels.add(data[index])
+  }
+  return { levels: levels.size, coloured }
+})
+assert.ok(greys.coloured === 0 && greys.levels > 20, `the render is not a grey scene: ${JSON.stringify(greys)}`)
+await deskPage.goto(pathToFileURL(join(deskDir, 'round-1.html')).href)
+await deskPage.waitForSelector('body[data-ready="true"]')
+await deskPage.keyboard.press('c')
+const laptop = await deskPage.evaluate(() => {
+  const frame = document.getElementById('screen')
+  const box = frame.contentDocument.querySelector('#laptop path').getBoundingClientRect()
+  const outer = frame.getBoundingClientRect()
+  const scale = outer.width / frame.offsetWidth
+  return [outer.x + (box.x + box.width / 2) * scale, outer.y + (box.y + box.height * 0.75) * scale]
+})
+await deskPage.mouse.click(...laptop)
+await deskPage.locator('#note-text').waitFor()
+assert.equal(await deskPage.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"')
+if (shotsDir) await deskPage.screenshot({ path: join(shotsDir, 'studio-scene.png') })
+await deskBrowser.close()
+const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
+const badScenes = {
+  'colour': [{ ...scene, objects: [...scene.objects, { id: 'plant', label: 'plant', shape: 'sphere', size: [0.2], color: '#00ff00' }] }, '"color" is not a scene field'],
+  'shape': [{ ...scene, objects: [{ id: 'chair', label: 'chair', shape: 'chair', size: [1] }] }, '"shape" is one of box, plane, sphere, cylinder, cone'],
+  'unseen': [{ ...scene, objects: [...scene.objects, { id: 'poster', label: 'poster', shape: 'box', size: [0.5, 0.7, 0.01], position: [0, 1, 6] }] }, '#poster: the camera does not see it'],
+}
+for (const [name, [content, expected]] of Object.entries(badScenes)) {
+  mkdirSync(join(deskDir, name), { recursive: true })
+  writeFileSync(join(deskDir, name, 'A-desk.scene.json'), JSON.stringify(content))
+  const result = run('round.mjs', `.blockout/desk/${name}`)
+  assert.equal(result.code, 1, `round.mjs built a scene with fault "${name}"`)
+  assert.ok(result.out.includes(expected), `scene fault "${name}": expected "${expected}" in:\n${result.out}`)
+}
+const deskExported = run('export.mjs', '.blockout/desk/round-1')
+assert.equal(deskExported.code, 0, deskExported.out)
+assert.deepEqual(pngSize(join(deskDir, 'final/A-desk.png')), [1600, 900])
+const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
+assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
+assert.deepEqual(errors, [], 'no page errors')
+console.log(`ok  3D scene: a grey render in ${greys.levels} greys, a pin on #laptop, faults ${Object.keys(badScenes).join(', ')} refused, exported\n\n----- layout.md -----\n${deskLayout}----- end -----\n`)
+
 console.log('all checks passed')

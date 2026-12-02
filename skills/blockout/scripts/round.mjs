@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
-import { readScreens, screenPage } from './screens.mjs'
+import { readRound, screenPage } from './screens.mjs'
 
 const roundArg = process.argv[2]
 if (!roundArg) {
@@ -15,14 +15,17 @@ if (!existsSync(roundDir)) {
 }
 
 const started = Date.now()
-const screens = readScreens(roundDir)
+const screens = await readRound(roundDir)
 if (!screens.length) {
   console.error(`No .svg files in ${relative(process.cwd(), roundDir)}. Each variant is one SVG file.`)
   process.exit(1)
 }
-const unsized = screens.filter(screen => !screen.size)
-if (unsized.length) {
-  console.error(`No viewBox, so no size, in: ${unsized.map(screen => basename(screen.file)).join(', ')}`)
+for (const screen of screens) {
+  if (!screen.problems.length && !screen.size) screen.problems.push('no viewBox, so no size')
+}
+const broken = screens.filter(screen => screen.problems.length)
+if (broken.length) {
+  console.error(`Not built:\n${broken.flatMap(screen => screen.problems.map(line => `  ${basename(screen.source)}: ${line}`)).join('\n')}`)
   process.exit(1)
 }
 

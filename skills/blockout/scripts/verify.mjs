@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { readOutputSizes, readScreens, sizeInName } from './screens.mjs'
+import { readOutputSizes, readRound, sizeInName } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -27,13 +27,15 @@ const sizeText = ([width, height]) => `${width}x${height}`
 const outputs = readOutputSizes(imageDir)
 if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so no size to check the viewBoxes against')
 
-const screens = readScreens(roundDir)
+const screens = await readRound(roundDir)
 const browser = await launchChromium()
 const found = new Map()
 
 // Each SVG on its own, at its exact size: the size it states, its regions, its colours, its requests.
 for (const screen of screens) {
   const say = line => problems.push(`${screen.label}: ${line}`)
+  for (const line of screen.problems) say(line)
+  if (!screen.file) continue
   if (!screen.size) {
     say('the svg has no viewBox, so it states no size')
     continue

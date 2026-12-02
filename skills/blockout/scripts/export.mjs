@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { renderSvg } from './render.mjs'
-import { readScreens, variantOf } from './screens.mjs'
+import { readRound, variantOf } from './screens.mjs'
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
@@ -14,7 +14,7 @@ if (!existsSync(roundDir)) {
   console.error(`No such folder: ${roundDir}`)
   process.exit(1)
 }
-const all = readScreens(roundDir)
+const all = await readRound(roundDir)
 const variants = [...new Set(all.map(screen => variantOf(screen.label)))]
 const variant = variantArg ?? (variants.length === 1 ? variants[0] : null)
 if (!variants.includes(variant)) {
@@ -35,8 +35,9 @@ const browser = await launchChromium()
 const problems = []
 const sections = []
 for (const screen of screens) {
-  if (!screen.size) {
-    problems.push(`${screen.label}: no viewBox`)
+  for (const line of screen.problems) problems.push(`${screen.label}: ${line}`)
+  if (!screen.file || !screen.size) {
+    if (!screen.problems.length) problems.push(`${screen.label}: no viewBox`)
     continue
   }
   const png = join(finalDir, `${screen.label}.png`)

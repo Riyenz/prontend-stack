@@ -31,7 +31,7 @@ export async function renderSvg(browser, screen, pngPath) {
       document.documentElement.setAttribute('height', String(h))
     }, screen.size)
   }
-  const found = await page.evaluate(inspectSvg)
+  const found = await page.evaluate(inspectSvg, { scene: screen.kind === 'scene' })
   if (pngPath) await page.screenshot({ path: pngPath })
   await context.close()
   return { ...found, attributes, requests }
@@ -39,8 +39,8 @@ export async function renderSvg(browser, screen, pngPath) {
 
 // Runs inside the SVG document, drawn at 1 unit to 1 pixel. A region is a <g id> with a label: the
 // text of its own <text> children. Each region gets a point where a click lands on it and on no
-// region drawn after it, the point the studio pins.
-function inspectSvg() {
+// region drawn after it, the point the studio pins. scene is true for the SVG of a 3D scene.
+function inspectSvg({ scene }) {
   const problems = []
   const warnings = []
   const root = document.documentElement
@@ -57,6 +57,8 @@ function inspectSvg() {
   const labelOf = group => [...group.children].filter(child => child.localName === 'text').map(child => flat(child.textContent)).filter(Boolean).join(' ')
 
   for (const element of root.querySelectorAll('image, foreignObject, linearGradient, radialGradient, pattern, filter, mask, script')) {
+    // A 3D scene's SVG is its grey render with the regions over it.
+    if (scene && element.localName === 'image' && element.parentElement === root) continue
     problems.push(`<${element.localName}>${inRegion(element)}: a blockout is flat grey boxes and labels, with no images, gradients, filters or scripts`)
   }
   const counts = new Map()
@@ -105,7 +107,7 @@ function inspectSvg() {
     if (!visible) problems.push(`region #${group.id} lies outside the image`)
     else if (!point) problems.push(`region #${group.id} cannot be pinned: the regions drawn after it cover all of it`)
     const shape = [...group.children].find(child => /^(rect|circle|ellipse|path|polygon|polyline)$/.test(child.localName))
-    if (shape) {
+    if (shape && !scene) {
       const outer = shape.getBoundingClientRect()
       const spills = [...group.children].filter(child => child.localName === 'text').some((text) => {
         const inner = text.getBoundingClientRect()
@@ -114,7 +116,9 @@ function inspectSvg() {
       if (spills) warnings.push(`layout: the label of #${group.id} spills out of its box`)
     }
     const parent = group.parentElement?.closest('g[id]')?.id ?? null
-    regions.push({ id: group.id, label, parent, point, box: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } })
+    // The region's box is its shape's, without a label that reaches past it.
+    const outline = shape ? shape.getBoundingClientRect() : rect
+    regions.push({ id: group.id, label, parent, point, box: { x: outline.left, y: outline.top, w: outline.width, h: outline.height } })
   }
   const emptyPoint = grid({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, 24).find(spot => !regionAt(spot)) ?? null
   return { problems, warnings, regions, emptyPoint }
