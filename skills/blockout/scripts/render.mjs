@@ -1,0 +1,121 @@
+import { pathToFileURL } from 'node:url'
+
+// Every request that is not the file itself, data:, blob: or about: is a network request. It is
+// recorded and stopped, so a blockout that would load something fails fast instead of waiting.
+export async function blockNetwork(context, allowed) {
+  const requests = []
+  await context.route(url => !/^(data|blob|about):/.test(url.href) && !allowed.includes(url.href.split('#')[0]), (route) => {
+    requests.push(`${route.request().method()} ${route.request().url()}`)
+    return route.abort()
+  })
+  return requests
+}
+
+// Opens one SVG file on its own, at exactly its size: the PNG the image model gets. Returns what
+// inspectSvg found, the svg's own width and height attributes, and any network request it made.
+export async function renderSvg(browser, screen, pngPath) {
+  const [width, height] = screen.size
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
+  const fileUrl = pathToFileURL(screen.file).href
+  const requests = await blockNetwork(context, [fileUrl])
+  const page = await context.newPage()
+  await page.goto(fileUrl)
+  const attributes = await page.evaluate(() => {
+    const root = document.documentElement
+    return root.localName === 'svg' ? { viewBox: root.getAttribute('viewBox'), width: root.getAttribute('width'), height: root.getAttribute('height') } : null
+  })
+  // Draw at the viewBox size whatever width and height the file says; verify.mjs reports a mismatch.
+  if (attributes) {
+    await page.evaluate(([w, h]) => {
+      document.documentElement.setAttribute('width', String(w))
+      document.documentElement.setAttribute('height', String(h))
+    }, screen.size)
+  }
+  const found = await page.evaluate(inspectSvg)
+  if (pngPath) await page.screenshot({ path: pngPath })
+  await context.close()
+  return { ...found, attributes, requests }
+}
+
+// Runs inside the SVG document, drawn at 1 unit to 1 pixel. A region is a <g id> with a label: the
+// text of its own <text> children. Each region gets a point where a click lands on it and on no
+// region drawn after it, the point the studio pins.
+function inspectSvg() {
+  const problems = []
+  const warnings = []
+  const root = document.documentElement
+  const parseError = document.getElementsByTagName('parsererror')[0]
+  if (parseError || root.localName !== 'svg') {
+    const reason = parseError ? `: ${parseError.textContent.trim().replace(/\s+/g, ' ').slice(0, 160)}` : ''
+    return { problems: [`not a valid SVG file${reason}`], warnings, regions: [], emptyPoint: null }
+  }
+  const flat = text => text.trim().replace(/\s+/g, ' ')
+  const inRegion = (element) => {
+    const region = element.parentElement?.closest('g[id]')
+    return region && region.id ? ` in #${region.id}` : ''
+  }
+  const labelOf = group => [...group.children].filter(child => child.localName === 'text').map(child => flat(child.textContent)).filter(Boolean).join(' ')
+
+  for (const element of root.querySelectorAll('image, foreignObject, linearGradient, radialGradient, pattern, filter, mask, script')) {
+    problems.push(`<${element.localName}>${inRegion(element)}: a blockout is flat grey boxes and labels, with no images, gradients, filters or scripts`)
+  }
+  const counts = new Map()
+  for (const element of root.querySelectorAll('[id]')) counts.set(element.id, (counts.get(element.id) ?? 0) + 1)
+  for (const [id, count] of counts) {
+    if (count > 1) problems.push(`id "${id}" is used ${count} times; each region needs its own`)
+  }
+  for (const group of root.querySelectorAll('g')) {
+    if (!group.id.trim()) problems.push(`a <g>${inRegion(group)} has no id; every <g> is a region and needs one`)
+  }
+  for (const text of root.querySelectorAll('text')) {
+    if (!text.closest('g[id]')) problems.push(`the text "${flat(text.textContent).slice(0, 60)}" is outside any region`)
+  }
+  const colours = new Set()
+  for (const element of root.querySelectorAll('*')) {
+    const style = getComputedStyle(element)
+    for (const property of ['fill', 'stroke']) {
+      const value = style.getPropertyValue(property)
+      const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value)
+      const region = element.closest('g[id]')?.id
+      if (rgb && !(rgb[1] === rgb[2] && rgb[2] === rgb[3])) colours.add(`${region ? `#${region}` : 'the canvas'} has the colour ${value}`)
+    }
+  }
+  for (const line of colours) problems.push(`${line}; keep a blockout grey`)
+
+  // Candidate points over a box, nearest its middle first.
+  const grid = (box, steps) => {
+    const points = []
+    for (let row = 0; row < steps; row++) {
+      for (let col = 0; col < steps; col++) points.push([box.left + (box.right - box.left) * (col + 0.5) / steps, box.top + (box.bottom - box.top) * (row + 0.5) / steps])
+    }
+    const middle = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
+    return points.sort((a, b) => Math.hypot(a[0] - middle[0], a[1] - middle[1]) - Math.hypot(b[0] - middle[0], b[1] - middle[1]))
+  }
+  const regionAt = ([x, y]) => document.elementFromPoint(x, y)?.closest('g[id]') ?? null
+  const regions = []
+  for (const group of root.querySelectorAll('g[id]')) {
+    if (!group.id.trim()) continue
+    const label = labelOf(group)
+    if (!label) problems.push(`region #${group.id} has no label; give it a <text> that says what goes there`)
+    if (/["“”„«»]/.test(label)) warnings.push(`copy: the label of #${group.id} quotes words (${label.slice(0, 60)}). Describe the text instead, such as "headline, 6 words": image models copy text from the reference`)
+    const rect = group.getBoundingClientRect()
+    const seen = { left: Math.max(0, rect.left), top: Math.max(0, rect.top), right: Math.min(innerWidth, rect.right), bottom: Math.min(innerHeight, rect.bottom) }
+    const visible = seen.right > seen.left && seen.bottom > seen.top
+    const point = visible ? grid(seen, 16).find(spot => regionAt(spot) === group) ?? null : null
+    if (!visible) problems.push(`region #${group.id} lies outside the image`)
+    else if (!point) problems.push(`region #${group.id} cannot be pinned: the regions drawn after it cover all of it`)
+    const shape = [...group.children].find(child => /^(rect|circle|ellipse|path|polygon|polyline)$/.test(child.localName))
+    if (shape) {
+      const outer = shape.getBoundingClientRect()
+      const spills = [...group.children].filter(child => child.localName === 'text').some((text) => {
+        const inner = text.getBoundingClientRect()
+        return inner.left < outer.left - 2 || inner.right > outer.right + 2 || inner.top < outer.top - 2 || inner.bottom > outer.bottom + 2
+      })
+      if (spills) warnings.push(`layout: the label of #${group.id} spills out of its box`)
+    }
+    const parent = group.parentElement?.closest('g[id]')?.id ?? null
+    regions.push({ id: group.id, label, parent, point, box: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } })
+  }
+  const emptyPoint = grid({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, 24).find(spot => !regionAt(spot)) ?? null
+  return { problems, warnings, regions, emptyPoint }
+}

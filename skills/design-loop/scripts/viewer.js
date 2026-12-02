@@ -7,8 +7,8 @@ const FOLDER = __FOLDER__;
 const CANVAS = __CANVAS__;
 // The words that differ between the two kinds of round.
 const WORDS = CANVAS
-  ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note' }
-  : { skill: 'design-loop', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note' };
+  ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
+  : { skill: 'design-loop', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 // A blockout's device is the image itself, so a note's place names no device.
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: '' };
@@ -736,7 +736,7 @@ function renderNotes() {
   notesList.replaceChildren(...rows);
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? 'Click a ' + WORDS.item + ' to note it, or the space round ' + (CANVAS ? 'it' : 'the screen') + ' to note all of it. Esc stops.' : 'Press C, then click a ' + WORDS.item + ' to note it.';
+  notesHint.textContent = annotating ? WORDS.annotating : 'Press C, then click a ' + WORDS.item + ' to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" font-family="system-ui, sans-serif" font-size="28" fill="#4d4d4d">
+  <rect width="1080" height="1920" fill="#f2f2f2"/>
+  <g id="photo">
+    <rect width="1080" height="760" fill="#d9d9d9"/>
+    <text x="40" y="64">photo: cashier at a cafe counter, morning light</text>
+  </g>
+  <g id="phone">
+    <rect x="680" y="420" width="320" height="640" rx="44" fill="#9a9a9a"/>
+    <text x="704" y="470">phone, held up</text>
+    <g id="phone-screen">
+      <rect x="704" y="500" width="272" height="520" rx="20" fill="#e6e6e6"/>
+      <text x="724" y="544">app: clock-in button</text>
+    </g>
+  </g>
+  <g id="headline">
+    <rect x="60" y="860" width="560" height="200" fill="#bfbfbf"/>
+    <text x="84" y="910">headline, 6 words</text>
+  </g>
+  <g id="logo">
+    <rect x="60" y="1760" width="200" height="80" fill="#bfbfbf"/>
+    <text x="80" y="1810">logo</text>
+  </g>
+</svg>
