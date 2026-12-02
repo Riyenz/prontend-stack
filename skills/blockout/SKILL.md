@@ -1,14 +1,15 @@
 ---
 name: blockout
-description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a PNG and a prompt.md for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt.md for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
 ---
 
 # Blockout
 
 Before an image model draws anything, the user and you agree where everything in the image goes.
 A blockout is that agreement: a grey-box wireframe at the image's exact size, where each part of
-the image is a named box with a short label. It ends at a PNG of the chosen blockout and
-`prompt.md`. Generating the image is the next step, not this skill's; [Hand on](#hand-on) says how.
+the image is a named box with a short label. It ends at a PNG of the chosen blockout without its
+labels, for the image model, and `prompt.md`. Generating the image is the next step, not this
+skill's; [Hand on](#hand-on) says how.
 
 Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
 shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
@@ -38,7 +39,7 @@ that ignores it all):
   round-1/            one SVG per variant                    → round-1.html
   round-2/            copy of the round it builds on, then edited → round-2.html
   round-2-shots/      one PNG per SVG from verify.mjs, at the exact size
-  final/              PNGs and layout.md from export.mjs, and the prompt.md you write
+  final/              labelled and clean PNGs and layout.md from export.mjs, your prompt.md
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -95,38 +96,44 @@ The final round holds one variant. Export it:
 node <skill>/scripts/export.mjs .blockout/<image>/round-4 A-split
 ```
 
-It writes `final/<variant>.png` at the exact output size, one per size, and `final/layout.md`:
-each region of each PNG from back to front, with its label, where it sits in words and its box in
-percent. Write `final/prompt.md` from the brief and `layout.md`, in this shape:
+For each size of the variant it writes two PNGs at the exact output size: `final/<variant>.png`
+with the labels, for the user and the brief, and `final/<variant>.clean.png` with the same grey
+shapes and layering and no labels, for the image model. It also writes `final/layout.md`: each
+region from back to front, with its label, where it sits in words, and its size and place in
+percent. The image model never sees a label, so `prompt.md` names each region by that place and
+size. Write `final/prompt.md` from the brief and `layout.md`, in this shape:
 
 ```markdown
 # <image>
 
-Layout reference: A-split--1080x1350.png, 1080 x 1350, 4:5. The PNG is a layout reference
+Layout reference: A-split--1080x1350.clean.png, 1080 x 1350, 4:5. The PNG is a layout reference
 only. Take from it where each part sits and how big it is, and nothing else: draw every part as
 described below, in full colour and detail, with only the text this prompt asks for.
 
 <One paragraph: the subject, the setting, the light, the mood, the medium (photo, 3D render, flat
 illustration), and the brand colours by name and hex.>
 
-- Top left, 52% wide: <what is there, as the image model should draw it>.
+- Top left, 52% wide and 20% high, from 6% across and 4% down: <what is there, as the image
+  model should draw it>.
 - ...
 
 Text: <the exact words to draw and where>, or "No text. Keep the top left clear for a headline
 added later."
 ```
 
-Describe each region as a picture, not as a box: "a cashier in a green apron holds a phone out to
-the camera, its screen facing us", not "photo region". Keep the places and sizes the PNG shows. A
-logo is better placed after generation: say so in its line and keep its space clear.
+Give one line per region of `layout.md`, opened by its place and size from there, and describe it
+as a picture, not as a box: "a cashier in a green apron holds a phone out to the camera, its
+screen facing us", not "photo region". A logo is better placed after generation: say so in its
+line and keep its space clear.
 
 ## Hand on
 
-The PNG and `prompt.md` go to an image model together: the PNG as the reference or input image,
-`prompt.md` as the prompt, one size per call at the PNG's aspect ratio. With the `treg` skill,
-search for an image endpoint that takes a reference image (Gemini Image, GPT Image edit), read its
-parameters, and call it. An endpoint that needs the image at a public URL means an upload: ask the
-user first. Without treg, give the user both paths.
+The clean PNG and `prompt.md` go to an image model together: `<variant>.clean.png` as the
+reference or input image, `prompt.md` as the prompt, one size per call at the PNG's aspect ratio.
+The labelled PNG stays with the user and the brief. With the `treg` skill, search for an image
+endpoint that takes a reference image (Gemini Image, GPT Image edit), read its parameters, and
+call it. An endpoint that needs the image at a public URL means an upload: ask the user first.
+Without treg, give the user the paths of the clean PNG and `prompt.md`.
 
 ## Writing a blockout
 
@@ -160,8 +167,8 @@ user first. Without treg, give the user both paths.
   another (`phone-screen` in `phone`); every `<g>` is a region, so a `<g>` with no id is an error.
 - Layering is document order: the background first, then each thing in front of it.
 - A label describes what goes in the region: `headline, 6 words`, `photo: cashier tapping phone
-  to clock in`, `button, 2 words`. Image models copy text from a reference into the picture, so
-  the real words go in `prompt.md`, where they are asked for.
+  to clock in`, `button, 2 words`. Labels are for the user and you; the real words go in
+  `prompt.md`, where the image model is asked for them.
 - Flat greys only: the look goes in `prompt.md`. A darker grey sits in front of a lighter one.
 - Empty space is part of the composition. It needs no region; a pin on it notes the whole image.
 

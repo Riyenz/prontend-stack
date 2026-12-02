@@ -58,14 +58,15 @@ box with a label that says what goes there, such as "headline, 6 words" or "phot
 tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rounds of feedback in
 Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
 that part of the image; a pin on empty space names the whole image. When you say final, it exports
-the PNG at the exact size and writes a `prompt.md`, and both go to an image model such as Gemini
-Image or GPT Image as the layout reference and the prompt. For a product shot or a room, where
-camera and depth matter, a variant can be a 3D scene of grey shapes drawn with Three.js instead.
+two PNGs at the exact size, one with the labels for you and a clean one without them, and writes a
+`prompt.md`. The clean PNG and the prompt go to an image model such as Gemini Image or GPT Image
+as the layout reference and the prompt. For a product shot or a room, where camera and depth
+matter, a variant can be a 3D scene of grey shapes drawn with Three.js instead.
 Files live in `.blockout/<image>/`, kept out of git.
 
 ```
 1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
-→ you say "final" → 4 PNG + prompt.md → image model
+→ you say "final" → 4 labelled + clean PNG, prompt.md → image model
 ```
 
 ## Stacks

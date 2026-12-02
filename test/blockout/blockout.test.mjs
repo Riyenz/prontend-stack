@@ -19,6 +19,50 @@ const run = (script, ...args) => {
   const result = spawnSync(process.execPath, [join(scripts, script), ...args], { cwd: repo, encoding: 'utf8' })
   return { code: result.status, out: result.stdout + result.stderr }
 }
+// The clean PNG is the labelled PNG without its labels: it matches a render of the SVG with every
+// <text> taken out of the source, and differs from the labelled PNG only round the labels.
+async function checkClean(svgFile, labelledPng, cleanPng) {
+  const [width, height] = pngSize(labelledPng)
+  assert.deepEqual(pngSize(cleanPng), [width, height], `${cleanPng} is not ${width} x ${height}`)
+  const browser = await launchChromium()
+  const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage()
+  await page.goto(pathToFileURL(svgFile).href)
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('text')].map((text) => {
+    const box = text.getBoundingClientRect()
+    return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6]
+  }))
+  const unlabelled = join(repo, 'unlabelled.svg')
+  writeFileSync(unlabelled, readFileSync(svgFile, 'utf8').replace(/<text\b[\s\S]*?<\/text>/g, ''))
+  await page.goto(pathToFileURL(unlabelled).href)
+  const reference = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`
+  const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
+  await page.goto('about:blank')
+  const compared = await page.evaluate(async ({ sources, boxes }) => {
+    const read = async (source) => {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const draw = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      draw.drawImage(image, 0, 0)
+      return draw.getImageData(0, 0, image.width, image.height).data
+    }
+    const [labelled, clean, reference] = await Promise.all(sources.map(read))
+    const same = (a, b, index) => a[index] === b[index] && a[index + 1] === b[index + 1] && a[index + 2] === b[index + 2]
+    const counts = { labelPixels: 0, outsideLabels: 0, unlikeReference: 0 }
+    for (let index = 0; index < labelled.length; index += 4) {
+      if (!same(clean, reference, index)) counts.unlikeReference++
+      if (same(labelled, clean, index)) continue
+      counts.labelPixels++
+      const [x, y] = [(index / 4) % innerWidth, Math.floor(index / 4 / innerWidth)]
+      if (!boxes.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom)) counts.outsideLabels++
+    }
+    return counts
+  }, { sources: [dataUrl(labelledPng), dataUrl(cleanPng), reference], boxes })
+  await browser.close()
+  assert.ok(compared.labelPixels > 500 && compared.outsideLabels === 0 && compared.unlikeReference === 0, `${cleanPng} is not the blockout without its labels: ${JSON.stringify(compared)}`)
+  return compared
+}
+
 const pngSize = (file) => {
   const header = Buffer.alloc(24)
   readSync(openSync(file, 'r'), header, 0, 24, 0)
@@ -173,14 +217,19 @@ assert.equal(exported.code, 0, exported.out)
 assert.deepEqual(pngSize(join(imageDir, 'final/B-split--1080x1350.png')), [1080, 1350])
 assert.deepEqual(pngSize(join(imageDir, 'final/B-split--1080x1920.png')), [1080, 1920])
 assert.equal(existsSync(join(imageDir, 'final/A-stack--1080x1350.png')), false)
+const cleanPixels = []
+for (const label of ['B-split--1080x1350', 'B-split--1080x1920']) {
+  const { labelPixels } = await checkClean(join(imageDir, `round-1/${label}.svg`), join(imageDir, `final/${label}.png`), join(imageDir, `final/${label}.clean.png`))
+  cleanPixels.push(`${label} ${labelPixels}`)
+}
 const layout = readFileSync(join(imageDir, 'final/layout.md'), 'utf8')
 for (const part of [
-  '## B-split--1080x1350.png: 1080 x 1350, 4:5',
-  '## B-split--1080x1920.png: 1080 x 1920, 9:16',
+  '## B-split--1080x1350.clean.png: 1080 x 1350, 4:5, labelled in B-split--1080x1350.png',
+  '## B-split--1080x1920.clean.png: 1080 x 1920, 9:16, labelled in B-split--1080x1920.png',
   '- headline, labelled "headline, 6 words, centred": top centre;',
   '- phone, labelled "phone, front on": centre; 37% wide, 59% high, from 31% across and 30% down.',
 ]) assert.ok(layout.includes(part), `layout.md lacks: ${part}\n${layout}`)
-console.log(`ok  export.mjs\n\n----- layout.md -----\n${layout}----- end -----\n`)
+console.log(`ok  export.mjs: labelled and clean PNGs at their exact sizes; the clean ones lose only the label pixels (${cleanPixels.join(', ')}) and match a render with the labels taken out\n\n----- layout.md -----\n${layout}----- end -----\n`)
 
 // A 3D scene: drawn grey with Three.js at its exact size, an object a pin can name, and a scene that
 // asks for a colour or hides an object from the camera does not build.
@@ -189,7 +238,7 @@ cpSync(join(here, 'scene'), join(deskDir, 'round-1'), { recursive: true })
 writeFileSync(join(deskDir, 'brief.md'), 'Output: 1600x900\n')
 const deskBuilt = run('round.mjs', '.blockout/desk/round-1')
 assert.equal(deskBuilt.code, 0, deskBuilt.out)
-const deskVerified = run('verify.mjs', '.blockout/desk/round-1.html')
+const deskVerified = run('verify.mjs', '.blockout/desk/round-1')
 assert.equal(deskVerified.code, 0, deskVerified.out)
 assert.match(deskVerified.out, /screens: 1 {2}regions: 5 {2}problems: 0/)
 const deskShot = join(deskDir, 'round-1-shots/A-desk.png')
@@ -246,9 +295,10 @@ for (const [name, [content, expected]] of Object.entries(badScenes)) {
 const deskExported = run('export.mjs', '.blockout/desk/round-1')
 assert.equal(deskExported.code, 0, deskExported.out)
 assert.deepEqual(pngSize(join(deskDir, 'final/A-desk.png')), [1600, 900])
+await checkClean(join(deskDir, '.build/round-1/A-desk.svg'), join(deskDir, 'final/A-desk.png'), join(deskDir, 'final/A-desk.clean.png'))
 const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
 assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  3D scene: a grey render in ${greys.levels} greys, a pin on #laptop, faults ${Object.keys(badScenes).join(', ')} refused, exported\n\n----- layout.md -----\n${deskLayout}----- end -----\n`)
+console.log(`ok  3D scene: a grey render in ${greys.levels} greys, a pin on #laptop, faults ${Object.keys(badScenes).join(', ')} refused, exported with a clean PNG\n\n----- layout.md -----\n${deskLayout}----- end -----\n`)
 
 console.log('all checks passed')

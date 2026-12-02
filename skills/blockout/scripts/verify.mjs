@@ -7,11 +7,12 @@ import { readOutputSizes, readRound, sizeInName } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
-  console.error(`Usage: node ${process.argv[1]} <round html>, e.g. .blockout/clock-in-post/round-1.html`)
+  console.error(`Usage: node ${process.argv[1]} <round html or folder>, e.g. .blockout/clock-in-post/round-1.html`)
   process.exit(1)
 }
-const htmlFile = resolve(process.cwd(), htmlArg)
-const roundDir = htmlFile.replace(/\.html$/, '')
+// The round's html file or its folder: either names the round.
+const roundDir = resolve(process.cwd(), htmlArg).replace(/\.html$/, '')
+const htmlFile = `${roundDir}.html`
 const imageDir = dirname(htmlFile)
 if (!existsSync(htmlFile) || !existsSync(roundDir)) {
   console.error(`Build the round first: no ${relative(process.cwd(), existsSync(htmlFile) ? roundDir : htmlFile)}`)
@@ -41,7 +42,7 @@ for (const screen of screens) {
     continue
   }
   const path = join(shotsDir, `${screen.label}.png`)
-  const result = await renderSvg(browser, screen, path)
+  const result = await renderSvg(browser, screen, { png: path })
   found.set(screen.label, { ...result, size: screen.size })
   shots.push(path)
   const viewBox = result.attributes?.viewBox?.trim().split(/[\s,]+/).map(Number) ?? []

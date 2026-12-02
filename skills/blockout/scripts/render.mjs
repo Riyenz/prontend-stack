@@ -11,9 +11,11 @@ export async function blockNetwork(context, allowed) {
   return requests
 }
 
-// Opens one SVG file on its own, at exactly its size: the PNG the image model gets. Returns what
-// inspectSvg found, the svg's own width and height attributes, and any network request it made.
-export async function renderSvg(browser, screen, pngPath) {
+// Opens one SVG file on its own and saves it at exactly its size: png with its labels, for people,
+// and, when asked, clean without them, for the image model. Every grey shape and its layering stay
+// in both. Returns what inspectSvg found, the svg's own width and height attributes, and any
+// network request it made.
+export async function renderSvg(browser, screen, { png, clean }) {
   const [width, height] = screen.size
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
   const fileUrl = pathToFileURL(screen.file).href
@@ -32,7 +34,15 @@ export async function renderSvg(browser, screen, pngPath) {
     }, screen.size)
   }
   const found = await page.evaluate(inspectSvg, { scene: screen.kind === 'scene' })
-  await page.screenshot({ path: pngPath })
+  await page.screenshot({ path: png })
+  if (clean) {
+    await page.evaluate(() => {
+      const hide = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+      hide.textContent = 'text { display: none !important; }'
+      document.documentElement.append(hide)
+    })
+    await page.screenshot({ path: clean })
+  }
   await context.close()
   return { ...found, attributes, requests }
 }
@@ -99,7 +109,7 @@ function inspectSvg({ scene }) {
     if (!group.id.trim()) continue
     const label = labelOf(group)
     if (!label) problems.push(`region #${group.id} has no label; give it a <text> that says what goes there`)
-    if (/["“”„«»]/.test(label)) warnings.push(`copy: the label of #${group.id} quotes words (${label.slice(0, 60)}). Describe the text instead, such as "headline, 6 words": image models copy text from the reference`)
+    if (/["“”„«»]/.test(label)) warnings.push(`copy: the label of #${group.id} quotes words (${label.slice(0, 60)}). Describe the text instead, such as "headline, 6 words", and put the words in prompt.md`)
     const rect = group.getBoundingClientRect()
     const seen = { left: Math.max(0, rect.left), top: Math.max(0, rect.top), right: Math.min(innerWidth, rect.right), bottom: Math.min(innerHeight, rect.bottom) }
     const visible = seen.right > seen.left && seen.bottom > seen.top

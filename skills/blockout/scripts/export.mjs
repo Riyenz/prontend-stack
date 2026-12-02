@@ -41,10 +41,11 @@ for (const screen of screens) {
     continue
   }
   const png = join(finalDir, `${screen.label}.png`)
-  const result = await renderSvg(browser, screen, png)
+  const clean = join(finalDir, `${screen.label}.clean.png`)
+  const result = await renderSvg(browser, screen, { png, clean })
   for (const line of [...result.problems, ...result.requests.map(request => `network: ${request}`)]) problems.push(`${screen.label}: ${line}`)
-  sections.push(layoutSection(screen, basename(png), result.regions))
-  console.log(relative(process.cwd(), png))
+  sections.push(layoutSection(screen, basename(clean), basename(png), result.regions))
+  console.log(`${relative(process.cwd(), png)}\n${relative(process.cwd(), clean)}`)
 }
 await browser.close()
 if (problems.length) {
@@ -58,8 +59,10 @@ if (problems.length) {
 const layout = join(finalDir, 'layout.md')
 writeFileSync(layout, `# Layout of ${basename(imageDir)}
 
-From ${basename(roundDir)}, variant ${variant}, by export.mjs. Each PNG is the blockout at the image's
-exact size: a layout reference for the image model, not the look. Write prompt.md from this file.
+From ${basename(roundDir)}, variant ${variant}, by export.mjs. Each size is two PNGs at the image's
+exact size. The .clean.png has the grey shapes without labels: it goes to the image model as a
+layout reference, not the look. The .png keeps the labels, for the user and the brief. The model
+never sees a label, so prompt.md names each region by the place and size given here.
 
 ${sections.join('\n\n')}
 `)
@@ -84,7 +87,7 @@ function place(box, [width, height]) {
   return across === 'centre' ? `${down} centre` : `${down} ${across}`
 }
 
-function layoutSection(screen, png, regions) {
+function layoutSection(screen, clean, png, regions) {
   const [width, height] = screen.size
   const percent = (value, total) => Math.round(value / total * 100)
   const lines = regions.map((region) => {
@@ -92,7 +95,7 @@ function layoutSection(screen, png, regions) {
     const inside = region.parent ? `, inside ${region.parent}` : ''
     return `- ${region.id}${inside}, labelled "${region.label}": ${place(region.box, screen.size)}; ${percent(w, width)}% wide, ${percent(h, height)}% high, from ${percent(x, width)}% across and ${percent(y, height)}% down.`
   })
-  return `## ${png}: ${shape(screen.size)}
+  return `## ${clean}: ${shape(screen.size)}, labelled in ${png}
 
 Regions from back to front:
 
