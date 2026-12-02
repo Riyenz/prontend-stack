@@ -32,7 +32,7 @@ export async function renderSvg(browser, screen, pngPath) {
     }, screen.size)
   }
   const found = await page.evaluate(inspectSvg, { scene: screen.kind === 'scene' })
-  if (pngPath) await page.screenshot({ path: pngPath })
+  await page.screenshot({ path: pngPath })
   await context.close()
   return { ...found, attributes, requests }
 }
@@ -114,11 +114,19 @@ function inspectSvg({ scene }) {
         return inner.left < outer.left - 2 || inner.right > outer.right + 2 || inner.top < outer.top - 2 || inner.bottom > outer.bottom + 2
       })
       if (spills) warnings.push(`layout: the label of #${group.id} spills out of its box`)
+      // A label a later region draws over cannot be read.
+      const own = element => element === group || group.contains(element)
+      const cover = [...group.children].filter(child => child.localName === 'text').flatMap((text) => {
+        const box = text.getBoundingClientRect()
+        return grid({ left: box.left + 2, top: box.top + 2, right: box.right - 2, bottom: box.bottom - 2 }, 4).map(regionAt)
+      }).find(region => region && !own(region))
+      if (cover) warnings.push(`layout: #${cover.id} covers the label of #${group.id}`)
     }
     const parent = group.parentElement?.closest('g[id]')?.id ?? null
-    // The region's box is its shape's, without a label that reaches past it.
-    const outline = shape ? shape.getBoundingClientRect() : rect
-    regions.push({ id: group.id, label, parent, point, box: { x: outline.left, y: outline.top, w: outline.width, h: outline.height } })
+    // The region's box spans its own shapes, without a label that reaches past them.
+    const shapes = [...group.children].filter(child => /^(rect|circle|ellipse|path|polygon|polyline)$/.test(child.localName)).map(child => child.getBoundingClientRect())
+    const outline = shapes.length ? { left: Math.min(...shapes.map(box => box.left)), top: Math.min(...shapes.map(box => box.top)), right: Math.max(...shapes.map(box => box.right)), bottom: Math.max(...shapes.map(box => box.bottom)) } : rect
+    regions.push({ id: group.id, label, parent, point, box: { x: outline.left, y: outline.top, w: outline.right - outline.left, h: outline.bottom - outline.top } })
   }
   const emptyPoint = grid({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, 24).find(spot => !regionAt(spot)) ?? null
   return { problems, warnings, regions, emptyPoint }

@@ -147,11 +147,24 @@ for (const [name, [svg, expected]] of Object.entries(faults)) {
   assert.equal(result.code, 1, `verify passed a round with fault "${name}":\n${result.out}`)
   assert.ok(result.out.includes(expected), `fault "${name}": expected "${expected}" in:\n${result.out}`)
 }
+// Warnings print but pass: a label another region covers, and a label that quotes words.
+const notes = {
+  'label-covered': [good.replace('</svg>', '<g id="sticker"><rect x="70" y="100" width="200" height="60" fill="#999999"/><text x="80" y="150">sticker</text></g></svg>'), 'layout: #sticker covers the label of #headline'],
+  'label-copy': [good.replace('headline, 6 words, centred', 'headline: "Clock in with one tap"'), 'copy: the label of #headline quotes words'],
+}
+for (const [name, [svg, expected]] of Object.entries(notes)) {
+  mkdirSync(join(badDir, name), { recursive: true })
+  writeFileSync(join(badDir, name, 'A-split.svg'), svg)
+  run('round.mjs', `.blockout/bad/${name}`)
+  const result = run('verify.mjs', `.blockout/bad/${name}.html`)
+  assert.equal(result.code, 0, result.out)
+  assert.ok(result.out.includes(expected), `warning "${name}": expected "${expected}" in:\n${result.out}`)
+}
 const noBrief = join(repo, '.blockout/no-brief/round-1')
 cpSync(join(here, 'round-1'), noBrief, { recursive: true })
 run('round.mjs', '.blockout/no-brief/round-1')
 assert.match(run('verify.mjs', '.blockout/no-brief/round-1.html').out, /brief\.md has no "Output: 1080x1350" line/)
-console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line`)
+console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}`)
 
 // Export: the chosen variant's PNGs at their exact sizes, and the layout prompt.md is written from.
 assert.match(run('export.mjs', '.blockout/post/round-1').out, /Name the variant to export: A-stack, B-split/)

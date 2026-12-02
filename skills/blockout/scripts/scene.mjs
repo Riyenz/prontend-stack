@@ -76,12 +76,10 @@ export async function sceneToSvg(browser, scene) {
   const order = scene.objects.map((object, index) => ({ object, ...drawn.regions[index] }))
     .filter(region => region.d)
     .sort((a, b) => (b.object.shape === 'plane') - (a.object.shape === 'plane') || b.distance - a.distance)
-  const groups = order.map(({ object, d, anchor }) => {
-    return `  <g id="${object.id}">
+  const groups = order.map(({ object, d, anchor }) => `  <g id="${object.id}">
     <path d="${d}" fill="#808080" fill-opacity="0"/>
     <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${Math.round(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">${escape(object.label)}</text>
-  </g>`
-  })
+  </g>`)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="system-ui, sans-serif" font-size="${fontSize}" fill="#333333">
   <image class="render" href="${drawn.image}" width="${width}" height="${height}"/>
 ${groups.join('\n')}
