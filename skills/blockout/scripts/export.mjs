@@ -46,7 +46,7 @@ for (const screen of screens) {
   const result = await renderSvg(browser, screen, { png, clean })
   for (const line of [...result.problems, ...result.requests.map(request => `network: ${request}`)]) problems.push(`${screen.label}: ${line}`)
   sections.push(layoutSection(screen, basename(clean), basename(png), result.regions))
-  prompts.push(`## ${basename(clean)}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
+  prompts.push(`## ${basename(clean)}\n\n> Set in your image tool: ${shape(screen.size)}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
   console.log(`${relative(process.cwd(), png)}\n${relative(process.cwd(), clean)}`)
 }
 await browser.close()
@@ -70,12 +70,14 @@ ${sections.join('\n\n')}
 `)
 console.log(relative(process.cwd(), layout))
 
-// The prompt of each size, the text the studio's Prompt section shows for it.
+// The prompt of each size, the text the studio's Prompt section shows for it, under the size to set
+// in the image tool, which the prompt leaves out.
 const prompt = join(finalDir, 'prompt.md')
 writeFileSync(prompt, `# Prompt for ${basename(imageDir)}
 
 From ${basename(roundDir)}, variant ${variant}, by export.mjs: the text the studio shows under Prompt.
-Send each size's prompt to the image model with its clean PNG.
+Under each clean PNG's name, the > line is for the image tool's own settings, not the prompt. The
+paragraphs after it are the prompt: send them to the image model with the clean PNG.
 
 ${prompts.join('\n\n')}
 `)

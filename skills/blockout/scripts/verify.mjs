@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { readStyle } from './prompt.mjs'
+import { readStyle, toolSettingIn } from './prompt.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
 import { readOutputSizes, readRound, sizeInName, variantOf } from './screens.mjs'
 
@@ -31,7 +31,10 @@ if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so
 
 const screens = await readRound(roundDir)
 for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
-  if (!readStyle(imageDir, variant)) warnings.push(`prompt: brief.md has no Style paragraph, so the prompt for ${variant} opens with a placeholder. Write one: what the image is, its mood, light, medium and brand`)
+  const style = readStyle(imageDir, variant)
+  if (!style) warnings.push(`prompt: brief.md has no Style paragraph, so the prompt for ${variant} opens with a placeholder. Write one: what the image is, its mood, light, medium and brand`)
+  const setting = style && toolSettingIn(style)
+  if (setting) warnings.push(`prompt: the Style paragraph for ${variant} says "${setting}". The image tool sets the size, ratio and resolution itself, so take them out of the Style paragraph`)
 }
 const browser = await launchChromium()
 const found = new Map()

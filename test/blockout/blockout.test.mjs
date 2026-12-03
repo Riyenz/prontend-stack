@@ -155,7 +155,14 @@ const noBriefOut = run('verify.mjs', '.blockout/no-brief/round-1.html').out
 assert.match(noBriefOut, /brief\.md has no "Output: 1080x1350" line/)
 assert.match(noBriefOut, /prompt: brief\.md has no Style paragraph, so the prompt for A-stack opens with a placeholder/)
 assert.ok(Object.values(promptsOf(join(repo, '.blockout/no-brief/round-1.html'))).every(text => text.startsWith(NO_STYLE)), 'without a Style paragraph, every prompt opens with the placeholder')
-console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}, no Style paragraph`)
+const sizedStyle = join(repo, '.blockout/sized-style')
+cpSync(join(here, 'round-1'), join(sizedStyle, 'round-1'), { recursive: true })
+writeFileSync(join(sizedStyle, 'brief.md'), 'Output: 1080x1350, 1080x1920\n\nStyle: A bright photo of a cashier at a counter.\n\nStyle B-split: A flat 9:16 illustration of the same moment.\n')
+run('round.mjs', '.blockout/sized-style/round-1')
+const sizedStyleOut = run('verify.mjs', '.blockout/sized-style/round-1.html').out
+assert.match(sizedStyleOut, /prompt: the Style paragraph for B-split says "9:16"\. The image tool sets the size, ratio and resolution itself/)
+assert.doesNotMatch(sizedStyleOut, /Style paragraph for A-stack says/, 'a Style paragraph without a size passes')
+console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}, no Style paragraph, a size in the Style paragraph`)
 
 // Export: the chosen variant's PNGs at their exact sizes, and the layout prompt.md is written from.
 assert.match(run('export.mjs', '.blockout/post/round-1').out, /Name the variant to export: A-stack, B-split/)
@@ -171,8 +178,8 @@ for (const label of ['B-split--1080x1350', 'B-split--1080x1920']) {
 }
 const layout = readFileSync(join(imageDir, 'final/layout.md'), 'utf8')
 for (const part of [
-  '## B-split--1080x1350.clean.png: 1080 x 1350, 4:5, labelled in B-split--1080x1350.png',
-  '## B-split--1080x1920.clean.png: 1080 x 1920, 9:16, labelled in B-split--1080x1920.png',
+  '## B-split--1080x1350.clean.png: 4:5, 1080 x 1350, labelled in B-split--1080x1350.png',
+  '## B-split--1080x1920.clean.png: 9:16, 1080 x 1920, labelled in B-split--1080x1920.png',
   '- headline, labelled "headline, 6 words, centred": top centre;',
   '- phone, labelled "phone, front on": centre; 37% wide, 59% high, from 31% across and 30% down.',
 ]) assert.ok(layout.includes(part), `layout.md lacks: ${part}\n${layout}`)
@@ -206,12 +213,13 @@ assert.deepEqual(await studio.evaluate(() => [location.hash, document.getElement
 console.log(`ok  Download in the studio: the image on screen at its exact size, clean (key S) or with its labels (Shift+S), as export.mjs makes them but for ${sameAsExport.map(({ count, most }) => `${count} edge pixels within ${most} grey levels`).join(' and ')}`)
 
 // The prompt for the image on screen: the variant's style, where each region sits, the rules for
-// a flat image. Copy (key G) and Download prompt give the same text, in a file named like the PNG,
-// and export.mjs wrote the same text to prompt.md.
+// a flat image, and no size: the size is on a line of its own above it, for the image tool. Copy
+// (key G) and Download prompt give the same text, without that line, in a file named like the PNG,
+// and export.mjs wrote the same text to prompt.md, under the same size line.
 assert.equal(await studio.locator('#help dd', { hasText: 'Copy the prompt' }).count(), 1, '? lists the copy key')
-const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false })
+const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 assert.ok(shownPrompt.split(/\s+/).length < 250, `the prompt is under 250 words:\n${shownPrompt}`)
-assert.match(shownPrompt.split('\n\n')[1], /^The image is 1080 x 1920 pixels, 9:16\. From back to front, with sizes as parts of the image: headline, 6 words, centred \(top centre, nine tenths wide, an eighth tall\); phone, front on \(centre, two fifths wide, two fifths tall\)\.$/)
+assert.match(shownPrompt.split('\n\n')[1], /^From back to front, with sizes as parts of the image: headline, 6 words, centred \(top centre, nine tenths wide, an eighth tall\); phone, front on \(centre, two fifths wide, two fifths tall\)\.$/)
 await studio.keyboard.press('g')
 await studio.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Copied the prompt for B-split--1080x1920'))
 const copiedPrompt = await studio.evaluate(() => navigator.clipboard.readText())
@@ -220,12 +228,12 @@ assert.equal(basename(promptFile), basename(cleanDownload).replace(/\.png$/, '.p
 assert.equal(copiedPrompt, shownPrompt, 'Copy gives the prompt shown')
 assert.equal(readFileSync(promptFile, 'utf8'), shownPrompt, 'Download prompt gives the same text')
 const promptMd = readFileSync(join(imageDir, 'final/prompt.md'), 'utf8')
-assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n${shownPrompt}\n`), `prompt.md has the studio's prompt:\n${promptMd}`)
+assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n> Set in your image tool: 9:16, 1080 x 1920\n\n${shownPrompt}\n`), `prompt.md has the size line, then the studio's prompt:\n${promptMd}`)
 await studio.keyboard.press('1')
-await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false })
+await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 await downloads.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules; Copy (key G) and Download prompt (${basename(promptFile)}) give the text export.mjs writes to prompt.md\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
+console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G) and Download prompt (${basename(promptFile)}) give the text export.mjs writes to prompt.md\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
 
 await import('./scene.test.mjs')
 

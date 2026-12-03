@@ -188,15 +188,25 @@ export function project({ position, lookAt, lens }, point, [width, height]) {
 
 // The prompt the studio shows for the image on screen, checked: three plain paragraphs in order,
 // the style first, then a layout part that names every region layout.md lists for label, then the
-// rules, with the 3D rules only for a scene. Returns the prompt.
-export async function checkPrompt(page, { style, layout, label, scene }) {
+// rules, with the 3D rules only for a scene. The size, such as '16:9, 1600 x 900', is on a line of
+// its own above the prompt, for the image tool's settings, and nowhere in the prompt. Returns the
+// prompt.
+export async function checkPrompt(page, { style, layout, label, scene, size }) {
   assert.equal(await page.locator('#prompt-panel').isVisible(), true, 'a blockout round has a Prompt section')
   assert.equal(await page.evaluate(() => document.body.dataset.variant), label)
+  assert.equal(await page.locator('#prompt-settings').textContent(), `Set in your image tool: ${size}`, `the studio shows the size of ${label} for the image tool`)
+  assert.equal(await page.locator('#prompt-settings').isVisible(), true, 'the size line is on screen')
   const prompt = await page.locator('#prompt-text').inputValue()
+  for (const [name, pattern] of Object.entries({
+    'a size in pixels': /\bpx\b|\bpixels?\b/i,
+    'a size such as 1600 x 900': /\d\s*[x×]\s*\d/,
+    'a ratio such as 16:9': /\b\d+(?:\.\d+)?\s*:\s*\d+\b/,
+    'an aspect ratio or resolution': /\baspect\b|\bratio\b|\bresolution\b/i,
+  })) assert.doesNotMatch(prompt, pattern, `the prompt for ${label} gives ${name}, which the image tool sets:\n${prompt}`)
   const parts = prompt.split('\n\n')
   assert.equal(parts.length, 3, `the prompt is three paragraphs:\n${prompt}`)
   if (style) assert.equal(parts[0], style, 'it opens with the brief\'s style for the variant')
-  assert.match(parts[1], /^The image is \d+ x \d+ pixels, /)
+  assert.match(parts[1], scene ? /^The camera has / : /^From back to front, with sizes as parts of the image: /)
   assert.ok(parts[2].startsWith('Use the attached image only as the layout and camera reference'), parts[2])
   assert.equal(/checker|mannequin/i.test(parts[2]), scene, `3D rules ${scene ? 'appear' : 'do not appear'} for ${label}`)
   assert.equal(/The camera has/.test(parts[1]), scene, `the camera is named ${scene ? 'for a 3D scene only' : 'only for a 3D scene'}`)
@@ -210,5 +220,5 @@ export async function checkPrompt(page, { style, layout, label, scene }) {
   return prompt
 }
 
-// The prompts a built round packs into its studio, by label.
-export const promptsOf = htmlFile => JSON.parse(/const PROMPTS = (.*);\n/.exec(readFileSync(htmlFile, 'utf8'))[1])
+// The prompts a built round packs into its studio, by label, without the size line beside them.
+export const promptsOf = htmlFile => Object.fromEntries(Object.entries(JSON.parse(/const PROMPTS = (.*);\n/.exec(readFileSync(htmlFile, 'utf8'))[1])).map(([label, prompt]) => [label, prompt.text]))
