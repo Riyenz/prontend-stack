@@ -216,27 +216,37 @@ assert.deepEqual(await studio.evaluate(() => [location.hash, document.getElement
 console.log(`ok  Download in the studio: the image on screen at its exact size, clean (key S) or with its labels (Shift+S), as export.mjs makes them but for ${sameAsExport.map(({ count, most }) => `${count} edge pixels within ${most} grey levels`).join(' and ')}`)
 
 // The prompt for the image on screen: the variant's style, where each region sits, the rules for
-// a flat image, and no size: the size is on a line of its own above it, for the image tool. Copy
-// (key G) and Download prompt give the same text, without that line, in a file named like the PNG,
-// and export.mjs wrote the same text to prompt.md, under the same size line.
+// a flat image, and no size: the size is on a line of its own above it, for the image tool. Copy,
+// by key G or by its button, gives the same text without that line, and export.mjs wrote the same
+// text to prompt.md, under the same size line. The section ends at the prompt box: no Download
+// prompt link and no hint under it, and Notes follows at the panel's gap between sections.
 assert.equal(await studio.locator('#help dd', { hasText: 'Copy the prompt' }).count(), 1, '? lists the copy key')
 const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 assert.ok(shownPrompt.split(/\s+/).length < 250, `the prompt is under 250 words:\n${shownPrompt}`)
 assert.match(shownPrompt.split('\n\n')[1], /^From back to front, with sizes as parts of the image: headline, 6 words, centred \(top centre, nine tenths wide, an eighth tall\); phone, front on \(centre, two fifths wide, two fifths tall\)\.$/)
-await studio.keyboard.press('g')
-await studio.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Copied the prompt for B-split--1080x1920'))
-const copiedPrompt = await studio.evaluate(() => navigator.clipboard.readText())
-const promptFile = await download(studio, () => studio.click('#prompt-download'))
-assert.equal(basename(promptFile), basename(cleanDownload).replace(/\.png$/, '.prompt.txt'), 'the prompt file is named like the PNG')
-assert.equal(copiedPrompt, shownPrompt, 'Copy gives the prompt shown')
-assert.equal(readFileSync(promptFile, 'utf8'), shownPrompt, 'Download prompt gives the same text')
+const copyPrompt = async (how) => {
+  await studio.evaluate(() => { document.getElementById('toast').textContent = ''; return navigator.clipboard.writeText('') })
+  await how()
+  await studio.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Copied the prompt for B-split--1080x1920'))
+  return studio.evaluate(() => navigator.clipboard.readText())
+}
+assert.equal(await copyPrompt(() => studio.keyboard.press('g')), shownPrompt, 'key G copies the prompt shown')
+assert.equal(await copyPrompt(() => studio.click('#prompt-copy')), shownPrompt, 'the Copy button copies the prompt shown')
+const promptPanel = studio.locator('#prompt-panel')
+assert.equal(await promptPanel.getByText('Download prompt').count(), 0, 'the Prompt section has no Download prompt link')
+assert.equal(await promptPanel.getByText('Send it to Gemini Image or GPT Image').count(), 0, 'nor the hint under the prompt')
+const promptGap = await studio.evaluate(() => [
+  document.getElementById('notes-panel').getBoundingClientRect().top - document.getElementById('prompt-text').getBoundingClientRect().bottom,
+  parseFloat(getComputedStyle(document.getElementById('prompt-panel').parentElement).rowGap),
+])
+assert.ok(Math.abs(promptGap[0] - promptGap[1]) < 0.5, `Notes follows the prompt box at the panel's gap of ${promptGap[1]}px, not ${promptGap[0]}px`)
 const promptMd = readFileSync(join(imageDir, 'final/prompt.md'), 'utf8')
 assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n> Set in your image tool: 9:16, 1080 x 1920\n\n${shownPrompt}\n`), `prompt.md has the size line, then the studio's prompt:\n${promptMd}`)
 await studio.keyboard.press('1')
 await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 await downloads.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G) and Download prompt (${basename(promptFile)}) give the text export.mjs writes to prompt.md\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
+console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G or its button) gives the text export.mjs writes to prompt.md; no Download prompt link or hint, and Notes follows the prompt box at the panel's gap\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
 
 // Ratio: an image with a 16:9 and a 9:16 screen passes verify, each with its own size line; the
 // size in the top bar opens the ratios, a picked one shows as a frame over the image, and Change or

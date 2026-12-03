@@ -611,12 +611,6 @@ async function copyPrompt() {
   showToast('The browser blocked the clipboard. The prompt is selected: press ' + (SEND_KEY === '⌘↵' ? '⌘C' : 'Ctrl+C') + '.');
 }
 
-// Saves the prompt as <the PNG's name>.prompt.txt, so the two files sort together.
-function downloadPrompt() {
-  const text = currentPrompt();
-  if (text) saveFile(new Blob([text], { type: 'text/plain' }), downloadName(false).replace(/\.png$/, '.prompt.txt'));
-}
-
 function loadNotes() {
   try {
     const saved = JSON.parse(localStorage.getItem(NOTES_KEY));
@@ -1389,7 +1383,6 @@ zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
 document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
-document.getElementById('prompt-download').addEventListener('click', function onPromptDownload() { downloadPrompt(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });
