@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { checkClean, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, project, readRender, regionBoxes, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
+import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, project, promptsOf, readRender, regionBoxes, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
 
 const errors = []
 const browser = await launchChromium()
@@ -77,6 +77,12 @@ await checkClean(built('desk', 'A-desk'), join(deskDir, 'final/A-desk.png'), joi
 const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
 assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
 console.log(`ok  3D desk: grey, a pin on #laptop, exported with a clean PNG, and downloaded from the studio as both, as export.mjs draws them but for ${deskSame.map(({ count, most }) => `${count} pixels within ${most} grey levels`).join(' and ')}`)
+// The desk's prompt: the camera and the light, every object, the 3D rules, and the text export.mjs
+// writes to prompt.md.
+const deskPrompt = await checkPrompt(page, { layout: deskLayout, label: 'A-desk', scene: true })
+assert.match(deskPrompt, /The camera has a 28 mm wide lens, 1\.5 m above the floor, looking down\. Lights: the sun high behind the camera on the left\./)
+assert.ok(readFileSync(join(deskDir, 'final/prompt.md'), 'utf8').includes(`## A-desk.clean.png\n\n${deskPrompt}\n`), 'prompt.md has the studio\'s prompt')
+console.log(`ok  3D desk prompt: camera, light, every object and the 3D rules, as export.mjs writes it\n\n----- prompt -----\n${deskPrompt}\n----- end -----\n`)
 
 // Faults: colour anywhere, an unknown shape, field, pose or joint, and an opening off its wall.
 const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
@@ -116,6 +122,9 @@ const checkerScene = {
   objects: [{ id: 'wall', label: 'wall', shape: 'box', size: [4, 2, 0.1], position: [0.25, 1, 0] }],
 }
 build('checker', { 'A-checker.scene.json': checkerScene, 'B-plain.scene.json': { from: 'A-checker.scene.json', checker: false } })
+const checkerPrompts = promptsOf(join(repo, '.blockout/checker/round-1.html'))
+assert.match(checkerPrompts['A-checker'], /The checker is a scale grid, not a material: draw no checker tiles\./)
+assert.doesNotMatch(checkerPrompts['B-plain'], /checker/i, 'a scene without a checker has no checker rule')
 const edges = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]
 const along = x => project(wallCamera, [x, 1.25, 0.05], size)
 const samples = edges.flatMap(edge => [edge - 0.12, edge + 0.12, edge + 0.38]).map(along)
@@ -256,6 +265,7 @@ assert.ok(width(figureBoxes.walking) > width(figureBoxes.profile) * 1.8, 'walkin
 assert.ok(width(figureBoxes['one-arm']) > width(standing) + 0.45 * expected / 1.75, 'a joint angle raises one arm')
 assert.ok(figureBoxes.phone, 'the phone pose builds')
 const figuresVerified = run('verify.mjs', '.blockout/figures/round-1')
+assert.match(promptsOf(join(repo, '.blockout/figures/round-1.html'))['A-figures'], /The mannequin stands in for a real person in the same pose\.$/)
 assert.equal(figuresVerified.code, 0, figuresVerified.out)
 // The narrow profile figure's label sits beside it; the studio's box hugs the figure, not the label.
 await page.goto(pathToFileURL(join(repo, '.blockout/figures/round-1.html')).href)

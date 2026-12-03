@@ -1,6 +1,6 @@
 ---
 name: blockout
-description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt.md for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
 ---
 
 # Blockout
@@ -8,14 +8,15 @@ description: Block out an image with the user before an image model draws it - a
 Before an image model draws anything, the user and you agree where everything in the image goes.
 A blockout is that agreement: a grey-box wireframe at the image's exact size, where each part of
 the image is a named box with a short label. It ends at a PNG of the chosen blockout without its
-labels, for the image model, and `prompt.md`. Generating the image is the next step, not this
-skill's; [Hand on](#hand-on) says how.
+labels, for the image model, and the prompt that goes with it. Generating the image is the next
+step, not this skill's; [Hand on](#hand-on) says how.
 
 Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
 shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
-actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `?` all keys. The
+actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `s` download the
+clean PNG, `g` copy its prompt, `?` all keys. The
 user keeps one tab open for the whole loop: it moves to each new round by itself.
 
 ```
@@ -34,12 +35,12 @@ that ignores it all):
 
 ```
 .blockout/<image>/
-  brief.md            the Output line, stage 1, one line per round and per studio note
+  brief.md            the Output line, the Style paragraph, stage 1, one line per round and per studio note
   concepts/           one SVG per concept                    → concepts.html
   round-1/            one SVG per variant                    → round-1.html
   round-2/            copy of the round it builds on, then edited → round-2.html
   round-2-shots/      one PNG per SVG from verify.mjs, at the exact size
-  final/              labelled and clean PNGs and layout.md from export.mjs, your prompt.md
+  final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -60,9 +61,17 @@ Find out, from the user or the repo, and write in `brief.md`:
   Image models misspell, so text set later is safer; then the blockout keeps clear space for it.
 - The brand it must fit. Look in the repo for a brand or design doc, logo files, colour tokens,
   fonts and earlier marketing images. Write the colours, type and logo file in the brief. They go
-  into `prompt.md`, never into the blockout.
+  into the Style paragraph, never into the blockout.
+- The look, as one paragraph that starts `Style:` and ends at a blank line: what the image is, its
+  mood, its light, its medium (photo, 3D render, flat illustration) and how it fits the brand, with
+  the brand colours by name and hex, and any words the image model must draw. Plain sentences, no
+  markdown, about 60 words. It opens the prompt the studio shows for every image of the round. A
+  variant that needs a look of its own gets its own paragraph, `Style B-counter:`, named by the
+  variant's file name.
 
-Keep it short; the user reads it.
+Keep it short; the user reads it. Keep the Style paragraph current: when the user's feedback is
+about the look rather than the layout, change it, and rebuild the round so the studio's prompt
+shows it.
 
 ## 2. Concepts
 
@@ -94,6 +103,17 @@ same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. 
 `<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png` for the labelled one. It
 needs no server or network and leaves notes and pins as they are.
 
+The **Prompt** section of the left panel shows the prompt for the image on screen, the one to send
+with its clean PNG. **Copy** (key G) puts it on the clipboard; **Download prompt** saves it as
+`<image>_<round>_<variant>[--<size>].prompt.txt`, next to the PNG's name. It has three plain
+paragraphs: the Style paragraph of the brief; the layout, from the regions back to front, each by
+its label with its place and size in words, and for a 3D scene the camera's lens, height and tilt
+and where the lights are; then the rules: use the PNG only for layout and camera, replace every grey
+shape with the real thing, draw no text from it, and for a 3D scene, draw no checker and read the
+mannequin as a real person. `round.mjs` writes it from the brief and the regions, so rebuild the
+round after you change the Style paragraph. Without a Style paragraph the prompt opens with a
+placeholder that asks for one, and `verify.mjs` warns.
+
 ## 4. Final
 
 The final round holds one variant. Export it:
@@ -106,36 +126,16 @@ For each size of the variant it writes two PNGs at the exact output size: `final
 with the labels, for the user and the brief, and `final/<variant>.clean.png` with the same grey
 shapes and layering and no labels, for the image model. It also writes `final/layout.md`: each
 region from back to front, with its label, where it sits in words, and its size and place in
-percent. The image model never sees a label, so `prompt.md` names each region by that place and
-size. Write `final/prompt.md` from the brief and `layout.md`, in this shape:
-
-```markdown
-# <image>
-
-Layout reference: A-split--1080x1350.clean.png, 1080 x 1350, 4:5. The PNG is a layout reference
-only. Take from it where each part sits and how big it is, and nothing else: draw every part as
-described below, in full colour and detail, with only the text this prompt asks for.
-
-<One paragraph: the subject, the setting, the light, the mood, the medium (photo, 3D render, flat
-illustration), and the brand colours by name and hex.>
-
-- Top left, 52% wide and 20% high, from 6% across and 4% down: <what is there, as the image
-  model should draw it>.
-- ...
-
-Text: <the exact words to draw and where>, or "No text. Keep the top left clear for a headline
-added later."
-```
-
-Give one line per region of `layout.md`, opened by its place and size from there, and describe it
-as a picture, not as a box: "a cashier in a green apron holds a phone out to the camera, its
-screen facing us", not "photo region". A logo is better placed after generation: say so in its
-line and keep its space clear.
+percent. And it writes `final/prompt.md`: for each size, under the clean PNG's name, the prompt the
+studio shows for it, built from the same regions. Do not write it by hand; to change it, change
+the Style paragraph or the labels, and export again. A logo is better placed after generation:
+label its box `logo, placed later` and say in the Style paragraph to keep its space plain.
 
 ## Hand on
 
-The clean PNG and `prompt.md` go to an image model together: `<variant>.clean.png` as the
-reference or input image, `prompt.md` as the prompt, one size per call at the PNG's aspect ratio.
+The clean PNG and its prompt go to an image model together: `<variant>.clean.png` as the
+reference or input image, its section of `prompt.md` as the prompt, one size per call at the PNG's
+aspect ratio.
 The labelled PNG stays with the user and the brief. With the `treg` skill, search for an image
 endpoint that takes a reference image (Gemini Image, GPT Image edit), read its parameters, and
 call it. An endpoint that needs the image at a public URL means an upload: ask the user first.
@@ -173,9 +173,10 @@ Without treg, give the user the paths of the clean PNG and `prompt.md`.
   another (`phone-screen` in `phone`); every `<g>` is a region, so a `<g>` with no id is an error.
 - Layering is document order: the background first, then each thing in front of it.
 - A label describes what goes in the region: `headline, 6 words`, `photo: cashier tapping phone
-  to clock in`, `button, 2 words`. Labels are for the user and you; the real words go in
-  `prompt.md`, where the image model is asked for them.
-- Flat greys only: the look goes in `prompt.md`. A darker grey sits in front of a lighter one.
+  to clock in`, `button, 2 words`. The prompt names each region by its label, so write it as you
+  would describe the thing to the image model. The real words to draw, if any, go in the Style
+  paragraph.
+- Flat greys only: the look goes in the Style paragraph. A darker grey sits in front of a lighter one.
 - Empty space is part of the composition. It needs no region; a pin on it notes the whole image.
 
 ## 3D scenes
@@ -283,8 +284,8 @@ open .blockout/<image>/concepts.html     # first build of the image only
 opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then drives the
 studio and pins every region. It exits 1 on each problem it prints: a size that differs from the
 Output line, a region with no id or no label, a region no pin can reach, a colour, an image, a
-network request. Fix every problem, and every `layout:` and `copy:` line, before the user sees
-the round. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
+network request. Fix every problem, and every `layout:`, `copy:` and `prompt:` line, before the
+user sees the round. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
 looks at the studio.
 
 Run `open` only for the first build of an image: the open tab moves to each new round by itself.
