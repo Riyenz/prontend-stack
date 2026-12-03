@@ -129,8 +129,9 @@ paragraph. Without a Style paragraph the prompt opens with a placeholder that as
 
 The size in the studio's top bar, such as `1600 × 900 · 67%`, opens a menu of ratios: 1:1, 4:5,
 3:4, 2:3, 9:16, 16:9, 3:2, 4:3, 21:9, and Custom in pixels, with the image's own marked. A ratio
-shows at once as a dashed frame over the image, as tall as the image: a narrower ratio darkens the
-sides it would cut, a wider one hatches the space it would add. The image stays as it is. Under the
+shows at once as a dashed frame of the new size, centred on the image at the image's scale: the
+parts of the image it would cut are dark, and the space it would add is hatched. For a 3D scene
+that is exactly what the same camera renders at the new size. The image stays as it is. Under the
 frame, **Change this image to 9:16** or **Add 9:16 as another size** leaves a whole-image note,
 sent with the other notes. A ratio keeps the image's long side, so 1600 x 900 at 9:16 is 900 x
 1600; Custom keeps the pixels typed. The note has a `Ratio:` line, and makes a new round like any

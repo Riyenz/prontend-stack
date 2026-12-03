@@ -141,8 +141,8 @@ body:not([data-screens="true"]) .screens-control { display: none; }
 
 .stage { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; padding: 24px; }
 body[data-zoom="actual"] .stage { overflow: auto; }
-/* Its side and bottom borders stay transparent: room for a ratio frame wider than the image and the
-   actions under it, which fit() sizes. */
+/* Its borders stay transparent: room round the image for a ratio frame that reaches past it, and for
+   the frame's actions under both, which fit() sizes. */
 .device-wrap { position: relative; flex: none; margin: auto; border: 0 solid transparent; }
 .device { overflow: hidden; background: #fff; }
 .device iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
@@ -186,16 +186,16 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .hover-box[data-label-inside="true"] .hover-label { top: 0; bottom: auto; left: 0; border-radius: 0 0 4px 0; }
 .pin[hidden], .pin-box[hidden], .hover-box[hidden] { display: none; }
 
-/* A ratio picked in the top bar: a dashed frame of the new shape, as tall as the image and centred on
-   it. A narrower frame darkens what it would cut; a wider one hatches the space it would add. */
+/* A ratio picked in the top bar: a dashed frame of the new size, centred on the image at its scale.
+   What the frame would cut is dark; the space it would add is hatched. */
 .reframe { position: absolute; inset: 0; pointer-events: none; }
 .reframe[hidden] { display: none; }
-.reframe-frame { position: absolute; top: 0; height: 100%; border: 2px dashed var(--text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
-.reframe-shade { position: absolute; top: 0; height: 100%; }
-.reframe[data-change="cut"] .reframe-shade { background: rgba(var(--shadow), 0.5); }
-.reframe[data-change="add"] .reframe-shade { background: repeating-linear-gradient(135deg, rgba(var(--shadow), 0.14) 0 2px, transparent 2px 9px), rgba(255, 255, 255, 0.55); }
+.reframe-frame { position: absolute; border: 2px dashed var(--text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+.reframe-shade { position: absolute; }
+.reframe-shade[data-change="cut"] { background: rgba(var(--shadow), 0.5); }
+.reframe-shade[data-change="add"] { background: repeating-linear-gradient(135deg, rgba(var(--shadow), 0.14) 0 2px, transparent 2px 9px), rgba(255, 255, 255, 0.55); }
 .reframe-label { position: absolute; bottom: 100%; left: -2px; padding: 3px 6px; border-radius: 4px 4px 0 0; background: var(--text); color: var(--chrome); font: 600 11px/1.2 var(--font); white-space: nowrap; }
-.reframe-actions { position: absolute; top: calc(100% + 12px); left: 50%; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); white-space: nowrap; pointer-events: auto; }
+.reframe-actions { position: absolute; left: 50%; margin-top: 12px; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); white-space: nowrap; pointer-events: auto; }
 .reframe-actions .button:disabled { opacity: 0.5; cursor: default; }
 .reframe-keys { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 12px; }
 

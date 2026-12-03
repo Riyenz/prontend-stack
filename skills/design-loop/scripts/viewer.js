@@ -140,10 +140,11 @@ function viewSize() {
 
 function fit() {
   const [width, height] = viewSize();
-  // A ratio frame can reach past the image's sides, and its actions sit under it: they fit too.
-  const reach = reframeShown() ? Math.max(width, frameWidth()) : width;
+  // A ratio frame can reach past the image, and its actions sit under both: they fit too.
+  const [frameWidth, frameHeight] = reframeShown() ? reframe.size : [width, height];
+  const reach = [Math.max(width, frameWidth), Math.max(height, frameHeight)];
   const room = reframeShown() ? REFRAME_ROOM : 0;
-  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / reach, (stage.clientHeight - 2 * STAGE_PADDING - room) / height));
+  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / reach[0], (stage.clientHeight - 2 * STAGE_PADDING - room) / reach[1]));
   const scale = zoom === 'actual' ? 1 : fitted;
   document.body.dataset.zoom = zoom;
   document.getElementById('zoom-label').textContent = zoom === 'actual' ? '100%' : 'Fit';
@@ -153,7 +154,8 @@ function fit() {
   frame.style.transform = 'scale(' + scale + ')';
   deviceBox.style.width = width * scale + 'px';
   deviceBox.style.height = height * scale + 'px';
-  deviceWrap.style.borderWidth = '0 ' + (reach - width) / 2 * scale + 'px ' + room + 'px';
+  const [aside, above] = [(reach[0] - width) / 2 * scale, (reach[1] - height) / 2 * scale];
+  deviceWrap.style.borderWidth = above + 'px ' + aside + 'px ' + (above + room) + 'px';
   const readout = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
   document.getElementById('size').textContent = readout;
   document.getElementById('ratio-size').textContent = readout;
@@ -197,27 +199,41 @@ function reframeShown() {
   return Boolean(reframe) && reframe.label === currentLabel();
 }
 
-// The frame's width in image pixels: as tall as the image, at the new ratio.
-function frameWidth() {
-  return viewSize()[1] * reframe.size[0] / reframe.size[1];
-}
-
-// Draws the ratio frame centred over the image, with the strips of the image it would cut, or of
-// the space it would add, shaded. The image itself stays as it is.
+// Draws the ratio frame: the new size centred on the image at the image's scale, which is what a 3D
+// scene renders at that size from the same camera. The parts of the image outside the frame are
+// dark, cut; the parts of the frame outside the image are hatched, added. The image stays as it is.
 function renderReframe() {
   const shown = reframeShown();
   reframeLayer.hidden = !shown;
   document.body.dataset.reframe = String(shown);
   if (!shown) return;
-  const share = frameWidth() / viewSize()[0];
-  const gap = Math.abs(1 - share) / 2 * 100;
-  const cuts = share < 1;
-  reframeLayer.dataset.change = cuts ? 'cut' : share > 1 ? 'add' : 'same';
-  Object.assign(document.getElementById('reframe-frame').style, { left: (1 - share) / 2 * 100 + '%', width: share * 100 + '%' });
-  Object.assign(document.getElementById('reframe-start').style, { left: (cuts ? 0 : -gap) + '%', width: gap + '%' });
-  Object.assign(document.getElementById('reframe-end').style, { left: (cuts ? 100 - gap : 100) + '%', width: gap + '%' });
+  const [width, height] = viewSize();
+  // In percent of the image: the frame's box, its left and top from the image's own.
+  const box = { width: reframe.size[0] / width * 100, height: reframe.size[1] / height * 100 };
+  box.left = (100 - box.width) / 2;
+  box.top = (100 - box.height) / 2;
+  const percent = function percent(place) { return Object.fromEntries(Object.entries(place).map(function withUnit([side, value]) { return [side, value + '%']; })); };
+  Object.assign(document.getElementById('reframe-frame').style, percent(box));
+  // A side strip runs the image's height where it cuts and the frame's where it adds; an end strip
+  // runs the width the frame and the image share. Where the frame meets the image's edge, a strip is empty.
+  const sideSpan = box.left > 0 ? { top: 0, height: 100 } : { top: box.top, height: box.height };
+  const endSpan = { left: Math.max(0, box.left), width: Math.min(100, box.width) };
+  const strips = {
+    left: { ...sideSpan, left: Math.min(0, box.left), width: Math.abs(box.left), change: box.left > 0 ? 'cut' : 'add' },
+    right: { ...sideSpan, left: 100 - Math.max(0, box.left), width: Math.abs(box.left), change: box.left > 0 ? 'cut' : 'add' },
+    top: { ...endSpan, top: Math.min(0, box.top), height: Math.abs(box.top), change: box.top > 0 ? 'cut' : 'add' },
+    bottom: { ...endSpan, top: 100 - Math.max(0, box.top), height: Math.abs(box.top), change: box.top > 0 ? 'cut' : 'add' },
+  };
+  for (const shade of reframeLayer.querySelectorAll('.reframe-shade')) {
+    const { change, ...place } = strips[shade.dataset.side];
+    shade.hidden = !place.width || !place.height;
+    shade.dataset.change = change;
+    Object.assign(shade.style, percent(place));
+  }
+  document.getElementById('reframe-actions').style.top = Math.max(100, box.top + box.height) + '%';
   const name = ratioName(reframe);
-  document.getElementById('reframe-label').textContent = name + ', ' + reframe.size.join(' × ') + (cuts ? ': the dark sides are cut' : share > 1 ? ': the hatched sides are added' : '');
+  const shading = [box.left > 0 || box.top > 0 ? 'dark is cut' : '', box.left < 0 || box.top < 0 ? 'hatched is added' : ''].filter(Boolean).join(', ');
+  document.getElementById('reframe-label').textContent = name + ', ' + reframe.size.join(' × ') + (shading ? ': ' + shading : '');
   document.getElementById('reframe-change').textContent = 'Change this image to ' + name;
   const add = document.getElementById('reframe-add');
   const added = addedLabel(reframe);
