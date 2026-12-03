@@ -12,7 +12,7 @@ __STYLE__
 <body data-device="desktop">
 <header class="topbar">
   <div class="topbar-start">
-    <span class="brand" title="Prontend Studio, the design-loop studio"><svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v17M1.5 10h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="2.2" class="brand-dot"/></svg><span class="brand-name">Prontend Studio</span></span>
+    <span class="brand" title="Prontend Studio, the design-loop studio"><svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v17M1.5 10h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="2.2" class="brand-dot"/></svg><span class="brand-name">Prontend Studio</span><span class="mode-badge" id="mode-badge"></span></span>
     <span class="screen-name" title="Screen folder">__NAME__</span>
     <span class="crumb-sep" aria-hidden="true">/</span>
     <span class="round-name" id="round-name"></span>
@@ -32,7 +32,20 @@ __STYLE__
       <button type="button" data-device="tablet" aria-pressed="false" title="Tablet, key T"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.25" y="1.75" width="9.5" height="12.5" rx="1.5"/><path d="M7 11.75h2"/></svg><span class="label">Tablet</span><kbd>T</kbd></button>
       <button type="button" data-device="phone" aria-pressed="false" title="Phone, key P"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.75" y="1.75" width="6.5" height="12.5" rx="1.5"/><path d="M7.25 11.75h1.5"/></svg><span class="label">Phone</span><kbd>P</kbd></button>
     </div>
-    <span class="detail size" id="size"></span>
+    <span class="detail size device-only" id="size"></span>
+    <div class="ratio-switcher canvas-only" id="ratio">
+      <button type="button" class="tool ratio-trigger" id="ratio-trigger" aria-expanded="false" aria-controls="ratio-menu" title="Try this image at another ratio"><span class="ratio-size" id="ratio-size"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+      <div class="round-menu ratio-menu" id="ratio-menu" role="group" aria-label="Ratios" hidden>
+        <div class="ratio-list" id="ratio-list"></div>
+        <form class="ratio-custom" id="ratio-custom">
+          <span class="ratio-custom-name">Custom</span>
+          <input type="number" id="ratio-width" min="100" max="10000" step="1" required aria-label="Width in pixels">
+          <span aria-hidden="true">×</span>
+          <input type="number" id="ratio-height" min="100" max="10000" step="1" required aria-label="Height in pixels">
+          <button type="submit" class="button">Show</button>
+        </form>
+      </div>
+    </div>
     <button type="button" class="tool zoom" id="zoom-button" aria-pressed="false" title="Fit or actual size, key Z"><span id="zoom-label">Fit</span><kbd>Z</kbd></button>
   </div>
   <div class="topbar-end">
@@ -85,6 +98,16 @@ __STYLE__
       <div class="device" id="device"><iframe id="screen" title="Design"></iframe></div>
       <div class="boxes"><div id="pin-boxes"></div><div class="hover-box" id="hover-box" hidden><span class="hover-label" id="hover-label"></span></div></div>
       <div class="pins" id="pins"></div>
+      <div class="reframe" id="reframe" hidden>
+        <div class="reframe-shade" id="reframe-start"></div>
+        <div class="reframe-shade" id="reframe-end"></div>
+        <div class="reframe-frame" id="reframe-frame"><span class="reframe-label" id="reframe-label"></span></div>
+        <div class="reframe-actions">
+          <button type="button" class="button primary" id="reframe-change"></button>
+          <button type="button" class="button" id="reframe-add"></button>
+          <span class="reframe-keys"><kbd>Esc</kbd> cancel</span>
+        </div>
+      </div>
     </div>
   </main>
 </div>

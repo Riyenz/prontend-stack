@@ -53,10 +53,19 @@ export function variantOf(label) {
   return label.split(SCREEN_SEPARATOR)[0]
 }
 
-// A size written into a label, as in "A-split--1080x1920" or "A-split--story-1080x1920".
-export function sizeInName(label) {
+// What a label says of its screen's shape: { size } for pixels, as in "A-split--1080x1920" or
+// "A-split--story-1080x1920", or { ratio } for a ratio of numbers under 100, as in "A-split--9x16"
+// from the studio's ratio menu. null when it says neither.
+export function shapeInName(label) {
   const match = /(\d+)x(\d+)$/.exec(label.split(SCREEN_SEPARATOR)[1] ?? '')
-  return match ? [Number(match[1]), Number(match[2])] : null
+  if (!match) return null
+  const pair = [Number(match[1]), Number(match[2])]
+  return pair.every(side => side < 100) ? { ratio: pair } : { size: pair }
+}
+
+// Whether a size has a ratio, within the pixel its rounding may cost: 1600 x 686 is 21:9.
+export function hasRatio([width, height], [across, down]) {
+  return Math.abs(width * down / across - height) <= 1 || Math.abs(height * across / down - width) <= 1
 }
 
 // The sizes the image must come in, from the "Output: 1080x1350" line of brief.md. Several sizes

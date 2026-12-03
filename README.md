@@ -34,7 +34,8 @@ paste them into Claude Code or any other coding agent. Either way the agent appl
 the next round, and your tab moves to it. Notes stay in your browser, saved per round, so a
 reload keeps them.
 
-The top bar lists every iteration by title, oldest first: Concepts, Round 1, Round 2 and on.
+A small badge after the Prontend Studio name says which kind of round is open: UI for a
+design-loop screen, Blockout for an image. The top bar lists every iteration by title, oldest first: Concepts, Round 1, Round 2 and on.
 Click one to look back; point at it to see what changed. To go back to one, open it and click
 Continue from that round: the agent builds the next round from it, and the rounds after it stay
 in the list.
@@ -57,7 +58,12 @@ wireframe at the image's exact size, one SVG per variant, where each part of the
 box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
 tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rounds of feedback in
 Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
-that part of the image; a pin on empty space names the whole image. When you say final, it exports
+that part of the image; a pin on empty space names the whole image. To try another ratio, click the
+size in the top bar and pick one (9:16, 21:9, Custom in pixels and more): a dashed frame shows the
+new shape over the image, with what it cuts or adds shaded. **Change this image to 9:16** or **Add
+9:16 as another size** puts a note in the round's notes, which Send to agent sends with the rest;
+the next round draws the image again at that ratio, keeping its long side, or adds it as a second
+size of the same variant. When you say final, it exports
 two PNGs at the exact size, one with the labels for you and a clean one without them, and a
 `prompt.md`. You need not wait for final: at any round, download the image on screen from the
 studio's top bar, clean or with its labels, and take its prompt from the Prompt section on the
@@ -97,8 +103,8 @@ fixture lab and drives the studio in Chromium: keys, annotate mode, notes after 
 new round, and the copied message. It uses the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
-it in the studio (sizes, pins on regions and on empty space, the copied message), makes
-`verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
+it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,
+its frame and notes), makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
 `test/blockout/scene.test.mjs`, which can also run on its own: 3D scenes, measured in their
 renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
 bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, and a

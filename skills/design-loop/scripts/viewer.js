@@ -11,14 +11,18 @@ const CANVAS = __CANVAS__;
 const PROMPTS = __PROMPTS__;
 // The words that differ between the two kinds of round.
 const WORDS = CANVAS
-  ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
-  : { skill: 'design-loop', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' };
+  ? { skill: 'blockout', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
+  : { skill: 'design-loop', mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 // A blockout's only device is the image itself.
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
 const STAGE_PADDING = 24;
+// The ratios a blockout image can take, from the size in the top bar, as [across, down].
+const RATIOS = [[1, 1], [4, 5], [3, 4], [2, 3], [9, 16], [16, 9], [3, 2], [4, 3], [21, 9]];
+// Room under the image for the ratio frame's actions.
+const REFRAME_ROOM = 56;
 const SEND_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
 const SCREEN_SEPARATOR = '--';
 // "A-card" shows as a letter mark and "Card"; "1-new-task" as a number and "New task". Other names
@@ -48,6 +52,10 @@ const screenBar = document.getElementById('screens');
 const help = document.getElementById('help');
 const roundMenu = document.getElementById('round-menu');
 const roundTrigger = document.getElementById('round-trigger');
+const ratioMenu = document.getElementById('ratio-menu');
+const ratioTrigger = document.getElementById('ratio-trigger');
+const reframeLayer = document.getElementById('reframe');
+const deviceWrap = document.querySelector('.device-wrap');
 const annotateButton = document.getElementById('annotate-button');
 const zoomButton = document.getElementById('zoom-button');
 const sendButton = document.getElementById('send-button');
@@ -93,10 +101,15 @@ let spentToken = null;
 let drawn = [];
 let hovered = null;
 let positionQueued = false;
+// The ratio frame over a blockout image: { label, ratio, size }, ratio [across, down] from the menu or
+// null for pixels typed in Custom, and size the new [width, height]. null when none is shown.
+let reframe = null;
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
 screenButton.textContent = WORDS.screenNote;
+document.getElementById('mode-badge').textContent = WORDS.mode;
+document.getElementById('mode-badge').title = WORDS.modeTitle;
 setDevice(CANVAS ? 'image' : Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
 setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
@@ -127,7 +140,10 @@ function viewSize() {
 
 function fit() {
   const [width, height] = viewSize();
-  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / width, (stage.clientHeight - 2 * STAGE_PADDING) / height));
+  // A ratio frame can reach past the image's sides, and its actions sit under it: they fit too.
+  const reach = reframeShown() ? Math.max(width, frameWidth()) : width;
+  const room = reframeShown() ? REFRAME_ROOM : 0;
+  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / reach, (stage.clientHeight - 2 * STAGE_PADDING - room) / height));
   const scale = zoom === 'actual' ? 1 : fitted;
   document.body.dataset.zoom = zoom;
   document.getElementById('zoom-label').textContent = zoom === 'actual' ? '100%' : 'Fit';
@@ -137,8 +153,153 @@ function fit() {
   frame.style.transform = 'scale(' + scale + ')';
   deviceBox.style.width = width * scale + 'px';
   deviceBox.style.height = height * scale + 'px';
-  document.getElementById('size').textContent = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
+  deviceWrap.style.borderWidth = '0 ' + (reach - width) / 2 * scale + 'px ' + room + 'px';
+  const readout = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
+  document.getElementById('size').textContent = readout;
+  document.getElementById('ratio-size').textContent = readout;
+  renderReframe();
   placeNoteBox();
+}
+
+function greatestDivisor(a, b) {
+  return b ? greatestDivisor(b, a % b) : a;
+}
+
+// "9:16" for a ratio from the menu; for pixels typed in Custom, their ratio in small numbers, or as
+// "1.91:1", as the prompt's size line writes it.
+function ratioName({ ratio, size }) {
+  if (ratio) return ratio.join(':');
+  const divisor = greatestDivisor(size[0], size[1]);
+  return size[0] / divisor <= 32 ? size[0] / divisor + ':' + size[1] / divisor : (size[0] / size[1]).toFixed(2) + ':1';
+}
+
+// Whether a size has a ratio, within the pixel its rounding may cost.
+function hasRatio([width, height], [across, down]) {
+  return Math.abs(width * down / across - height) <= 1 || Math.abs(height * across / down - width) <= 1;
+}
+
+// The size a ratio gives an image: its long side stays.
+function sizeAt([across, down], [width, height]) {
+  const long = Math.max(width, height);
+  return across >= down ? [long, Math.round(long * down / across)] : [Math.round(long * across / down), long];
+}
+
+function shapeOf(size) {
+  return ratioName({ ratio: RATIOS.find(function isRatio(ratio) { return hasRatio(size, ratio); }) ?? null, size }) + ', ' + size.join(' × ');
+}
+
+// The screen Add makes, named <variant>--<ratio> as in "A-split--9x16", or by the pixels typed in Custom.
+function addedLabel({ label, ratio, size }) {
+  return splitLabel(label).name + SCREEN_SEPARATOR + (ratio ?? size).join('x');
+}
+
+function reframeShown() {
+  return Boolean(reframe) && reframe.label === currentLabel();
+}
+
+// The frame's width in image pixels: as tall as the image, at the new ratio.
+function frameWidth() {
+  return viewSize()[1] * reframe.size[0] / reframe.size[1];
+}
+
+// Draws the ratio frame centred over the image, with the strips of the image it would cut, or of
+// the space it would add, shaded. The image itself stays as it is.
+function renderReframe() {
+  const shown = reframeShown();
+  reframeLayer.hidden = !shown;
+  document.body.dataset.reframe = String(shown);
+  if (!shown) return;
+  const share = frameWidth() / viewSize()[0];
+  const gap = Math.abs(1 - share) / 2 * 100;
+  const cuts = share < 1;
+  reframeLayer.dataset.change = cuts ? 'cut' : share > 1 ? 'add' : 'same';
+  Object.assign(document.getElementById('reframe-frame').style, { left: (1 - share) / 2 * 100 + '%', width: share * 100 + '%' });
+  Object.assign(document.getElementById('reframe-start').style, { left: (cuts ? 0 : -gap) + '%', width: gap + '%' });
+  Object.assign(document.getElementById('reframe-end').style, { left: (cuts ? 100 - gap : 100) + '%', width: gap + '%' });
+  const name = ratioName(reframe);
+  document.getElementById('reframe-label').textContent = name + ', ' + reframe.size.join(' × ') + (cuts ? ': the dark sides are cut' : share > 1 ? ': the hatched sides are added' : '');
+  document.getElementById('reframe-change').textContent = 'Change this image to ' + name;
+  const add = document.getElementById('reframe-add');
+  const added = addedLabel(reframe);
+  add.disabled = groups.some(function hasAdded(group) { return group.screens.some(function isAdded(screen) { return screen.label === added; }); });
+  add.textContent = add.disabled ? splitLabel(reframe.label).name + ' has ' + name + ' already' : 'Add ' + name + ' as another size';
+  add.title = add.disabled ? added + ' is in this round' : 'A new screen of ' + splitLabel(reframe.label).name + ': ' + added;
+}
+
+// Shows a ratio's frame over the image on screen. The image's own ratio takes the frame away.
+function pickRatio(ratio, size) {
+  const label = currentLabel();
+  if (!label) return;
+  const now = viewSize();
+  const same = ratio ? hasRatio(now, ratio) : size[0] === now[0] && size[1] === now[1];
+  reframe = same ? null : { label, ratio, size };
+  fit();
+}
+
+function clearReframe() {
+  reframe = null;
+  fit();
+}
+
+// Change and Add each leave a note on the whole image, like any note, that names the variant, the
+// screen, the new ratio and its size; Send to agent sends it with the rest.
+function noteRatio(action) {
+  if (!reframeShown()) return;
+  const { label, size } = reframe;
+  const { name, screen } = splitLabel(label);
+  const image = name + (screen === 'Default' ? '' : ', screen ' + screen + ',');
+  const from = viewSize();
+  const to = ratioName(reframe) + ', ' + size.join(' × ');
+  const added = addedLabel(reframe);
+  const text = action === 'change'
+    ? 'Change ' + image + ' to ' + to + ', from ' + shapeOf(from) + '.'
+    : 'Add ' + to + ', to ' + name + ' as another size, screen ' + added + '. Keep ' + image + ' at ' + shapeOf(from) + '.';
+  closeNote(true);
+  const pin = { label, device: document.body.dataset.device, ...WHOLE_SCREEN, text, sent: false, ratio: { action, name: ratioName(reframe), size, from, screen: action === 'add' ? added : label } };
+  notes.pins.push(pin);
+  reframe = null;
+  saveNotes();
+  showToast('Note ' + pinNumber(pin) + ': ' + text);
+}
+
+// The ratio menu: each ratio with the size it gives this image, the image's own marked, then Custom.
+function renderRatioMenu() {
+  const size = viewSize();
+  const current = RATIOS.find(function isCurrent(ratio) { return hasRatio(size, ratio); });
+  document.getElementById('ratio-list').replaceChildren(...RATIOS.map(function makeRatioRow(ratio) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'ratio-row';
+    row.setAttribute('aria-pressed', String(ratio === current));
+    const shape = document.createElement('span');
+    shape.className = 'ratio-shape';
+    shape.style.width = ratio[0] * 14 / Math.max(...ratio) + 'px';
+    shape.style.height = ratio[1] * 14 / Math.max(...ratio) + 'px';
+    const name = document.createElement('span');
+    name.className = 'ratio-name';
+    name.textContent = ratio.join(':');
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = ratio === current ? 'Current, ' + size.join(' × ') : sizeAt(ratio, size).join(' × ');
+    row.append(shape, name, detail);
+    row.addEventListener('click', function onRatio() {
+      setRatioMenu(false, true);
+      pickRatio(ratio, sizeAt(ratio, size));
+    });
+    return row;
+  }));
+  document.querySelector('.ratio-custom-name').textContent = current ? 'Custom' : 'Custom, current';
+  document.getElementById('ratio-width').value = String(size[0]);
+  document.getElementById('ratio-height').value = String(size[1]);
+}
+
+function setRatioMenu(open, moveFocus) {
+  if (open && !CANVAS) return;
+  if (open) renderRatioMenu();
+  ratioMenu.hidden = !open;
+  ratioTrigger.setAttribute('aria-expanded', String(open));
+  if (open && moveFocus) (ratioMenu.querySelector('[aria-pressed="true"]') ?? ratioMenu.querySelector('.ratio-row'))?.focus();
+  else if (moveFocus) ratioTrigger.focus();
 }
 
 // Labels are file names. "A-card--empty" is the "empty" screen of variant "A-card"; "A-card" alone is its default screen.
@@ -244,6 +405,8 @@ function show(groupIndex, screenIndex) {
   }
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
+  if (reframe?.label !== label) reframe = null;
+  setRatioMenu(false, false);
   if (PROMPTS) {
     promptText.value = currentPrompt();
     promptSize.textContent = PROMPTS[label]?.size ?? '';
@@ -341,8 +504,7 @@ function setRoundMenu(open, moveFocus) {
   } else if (moveFocus) roundTrigger.focus();
 }
 
-function moveRoundFocus(step) {
-  const rows = [...roundMenu.children];
+function moveMenuFocus(rows, step) {
   const at = rows.indexOf(document.activeElement);
   const start = at >= 0 ? at : rows.findIndex(function isHere(row) { return row.getAttribute('aria-pressed') === 'true'; });
   rows[Math.min(rows.length - 1, Math.max(0, start + step))]?.focus();
@@ -904,6 +1066,7 @@ function agentMessage(picked) {
       lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
     lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));
     if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
@@ -985,9 +1148,11 @@ function closeCopyDialog() {
 
 function closeTopLayer() {
   if (!roundMenu.hidden) setRoundMenu(false, true);
+  else if (!ratioMenu.hidden) setRatioMenu(false, true);
   else if (!copyDialog.hidden) closeCopyDialog();
   else if (!help.hidden) toggleHelp(false);
   else if (editor) closeNote(false);
+  else if (reframeShown()) clearReframe();
   else if (annotating) setAnnotating(false);
   else return false;
   return true;
@@ -1011,7 +1176,8 @@ function onKey(event) {
   const device = DEVICE_KEYS[key.toLowerCase()];
   if (device) { setDevice(device); return true; }
   if (key === 'ArrowLeft' || key === 'ArrowRight') { stepRound(key === 'ArrowLeft' ? -1 : 1); return true; }
-  if ((key === 'ArrowUp' || key === 'ArrowDown') && !roundMenu.hidden) { moveRoundFocus(key === 'ArrowUp' ? -1 : 1); return true; }
+  if ((key === 'ArrowUp' || key === 'ArrowDown') && !roundMenu.hidden) { moveMenuFocus([...roundMenu.children], key === 'ArrowUp' ? -1 : 1); return true; }
+  if ((key === 'ArrowUp' || key === 'ArrowDown') && !ratioMenu.hidden) { moveMenuFocus([...ratioMenu.querySelectorAll('.ratio-row')], key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === 'ArrowUp' || key === 'ArrowDown') { stepScreen(key === 'ArrowUp' ? -1 : 1); return true; }
   return false;
 }
@@ -1110,7 +1276,10 @@ function poll(everLoaded) {
 frame.addEventListener('load', function onFrameLoad() {
   try {
     const screenWindow = frame.contentWindow;
-    screenWindow.addEventListener('pointerdown', function onScreenDown() { setRoundMenu(false, false); });
+    screenWindow.addEventListener('pointerdown', function onScreenDown() {
+      setRoundMenu(false, false);
+      setRatioMenu(false, false);
+    });
     screenWindow.addEventListener('keydown', function onScreenKey(event) {
       if (isSendKey(event)) {
         event.preventDefault();
@@ -1210,9 +1379,26 @@ sendButton.addEventListener('click', function onSendButton() { sendNotes(false);
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });
 document.getElementById('round-prev').addEventListener('click', function onRoundPrev() { stepRound(-1); });
 document.getElementById('round-next').addEventListener('click', function onRoundNext() { stepRound(1); });
-document.addEventListener('pointerdown', function onOutsideRound(event) {
+document.addEventListener('pointerdown', function onOutsideMenu(event) {
   if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
+  if (!ratioMenu.hidden && !document.getElementById('ratio').contains(event.target)) setRatioMenu(false, false);
 });
+ratioTrigger.addEventListener('click', function onRatioTrigger() { setRatioMenu(ratioMenu.hidden, true); });
+// Esc also closes the menu from a Custom field, where other keys type.
+ratioMenu.addEventListener('keydown', function onRatioMenuKey(event) {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
+  setRatioMenu(false, true);
+});
+document.getElementById('ratio-custom').addEventListener('submit', function onCustomRatio(event) {
+  event.preventDefault();
+  const size = ['ratio-width', 'ratio-height'].map(function sideOf(id) { return Number(document.getElementById(id).value); });
+  setRatioMenu(false, true);
+  pickRatio(null, size);
+});
+document.getElementById('reframe-change').addEventListener('click', function onReframeChange() { noteRatio('change'); });
+document.getElementById('reframe-add').addEventListener('click', function onReframeAdd() { noteRatio('add'); });
 document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });

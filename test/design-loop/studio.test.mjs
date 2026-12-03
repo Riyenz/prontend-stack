@@ -119,6 +119,16 @@ async function key(name, expected) {
   if (expected) assert.equal(await view(), expected, `after key ${name}`)
 }
 
+// The mode badge says a design-loop round is UI; its device size is plain text, not a ratio menu.
+const badge = page.locator('#mode-badge')
+assert.equal(await badge.textContent(), 'UI')
+assert.equal(await badge.getAttribute('title'), 'UI: a screen built from the repo\'s own components')
+const [brandBox, badgeBox, nameBox] = await Promise.all(['.brand-name', '#mode-badge', '.screen-name'].map(selector => page.locator(selector).boundingBox()))
+assert.ok(brandBox.x + brandBox.width <= badgeBox.x && badgeBox.x + badgeBox.width <= nameBox.x, 'the badge sits after the wordmark, before the screen name')
+assert.deepEqual(await badge.evaluate(element => [getComputedStyle(element).fontSize, getComputedStyle(element).textTransform, getComputedStyle(element).backgroundColor]), ['13px', 'none', 'rgba(0, 0, 0, 0)'], 'the badge is quiet: the bar\'s text size, no uppercase, no fill')
+assert.deepEqual([await page.locator('#size').isVisible(), await page.locator('#ratio-trigger').isVisible()], [true, false])
+console.log('ok  the UI badge after the wordmark; no ratio menu in a design-loop round')
+
 // The old keys.
 if (shotsDir) mkdirSync(shotsDir, { recursive: true })
 await page.waitForSelector('body[data-live="true"]')
