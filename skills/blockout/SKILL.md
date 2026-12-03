@@ -175,34 +175,92 @@ Without treg, give the user the paths of the clean PNG and `prompt.md`.
 ## 3D scenes
 
 Use a 3D blockout only when camera angle and depth decide the image: a product shot, a room, a
-desk scene. It is a smaller mode; for anything flat, draw an SVG.
+hall, a desk scene. For anything flat, draw an SVG.
 
 A 3D variant is a `<variant>.scene.json` in the round folder instead of an SVG. `round.mjs` draws
-it with Three.js from its fixed camera, grey primitives under soft light, and writes the render
-with each object's label on it as an SVG in `.build/<round>/`. Three.js is installed once into
+it with Three.js from its camera, at the exact size, the way a game greybox looks: every surface in
+a two-grey checker of a fixed size in metres, so scale and the angle of each surface read at a
+glance, under white lights with soft shadows and ambient occlusion. It writes the render with
+each object's label on it as an SVG in `.build/<round>/`, and prints how long each render took:
+about 2 to 6 s at 1600 x 900. Three.js and its add-ons are installed once into
 `~/.cache/blockout/three` and inlined, so nothing loads over the network. In the studio a pin on
-an object names it like a region, and verify and export work as for an SVG. `round.mjs` stops on
-a colour or any other field the format does not have, an unknown shape, or an object the camera
-does not see.
+an object names it like a region; verify and export work as for an SVG.
+
+`round.mjs` stops on a colour, a texture, a coloured light or any other field the format does
+not have, an unknown shape, pose or joint, an opening that runs past its wall or overlaps
+another, and a camera name `cameras` does not have. An object the camera does not see is a
+warning, not an error, so variants can show one room from different shots.
 
 ```json
 {
   "size": [1600, 900],
-  "camera": { "position": [3.2, 2.1, 4.4], "lookAt": [0, 0.9, 0], "fov": 35 },
+  "checker": 0.5,
+  "light": { "fill": 0.2, "sky": 0.06, "points": [{ "position": [0, 4.5, -3], "power": 2 }] },
+  "cameras": {
+    "wide": { "at": [0, 6], "eye": 1.7, "lookAt": [0, 2, -6], "lens": 18 },
+    "counter": { "at": [-2, -1], "eye": 1.6, "lookAt": [0, 1.1, -5], "lens": 35 }
+  },
+  "camera": "wide",
   "objects": [
-    { "id": "floor", "label": "floor, warm wood", "shape": "plane", "size": [8, 8] },
-    { "id": "desk", "label": "desk, light oak", "shape": "box", "size": [1.6, 0.05, 0.8], "position": [0, 0.75, 0] },
-    { "id": "laptop", "label": "laptop, open, screen to camera", "shape": "box", "size": [0.34, 0.22, 0.02], "position": [0, 0.89, -0.1], "rotation": [-10, 0, 0] },
-    { "id": "mug", "label": "mug", "shape": "cylinder", "size": [0.045, 0.1], "position": [0.4, 0.83, 0.1] }
+    { "id": "floor", "label": "floor, polished concrete", "shape": "plane", "size": [12, 16] },
+    { "id": "back-wall", "label": "back wall, one door", "shape": "wall", "from": [-6, -6], "to": [6, -6], "height": 5,
+      "openings": [{ "at": 6, "width": 1.2, "height": 2.2 }] },
+    { "id": "column", "label": "square column", "shape": "box", "size": [0.8, 5, 0.8], "position": [3, 2.5, 0],
+      "mirror": "x", "repeat": { "count": 2, "step": [0, 0, -4] }, "each": true },
+    { "id": "ceiling", "label": "ceiling, octagonal recess", "shape": "ceiling", "size": [12, 16], "position": [0, 5, -2],
+      "recess": { "sides": 8, "radius": 2.5, "depth": 1, "steps": 2, "at": [0, -3] } },
+    { "id": "counter", "label": "counter", "shape": "counter", "size": [3, 1.05, 0.8], "position": [0, 0, -5] },
+    { "id": "person", "label": "person for scale, 1.75 m", "shape": "mannequin", "pose": "leaning", "position": [0, 0, -4.2], "rotation": [0, 180, 0] },
+    { "id": "bulb", "label": "bare bulb", "shape": "bulb", "position": [0, 3.5, -4], "cord": 1.5 }
   ]
 }
 ```
 
-Units are metres and degrees; y is up. Shapes and their `size`: `box` [width, height, depth],
-`plane` [width, depth] (lies flat), `sphere` [radius], `cylinder` and `cone` [radius, height].
-`position` is the object's centre, `rotation` turns it in degrees round x, y and z, and `shade`
-(0 dark to 1 light, default 0.75) sets its grey. The Output line and the file name sizes hold as
-for an SVG; `size` is the image's.
+Units are metres and degrees; y is up and the camera usually looks towards -z. The Output line and
+the file name sizes hold as for an SVG; `size` is the image's.
+
+**Scene fields.** `checker` is the square size in metres (default 0.5), `{ "size", "greys" }` with
+two greys from 0 to 1, or `false` for plain grey. `light` holds `sun` (true, false or
+`{ "from": [x, y, z], "power" }`; on by default when there is no `light`), `fill` (the soft light
+from everywhere), `points` (lights with no bulb drawn: `{ "position", "power" }`), `sky` (the grey
+seen through openings), `ao` (false turns ambient occlusion off) and `exposure`. Lights are white;
+there is no colour field. `from` names another `.json` in the same folder whose fields this file
+starts from, one level deep: put the room in `room.json`, then each variant is
+`{ "from": "room.json", "camera": "wide" }`.
+
+**Camera.** `at` [x, z] on the floor plan with `eye` the height (default 1.6), or `position`
+[x, y, z]; `lookAt` [x, y, z]; `lens` in mm on a full-frame camera (default 28: 18 is wide, 50 is
+normal, 85 is close), or `fov` in degrees. `camera` is one camera, or the name of a preset in
+`cameras`.
+
+**Every object** has `id`, `label`, `shape`, and may have `position` [x, y, z], `rotation` [x, y, z]
+in degrees, `shade` (0 dark to 1 light, default 0.75), `checker` (false for plain grey; true puts
+the checker on a mannequin), `repeat` `{ "count", "step": [x, y, z] }`, `mirror` ("x",
+"z" or "xz": a copy across that plane through 0), and `each` (true makes each copy its own region,
+`<id>-1`, `<id>-2` and on; otherwise all copies are one region).
+
+| Shape | Fields | Placed by |
+|---|---|---|
+| `box` | `size` [width, height, depth] | its centre |
+| `plane` | `size` [width, depth], lying flat | its centre |
+| `sphere` | `size` [radius] | its centre |
+| `cylinder`, `cone` | `size` [radius, height] | its centre |
+| `wall` | `from`, `to` [x, z], `height`, `thick` (0.2), `openings`: `{ "at", "width", "height", "sill" }` with `at` metres along the wall to the opening's middle; no sill is a door | its line on the floor |
+| `ceiling` | `size` [width, depth], `thick` (0.3), `recess`: `{ "sides": 8, "radius" }` or `{ "points": [[x, z], ...] }`, with `at`, `depth`, `steps`, `inset` | its underside's middle |
+| `stairs` | `size` [width, rise, run], `steps`; climbs towards -z | its floor middle |
+| `extrude` | `points` [[x, z], ...] outline, `height` | the outline's 0 point on the floor |
+| `counter`, `table`, `chair`, `shelves` | `size` [width, height, depth]; `shelves` takes `boards`. The counter's front and the chair's seat face +z | its floor middle |
+| `mannequin` | `pose`, `joints`, `height` (1.75), faces +z | its feet |
+| `bulb` | `cord` (0.6), `power` (1), `radius` (0.06): a glowing bulb that lights the room | the bulb |
+
+**Mannequin.** A figure of capsules and spheres, 1.75 m tall unless `height` says otherwise, plain
+grey. Poses: `standing`, `arms-out`, `walking`, `sitting` (seat height 0.45 m), `leaning` (both
+hands on a counter in front), `phone` (looking at a phone in the right hand). `joints` sets single
+joints over the pose, in degrees: `waist` and `neck` [bend forward, turn left, lean left];
+`left-shoulder`, `right-shoulder`, `left-hip`, `right-hip` [forward, out, twist inward];
+`left-elbow`, `right-elbow`, `left-wrist`, `right-wrist`, `left-knee`, `right-knee`,
+`left-ankle`, `right-ankle` a bend. For example `"joints": { "right-shoulder": [0, 90] }` raises
+the right arm out to the side.
 
 ## Build, check, open
 

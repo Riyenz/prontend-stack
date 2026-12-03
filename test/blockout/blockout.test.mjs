@@ -1,73 +1,13 @@
 // Builds a blockout round in a temp repo, checks it with verify.mjs, drives it in the studio, makes
-// verify.mjs fail on each fault it guards, and exports the final PNGs.
+// verify.mjs fail on each fault it guards, and exports the final PNGs. Then runs scene.test.mjs, the
+// 3D scenes.
 // Run: node test/blockout/blockout.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-
-const here = fileURLToPath(new URL('.', import.meta.url))
-const scripts = resolve(here, '../../skills/blockout/scripts')
-const shotsDir = process.argv[2] ? resolve(process.argv[2]) : null
-if (shotsDir) mkdirSync(shotsDir, { recursive: true })
-
-const repo = mkdtempSync(join(tmpdir(), 'blockout-test-'))
-const run = (script, ...args) => {
-  const result = spawnSync(process.execPath, [join(scripts, script), ...args], { cwd: repo, encoding: 'utf8' })
-  return { code: result.status, out: result.stdout + result.stderr }
-}
-// The clean PNG is the labelled PNG without its labels: it matches a render of the SVG with every
-// <text> taken out of the source, and differs from the labelled PNG only round the labels.
-async function checkClean(svgFile, labelledPng, cleanPng) {
-  const [width, height] = pngSize(labelledPng)
-  assert.deepEqual(pngSize(cleanPng), [width, height], `${cleanPng} is not ${width} x ${height}`)
-  const browser = await launchChromium()
-  const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage()
-  await page.goto(pathToFileURL(svgFile).href)
-  const boxes = await page.evaluate(() => [...document.querySelectorAll('text')].map((text) => {
-    const box = text.getBoundingClientRect()
-    return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6]
-  }))
-  const unlabelled = join(repo, 'unlabelled.svg')
-  writeFileSync(unlabelled, readFileSync(svgFile, 'utf8').replace(/<text\b[\s\S]*?<\/text>/g, ''))
-  await page.goto(pathToFileURL(unlabelled).href)
-  const reference = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`
-  const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
-  await page.goto('about:blank')
-  const compared = await page.evaluate(async ({ sources, boxes }) => {
-    const read = async (source) => {
-      const image = new Image()
-      image.src = source
-      await image.decode()
-      const draw = new OffscreenCanvas(image.width, image.height).getContext('2d')
-      draw.drawImage(image, 0, 0)
-      return draw.getImageData(0, 0, image.width, image.height).data
-    }
-    const [labelled, clean, reference] = await Promise.all(sources.map(read))
-    const same = (a, b, index) => a[index] === b[index] && a[index + 1] === b[index + 1] && a[index + 2] === b[index + 2]
-    const counts = { labelPixels: 0, outsideLabels: 0, unlikeReference: 0 }
-    for (let index = 0; index < labelled.length; index += 4) {
-      if (!same(clean, reference, index)) counts.unlikeReference++
-      if (same(labelled, clean, index)) continue
-      counts.labelPixels++
-      const [x, y] = [(index / 4) % innerWidth, Math.floor(index / 4 / innerWidth)]
-      if (!boxes.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom)) counts.outsideLabels++
-    }
-    return counts
-  }, { sources: [dataUrl(labelledPng), dataUrl(cleanPng), reference], boxes })
-  await browser.close()
-  assert.ok(compared.labelPixels > 500 && compared.outsideLabels === 0 && compared.unlikeReference === 0, `${cleanPng} is not the blockout without its labels: ${JSON.stringify(compared)}`)
-  return compared
-}
-
-const pngSize = (file) => {
-  const header = Buffer.alloc(24)
-  readSync(openSync(file, 'r'), header, 0, 24, 0)
-  return [header.readUInt32BE(16), header.readUInt32BE(20)]
-}
+import { checkClean, here, pngSize, repo, run, shotsDir } from './helpers.mjs'
 
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, 'round-1'), join(imageDir, 'round-1'), { recursive: true })
@@ -231,74 +171,6 @@ for (const part of [
 ]) assert.ok(layout.includes(part), `layout.md lacks: ${part}\n${layout}`)
 console.log(`ok  export.mjs: labelled and clean PNGs at their exact sizes; the clean ones lose only the label pixels (${cleanPixels.join(', ')}) and match a render with the labels taken out\n\n----- layout.md -----\n${layout}----- end -----\n`)
 
-// A 3D scene: drawn grey with Three.js at its exact size, an object a pin can name, and a scene that
-// asks for a colour or hides an object from the camera does not build.
-const deskDir = join(repo, '.blockout/desk')
-cpSync(join(here, 'scene'), join(deskDir, 'round-1'), { recursive: true })
-writeFileSync(join(deskDir, 'brief.md'), 'Output: 1600x900\n')
-const deskBuilt = run('round.mjs', '.blockout/desk/round-1')
-assert.equal(deskBuilt.code, 0, deskBuilt.out)
-const deskVerified = run('verify.mjs', '.blockout/desk/round-1')
-assert.equal(deskVerified.code, 0, deskVerified.out)
-assert.match(deskVerified.out, /screens: 1 {2}regions: 5 {2}problems: 0/)
-const deskShot = join(deskDir, 'round-1-shots/A-desk.png')
-assert.deepEqual(pngSize(deskShot), [1600, 900])
-const deskBrowser = await launchChromium()
-const deskPage = await (await deskBrowser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
-deskPage.on('pageerror', error => errors.push(error.message))
-// The render is grey: every sampled pixel has equal red, green and blue, and there are many greys.
-await deskPage.goto(pathToFileURL(deskShot).href)
-const greys = await deskPage.evaluate(async () => {
-  const image = document.querySelector('img')
-  await image.decode()
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight })
-  const draw = canvas.getContext('2d')
-  draw.drawImage(image, 0, 0)
-  const { data } = draw.getImageData(0, 0, canvas.width, canvas.height)
-  const levels = new Set()
-  let coloured = 0
-  for (let index = 0; index < data.length; index += 4 * 97) {
-    if (Math.abs(data[index] - data[index + 1]) > 2 || Math.abs(data[index + 1] - data[index + 2]) > 2) coloured++
-    levels.add(data[index])
-  }
-  return { levels: levels.size, coloured }
-})
-assert.ok(greys.coloured === 0 && greys.levels > 20, `the render is not a grey scene: ${JSON.stringify(greys)}`)
-await deskPage.goto(pathToFileURL(join(deskDir, 'round-1.html')).href)
-await deskPage.waitForSelector('body[data-ready="true"]')
-await deskPage.keyboard.press('c')
-const laptop = await deskPage.evaluate(() => {
-  const frame = document.getElementById('screen')
-  const box = frame.contentDocument.querySelector('#laptop path').getBoundingClientRect()
-  const outer = frame.getBoundingClientRect()
-  const scale = outer.width / frame.offsetWidth
-  return [outer.x + (box.x + box.width / 2) * scale, outer.y + (box.y + box.height * 0.75) * scale]
-})
-await deskPage.mouse.click(...laptop)
-await deskPage.locator('#note-text').waitFor()
-assert.equal(await deskPage.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"')
-if (shotsDir) await deskPage.screenshot({ path: join(shotsDir, 'studio-scene.png') })
-await deskBrowser.close()
-const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
-const badScenes = {
-  'colour': [{ ...scene, objects: [...scene.objects, { id: 'plant', label: 'plant', shape: 'sphere', size: [0.2], color: '#00ff00' }] }, '"color" is not a scene field'],
-  'shape': [{ ...scene, objects: [{ id: 'chair', label: 'chair', shape: 'chair', size: [1] }] }, '"shape" is one of box, plane, sphere, cylinder, cone'],
-  'unseen': [{ ...scene, objects: [...scene.objects, { id: 'poster', label: 'poster', shape: 'box', size: [0.5, 0.7, 0.01], position: [0, 1, 6] }] }, '#poster: the camera does not see it'],
-}
-for (const [name, [content, expected]] of Object.entries(badScenes)) {
-  mkdirSync(join(deskDir, name), { recursive: true })
-  writeFileSync(join(deskDir, name, 'A-desk.scene.json'), JSON.stringify(content))
-  const result = run('round.mjs', `.blockout/desk/${name}`)
-  assert.equal(result.code, 1, `round.mjs built a scene with fault "${name}"`)
-  assert.ok(result.out.includes(expected), `scene fault "${name}": expected "${expected}" in:\n${result.out}`)
-}
-const deskExported = run('export.mjs', '.blockout/desk/round-1')
-assert.equal(deskExported.code, 0, deskExported.out)
-assert.deepEqual(pngSize(join(deskDir, 'final/A-desk.png')), [1600, 900])
-await checkClean(join(deskDir, '.build/round-1/A-desk.svg'), join(deskDir, 'final/A-desk.png'), join(deskDir, 'final/A-desk.clean.png'))
-const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
-assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
-assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  3D scene: a grey render in ${greys.levels} greys, a pin on #laptop, faults ${Object.keys(badScenes).join(', ')} refused, exported with a clean PNG\n\n----- layout.md -----\n${deskLayout}----- end -----\n`)
+await import('./scene.test.mjs')
 
 console.log('all checks passed')

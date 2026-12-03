@@ -61,7 +61,10 @@ that part of the image; a pin on empty space names the whole image. When you say
 two PNGs at the exact size, one with the labels for you and a clean one without them, and writes a
 `prompt.md`. The clean PNG and the prompt go to an image model such as Gemini Image or GPT Image
 as the layout reference and the prompt. For a product shot or a room, where camera and depth
-matter, a variant can be a 3D scene of grey shapes drawn with Three.js instead.
+matter, a variant can be a 3D scene drawn with Three.js instead: a game-style greybox with a grey
+checker on every surface, white lights, soft shadows and ambient occlusion, building parts such as
+walls with doors and windows, columns, a recessed ceiling, stairs and counters, and a posable
+1.75 m mannequin for scale, seen through a camera with a lens in mm.
 Files live in `.blockout/<image>/`, kept out of git.
 
 ```
@@ -89,10 +92,14 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 fixture lab and drives the studio in Chromium: keys, annotate mode, notes after a reload and a
 new round, and the copied message. It uses the Playwright that `verify.mjs` installs.
 
-`node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round and a 3D
-scene, drives them in the studio (sizes, pins on regions and on empty space, the copied message),
-makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It uses the same
-Playwright, and installs Three.js once into `~/.cache/blockout/three`.
+`node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
+it in the studio (sizes, pins on regions and on empty space, the copied message), makes
+`verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
+`test/blockout/scene.test.mjs`, which can also run on its own: 3D scenes, measured in their
+renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
+bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, and a
+pin on each object. It uses the same Playwright, and installs Three.js once into
+`~/.cache/blockout/three`.
 
 ## License
 

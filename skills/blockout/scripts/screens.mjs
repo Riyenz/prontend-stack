@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { checkScene, sceneToSvg } from './scene.mjs'
+import { loadScene, sceneToSvg } from './scene.mjs'
 
 const SCREEN_SEPARATOR = '--'
 const SCENE = '.scene.json'
@@ -9,24 +9,20 @@ const SCENE = '.scene.json'
 // Each .svg file in a round folder is one screen, labelled by its file name: "A-split" or, for one
 // size of several, "A-split--1080x1920". A 3D variant is a .scene.json file instead; it is drawn
 // into an SVG in .build/<round>/, so every screen is an SVG from here on. file is the SVG to draw,
-// size its viewBox's width and height (null without one), and problems what keeps it from building.
+// size its viewBox's width and height (null without one), problems what keeps it from building, and
+// warnings what a person should know. A scene also has ms, the time its render took.
 export async function readRound(roundDir) {
   const screens = readdirSync(roundDir)
     .filter(file => (file.endsWith('.svg') || file.endsWith(SCENE)) && !file.startsWith('.'))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((name) => {
       const source = join(roundDir, name)
-      const text = readFileSync(source, 'utf8')
-      if (name.endsWith('.svg')) return { label: basename(name, '.svg'), kind: 'svg', source, file: source, svg: text, size: viewBoxSize(text), problems: [] }
-      let scene = null
-      try {
-        scene = JSON.parse(text)
+      if (name.endsWith('.svg')) {
+        const text = readFileSync(source, 'utf8')
+        return { label: basename(name, '.svg'), kind: 'svg', source, file: source, svg: text, size: viewBoxSize(text), problems: [], warnings: [] }
       }
-      catch (error) {
-        return { label: basename(name, SCENE), kind: 'scene', source, file: null, svg: '', size: null, problems: [`not valid JSON: ${error.message}`] }
-      }
-      const problems = checkScene(scene)
-      return { label: basename(name, SCENE), kind: 'scene', source, file: null, svg: '', size: problems.length ? null : scene.size, scene, problems }
+      const { scene, problems } = loadScene(source)
+      return { label: basename(name, SCENE), kind: 'scene', source, file: null, svg: '', size: problems.length ? null : scene.size, scene, problems, warnings: [] }
     })
   const scenes = screens.filter(screen => screen.kind === 'scene' && !screen.problems.length)
   if (scenes.length) {
@@ -34,8 +30,10 @@ export async function readRound(roundDir) {
     mkdirSync(buildDir, { recursive: true })
     const browser = await launchChromium()
     for (const screen of scenes) {
-      const { svg, problems } = await sceneToSvg(browser, screen.scene)
+      const { svg, problems, warnings, ms } = await sceneToSvg(browser, screen.scene)
       screen.problems.push(...problems)
+      screen.warnings.push(...warnings)
+      screen.ms = ms
       if (!svg) continue
       screen.svg = svg
       screen.file = join(buildDir, `${screen.label}.svg`)

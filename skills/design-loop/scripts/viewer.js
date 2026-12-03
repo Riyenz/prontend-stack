@@ -446,7 +446,7 @@ function selectorOf(element) {
 }
 
 function boxOf(element) {
-  const rect = element.getBoundingClientRect();
+  const rect = CANVAS ? regionRect(element) : element.getBoundingClientRect();
   const [width, height] = viewSize();
   const percent = function percent(value, total) { return Math.round(value / total * 1000) / 10; };
   return { x: percent(rect.left, width), y: percent(rect.top, height), w: percent(rect.width, width), h: percent(rect.height, height) };
@@ -461,6 +461,18 @@ function describeElement(element) {
   }
   const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
   return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
+}
+
+// The box round a region's shapes and the regions inside it, without its own label: a small region's
+// label can sit beside it, and the box should hug the region.
+function regionRect(group) {
+  const rects = [...group.children].filter(function isShape(child) { return child.localName !== 'text'; }).map(function rectOf(child) { return child.getBoundingClientRect(); });
+  if (!rects.length) return group.getBoundingClientRect();
+  const left = Math.min(...rects.map(function leftOf(rect) { return rect.left; }));
+  const top = Math.min(...rects.map(function topOf(rect) { return rect.top; }));
+  const right = Math.max(...rects.map(function rightOf(rect) { return rect.right; }));
+  const bottom = Math.max(...rects.map(function bottomOf(rect) { return rect.bottom; }));
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 // A region's label: the text of its own <text> elements, not of the regions inside it.

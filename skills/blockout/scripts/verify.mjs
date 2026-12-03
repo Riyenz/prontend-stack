@@ -36,6 +36,7 @@ const found = new Map()
 for (const screen of screens) {
   const say = line => problems.push(`${screen.label}: ${line}`)
   for (const line of screen.problems) say(line)
+  for (const line of screen.warnings) warnings.push(`scene: ${line}  (${screen.label})`)
   if (!screen.file) continue
   if (!screen.size) {
     say('the svg has no viewBox, so it states no size')

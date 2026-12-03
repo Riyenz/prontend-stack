@@ -1,220 +1,281 @@
 import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { JOINTS, POSES, SHAPES } from './scene/spec.mjs'
 
-// Three.js is installed once into this folder and inlined into the page that draws a scene, so the
-// render loads nothing over the network.
+// Three.js is installed once into this folder. The page that draws a scene gets it, its add-ons and
+// the scene modules as data: URLs in an import map, so the render loads nothing over the network.
 const THREE_DIR = join(homedir(), '.cache/blockout/three')
 const THREE_VERSION = '0.170.0'
-// How many numbers each shape's size takes: box [width, height, depth], plane [width, depth] lying
-// flat, sphere [radius], cylinder and cone [radius, height]. Metres.
-const SHAPES = { box: 3, plane: 2, sphere: 1, cylinder: 2, cone: 2 }
-const OBJECT_FIELDS = new Set(['id', 'label', 'shape', 'size', 'position', 'rotation', 'shade'])
+const SCENE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'scene')
 const BLOCK = 4
 
 const numbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite)
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const unknown = (value, allowed) => isObject(value) ? Object.keys(value).filter(field => !allowed.includes(field)) : []
 
-// What is wrong with a scene file, as lines. A scene holds only grey primitives, so a colour, a
-// texture or a model file is an unknown field.
+// What each field type accepts, and how to say it.
+const TYPES = {
+  vector: [value => numbers(value, 3), '[x, y, z]'],
+  point: [value => numbers(value, 2), '[x, z] on the floor plan'],
+  length: [value => Number.isFinite(value) && value > 0, 'a length in metres, above 0'],
+  positive: [value => Number.isFinite(value) && value > 0, 'a number above 0'],
+  count: [value => Number.isInteger(value) && value > 0, 'a whole number above 0'],
+  grey: [value => Number.isFinite(value) && value >= 0 && value <= 1, 'a grey from 0 (dark) to 1 (light)'],
+  boolean: [value => typeof value === 'boolean', 'true or false'],
+  outline: [value => Array.isArray(value) && value.length >= 3 && value.every(point => numbers(point, 2)), 'a list of 3 or more [x, z] points'],
+  mirror: [value => ['x', 'z', 'xz'].includes(value), '"x", "z" or "xz": a mirrored copy across x = 0, z = 0 or both'],
+  repeat: [value => Number.isInteger(value?.count) && value.count > 0 && numbers(value.step, 3) && !unknown(value, ['count', 'step']).length, '{ "count": 4, "step": [x, y, z] }: copies, each one step on from the last'],
+  openings: [value => Array.isArray(value) && value.every(opening => ['at', 'width', 'height'].every(field => Number.isFinite(opening?.[field]) && opening[field] >= 0) && (opening.sill === undefined || opening.sill >= 0) && !unknown(opening, ['at', 'width', 'height', 'sill']).length), 'a list of { "at", "width", "height", "sill" } in metres: "at" is the middle of the opening along the wall, and a door has no sill'],
+  recess: [value => isObject(value) && (TYPES.outline[0](value.points) || (Number.isFinite(value.radius) && value.radius > 0 && (value.sides === undefined || (Number.isInteger(value.sides) && value.sides >= 3)))) && ['depth', 'inset'].every(field => value[field] === undefined || value[field] > 0) && (value.steps === undefined || TYPES.count[0](value.steps)) && (value.at === undefined || numbers(value.at, 2)) && !unknown(value, ['sides', 'radius', 'points', 'depth', 'steps', 'inset', 'at']).length, '{ "sides": 8, "radius": 3 } or { "points": [[x, z], ...] }, with "depth", "steps", "inset" and "at" [x, z] if wanted'],
+  pose: [value => Object.hasOwn(POSES, value), `one of ${Object.keys(POSES).join(', ')}`],
+  joints: [value => isObject(value) && Object.entries(value).every(([name, angles]) => Object.hasOwn(JOINTS, name) && (Number.isFinite(angles) || (Array.isArray(angles) && angles.length <= JOINTS[name] && angles.every(Number.isFinite)))), `angles in degrees by joint: ${Object.keys(JOINTS).join(', ')}`],
+}
+const COMMON = { position: 'vector', rotation: 'vector', shade: 'grey', checker: 'boolean', repeat: 'repeat', mirror: 'mirror', each: 'boolean' }
+
+// Reads a .scene.json file and the file its "from" names, if any, and picks the camera.
+// Returns { scene, problems }.
+export function loadScene(file) {
+  let scene
+  try {
+    scene = JSON.parse(readFileSync(file, 'utf8'))
+  }
+  catch (error) {
+    return { scene: null, problems: [`not valid JSON: ${error.message}`] }
+  }
+  if (scene?.from !== undefined) {
+    const baseFile = resolve(dirname(file), String(scene.from))
+    if (typeof scene.from !== 'string' || dirname(baseFile) !== dirname(file) || !existsSync(baseFile)) return { scene, problems: [`"from" names a .json file in the same folder; there is no ${scene.from}`] }
+    let base
+    try {
+      base = JSON.parse(readFileSync(baseFile, 'utf8'))
+    }
+    catch (error) {
+      return { scene, problems: [`${basename(baseFile)}, named by "from", is not valid JSON: ${error.message}`] }
+    }
+    if (base?.from !== undefined) return { scene, problems: [`${basename(baseFile)} has a "from" of its own; "from" goes one file deep`] }
+    const { from, ...own } = scene
+    scene = { ...base, ...own }
+  }
+  const problems = checkScene(scene)
+  if (problems.length) return { scene, problems }
+  return { scene: { ...scene, camera: cameraOf(scene) }, problems }
+}
+
+// The camera as position, lookAt and lens or fov: a preset by name, "at" [x, z] with an "eye"
+// height, or a position.
+function cameraOf(scene) {
+  const camera = typeof scene.camera === 'string' ? scene.cameras[scene.camera] : scene.camera
+  const position = camera.position ?? [camera.at[0], camera.eye ?? 1.6, camera.at[1]]
+  return { position, lookAt: camera.lookAt, lens: camera.lens ?? (camera.fov ? undefined : 28), fov: camera.fov }
+}
+
+// What is wrong with a scene, as lines. Every field is checked against the format, so a colour, a
+// texture or a model file is an unknown field, and a light has no colour to give.
 export function checkScene(scene) {
   const problems = []
+  for (const field of unknown(scene, ['size', 'camera', 'cameras', 'checker', 'light', 'objects', 'from'])) problems.push(`"${field}" is not a scene field; a blockout is grey shapes in white light`)
   if (!numbers(scene?.size, 2) || !scene.size.every(side => Number.isInteger(side) && side > 0)) problems.push('"size" must be [width, height] in whole pixels')
-  const camera = scene?.camera
-  if (!numbers(camera?.position, 3) || !numbers(camera?.lookAt, 3)) problems.push('"camera" needs "position" and "lookAt", each [x, y, z]')
-  if (camera?.fov !== undefined && !(Number.isFinite(camera.fov) && camera.fov > 5 && camera.fov < 150)) problems.push('"camera.fov" is the vertical field of view in degrees, from 5 to 150')
+  problems.push(...checkCameras(scene))
+  const checker = scene?.checker
+  if (checker !== undefined && checker !== false && !TYPES.length[0](checker)
+    && !(isObject(checker) && (checker.size === undefined || TYPES.length[0](checker.size)) && (checker.greys === undefined || (Array.isArray(checker.greys) && checker.greys.length === 2 && checker.greys.every(TYPES.grey[0]))) && !unknown(checker, ['size', 'greys']).length)) {
+    problems.push('"checker" is the square size in metres, { "size": 0.5, "greys": [0.32, 0.5] } with greys from 0 to 1, or false')
+  }
+  problems.push(...checkLight(scene?.light))
   if (!Array.isArray(scene?.objects) || !scene.objects.length) {
-    problems.push('"objects" must list the grey primitives in the scene')
+    problems.push('"objects" must list the shapes in the scene')
     return problems
   }
   const ids = new Set()
   for (const [index, object] of scene.objects.entries()) {
     const name = typeof object?.id === 'string' && object.id ? `#${object.id}` : `object ${index + 1}`
-    if (!/^[A-Za-z][\w-]*$/.test(object?.id ?? '')) problems.push(`${name}: "id" is a short name such as "laptop", starting with a letter`)
-    else if (ids.has(object.id)) problems.push(`${name}: the id is used twice`)
+    const say = line => problems.push(`${name}: ${line}`)
+    if (!/^[A-Za-z][\w-]*$/.test(object?.id ?? '')) say('"id" is a short name such as "laptop", starting with a letter')
+    else if (ids.has(object.id)) say('the id is used twice')
     ids.add(object?.id)
-    if (typeof object?.label !== 'string' || !object.label.trim()) problems.push(`${name}: no "label"; say what goes there`)
-    if (!(object?.shape in SHAPES)) problems.push(`${name}: "shape" is one of ${Object.keys(SHAPES).join(', ')}`)
-    else if (!numbers(object.size, SHAPES[object.shape]) || !object.size.every(side => side > 0)) problems.push(`${name}: a ${object.shape} takes "size" as ${SHAPES[object.shape]} positive numbers`)
-    for (const field of ['position', 'rotation']) {
-      if (object?.[field] !== undefined && !numbers(object[field], 3)) problems.push(`${name}: "${field}" is [x, y, z]`)
+    if (typeof object?.label !== 'string' || !object.label.trim()) say('no "label"; say what goes there')
+    const spec = SHAPES[object?.shape]
+    if (!spec || !Object.hasOwn(SHAPES, object.shape)) {
+      say(`"shape" is one of ${Object.keys(SHAPES).join(', ')}`)
+      continue
     }
-    if (object?.shade !== undefined && !(object.shade >= 0 && object.shade <= 1)) problems.push(`${name}: "shade" is a grey from 0 (dark) to 1 (light)`)
-    for (const field of Object.keys(object ?? {})) {
-      if (!OBJECT_FIELDS.has(field)) problems.push(`${name}: "${field}" is not a scene field; a blockout is grey primitives only`)
+    const fields = { ...COMMON, ...spec.fields }
+    if (spec.size && (object.size !== undefined || !spec.default) && !(numbers(object.size, spec.size) && object.size.every(side => side > 0))) say(`a ${object.shape} takes "size" as ${spec.size} positive numbers`)
+    for (const field of spec.needs ?? []) {
+      if (object[field] === undefined) say(`a ${object.shape} needs "${field}"`)
+    }
+    for (const [field, type] of Object.entries(fields)) {
+      if (object[field] !== undefined && !TYPES[type][0](object[field])) say(`"${field}" is ${TYPES[type][1]}`)
+    }
+    for (const field of Object.keys(object)) {
+      if (!['id', 'label', 'shape'].includes(field) && !(field === 'size' && spec.size) && !Object.hasOwn(fields, field)) say(`"${field}" is not a field of a ${object.shape}; a blockout is grey shapes only`)
+    }
+    if (object.shape === 'wall' && !problems.some(line => line.startsWith(`${name}:`))) problems.push(...checkOpenings(object).map(line => `${name}: ${line}`))
+  }
+  return problems
+}
+
+function checkCameras(scene) {
+  const problems = []
+  const cameras = scene?.cameras ?? {}
+  if (!isObject(cameras)) return ['"cameras" names camera presets: { "wide": { ... }, "close": { ... } }']
+  const check = (camera, name) => {
+    if (!isObject(camera)) return [`${name} is { "at": [x, z], "eye": 1.6, "lookAt": [x, y, z], "lens": 28 }`]
+    const lines = unknown(camera, ['position', 'at', 'eye', 'lookAt', 'lens', 'fov']).map(field => `${name}: "${field}" is not a camera field`)
+    if (!numbers(camera.lookAt, 3)) lines.push(`${name} needs "lookAt" [x, y, z]`)
+    if (!(numbers(camera.position, 3) || (numbers(camera.at, 2) && camera.position === undefined))) lines.push(`${name} needs "at" [x, z] with an "eye" height, or "position" [x, y, z]`)
+    if (camera.eye !== undefined && !(Number.isFinite(camera.eye) && camera.position === undefined)) lines.push(`${name}: "eye" is the height of "at" in metres`)
+    if (camera.lens !== undefined && !(Number.isFinite(camera.lens) && camera.lens >= 8 && camera.lens <= 600)) lines.push(`${name}: "lens" is the focal length in mm on a full-frame camera, from 8 to 600`)
+    if (camera.fov !== undefined && !(Number.isFinite(camera.fov) && camera.fov > 5 && camera.fov < 150)) lines.push(`${name}: "fov" is the vertical field of view in degrees, from 5 to 150`)
+    return lines
+  }
+  for (const [name, camera] of Object.entries(cameras)) problems.push(...check(camera, `camera "${name}"`))
+  if (typeof scene?.camera === 'string') {
+    if (!Object.hasOwn(cameras, scene.camera)) problems.push(`"camera" names "${scene.camera}", but "cameras" has ${Object.keys(cameras).join(', ') || 'no presets'}`)
+  }
+  else problems.push(...check(scene?.camera, '"camera"'))
+  return problems
+}
+
+function checkLight(light) {
+  if (light === undefined) return []
+  if (!isObject(light)) return ['"light" is { "sun", "fill", "points", "sky", "ao", "exposure" }']
+  const problems = unknown(light, ['sun', 'fill', 'points', 'sky', 'ao', 'exposure']).map(field => `"light.${field}" is not a light field; lights are white`)
+  const sun = light.sun
+  if (sun !== undefined && typeof sun !== 'boolean') {
+    if (!isObject(sun)) problems.push('"light.sun" is true, false or { "from": [x, y, z], "power": 2 }')
+    else {
+      problems.push(...unknown(sun, ['from', 'power']).map(field => `"light.sun.${field}" is not a sun field; lights are white`))
+      if (sun.from !== undefined && !numbers(sun.from, 3)) problems.push('"light.sun.from" is the direction the sun shines from, [x, y, z]')
+      if (sun.power !== undefined && !TYPES.positive[0](sun.power)) problems.push('"light.sun.power" is a number above 0')
+    }
+  }
+  if (light.fill !== undefined && !(Number.isFinite(light.fill) && light.fill >= 0)) problems.push('"light.fill" is the strength of the soft light from everywhere, 0 or more')
+  if (light.sky !== undefined && !TYPES.grey[0](light.sky)) problems.push('"light.sky" is the grey seen through openings, from 0 (dark) to 1 (light)')
+  if (light.exposure !== undefined && !TYPES.positive[0](light.exposure)) problems.push('"light.exposure" is a number above 0')
+  if (light.ao !== undefined && typeof light.ao !== 'boolean') problems.push('"light.ao" is true or false: ambient occlusion, the soft dark in corners')
+  if (light.points !== undefined) {
+    if (!Array.isArray(light.points)) problems.push('"light.points" is a list of { "position": [x, y, z], "power": 1 }')
+    else {
+      for (const [index, point] of light.points.entries()) {
+        const fields = unknown(point, ['position', 'power'])
+        if (!numbers(point?.position, 3) || (point.power !== undefined && !TYPES.positive[0](point.power)) || fields.length) problems.push(`"light.points" ${index + 1} is { "position": [x, y, z], "power": 1 }${fields.length ? `; "${fields[0]}" is not a light field, and lights are white` : ''}`)
+      }
     }
   }
   return problems
 }
 
-function threeSource() {
-  const file = join(THREE_DIR, 'node_modules/three/build/three.cjs')
-  if (!existsSync(file)) {
+function checkOpenings(wall) {
+  const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
+  const problems = []
+  let end = 0
+  for (const [index, opening] of [...(wall.openings ?? [])].entries()) {
+    const name = `opening ${index + 1}`
+    if (opening.at - opening.width / 2 < 0 || opening.at + opening.width / 2 > length) problems.push(`${name} runs past the end of the wall, which is ${length.toFixed(2)} m long`)
+    if ((opening.sill ?? 0) + opening.height > wall.height) problems.push(`${name} is taller than the wall`)
+  }
+  for (const opening of [...(wall.openings ?? [])].sort((a, b) => a.at - b.at)) {
+    if (opening.at - opening.width / 2 < end - 1e-6) problems.push('two openings overlap')
+    end = opening.at + opening.width / 2
+  }
+  return problems
+}
+
+// The regions of a scene: one per object, holding every copy that "repeat" and "mirror" make, or
+// one per copy, named <id>-1, <id>-2 and on, when "each" is true.
+export function regionsOf(scene) {
+  return scene.objects.flatMap((object) => {
+    const steps = object.repeat ? Array.from({ length: object.repeat.count }, (_, index) => object.repeat.step.map(step => step * index)) : [[0, 0, 0]]
+    const axes = { x: [[1, 1, 1], [-1, 1, 1]], z: [[1, 1, 1], [1, 1, -1]], xz: [[1, 1, 1], [-1, 1, 1], [1, 1, -1], [-1, 1, -1]] }
+    const mirrors = axes[object.mirror] ?? [[1, 1, 1]]
+    const copies = steps.flatMap(offset => mirrors.map(mirror => ({ offset, mirror })))
+    if (!object.each || copies.length === 1) return [{ id: object.id, label: object.label, object, copies }]
+    return copies.map((copy, index) => ({ id: `${object.id}-${index + 1}`, label: object.label, object, copies: [copy], of: object.id }))
+  })
+}
+
+function threeRoot() {
+  const root = join(THREE_DIR, 'node_modules/three')
+  if (!existsSync(join(root, 'build/three.module.js'))) {
     console.error(`Installing Three.js ${THREE_VERSION} once into ${THREE_DIR}`)
     mkdirSync(THREE_DIR, { recursive: true })
     execSync(`npm init -y && npm i three@${THREE_VERSION}`, { cwd: THREE_DIR, stdio: ['ignore', 2, 2] })
   }
-  return readFileSync(file, 'utf8')
+  return root
 }
 
-// Draws a checked scene from its camera and returns it as a blockout SVG: the render as one image,
-// then one region per object, whose shape is the part of the object the camera sees. Shapes never
-// overlap, so a pin always lands on the object in front.
+// Every module the page imports, as data: URLs by name: three, the add-ons it needs, and this skill's
+// scene modules. A module's relative imports are renamed to the names in the map.
+function importMap() {
+  const root = threeRoot()
+  const dataUrl = text => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`
+  const imports = { three: dataUrl(readFileSync(join(root, 'build/three.module.js'), 'utf8')) }
+  const nameOf = file => file.startsWith(SCENE_DIR) ? `blockout/${relative(SCENE_DIR, file)}` : `three-addons/${relative(join(root, 'examples/jsm'), file)}`
+  const visit = (file) => {
+    const name = nameOf(file)
+    if (imports[name]) return name
+    imports[name] = 'loading'
+    const text = readFileSync(file, 'utf8')
+      .replace(/(from\s*|import\s*)(['"])(\.{1,2}\/[^'"]+)\2/g, (all, keyword, quote, path) => `${keyword}${quote}${visit(resolve(dirname(file), path))}${quote}`)
+      .replace(/(from\s*)(['"])three-addons\/([^'"]+)\2/g, (all, keyword, quote, rest) => `${keyword}${quote}${visit(join(root, 'examples/jsm', rest))}${quote}`)
+    imports[name] = dataUrl(text)
+    return name
+  }
+  visit(join(SCENE_DIR, 'draw.mjs'))
+  return { imports }
+}
+
+// Draws a loaded scene from its camera and returns it as a blockout SVG: the render as one image,
+// then one region per object, whose shape is the part of it the camera sees. Shapes never overlap,
+// so a pin always lands on the object in front. An object the camera does not see has no region
+// and gives a warning: a shot of a shared room leaves some of it out.
 export async function sceneToSvg(browser, scene) {
   const [width, height] = scene.size
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
+  const requests = []
+  await context.route(url => !/^(data|blob|about):/.test(url.href), (route) => {
+    requests.push(route.request().url())
+    return route.abort()
+  })
   const page = await context.newPage()
-  const three = threeSource().replace(/<\/script/gi, '<\\/script')
-  await page.setContent(`<!doctype html><html><body style="margin:0"><script>(function () { const module = { exports: {} }; const exports = module.exports;\n${three}\nwindow.THREE = module.exports; })()</script></body></html>`)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.setContent(`<!doctype html><html><body style="margin:0"><script type="importmap">${JSON.stringify(importMap()).replace(/</g, '\\u003c')}</script>
+<script type="module">import { drawScene } from 'blockout/draw.mjs'; window.drawScene = drawScene;</script></body></html>`)
+  const regions = regionsOf(scene)
   const fontSize = Math.max(16, Math.round(width / 56))
-  const drawn = await page.evaluate(drawScene, { scene, block: BLOCK, font: `${fontSize}px system-ui, sans-serif` })
+  let drawn
+  try {
+    await page.waitForFunction(() => window.drawScene, null, { timeout: 30000 })
+    drawn = await page.evaluate(input => window.drawScene(input), { scene, regions, block: BLOCK, font: `${fontSize}px system-ui, sans-serif` })
+  }
+  catch (error) {
+    drawn = { error: errors[0] ?? error.message.split('\n')[0] }
+  }
   await context.close()
-  if (drawn.error) return { problems: [`Three.js could not draw the scene: ${drawn.error}`] }
-  const problems = scene.objects.filter((object, index) => !drawn.regions[index].d).map(object => `#${object.id}: the camera does not see it; move it or the camera`)
+  if (drawn.error) return { problems: [`Three.js could not draw the scene: ${drawn.error}`], warnings: [] }
+  const problems = requests.map(url => `network: ${url}`)
+  if (drawn.coloured) problems.push(`the render has ${drawn.coloured} pixels in colour; a blockout is grey`)
+  const seen = new Set(regions.filter((region, index) => drawn.regions[index].d).map(region => region.of ?? region.id))
+  const warnings = scene.objects.filter(object => !seen.has(object.id)).map(object => `#${object.id}: the camera does not see it, so it has no region in this shot`)
+  if (!seen.size) problems.push('the camera sees none of the objects; turn it towards them')
   const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-  // Back to front, as an SVG layers: planes (floors, walls) first, then the farthest object first.
-  const order = scene.objects.map((object, index) => ({ object, ...drawn.regions[index] }))
-    .filter(region => region.d)
-    .sort((a, b) => (b.object.shape === 'plane') - (a.object.shape === 'plane') || b.distance - a.distance)
-  const groups = order.map(({ object, d, anchor }) => `  <g id="${object.id}">
+  // Back to front, as an SVG layers: the room (planes, walls, ceilings) first, then the farthest object first.
+  const order = regions.map((region, index) => ({ region, ...drawn.regions[index] }))
+    .filter(entry => entry.d)
+    .sort((a, b) => b.back - a.back || b.distance - a.distance)
+  const groups = order.map(({ region, d, anchor }) => `  <g id="${region.id}">
     <path d="${d}" fill="#808080" fill-opacity="0"/>
-    <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${Math.round(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">${escape(object.label)}</text>
+    <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${Math.round(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">${escape(region.label)}</text>
   </g>`)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="system-ui, sans-serif" font-size="${fontSize}" fill="#333333">
   <image class="render" href="${drawn.image}" width="${width}" height="${height}"/>
 ${groups.join('\n')}
 </svg>
 `
-  return { svg, problems }
-}
-
-// Runs in the page. Draws the scene in grey with soft light and shadows, then once more with each
-// object in a flat colour that is its number, and reads which object owns each block of pixels.
-function drawScene({ scene, block, font }) {
-  try {
-    const THREE = window.THREE
-    const [width, height] = scene.size
-    const canvas = document.createElement('canvas')
-    document.body.append(canvas)
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
-    renderer.setPixelRatio(1)
-    renderer.setSize(width, height)
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    const world = new THREE.Scene()
-    world.background = new THREE.Color(0.92, 0.92, 0.92)
-    const camera = new THREE.PerspectiveCamera(scene.camera.fov ?? 35, width / height, 0.01, 1000)
-    camera.position.set(...scene.camera.position)
-    camera.lookAt(...scene.camera.lookAt)
-    camera.updateMatrixWorld()
-
-    const geometryOf = {
-      box: ([w, h, d]) => new THREE.BoxGeometry(w, h, d),
-      plane: ([w, d]) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-      sphere: ([r]) => new THREE.SphereGeometry(r, 48, 24),
-      cylinder: ([r, h]) => new THREE.CylinderGeometry(r, r, h, 48),
-      cone: ([r, h]) => new THREE.ConeGeometry(r, h, 48),
-    }
-    const meshes = scene.objects.map((object) => {
-      const geometry = geometryOf[object.shape](object.size)
-      const shade = object.shade ?? 0.75
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade, shade), roughness: 0.9 }))
-      mesh.position.set(...(object.position ?? [0, 0, 0]))
-      mesh.rotation.set(...(object.rotation ?? [0, 0, 0]).map(THREE.MathUtils.degToRad))
-      mesh.castShadow = object.shape !== 'plane'
-      mesh.receiveShadow = true
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), new THREE.LineBasicMaterial({ color: 0x555555 }))
-      mesh.add(edges)
-      world.add(mesh)
-      return { mesh, edges, plane: object.shape === 'plane' }
-    })
-
-    // Light from above, behind the camera's shoulder, with a shadow camera round the objects.
-    const bounds = new THREE.Box3()
-    for (const { mesh, plane } of meshes) {
-      if (!plane) bounds.expandByObject(mesh)
-    }
-    if (bounds.isEmpty()) for (const { mesh } of meshes) bounds.expandByObject(mesh)
-    const centre = bounds.getCenter(new THREE.Vector3())
-    const radius = Math.max(0.5, bounds.getBoundingSphere(new THREE.Sphere()).radius)
-    const toCamera = camera.position.clone().sub(centre).setY(0).normalize()
-    const side = new THREE.Vector3().crossVectors(toCamera, new THREE.Vector3(0, 1, 0))
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2)
-    sun.position.copy(centre).addScaledVector(toCamera, radius * 1.5).addScaledVector(side, radius * 1.5).add(new THREE.Vector3(0, radius * 3, 0))
-    sun.target.position.copy(centre)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -radius * 2, right: radius * 2, top: radius * 2, bottom: -radius * 2, near: 0.01, far: radius * 12 })
-    sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.normalBias = 0.02
-    world.add(sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.2))
-    renderer.render(world, camera)
-    const image = canvas.toDataURL('image/png')
-
-    // The ID pass: object number n draws as red n / 255, unlit and without antialiasing.
-    const target = new THREE.WebGLRenderTarget(width, height)
-    world.background = null
-    renderer.setClearColor(0x000000, 1)
-    meshes.forEach(({ mesh, edges }, index) => {
-      mesh.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((index + 1) / 255, 0, 0, THREE.LinearSRGBColorSpace) })
-      edges.visible = false
-    })
-    renderer.setRenderTarget(target)
-    renderer.render(world, camera)
-    const pixels = new Uint8Array(width * height * 4)
-    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
-
-    // Each object's blocks as rectangles: runs along a row, merged down while the next row has the same run.
-    const rects = meshes.map(() => [])
-    let open = new Map()
-    for (let y = 0; y < height; y += block) {
-      const tall = Math.min(block, height - y)
-      const row = Math.min(height - 1, y + Math.floor(tall / 2))
-      const next = new Map()
-      let owner = 0
-      let start = 0
-      for (let x = 0; x <= width; x += block) {
-        const id = x < width ? pixels[((height - 1 - row) * width + Math.min(width - 1, x + block / 2)) * 4] : 0
-        if (id === owner) continue
-        if (owner && owner <= meshes.length) {
-          const key = `${owner},${start},${Math.min(x, width)}`
-          const above = open.get(key)
-          if (above) above[3] += tall
-          const rect = above ?? [start, y, Math.min(x, width) - start, tall]
-          if (!above) rects[owner - 1].push(rect)
-          next.set(key, rect)
-        }
-        owner = id
-        start = x
-      }
-      open = next
-    }
-    // Each label sits on its own object, as near its middle as it can without covering a label placed
-    // before it. The nearest objects place their labels first.
-    const measure = document.createElement('canvas').getContext('2d')
-    measure.font = font
-    const lineHeight = Number.parseFloat(font) * 1.3
-    const placed = []
-    const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
-    const regions = rects.map((list, index) => ({ list, index, distance: camera.position.distanceTo(new THREE.Box3().setFromObject(meshes[index].mesh).getCenter(new THREE.Vector3())) }))
-    for (const region of [...regions].sort((a, b) => a.distance - b.distance)) {
-      const { list } = region
-      region.d = list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join('')
-      if (!list.length) continue
-      const area = list.reduce((sum, [, , w, h]) => sum + w * h, 0)
-      const middle = list.reduce(([sx, sy], [x, y, w, h]) => [sx + (x + w / 2) * w * h / area, sy + (y + h / 2) * w * h / area], [0, 0])
-      const half = measure.measureText(scene.objects[region.index].label).width / 2 + 4
-      const boxAt = ([x, y]) => [x - half, y - lineHeight / 2, x + half, y + lineHeight / 2]
-      const spots = [middle, ...list.map(([x, y, w, h]) => [x + w / 2, y + h / 2])]
-        .filter(([x, y]) => list.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h))
-        .sort((a, b) => Math.hypot(a[0] - middle[0], a[1] - middle[1]) - Math.hypot(b[0] - middle[0], b[1] - middle[1]))
-      const free = spots.find(spot => !placed.some(other => overlaps(boxAt(spot), other))) ?? spots[0] ?? middle
-      placed.push(boxAt(free))
-      region.anchor = free.map(Math.round)
-    }
-    return { image, regions: regions.map(({ d, anchor, distance }) => ({ d, anchor, distance })) }
-  }
-  catch (error) {
-    return { error: String(error?.message ?? error) }
-  }
+  return { svg, problems, warnings, ms: drawn.ms }
 }
