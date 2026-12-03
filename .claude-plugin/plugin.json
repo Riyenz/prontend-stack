@@ -1,7 +1,7 @@
 {
   "name": "prontend-stack",
   "version": "0.1.0",
-  "description": "Skills for frontend work. design-loop shows real-component screen variants as one offline, interactive HTML file and repeats rounds of feedback until the design is final.",
+  "description": "Skills for frontend work. design-loop shows real-component screen variants as one offline, interactive HTML file and repeats rounds of feedback until the design is final. blockout agrees on the grey-box layout of an image before an image model draws it.",
   "license": "MIT",
   "author": {
     "name": "Riyenz",

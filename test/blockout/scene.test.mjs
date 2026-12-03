@@ -1,0 +1,281 @@
+// 3D scenes: drawn grey with Three.js at their exact size, with a world-space checker, soft shadows,
+// ambient occlusion and bulbs; walls with openings, the other building parts and the mannequin's
+// poses; a pin names an object; a scene that asks for colour does not build.
+// Run on its own: node test/blockout/scene.test.mjs [folder for screenshots]
+import assert from 'node:assert/strict'
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { checkClean, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, project, readRender, regionBoxes, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
+
+const errors = []
+const browser = await launchChromium()
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+page.on('pageerror', error => errors.push(error.message))
+
+// Writes the scenes of one round, builds it and returns what round.mjs printed.
+function build(name, scenes, { code = 0 } = {}) {
+  const roundDir = join(repo, '.blockout', name, 'round-1')
+  mkdirSync(roundDir, { recursive: true })
+  writeFileSync(join(repo, '.blockout', name, 'brief.md'), 'Output: 1600x900\n')
+  for (const [file, scene] of Object.entries(scenes)) writeFileSync(join(roundDir, file), JSON.stringify(scene, null, 2))
+  const result = run('round.mjs', `.blockout/${name}/round-1`)
+  assert.equal(result.code, code, result.out)
+  return result.out
+}
+const built = (name, label) => join(repo, '.blockout', name, '.build/round-1', `${label}.svg`)
+const size = [1600, 900]
+
+// The desk: drawn grey at its exact size, a pin on an object names it, and it exports.
+const deskDir = join(repo, '.blockout/desk')
+cpSync(join(here, 'scene'), join(deskDir, 'round-1'), { recursive: true })
+writeFileSync(join(deskDir, 'brief.md'), 'Output: 1600x900\n')
+const deskBuilt = run('round.mjs', '.blockout/desk/round-1')
+assert.equal(deskBuilt.code, 0, deskBuilt.out)
+assert.match(deskBuilt.out, /A-desk\.scene\.json: rendered in \d+\.\d s/)
+const deskVerified = run('verify.mjs', '.blockout/desk/round-1')
+assert.equal(deskVerified.code, 0, deskVerified.out)
+assert.match(deskVerified.out, /screens: 1 {2}regions: 5 {2}problems: 0/)
+const deskShot = join(deskDir, 'round-1-shots/A-desk.png')
+assert.deepEqual(pngSize(deskShot), [1600, 900])
+const desk = await readRender(page, built('desk', 'A-desk'), [])
+assert.equal(desk.coloured, 0, 'the desk render is grey')
+await page.goto(pathToFileURL(join(deskDir, 'round-1.html')).href)
+await page.waitForSelector('body[data-ready="true"]')
+await page.keyboard.press('c')
+const laptop = await page.evaluate(() => {
+  const frame = document.getElementById('screen')
+  const box = frame.contentDocument.querySelector('#laptop path').getBoundingClientRect()
+  const outer = frame.getBoundingClientRect()
+  const scale = outer.width / frame.offsetWidth
+  return [outer.x + (box.x + box.width / 2) * scale, outer.y + (box.y + box.height * 0.75) * scale]
+})
+await page.mouse.click(...laptop)
+await page.locator('#note-text').waitFor()
+assert.equal(await page.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"')
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-scene.png') })
+// Download from the studio while the note on #laptop is open: the PNGs export.mjs makes of the SVG
+// the studio shows, and the note stays open on #laptop.
+const deskClean = await download(page, () => page.click('#download-clean'))
+const deskLabelled = await download(page, () => page.click('#download-labels'))
+assert.deepEqual([basename(deskClean), basename(deskLabelled)], ['desk_round-1_A-desk.png', 'desk_round-1_A-desk_labels.png'])
+assert.deepEqual(pngSize(deskClean), [1600, 900])
+// verify.mjs drew the scene again after round.mjs, so the SVG to compare with is the studio's own.
+const shownSvg = join(repo, 'shown', 'A-desk.svg')
+mkdirSync(join(repo, 'shown'), { recursive: true })
+writeFileSync(shownSvg, await page.evaluate(() => new XMLSerializer().serializeToString(document.getElementById('screen').contentDocument.querySelector('body > svg'))))
+const deskRender = await renderLikeExport(shownSvg, [1600, 900])
+const deskSame = [await checkSameImage(deskLabelled, deskRender.png), await checkSameImage(deskClean, deskRender.clean)]
+await checkClean(shownSvg, deskLabelled, deskClean, { tolerance: DRAWN_TOLERANCE })
+assert.equal(await page.locator('#note-text').isVisible(), true, 'the note stays open')
+assert.equal(await page.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"', 'and on #laptop')
+const deskExported = run('export.mjs', '.blockout/desk/round-1')
+assert.equal(deskExported.code, 0, deskExported.out)
+assert.deepEqual(pngSize(join(deskDir, 'final/A-desk.png')), [1600, 900])
+await checkClean(built('desk', 'A-desk'), join(deskDir, 'final/A-desk.png'), join(deskDir, 'final/A-desk.clean.png'))
+const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
+assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
+console.log(`ok  3D desk: grey, a pin on #laptop, exported with a clean PNG, and downloaded from the studio as both, as export.mjs draws them but for ${deskSame.map(({ count, most }) => `${count} pixels within ${most} grey levels`).join(' and ')}`)
+
+// Faults: colour anywhere, an unknown shape, field, pose or joint, and an opening off its wall.
+const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
+const add = object => ({ ...scene, objects: [...scene.objects, object] })
+const faults = {
+  'colour': [add({ id: 'plant', label: 'plant', shape: 'sphere', size: [0.2], color: '#00ff00' }), '#plant: "color" is not a field of a sphere'],
+  'texture': [add({ id: 'rug', label: 'rug', shape: 'plane', size: [2, 1], texture: 'rug.jpg' }), '#rug: "texture" is not a field of a plane'],
+  'light-colour': [{ ...scene, light: { points: [{ position: [0, 2, 0], color: '#ffaa00' }] } }, '"color" is not a light field, and lights are white'],
+  'sun-colour': [{ ...scene, light: { sun: { from: [1, 2, 1], color: 'orange' } } }, '"light.sun.color" is not a sun field; lights are white'],
+  'checker-colour': [{ ...scene, checker: { size: 0.5, greys: ['#ff0000', '#00ff00'] } }, '"checker" is the square size in metres'],
+  'background': [{ ...scene, background: '#87ceeb' }, '"background" is not a scene field'],
+  'shape': [add({ id: 'sofa', label: 'sofa', shape: 'sofa' }), '"shape" is one of box, plane, sphere, cylinder, cone, wall, stairs, ceiling, extrude, counter, table, chair, shelves, mannequin, bulb'],
+  'pose': [add({ id: 'dancer', label: 'dancer', shape: 'mannequin', pose: 'dancing' }), '"pose" is one of standing, arms-out, walking, sitting, leaning, phone'],
+  'joint': [add({ id: 'dancer', label: 'dancer', shape: 'mannequin', joints: { tail: 20 } }), '"joints" is angles in degrees by joint: waist, neck'],
+  'opening': [add({ id: 'wall', label: 'wall', shape: 'wall', from: [-1, -1], to: [1, -1], height: 2.5, openings: [{ at: 1.8, width: 0.9, height: 2 }] }), '#wall: opening 1 runs past the end of the wall, which is 2.00 m long'],
+  'preset': [{ ...scene, camera: 'aerial' }, '"camera" names "aerial", but "cameras" has no presets'],
+}
+for (const [name, [content, expected]] of Object.entries(faults)) {
+  const out = build(`fault-${name}`, { 'A-desk.scene.json': content }, { code: 1 })
+  assert.ok(out.includes(expected), `scene fault "${name}": expected "${expected}" in:\n${out}`)
+}
+// An object out of shot is no fault: a shot of a shared room leaves some of it out. It has no region.
+const unseen = build('unseen', { 'A-desk.scene.json': add({ id: 'poster', label: 'poster', shape: 'box', size: [0.5, 0.7, 0.01], position: [0, 1, 6] }) })
+assert.match(unseen, /#poster: the camera does not see it, so it has no region in this shot/)
+assert.equal(regionBoxes(built('unseen', 'A-desk')).poster, undefined)
+console.log(`ok  3D faults refused: ${Object.keys(faults).join(', ')}; an object out of shot warns`)
+
+// The checker is fixed to the world: on a wall whose middle is off the grid by a quarter square, the
+// greys still change at whole half metres of x, and stay the same within each square. With
+// "checker": false the wall is one grey.
+const wallCamera = { position: [0, 1, 6], lookAt: [0, 1, 0], lens: 50 }
+const checkerScene = {
+  size,
+  checker: 0.5,
+  light: { fill: 1.5, ao: false },
+  camera: wallCamera,
+  objects: [{ id: 'wall', label: 'wall', shape: 'box', size: [4, 2, 0.1], position: [0.25, 1, 0] }],
+}
+build('checker', { 'A-checker.scene.json': checkerScene, 'B-plain.scene.json': { from: 'A-checker.scene.json', checker: false } })
+const edges = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]
+const along = x => project(wallCamera, [x, 1.25, 0.05], size)
+const samples = edges.flatMap(edge => [edge - 0.12, edge + 0.12, edge + 0.38]).map(along)
+for (const [label, checkered] of [['A-checker', true], ['B-plain', false]]) {
+  const { greys, coloured } = await readRender(page, built('checker', label), samples)
+  assert.equal(coloured, 0, `${label}: the render is grey`)
+  edges.forEach((edge, index) => {
+    const [before, after, further] = greys.slice(index * 3, index * 3 + 3)
+    if (checkered) {
+      assert.ok(Math.abs(before - after) > 20, `${label}: the checker changes at x = ${edge} m (${before} to ${after})`)
+      assert.ok(Math.abs(after - further) < 8, `${label}: one square from x = ${edge} m holds one grey (${after}, ${further})`)
+    }
+    else assert.ok(Math.abs(before - after) < 8, `${label}: a wall without a checker is one grey (${before}, ${after} at x = ${edge} m)`)
+  })
+}
+
+// Soft shadows: under a slab lit from straight above, the floor is dark; beside it, lit.
+const shadowCamera = { position: [0, 3.5, 5], lookAt: [0, 0, 0], lens: 35 }
+build('shadow', {
+  'A-shadow.scene.json': {
+    size,
+    checker: false,
+    light: { sun: { from: [0, 1, 0], power: 3 }, fill: 0.4, ao: false },
+    camera: shadowCamera,
+    objects: [
+      { id: 'floor', label: 'floor', shape: 'plane', size: [10, 10] },
+      { id: 'slab', label: 'slab', shape: 'box', size: [1, 0.1, 1], position: [0, 1.5, 0] },
+    ],
+  },
+})
+const [shaded, lit] = (await readRender(page, built('shadow', 'A-shadow'), [[0, 0, 0], [2, 0, 0]].map(point => project(shadowCamera, point, size)))).greys
+assert.ok(shaded < lit * 0.6, `the slab casts a shadow: ${shaded} under it, ${lit} beside it`)
+console.log(`ok  3D look: a world-space checker in two greys, plain where switched off; a shadow at ${Math.round(shaded / lit * 100)}% of the light beside it`)
+
+// Walls with openings: a box behind the wall is seen through the door and one through the window,
+// and the solid wall hides both. A preset camera looks through the door; ambient occlusion darkens
+// the floor along the foot of the wall; "each" makes every copy of the posts its own region.
+const front = { at: [0, 6], eye: 1.5, lookAt: [0, 1.3, 0], lens: 30 }
+const room = {
+  size,
+  light: { sun: { from: [1, 2, 3] }, fill: 0.6 },
+  cameras: { front, door: { position: [-1.5, 1.2, 1.6], lookAt: [-1.5, 0.8, -2], lens: 24 } },
+  camera: 'front',
+  objects: [
+    { id: 'floor', label: 'floor', shape: 'plane', size: [12, 12] },
+    { id: 'wall', label: 'wall, a door and a window', shape: 'wall', from: [-3, 0], to: [3, 0], height: 3, openings: [{ at: 1.5, width: 1, height: 2.1 }, { at: 4.5, width: 1.2, height: 1, sill: 1.1 }] },
+    { id: 'through-door', label: 'box through the door', shape: 'box', size: [0.6, 1.2, 0.3], position: [-1.5, 0.6, -2] },
+    { id: 'through-window', label: 'box through the window', shape: 'box', size: [0.6, 0.5, 0.3], position: [1.5, 1.6, -2] },
+    { id: 'post', label: 'post', shape: 'box', size: [0.15, 0.8, 0.15], position: [1.6, 0.4, 1.5], mirror: 'x', repeat: { count: 2, step: [0, 0, 1] }, each: true },
+  ],
+}
+const solid = { ...room, objects: room.objects.map(object => object.id === 'wall' ? { ...object, openings: [] } : object) }
+const roomOut = build('room', {
+  'A-room.scene.json': room,
+  'B-door.scene.json': { from: 'A-room.scene.json', camera: 'door' },
+  'C-flat.scene.json': { from: 'A-room.scene.json', light: { sun: { from: [1, 2, 3] }, fill: 0.6, ao: false } },
+  'D-solid.scene.json': solid,
+})
+const roomBoxes = regionBoxes(built('room', 'A-room'))
+for (const id of ['through-door', 'through-window', 'post-1', 'post-2', 'post-3', 'post-4']) assert.ok(roomBoxes[id], `A-room has a region #${id}: ${Object.keys(roomBoxes)}`)
+const [doorLeft, doorRight] = [-2, -1].map(x => project({ position: [0, 1.5, 6], lookAt: front.lookAt, lens: 30 }, [x, 0, 0.1], size)[0])
+assert.ok(roomBoxes['through-door'][0] >= doorLeft - 4 && roomBoxes['through-door'][2] <= doorRight + 4, 'the box behind the door shows only in the doorway')
+for (const id of ['through-door', 'through-window']) assert.match(roomOut, new RegExp(`D-solid\\.scene\\.json: #${id}: the camera does not see it`))
+const doorBoxes = regionBoxes(built('room', 'B-door'))
+const width = box => box[2] - box[0]
+assert.ok(width(doorBoxes['through-door']) > width(roomBoxes['through-door']) * 1.8, 'the "door" camera preset frames the box through the door')
+const foot = [[2.25, 0.1, 0.1], [2.25, 1.1, 0.1]].map(point => project({ position: [0, 1.5, 6], lookAt: front.lookAt, lens: 30 }, point, size))
+const [occluded, open] = (await readRender(page, built('room', 'A-room'), foot)).greys
+const [flatFoot, flatOpen] = (await readRender(page, built('room', 'C-flat'), foot)).greys
+assert.ok(occluded < flatFoot - 6 && Math.abs(open - flatOpen) < 4, `ambient occlusion darkens the foot of the wall only: ${occluded} with it, ${flatFoot} without; higher up ${open}, ${flatOpen}`)
+const roomVerified = run('verify.mjs', '.blockout/room/round-1')
+assert.equal(roomVerified.code, 0, roomVerified.out)
+console.log('ok  3D walls: a door and a window cut through, a solid wall hides what is behind; a camera preset through the door; ambient occlusion at the foot of the wall; one region per post; verify pins every region')
+
+// The other building parts each build and show, and a bulb lights a pool on the floor under it in a
+// room lit by little else.
+const partsCamera = { position: [0, 1.7, 7.5], lookAt: [0, 1.1, 0], lens: 24 }
+build('parts', {
+  'A-parts.scene.json': {
+    size,
+    checker: 0.5,
+    light: { fill: 0.05 },
+    camera: partsCamera,
+    objects: [
+      { id: 'floor', label: 'floor', shape: 'plane', size: [14, 14] },
+      { id: 'ceiling', label: 'ceiling, octagonal recess', shape: 'ceiling', size: [14, 14], position: [0, 3.4, 0], recess: { sides: 8, radius: 1.6, depth: 0.8, steps: 2 } },
+      { id: 'stairs', label: 'stairs', shape: 'stairs', size: [1.2, 1.6, 2.4], position: [-4, 0, -2], rotation: [0, 90, 0] },
+      { id: 'platform', label: 'L-shaped platform', shape: 'extrude', points: [[0, 0], [2, 0], [2, 0.8], [0.8, 0.8], [0.8, 2], [0, 2]], height: 0.3, position: [2, 0, -3] },
+      { id: 'table', label: 'table', shape: 'table', position: [-1.6, 0, 1] },
+      { id: 'chair', label: 'chair', shape: 'chair', position: [-1.6, 0, 1.75], rotation: [0, 180, 0] },
+      { id: 'shelves', label: 'shelves', shape: 'shelves', position: [0, 0, -4] },
+      { id: 'counter', label: 'counter', shape: 'counter', size: [1.6, 1, 0.6], position: [2.5, 0, 1] },
+      { id: 'bulb', label: 'bulb', shape: 'bulb', position: [0, 2.4, 0], cord: 0.8, power: 1 },
+    ],
+  },
+})
+const partBoxes = regionBoxes(built('parts', 'A-parts'))
+for (const id of ['ceiling', 'stairs', 'platform', 'table', 'chair', 'shelves', 'counter', 'bulb']) assert.ok(partBoxes[id], `the parts scene shows #${id}`)
+// Two floor squares of the same grey, one under the bulb and one 3 m along the floor from it.
+const [pool, corner] = (await readRender(page, built('parts', 'A-parts'), [[0.25, 0, 0.75], [0.25, 0, 3.75]].map(point => project(partsCamera, point, size)))).greys
+assert.ok(pool > corner + 60, `the bulb lights a pool under it: ${pool} under the bulb, ${corner} 3 m away`)
+console.log(`ok  3D parts: ceiling recess, stairs, extrusion, table, chair, shelves, counter and bulb; the floor under the bulb at grey ${Math.round(pool)}, 3 m away at ${Math.round(corner)}`)
+
+// The mannequin: 1.75 m standing, wider with its arms out, lower sitting, reaching forward leaning, a
+// long stride walking, an arm raised by a joint angle, and a phone in hand. Each is a region a pin names.
+const figureCamera = { at: [0, 20], eye: 0.9, lookAt: [0, 0.9, 0], lens: 50 }
+const figures = {
+  'one-arm': [-6, 0, { joints: { 'right-shoulder': [0, 90] } }],
+  'standing': [-4.4, 0],
+  'arms-out': [-2.6, 0],
+  'sitting': [-0.8, 0],
+  'walking': [0.8, 90],
+  'profile': [2.2, 90, { pose: 'standing' }],
+  'leaning': [3.6, 90],
+  'phone': [5.2, 0],
+}
+build('figures', {
+  'A-figures.scene.json': {
+    size,
+    light: { sun: { from: [1, 2, 3] }, fill: 0.6 },
+    camera: figureCamera,
+    objects: [
+      { id: 'floor', label: 'floor', shape: 'plane', size: [16, 8] },
+      ...Object.entries(figures).map(([id, [x, turn, extra]]) => ({ id, label: `${id} figure`, shape: 'mannequin', pose: id === 'one-arm' ? 'standing' : id, position: [x, 0, 0], rotation: [0, turn, 0], ...extra })),
+    ],
+  },
+})
+const figureBoxes = regionBoxes(built('figures', 'A-figures'))
+const tall = box => box[3] - box[1]
+const camera = { position: [0, 0.9, 20], lookAt: figureCamera.lookAt, lens: 50 }
+const expected = project(camera, [-4.4, 0, 0], size)[1] - project(camera, [-4.4, 1.75, 0], size)[1]
+const standing = figureBoxes.standing
+assert.ok(Math.abs(tall(standing) - expected) < expected * 0.05, `standing is 1.75 m: ${tall(standing)} px for ${Math.round(expected)} px`)
+assert.ok(width(figureBoxes['arms-out']) > width(standing) * 2.5, 'arms out is wider than standing')
+assert.ok(tall(figureBoxes.sitting) < tall(standing) * 0.8, 'sitting is lower than standing')
+assert.ok(width(figureBoxes.leaning) > width(figureBoxes.profile) * 1.8, 'leaning reaches forward')
+assert.ok(width(figureBoxes.walking) > width(figureBoxes.profile) * 1.8, 'walking takes a stride')
+assert.ok(width(figureBoxes['one-arm']) > width(standing) + 0.45 * expected / 1.75, 'a joint angle raises one arm')
+assert.ok(figureBoxes.phone, 'the phone pose builds')
+const figuresVerified = run('verify.mjs', '.blockout/figures/round-1')
+assert.equal(figuresVerified.code, 0, figuresVerified.out)
+// The narrow profile figure's label sits beside it; the studio's box hugs the figure, not the label.
+await page.goto(pathToFileURL(join(repo, '.blockout/figures/round-1.html')).href)
+await page.waitForSelector('body[data-ready="true"]')
+await page.keyboard.press('c')
+const profileAt = await page.evaluate(() => {
+  const frame = document.getElementById('screen')
+  const box = frame.contentDocument.querySelector('#profile path').getBoundingClientRect()
+  const outer = frame.getBoundingClientRect()
+  const scale = outer.width / frame.offsetWidth
+  return [outer.x + (box.x + box.width / 2) * scale, outer.y + (box.y + box.height * 0.35) * scale]
+})
+await page.mouse.move(...profileAt)
+await page.waitForSelector('#hover-box:not([hidden])')
+const hoverBox = await page.evaluate(() => ['left', 'top', 'width', 'height'].map(side => Number.parseFloat(document.getElementById('hover-box').style[side])))
+const profile = figureBoxes.profile
+const percent = [profile[0] / 16, profile[1] / 9, width(profile) / 16, tall(profile) / 9]
+assert.ok(hoverBox.every((value, index) => Math.abs(value - percent[index]) < 0.3), `the box round #profile is ${hoverBox}%, the figure is ${percent.map(Math.round)}%`)
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-figure.png') })
+console.log(`ok  3D mannequin: standing ${Math.round(tall(standing) / expected * 175)} cm, and the poses ${Object.keys(figures).join(', ')} are each a region verify pins, boxed without their labels`)
+
+await browser.close()
+assert.deepEqual(errors, [], 'no page errors')

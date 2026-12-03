@@ -1,0 +1,299 @@
+---
+name: blockout
+description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt.md for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+---
+
+# Blockout
+
+Before an image model draws anything, the user and you agree where everything in the image goes.
+A blockout is that agreement: a grey-box wireframe at the image's exact size, where each part of
+the image is a named box with a short label. It ends at a PNG of the chosen blockout without its
+labels, for the image model, and `prompt.md`. Generating the image is the next step, not this
+skill's; [Hand on](#hand-on) says how.
+
+Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
+shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
+annotate mode a click on a box selects its region for a numbered note, and a click on empty space
+selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
+actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `?` all keys. The
+user keeps one tab open for the whole loop: it moves to each new round by itself.
+
+```
+1 Understand → 2 Concepts (SVG) → user picks
+→ 3 Variants A/B/C (SVG) → feedback → next round … → user says "final"
+→ 4 Final: PNG + prompt.md → hand on
+```
+
+The user decides at 3 points: the concept, the feedback on each round, and "final". Do not start
+the next stage before that decision.
+
+## Files
+
+One folder per image under `.blockout/` at the repo root (`round.mjs` writes a `.gitignore` there
+that ignores it all):
+
+```
+.blockout/<image>/
+  brief.md            the Output line, stage 1, one line per round and per studio note
+  concepts/           one SVG per concept                    → concepts.html
+  round-1/            one SVG per variant                    → round-1.html
+  round-2/            copy of the round it builds on, then edited → round-2.html
+  round-2-shots/      one PNG per SVG from verify.mjs, at the exact size
+  final/              labelled and clean PNGs and layout.md from export.mjs, your prompt.md
+  rounds.js, inbox.js, notes/   as in design-loop
+```
+
+Each variant is one SVG, labelled with its file name: `A-split.svg` shows as « A Split ». When the
+image comes in several sizes, each size is a screen of the variant, named by its size:
+`A-split--1080x1350.svg` and `A-split--1080x1920.svg`. Give every variant the same sizes, so a
+variant switch keeps the size. Never edit an old round; copy it forward so the user can go back.
+
+## 1. Understand
+
+Find out, from the user or the repo, and write in `brief.md`:
+
+- What the image is for and where it runs: a feed post, a story, a poster, a landing page hero.
+- The size, as one line that `verify.mjs` reads: `Output: 1080x1350`, or every size on the one line:
+  `Output: 1080x1350, 1080x1920`.
+- The subject: who or what is in it, and the one thing a viewer must get from it.
+- The text it carries, and whether the image model draws it or it is set later in a design tool.
+  Image models misspell, so text set later is safer; then the blockout keeps clear space for it.
+- The brand it must fit. Look in the repo for a brand or design doc, logo files, colour tokens,
+  fonts and earlier marketing images. Write the colours, type and logo file in the brief. They go
+  into `prompt.md`, never into the blockout.
+
+Keep it short; the user reads it.
+
+## 2. Concepts
+
+Build 3 blockouts in `concepts/` that differ in composition, not in style: what is where, what is
+biggest, and where the eye goes first. A person against a product, a big headline against a big
+photo, centred against split. Build, check and open them (see below). In the reply, give each
+concept one line on where the eye goes first, and recommend one. Wait for the pick; the user may
+mix two.
+
+## 3. Variants and rounds
+
+`round-1/` holds 3 variants of the chosen concept that differ in scale, placement or crop. For each
+round, write one line in `brief.md` before you build it, as `- round-2: <what the user said, what
+changed>` (`- concepts: ...` for the concepts). The studio shows that line when the user points at
+the round's title. Copy the chosen round to the next folder, apply the feedback, and repeat until
+the user says final. When the user picks one variant, the next round can hold just that variant.
+
+Studio notes start with `Design notes from the blockout studio.` Each pin names its region as
+`Region: #headline, labelled "headline, 6 words"`, with a `Path:` line when the region sits inside
+another, and its box in percent of the image. Find the region by its id in the SVG the note names.
+A pin marked `whole image` is about the whole composition at that size. Apply them as design-loop
+applies its [studio notes](../design-loop/SKILL.md#studio-notes): copy the round, apply each note to
+the variant and size it names, log one line per note in `brief.md`, build and check, and give the
+change per pin in the reply.
+
+The user can also take any image out of the studio: **Download** at the right of the top bar (key
+S) saves the variant and size on screen as a PNG at its exact output size without labels, the
+same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. The files are named
+`<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png` for the labelled one. It
+needs no server or network and leaves notes and pins as they are.
+
+## 4. Final
+
+The final round holds one variant. Export it:
+
+```bash
+node <skill>/scripts/export.mjs .blockout/<image>/round-4 A-split
+```
+
+For each size of the variant it writes two PNGs at the exact output size: `final/<variant>.png`
+with the labels, for the user and the brief, and `final/<variant>.clean.png` with the same grey
+shapes and layering and no labels, for the image model. It also writes `final/layout.md`: each
+region from back to front, with its label, where it sits in words, and its size and place in
+percent. The image model never sees a label, so `prompt.md` names each region by that place and
+size. Write `final/prompt.md` from the brief and `layout.md`, in this shape:
+
+```markdown
+# <image>
+
+Layout reference: A-split--1080x1350.clean.png, 1080 x 1350, 4:5. The PNG is a layout reference
+only. Take from it where each part sits and how big it is, and nothing else: draw every part as
+described below, in full colour and detail, with only the text this prompt asks for.
+
+<One paragraph: the subject, the setting, the light, the mood, the medium (photo, 3D render, flat
+illustration), and the brand colours by name and hex.>
+
+- Top left, 52% wide and 20% high, from 6% across and 4% down: <what is there, as the image
+  model should draw it>.
+- ...
+
+Text: <the exact words to draw and where>, or "No text. Keep the top left clear for a headline
+added later."
+```
+
+Give one line per region of `layout.md`, opened by its place and size from there, and describe it
+as a picture, not as a box: "a cashier in a green apron holds a phone out to the camera, its
+screen facing us", not "photo region". A logo is better placed after generation: say so in its
+line and keep its space clear.
+
+## Hand on
+
+The clean PNG and `prompt.md` go to an image model together: `<variant>.clean.png` as the
+reference or input image, `prompt.md` as the prompt, one size per call at the PNG's aspect ratio.
+The labelled PNG stays with the user and the brief. With the `treg` skill, search for an image
+endpoint that takes a reference image (Gemini Image, GPT Image edit), read its parameters, and
+call it. An endpoint that needs the image at a public URL means an upload: ask the user first.
+Without treg, give the user the paths of the clean PNG and `prompt.md`.
+
+## Writing a blockout
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" font-family="system-ui, sans-serif" font-size="28" fill="#4d4d4d">
+  <rect width="1080" height="1350" fill="#f2f2f2"/>
+  <g id="photo">
+    <rect width="1080" height="760" fill="#d9d9d9"/>
+    <text x="40" y="64">photo: cashier at a cafe counter, morning light</text>
+  </g>
+  <g id="phone">
+    <rect x="680" y="420" width="320" height="640" rx="44" fill="#9a9a9a"/>
+    <text x="704" y="470">phone, held up</text>
+    <g id="phone-screen">
+      <rect x="704" y="500" width="272" height="520" rx="20" fill="#e6e6e6"/>
+      <text x="724" y="544">app: clock-in button</text>
+    </g>
+  </g>
+  <g id="headline">
+    <rect x="60" y="860" width="560" height="200" fill="#bfbfbf"/>
+    <text x="84" y="910">headline, 6 words</text>
+  </g>
+</svg>
+```
+
+- `viewBox="0 0 W H"` at the output size from the Output line. A `width` and `height`, when given,
+  match it.
+- Every part of the image is a region: a `<g id>` holding a plain grey box and a `<text>` label.
+  The box is a `rect`, or an `ellipse` or `path` for a person or a round thing. The id is the short
+  name the user and you say: `headline`, `phone`, `person`, `logo`, `cta`. A region may sit inside
+  another (`phone-screen` in `phone`); every `<g>` is a region, so a `<g>` with no id is an error.
+- Layering is document order: the background first, then each thing in front of it.
+- A label describes what goes in the region: `headline, 6 words`, `photo: cashier tapping phone
+  to clock in`, `button, 2 words`. Labels are for the user and you; the real words go in
+  `prompt.md`, where the image model is asked for them.
+- Flat greys only: the look goes in `prompt.md`. A darker grey sits in front of a lighter one.
+- Empty space is part of the composition. It needs no region; a pin on it notes the whole image.
+
+## 3D scenes
+
+Use a 3D blockout only when camera angle and depth decide the image: a product shot, a room, a
+hall, a desk scene. For anything flat, draw an SVG.
+
+A 3D variant is a `<variant>.scene.json` in the round folder instead of an SVG. `round.mjs` draws
+it with Three.js from its camera, at the exact size, the way a game greybox looks: every surface in
+a two-grey checker of a fixed size in metres, so scale and the angle of each surface read at a
+glance, under white lights with soft shadows and ambient occlusion. It writes the render with
+each object's label on it as an SVG in `.build/<round>/`, and prints how long each render took:
+about 2 to 6 s at 1600 x 900. Three.js and its add-ons are installed once into
+`~/.cache/blockout/three` and inlined, so nothing loads over the network. In the studio a pin on
+an object names it like a region; verify and export work as for an SVG.
+
+`round.mjs` stops on a colour, a texture, a coloured light or any other field the format does
+not have, an unknown shape, pose or joint, an opening that runs past its wall or overlaps
+another, and a camera name `cameras` does not have. An object the camera does not see is a
+warning, not an error, so variants can show one room from different shots.
+
+```json
+{
+  "size": [1600, 900],
+  "checker": 0.5,
+  "light": { "fill": 0.2, "sky": 0.06, "points": [{ "position": [0, 4.5, -3], "power": 2 }] },
+  "cameras": {
+    "wide": { "at": [0, 6], "eye": 1.7, "lookAt": [0, 2, -6], "lens": 18 },
+    "counter": { "at": [-2, -1], "eye": 1.6, "lookAt": [0, 1.1, -5], "lens": 35 }
+  },
+  "camera": "wide",
+  "objects": [
+    { "id": "floor", "label": "floor, polished concrete", "shape": "plane", "size": [12, 16] },
+    { "id": "back-wall", "label": "back wall, one door", "shape": "wall", "from": [-6, -6], "to": [6, -6], "height": 5,
+      "openings": [{ "at": 6, "width": 1.2, "height": 2.2 }] },
+    { "id": "column", "label": "square column", "shape": "box", "size": [0.8, 5, 0.8], "position": [3, 2.5, 0],
+      "mirror": "x", "repeat": { "count": 2, "step": [0, 0, -4] }, "each": true },
+    { "id": "ceiling", "label": "ceiling, octagonal recess", "shape": "ceiling", "size": [12, 16], "position": [0, 5, -2],
+      "recess": { "sides": 8, "radius": 2.5, "depth": 1, "steps": 2, "at": [0, -3] } },
+    { "id": "counter", "label": "counter", "shape": "counter", "size": [3, 1.05, 0.8], "position": [0, 0, -5] },
+    { "id": "person", "label": "person for scale, 1.75 m", "shape": "mannequin", "pose": "leaning", "position": [0, 0, -4.2], "rotation": [0, 180, 0] },
+    { "id": "bulb", "label": "bare bulb", "shape": "bulb", "position": [0, 3.5, -4], "cord": 1.5 }
+  ]
+}
+```
+
+Units are metres and degrees; y is up and the camera usually looks towards -z. The Output line and
+the file name sizes hold as for an SVG; `size` is the image's.
+
+**Scene fields.** `checker` is the square size in metres (default 0.5), `{ "size", "greys" }` with
+two greys from 0 to 1, or `false` for plain grey. `light` holds `sun` (true, false or
+`{ "from": [x, y, z], "power" }`; on by default when there is no `light`), `fill` (the soft light
+from everywhere), `points` (lights with no bulb drawn: `{ "position", "power" }`), `sky` (the grey
+seen through openings), `ao` (false turns ambient occlusion off) and `exposure`. Lights are white;
+there is no colour field. `from` names another `.json` in the same folder whose fields this file
+starts from, one level deep: put the room in `room.json`, then each variant is
+`{ "from": "room.json", "camera": "wide" }`.
+
+**Camera.** `at` [x, z] on the floor plan with `eye` the height (default 1.6), or `position`
+[x, y, z]; `lookAt` [x, y, z]; `lens` in mm on a full-frame camera (default 28: 18 is wide, 50 is
+normal, 85 is close), or `fov` in degrees. `camera` is one camera, or the name of a preset in
+`cameras`.
+
+**Every object** has `id`, `label`, `shape`, and may have `position` [x, y, z], `rotation` [x, y, z]
+in degrees, `shade` (0 dark to 1 light, default 0.75), `checker` (false for plain grey; true puts
+the checker on a mannequin), `repeat` `{ "count", "step": [x, y, z] }`, `mirror` ("x",
+"z" or "xz": a copy across that plane through 0), and `each` (true makes each copy its own region,
+`<id>-1`, `<id>-2` and on; otherwise all copies are one region).
+
+| Shape | Fields | Placed by |
+|---|---|---|
+| `box` | `size` [width, height, depth] | its centre |
+| `plane` | `size` [width, depth], lying flat | its centre |
+| `sphere` | `size` [radius] | its centre |
+| `cylinder`, `cone` | `size` [radius, height] | its centre |
+| `wall` | `from`, `to` [x, z], `height`, `thick` (0.2), `openings`: `{ "at", "width", "height", "sill" }` with `at` metres along the wall to the opening's middle; no sill is a door | its line on the floor |
+| `ceiling` | `size` [width, depth], `thick` (0.3), `recess`: `{ "sides": 8, "radius" }` or `{ "points": [[x, z], ...] }`, with `at`, `depth`, `steps`, `inset` | its underside's middle |
+| `stairs` | `size` [width, rise, run], `steps`; climbs towards -z | its floor middle |
+| `extrude` | `points` [[x, z], ...] outline, `height` | the outline's 0 point on the floor |
+| `counter`, `table`, `chair`, `shelves` | `size` [width, height, depth]; `shelves` takes `boards`. The counter's front and the chair's seat face +z | its floor middle |
+| `mannequin` | `pose`, `joints`, `height` (1.75), faces +z | its feet |
+| `bulb` | `cord` (0.6), `power` (1), `radius` (0.06): a glowing bulb that lights the room | the bulb |
+
+**Mannequin.** A figure of capsules and spheres, 1.75 m tall unless `height` says otherwise, plain
+grey. Poses: `standing`, `arms-out`, `walking`, `sitting` (seat height 0.45 m), `leaning` (both
+hands on a counter in front), `phone` (looking at a phone in the right hand). `joints` sets single
+joints over the pose, in degrees: `waist` and `neck` [bend forward, turn left, lean left];
+`left-shoulder`, `right-shoulder`, `left-hip`, `right-hip` [forward, out, twist inward];
+`left-elbow`, `right-elbow`, `left-wrist`, `right-wrist`, `left-knee`, `right-knee`,
+`left-ankle`, `right-ankle` a bend. For example `"joints": { "right-shoulder": [0, 90] }` raises
+the right arm out to the side.
+
+## Build, check, open
+
+`<skill>` is this skill's folder, the base directory shown when the skill loads. `<design-loop>` is
+the design-loop skill's folder next to it.
+
+```bash
+node <skill>/scripts/round.mjs .blockout/<image>/round-1
+node <skill>/scripts/verify.mjs .blockout/<image>/round-1.html
+open .blockout/<image>/concepts.html     # first build of the image only
+```
+
+`round.mjs` packs every SVG of the round into the studio, prints one line and exits. `verify.mjs`
+opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then drives the
+studio and pins every region. It exits 1 on each problem it prints: a size that differs from the
+Output line, a region with no id or no label, a region no pin can reach, a colour, an image, a
+network request. Fix every problem, and every `layout:` and `copy:` line, before the user sees
+the round. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
+looks at the studio.
+
+Run `open` only for the first build of an image: the open tab moves to each new round by itself.
+Then start the inbox in the background, as design-loop does after each build:
+
+```bash
+node <design-loop>/scripts/inbox.mjs .blockout/<image>
+```
+
+When it ends with notes, apply them and start it again after the next build. Design-loop's
+[Build, check, open](../design-loop/SKILL.md#build-check-open) says how long it waits and where
+it cannot run.

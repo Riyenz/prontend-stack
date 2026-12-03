@@ -1,0 +1,148 @@
+import { existsSync, mkdirSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { blockNetwork, renderSvg } from './render.mjs'
+import { readOutputSizes, readRound, sizeInName } from './screens.mjs'
+
+const htmlArg = process.argv[2]
+if (!htmlArg) {
+  console.error(`Usage: node ${process.argv[1]} <round html or folder>, e.g. .blockout/clock-in-post/round-1.html`)
+  process.exit(1)
+}
+// The round's html file or its folder: either names the round.
+const roundDir = resolve(process.cwd(), htmlArg).replace(/\.html$/, '')
+const htmlFile = `${roundDir}.html`
+const imageDir = dirname(htmlFile)
+if (!existsSync(htmlFile) || !existsSync(roundDir)) {
+  console.error(`Build the round first: no ${relative(process.cwd(), existsSync(htmlFile) ? roundDir : htmlFile)}`)
+  process.exit(1)
+}
+const shotsDir = join(imageDir, `${basename(roundDir)}-shots`)
+mkdirSync(shotsDir, { recursive: true })
+
+const problems = []
+const warnings = []
+const shots = []
+const sizeText = ([width, height]) => `${width}x${height}`
+const outputs = readOutputSizes(imageDir)
+if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so no size to check the viewBoxes against')
+
+const screens = await readRound(roundDir)
+const browser = await launchChromium()
+const found = new Map()
+
+// Each SVG on its own, at its exact size: the size it states, its regions, its colours, its requests.
+for (const screen of screens) {
+  const say = line => problems.push(`${screen.label}: ${line}`)
+  for (const line of screen.problems) say(line)
+  for (const line of screen.warnings) warnings.push(`scene: ${line}  (${screen.label})`)
+  if (!screen.file) continue
+  if (!screen.size) {
+    say('the svg has no viewBox, so it states no size')
+    continue
+  }
+  const path = join(shotsDir, `${screen.label}.png`)
+  const result = await renderSvg(browser, screen, { png: path })
+  found.set(screen.label, { ...result, size: screen.size })
+  shots.push(path)
+  const viewBox = result.attributes?.viewBox?.trim().split(/[\s,]+/).map(Number) ?? []
+  if (viewBox[0] !== 0 || viewBox[1] !== 0) say(`the viewBox starts at ${viewBox[0]} ${viewBox[1]}; start it at 0 0`)
+  if (outputs.length && !outputs.some(size => sizeText(size) === sizeText(screen.size))) say(`the viewBox is ${sizeText(screen.size)}, but brief.md states Output ${outputs.map(sizeText).join(', ')}`)
+  const named = sizeInName(screen.label)
+  if (named && sizeText(named) !== sizeText(screen.size)) say(`the file name says ${sizeText(named)}, but the viewBox is ${sizeText(screen.size)}`)
+  for (const side of ['width', 'height']) {
+    const stated = result.attributes?.[side]
+    const expected = screen.size[side === 'width' ? 0 : 1]
+    if (stated && Number.parseFloat(stated) !== expected) say(`the svg's ${side} is ${stated}, but its viewBox makes it ${expected}`)
+  }
+  for (const line of result.problems) say(line)
+  for (const request of result.requests) say(`network: ${request}`)
+  for (const line of result.warnings) warnings.push(`${line}  (${screen.label})`)
+  if (!result.regions.length && !result.problems.length) say('no regions; each part of the image is a <g id> with a grey box and a label')
+}
+
+// The studio: every screen at its own size, and a pin on every region names that region.
+const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+const fileUrl = pathToFileURL(htmlFile).href
+const studioRequests = await blockNetwork(context, [fileUrl])
+const page = await context.newPage()
+page.on('console', (message) => {
+  if (message.type() === 'error' || message.type() === 'warning') problems.push(`studio: console.${message.type()}: ${message.text().slice(0, 300)}`)
+})
+page.on('pageerror', error => problems.push(`studio: page error: ${error.message.slice(0, 300)}`))
+await page.goto(fileUrl)
+let ready = true
+try {
+  await page.waitForSelector('body[data-ready="true"]', { timeout: 20000 })
+}
+catch {
+  ready = false
+  problems.push('studio: the round never loaded (rebuild it with round.mjs)')
+}
+
+// Waits until the screen has handled every message the studio sent it, such as a switch to another SVG.
+const settle = () => page.evaluate(() => new Promise((done) => {
+  const screenWindow = document.getElementById('screen').contentWindow
+  screenWindow.addEventListener('message', function onPing(event) {
+    if (event.data !== 'verify:settle') return
+    screenWindow.removeEventListener('message', onPing)
+    done()
+  })
+  screenWindow.postMessage('verify:settle', '*')
+}))
+
+async function checkPins(label, result) {
+  const say = line => problems.push(`${label}: studio: ${line}`)
+  const box = await page.locator('#screen').boundingBox()
+  const scale = box.width / found.get(label).size[0]
+  const targets = result.regions.filter(region => region.point).map(region => ({ point: region.point, expected: `#${region.id}, labelled "${region.label.slice(0, 60)}` }))
+  if (result.emptyPoint) targets.push({ point: result.emptyPoint, expected: 'Whole image' })
+  if (await page.evaluate(() => document.body.dataset.annotate) !== 'true') await page.keyboard.press('c')
+  for (const { point, expected } of targets) {
+    await page.mouse.click(box.x + point[0] * scale, box.y + point[1] * scale)
+    try {
+      await page.locator('#note-text').waitFor({ timeout: 3000 })
+    }
+    catch {
+      say(`a click meant for ${expected} opened no note`)
+      continue
+    }
+    const named = (await page.locator('#note-target').textContent()).trim()
+    if (!named.startsWith(expected)) say(`a pin meant for ${expected} names ${named || 'nothing'}`)
+    await page.keyboard.press('Escape')
+  }
+  await page.keyboard.press('Escape')
+  if (await page.locator('#pins .pin').count()) say('Esc left a pin behind')
+}
+
+const variantButtons = page.locator('[data-design-variants] button')
+const screenButtons = page.locator('[data-design-screens] button')
+const studied = new Set()
+for (let variant = 0; ready && variant < await variantButtons.count(); variant++) {
+  await variantButtons.nth(variant).click()
+  const count = await page.evaluate(() => document.body.dataset.screens === 'true') ? await screenButtons.count() : 0
+  for (let index = 0; index < Math.max(count, 1); index++) {
+    if (count) await screenButtons.nth(index).click()
+    await settle()
+    const label = await page.evaluate(() => document.body.dataset.variant)
+    studied.add(label)
+    const result = found.get(label)
+    if (!result) continue
+    const drawn = await page.evaluate(() => [document.getElementById('screen').offsetWidth, document.getElementById('screen').offsetHeight])
+    if (sizeText(drawn) !== sizeText(result.size)) problems.push(`${label}: studio: shown at ${sizeText(drawn)}, not ${sizeText(result.size)}`)
+    await checkPins(label, result)
+  }
+}
+for (const screen of screens) {
+  if (ready && !studied.has(screen.label)) problems.push(`${screen.label}: studio: not in the round; rebuild it with round.mjs`)
+}
+for (const request of studioRequests) problems.push(`studio: network: ${request}`)
+await browser.close()
+
+console.log(shots.join('\n'))
+const regionCount = [...found.values()].reduce((sum, result) => sum + result.regions.length, 0)
+console.log(`screens: ${screens.length}  regions: ${regionCount}  problems: ${problems.length}  warnings: ${warnings.length}`)
+for (const line of problems) console.log(`  ${line}`)
+for (const line of warnings) console.log(`  ${line}`)
+process.exit(problems.length || !screens.length ? 1 : 0)
