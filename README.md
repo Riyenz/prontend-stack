@@ -67,14 +67,14 @@ size of the same variant. When you say final, it exports
 two PNGs at the exact size, one with the labels for you and a clean one without them, and a
 `prompt.md`. You need not wait for final: at any round, download the image on screen from the
 studio's top bar, clean or with its labels, and take its prompt from the Prompt section on the
-left, with Copy (key G) or Download prompt. The prompt says what the image is and how it looks,
-where each part sits, and how to use the PNG. It leaves out the size and aspect ratio: the line
-above it gives them, to set in the image tool. Send the clean PNG and the prompt together to an
-image model such as Gemini Image or GPT Image. For a product shot or a room, where camera and depth
-matter, a variant can be a 3D scene drawn with Three.js instead: a game-style greybox with a grey
-checker on every surface, white lights, soft shadows and ambient occlusion, building parts such as
-walls with doors and windows, columns, a recessed ceiling, stairs and counters, and a posable
-1.75 m mannequin for scale, seen through a camera with a lens in mm.
+left, with Copy (key G). The prompt says what the image is and how it looks, where each part sits,
+and how to use the PNG. It leaves out the size and aspect ratio: the line above it gives them, to
+set in the image tool. Send the clean PNG and the prompt together to an image model such as Gemini
+Image or GPT Image. For a product shot or a room, where camera and depth matter, a variant can be a
+3D scene drawn with Three.js instead: a game-style greybox with a grey checker on every surface,
+white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
+windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
+seen through a camera with a lens in mm.
 Files live in `.blockout/<image>/`, kept out of git.
 
 ```

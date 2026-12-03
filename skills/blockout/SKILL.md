@@ -111,19 +111,17 @@ same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. 
 needs no server or network and leaves notes and pins as they are.
 
 The **Prompt** section of the left panel shows the prompt for the image on screen, the one to send
-with its clean PNG. **Copy** (key G) puts it on the clipboard; **Download prompt** saves it as
-`<image>_<round>_<variant>[--<size>].prompt.txt`, next to the PNG's name. It has three plain
-paragraphs: the Style paragraph of the brief; the layout, from the regions back to front, each by
-its label with its place and size in words, and for a 3D scene the camera's lens, height and tilt
-and where the lights are; then the rules: use the PNG only for layout and camera, replace every grey
-shape with the real thing, draw no text from it, and for a 3D scene, draw no checker and read the
-mannequin as a real person. Sizes are parts of the image, such as a third of the width, never
-pixels. The prompt leaves out what the image tool sets in its own settings: the size in pixels, the
-aspect ratio and the resolution. The line above it, such as `Set in your image tool: 16:9, 1600 x
-900`, gives those for the tool's settings; Copy and Download prompt leave it out. `round.mjs`
-writes the prompt from the brief and the regions, so rebuild the round after you change the Style
-paragraph. Without a Style paragraph the prompt opens with a placeholder that asks for one, and
-`verify.mjs` warns.
+with its clean PNG. **Copy** (key G) puts it on the clipboard. It has three plain paragraphs: the
+Style paragraph of the brief; the layout, from the regions back to front, each by its label with its
+place and size in words, and for a 3D scene the camera's lens, height and tilt and where the lights
+are; then the rules: use the PNG only for layout and camera, replace every grey shape with the real
+thing, draw no text from it, and for a 3D scene, draw no checker and read the mannequin as a real
+person. Sizes are parts of the image, such as a third of the width, never pixels. The prompt leaves
+out what the image tool sets in its own settings: the size in pixels, the aspect ratio and the
+resolution. The line above it, such as `Set in your image tool: 16:9, 1600 x 900`, gives those for
+the tool's settings; Copy leaves it out. `round.mjs` writes the prompt from the brief and the
+regions, so rebuild the round after you change the Style paragraph. Without a Style paragraph the
+prompt opens with a placeholder that asks for one, and `verify.mjs` warns.
 
 ### Ratio notes
 
