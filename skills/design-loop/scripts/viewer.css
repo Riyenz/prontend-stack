@@ -41,6 +41,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .brand-mark { width: 20px; height: 20px; }
 .brand-dot { fill: var(--accent); }
 .brand-name { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+/* Which skill made the round: a quiet label, not a status. */
+.mode-badge { padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-3); font-size: 13px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
 .screen-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumb-sep { color: var(--text-3); }
 .round-name { color: var(--text-2); white-space: nowrap; }
@@ -52,8 +54,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 #round-trigger[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
 #round-trigger .caret { width: 14px; height: 14px; }
 #round-current { color: var(--text); }
-.round-menu { position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; display: flex; flex-direction: column; gap: 2px; width: 320px; max-height: min(420px, 70vh); padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px rgba(var(--shadow), 0.16); }
-.round-menu[hidden] { display: none; }
+.round-menu, .ratio-menu { position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; display: flex; flex-direction: column; gap: 2px; width: 320px; max-height: min(420px, 70vh); padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px rgba(var(--shadow), 0.16); }
+.round-menu[hidden], .ratio-menu[hidden] { display: none; }
 .round-row { display: flex; flex: none; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .round-row:hover { background: var(--chrome-2); }
 .round-row[aria-pressed="true"] { background: var(--chrome-3); }
@@ -68,6 +70,24 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .segmented button[aria-pressed="true"] { background: var(--selected); color: var(--selected-text); }
 .segmented button[aria-pressed="true"] kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
 .size { min-width: 9ch; }
+
+/* A blockout's size in the top bar opens the ratios it can take; one shows as a frame over the image. */
+.ratio-switcher { position: relative; flex: none; }
+.ratio-trigger { gap: 4px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ratio-trigger .caret { width: 14px; height: 14px; }
+#ratio-trigger[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+.ratio-menu { left: 50%; width: 300px; transform: translateX(-50%); }
+.ratio-list { display: flex; flex-direction: column; gap: 2px; }
+.ratio-row { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.ratio-row:hover { background: var(--chrome-2); }
+.ratio-row[aria-pressed="true"] { background: var(--chrome-3); font-weight: 650; }
+.ratio-shape { justify-self: center; border: 1.5px solid currentColor; border-radius: 2px; color: var(--text-3); }
+.ratio-row .detail { justify-self: end; }
+.ratio-custom { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--text-3); }
+.ratio-custom-name { flex: 1; color: var(--text); }
+.ratio-custom input { width: 62px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--chrome-2); color: var(--text); font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; }
+.ratio-custom input:focus { outline: none; border-color: var(--accent); }
+.ratio-custom .button { height: 28px; padding: 0 10px; }
 
 /* Tools and the main action. */
 .tool, .send, .icon-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); white-space: nowrap; cursor: pointer; }
@@ -121,7 +141,9 @@ body:not([data-screens="true"]) .screens-control { display: none; }
 
 .stage { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; padding: 24px; }
 body[data-zoom="actual"] .stage { overflow: auto; }
-.device-wrap { position: relative; flex: none; margin: auto; }
+/* Its side and bottom borders stay transparent: room for a ratio frame wider than the image and the
+   actions under it, which fit() sizes. */
+.device-wrap { position: relative; flex: none; margin: auto; border: 0 solid transparent; }
 .device { overflow: hidden; background: #fff; }
 .device iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
 body:not([data-ready="true"]) .device-wrap::after { content: 'Loading the screen'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #6b6b73; font-size: 13px; }
@@ -163,6 +185,19 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .hover-label { position: absolute; bottom: 100%; left: -2px; padding: 3px 6px; border-radius: 4px 4px 0 0; background: var(--accent); color: var(--on-accent); font: 600 11px/1.2 var(--font); white-space: nowrap; }
 .hover-box[data-label-inside="true"] .hover-label { top: 0; bottom: auto; left: 0; border-radius: 0 0 4px 0; }
 .pin[hidden], .pin-box[hidden], .hover-box[hidden] { display: none; }
+
+/* A ratio picked in the top bar: a dashed frame of the new shape, as tall as the image and centred on
+   it. A narrower frame darkens what it would cut; a wider one hatches the space it would add. */
+.reframe { position: absolute; inset: 0; pointer-events: none; }
+.reframe[hidden] { display: none; }
+.reframe-frame { position: absolute; top: 0; height: 100%; border: 2px dashed var(--text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+.reframe-shade { position: absolute; top: 0; height: 100%; }
+.reframe[data-change="cut"] .reframe-shade { background: rgba(var(--shadow), 0.5); }
+.reframe[data-change="add"] .reframe-shade { background: repeating-linear-gradient(135deg, rgba(var(--shadow), 0.14) 0 2px, transparent 2px 9px), rgba(255, 255, 255, 0.55); }
+.reframe-label { position: absolute; bottom: 100%; left: -2px; padding: 3px 6px; border-radius: 4px 4px 0 0; background: var(--text); color: var(--chrome); font: 600 11px/1.2 var(--font); white-space: nowrap; }
+.reframe-actions { position: absolute; top: calc(100% + 12px); left: 50%; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); white-space: nowrap; pointer-events: auto; }
+.reframe-actions .button:disabled { opacity: 0.5; cursor: default; }
+.reframe-keys { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 12px; }
 
 /* Notes list, in the panel. */
 .notes-hint { margin: 0; padding: 0 8px; color: var(--text-3); font-size: 12px; line-height: 1.45; }

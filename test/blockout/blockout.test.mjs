@@ -65,7 +65,10 @@ async function saveNote(text) {
 assert.equal(await view(), 'A-stack--1080x1350 image')
 assert.equal(await page.locator('#devices').isVisible(), false, 'a blockout has no device switch')
 assert.deepEqual(await frameSize(), [1080, 1350])
-assert.match(await page.locator('#size').textContent(), /^1080 × 1350 · \d+%$/)
+assert.match(await page.locator('#ratio-size').textContent(), /^1080 × 1350 · \d+%$/)
+assert.equal(await page.locator('#size').isVisible(), false, 'the size readout is the ratio control')
+assert.equal(await page.locator('#mode-badge').textContent(), 'Blockout')
+assert.equal(await page.locator('#mode-badge').getAttribute('title'), 'Blockout: a grey-box reference for an image model')
 await page.keyboard.press('p')
 assert.equal(await view(), 'A-stack--1080x1350 image', 'P switches to no phone')
 await page.keyboard.press('ArrowDown')
@@ -234,6 +237,134 @@ await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false, si
 await downloads.close()
 assert.deepEqual(errors, [], 'no page errors')
 console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G) and Download prompt (${basename(promptFile)}) give the text export.mjs writes to prompt.md\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
+
+// Ratio: an image with a 16:9 and a 9:16 screen passes verify, each with its own size line; the
+// size in the top bar opens the ratios, a picked one shows as a frame over the image, and Change or
+// Add leaves a note with the new ratio and its size.
+const heroDir = join(repo, '.blockout/hero')
+cpSync(join(here, 'ratio'), join(heroDir, 'round-1'), { recursive: true })
+writeFileSync(join(heroDir, 'brief.md'), 'Output: 1600x900\n\nStyle: A bright photo of a barista handing over a cup.\n')
+assert.equal(run('round.mjs', '.blockout/hero/round-1').code, 0)
+const heroVerified = run('verify.mjs', '.blockout/hero/round-1')
+assert.equal(heroVerified.code, 0, heroVerified.out)
+assert.match(heroVerified.out, /screens: 2 {2}regions: 6 {2}problems: 0/)
+assert.deepEqual(pngSize(join(heroDir, 'round-1-shots/A-hero--9x16.png')), [900, 1600])
+const sizeFaults = {
+  'ratio-name': ['A-hero--9x16.svg', 'A-hero.svg', 'A-hero--9x16: the file name says 9:16, but the viewBox is 1600x900'],
+  'unnamed': ['A-hero.svg', 'A-hero--9x16.svg', 'A-hero: the viewBox is 900x1600, but brief.md states Output 1600x900'],
+}
+for (const [name, [file, source, expected]] of Object.entries(sizeFaults)) {
+  mkdirSync(join(heroDir, name), { recursive: true })
+  cpSync(join(here, 'ratio', source), join(heroDir, name, file))
+  assert.equal(run('round.mjs', `.blockout/hero/${name}`).code, 0)
+  const result = run('verify.mjs', `.blockout/hero/${name}`)
+  assert.equal(result.code, 1, `verify passed size fault "${name}":\n${result.out}`)
+  assert.ok(result.out.includes(expected), `size fault "${name}": expected "${expected}" in:\n${result.out}`)
+}
+console.log('ok  a variant with a 16:9 and a 9:16 screen passes verify; a ratio in a file name must match the viewBox, and a size off the Output line needs one')
+
+const ratios = await launchChromium()
+const hero = await (await ratios.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
+hero.on('pageerror', error => errors.push(error.message))
+await hero.goto(pathToFileURL(join(heroDir, 'round-1.html')).href)
+await hero.waitForSelector('body[data-ready="true"]')
+assert.equal(await hero.locator('#prompt-settings').textContent(), 'Set in your image tool: 16:9, 1600 x 900')
+await hero.keyboard.press('ArrowDown')
+assert.equal(await hero.evaluate(() => document.body.dataset.variant), 'A-hero--9x16')
+assert.equal(await hero.locator('#prompt-settings').textContent(), 'Set in your image tool: 9:16, 900 x 1600', 'each screen shows its own size for the image tool')
+await hero.keyboard.press('ArrowUp')
+const rowNames = () => hero.locator('.ratio-row .ratio-name').allTextContents()
+const marked = () => hero.locator('.ratio-row[aria-pressed="true"] .ratio-name').allTextContents()
+await hero.click('#ratio-trigger')
+assert.deepEqual(await rowNames(), ['1:1', '4:5', '3:4', '2:3', '9:16', '16:9', '3:2', '4:3', '21:9'])
+assert.equal(await hero.locator('#ratio-custom').isVisible(), true, 'the menu ends with Custom')
+assert.deepEqual(await marked(), ['16:9'], 'the image\'s own ratio is marked')
+assert.equal(await hero.locator('.ratio-row', { hasText: '9:16' }).locator('.detail').textContent(), '900 × 1600', 'a ratio keeps the long side')
+
+// The frame, as fractions of the image's width from its left edge: [left, right] of the frame and
+// of each shade, and what the shades mean.
+async function reframed() {
+  const image = await hero.locator('#screen').boundingBox()
+  const span = async (selector) => {
+    const box = await hero.locator(selector).boundingBox()
+    return [box.x - image.x, box.x + box.width - image.x].map(value => Math.round(value / image.width * 1000) / 1000)
+  }
+  const frame = await hero.locator('#reframe-frame').boundingBox()
+  return {
+    change: await hero.evaluate(() => document.getElementById('reframe').dataset.change),
+    frame: await span('#reframe-frame'),
+    shades: [await span('#reframe-start'), await span('#reframe-end')],
+    tall: Math.abs(frame.height - image.height) < 1 && Math.abs(frame.y - image.y) < 1,
+    image: await hero.evaluate(() => [document.getElementById('screen').offsetWidth, document.getElementById('screen').offsetHeight, document.body.dataset.variant]),
+  }
+}
+const pick = async (ratio) => {
+  if (await hero.locator('#ratio-menu').isHidden()) await hero.click('#ratio-trigger')
+  await hero.locator('.ratio-row', { hasText: ratio }).first().click()
+}
+const frameShown = () => hero.locator('#reframe').isVisible()
+await hero.locator('.ratio-row', { hasText: '9:16' }).click()
+const narrow = await reframed()
+// 9:16 at the image's height is 506.25 of its 1600 pixels: 0.316 of the width, centred.
+assert.deepEqual(narrow, { change: 'cut', frame: [0.342, 0.658], shades: [[0, 0.342], [0.658, 1]], tall: true, image: [1600, 900, 'A-hero'] }, 'a narrower ratio shades the sides it cuts, inside the image')
+assert.equal(await hero.locator('#reframe-label').textContent(), '9:16, 900 × 1600: the dark sides are cut')
+if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-narrow.png') })
+await pick('21:9')
+const wide = await reframed()
+// 21:9 at the image's height is 2100 pixels: a quarter of 1600 more, an eighth on each side.
+assert.deepEqual(wide, { change: 'add', frame: [-0.156, 1.156], shades: [[-0.156, 0], [1, 1.156]], tall: true, image: [1600, 900, 'A-hero'] }, 'a wider ratio shades the space it adds, outside the image')
+const stageBox = await hero.locator('#stage').boundingBox()
+const wideBox = await hero.locator('#reframe-frame').boundingBox()
+const actionsBox = await hero.locator('.reframe-actions').boundingBox()
+assert.ok(wideBox.x >= stageBox.x && wideBox.x + wideBox.width <= stageBox.x + stageBox.width && actionsBox.y >= wideBox.y + wideBox.height && actionsBox.y + actionsBox.height <= stageBox.y + stageBox.height, 'the wider frame and its actions fit on the stage')
+if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-wide.png') })
+await hero.keyboard.press('Escape')
+assert.equal(await frameShown(), false, 'Esc takes the frame away')
+await pick('9:16')
+await pick('16:9')
+assert.equal(await frameShown(), false, 'the image\'s own ratio takes the frame away')
+
+const heroNotes = () => hero.locator('#notes-list .note-row .note-text').allTextContents()
+await pick('9:16')
+assert.equal(await hero.locator('#reframe-add').isDisabled(), true, 'A-hero has a 9x16 screen already')
+assert.equal(await hero.locator('#reframe-add').textContent(), 'A-hero has 9:16 already')
+await hero.click('#reframe-change')
+assert.equal(await frameShown(), false, 'a note takes the frame away')
+await pick('1:1')
+assert.equal(await hero.locator('#reframe-add').textContent(), 'Add 1:1 as another size')
+await hero.click('#reframe-add')
+await hero.click('#ratio-trigger')
+assert.equal(await hero.locator('#ratio-width').inputValue(), '1600', 'Custom starts at the image\'s size')
+await hero.fill('#ratio-width', '1200')
+await hero.fill('#ratio-height', '628')
+await hero.click('#ratio-custom button[type="submit"]')
+assert.equal(await hero.locator('#reframe-label').textContent(), '1.91:1, 1200 × 628: the hatched sides are added', 'Custom keeps the pixels typed')
+await hero.click('#reframe-add')
+await hero.keyboard.press('ArrowDown')
+await hero.click('#ratio-trigger')
+assert.deepEqual(await marked(), ['9:16'])
+await pick('16:9')
+assert.equal((await reframed()).change, 'add')
+await hero.click('#reframe-change')
+assert.deepEqual(await heroNotes(), [
+  'Change A-hero to 9:16, 900 × 1600, from 16:9, 1600 × 900.',
+  'Add 1:1, 1600 × 1600, to A-hero as another size, screen A-hero--1x1. Keep A-hero at 16:9, 1600 × 900.',
+  'Add 1.91:1, 1200 × 628, to A-hero as another size, screen A-hero--1200x628. Keep A-hero at 16:9, 1600 × 900.',
+  'Change A-hero, screen 9x16, to 16:9, 1600 × 900, from 9:16, 900 × 1600.',
+])
+assert.deepEqual(await hero.locator('#notes-list .note-row .note-where').allTextContents(), ['Whole image · A-hero', 'Whole image · A-hero', 'Whole image · A-hero', 'Whole image · A-hero · 9x16'])
+await hero.keyboard.press('ControlOrMeta+Enter')
+await hero.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 4 notes.'))
+const ratioMessage = await hero.evaluate(() => navigator.clipboard.readText())
+for (const part of [
+  '### Screen Default (file round-1/A-hero.*)\n\nImage, 1600 × 900:\n- Pin 1, whole image: Change A-hero to 9:16, 900 × 1600, from 16:9, 1600 × 900.\n  Ratio: change 9:16, 900 × 1600, in place of 1600 × 900.\n',
+  '  Ratio: add 1:1, 1600 × 1600, as the new screen A-hero--1x1.\n',
+  '  Ratio: add 1.91:1, 1200 × 628, as the new screen A-hero--1200x628.\n',
+  '### Screen 9x16 (file round-1/A-hero--9x16.*)\n\nImage, 900 × 1600:\n- Pin 4, whole image: Change A-hero, screen 9x16, to 16:9, 1600 × 900, from 9:16, 900 × 1600.\n  Ratio: change 16:9, 1600 × 900, in place of 900 × 1600.\n',
+]) assert.ok(ratioMessage.includes(part), `the message lacks: ${part}\n${ratioMessage}`)
+await ratios.close()
+assert.deepEqual(errors, [], 'no page errors')
+console.log(`ok  the size in the top bar lists the ratios with the current one marked; a narrower one shades what it cuts, a wider one the space it adds; Esc or the current ratio takes the frame away; Change and Add leave notes with the ratio and its size\n\n----- clipboard -----\n${ratioMessage}----- end -----\n`)
 
 await import('./scene.test.mjs')
 

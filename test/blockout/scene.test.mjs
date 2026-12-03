@@ -84,6 +84,26 @@ assert.match(deskPrompt, /^The camera has a 28 mm wide lens, 1\.5 m above the fl
 assert.ok(readFileSync(join(deskDir, 'final/prompt.md'), 'utf8').includes(`## A-desk.clean.png\n\n> Set in your image tool: 16:9, 1600 x 900\n\n${deskPrompt}\n`), 'prompt.md has the size line, then the studio\'s prompt')
 console.log(`ok  3D desk prompt: camera, light, every object and the 3D rules, no size, as export.mjs writes it\n\n----- prompt -----\n${deskPrompt}\n----- end -----\n`)
 
+// A ratio change on a 3D variant: the same scene with only its size at 9:16, as a screen of its own.
+// The camera keeps its place, aim and lens, so the frame narrows round the same centre: each thing
+// sits as many pixels from the middle as at 16:9. verify takes the size from the scene, not the
+// Output line.
+const lensCamera = { position: [1.4, 1.5, 1.6], lookAt: [0, 0.8, 0], lens: 35 }
+const deskScene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
+build('tall', { 'A-desk.scene.json': { ...deskScene, camera: lensCamera }, 'A-desk--9x16.scene.json': { from: 'A-desk.scene.json', size: [900, 1600] } })
+const tallVerified = run('verify.mjs', '.blockout/tall/round-1')
+assert.equal(tallVerified.code, 0, tallVerified.out)
+assert.match(tallVerified.out, /screens: 2 {2}regions: \d+ {2}problems: 0/)
+assert.match(readFileSync(built('tall', 'A-desk--9x16'), 'utf8'), /viewBox="0 0 900 1600"/)
+assert.deepEqual(pngSize(join(repo, '.blockout/tall/round-1-shots/A-desk--9x16.png')), [900, 1600])
+const fromMiddle = (box, [width, height]) => [(box[0] + box[2]) / 2 - width / 2, (box[1] + box[3]) / 2 - height / 2]
+const [wideLaptop, tallLaptop] = [['A-desk', [1600, 900]], ['A-desk--9x16', [900, 1600]]].map(([label, frame]) => fromMiddle(regionBoxes(built('tall', label)).laptop, frame))
+assert.ok(wideLaptop.every((value, axis) => Math.abs(value - tallLaptop[axis]) <= 2), `the laptop sits as far from the middle at 9:16 (${tallLaptop}) as at 16:9 (${wideLaptop})`)
+const laptopAt = project(lensCamera, [0, 0.89, -0.1], [900, 1600])
+const tallBox = regionBoxes(built('tall', 'A-desk--9x16')).laptop
+assert.ok(laptopAt[0] > tallBox[0] && laptopAt[0] < tallBox[2] && laptopAt[1] > tallBox[1] && laptopAt[1] < tallBox[3], `the 35 mm camera puts the laptop at ${laptopAt.map(Math.round)}, inside its box ${tallBox}`)
+console.log(`ok  3D at 9:16: 900 x 1600 from the same camera, the laptop ${tallLaptop.map(Math.round)} px from the middle as at 16:9; verify takes the size from the scene`)
+
 // Faults: colour anywhere, an unknown shape, field, pose or joint, and an opening off its wall.
 const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))
 const add = object => ({ ...scene, objects: [...scene.objects, object] })

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { readStyle, toolSettingIn } from './prompt.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { readOutputSizes, readRound, sizeInName, variantOf } from './screens.mjs'
+import { hasRatio, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -55,9 +55,14 @@ for (const screen of screens) {
   shots.push(path)
   const viewBox = result.attributes?.viewBox?.trim().split(/[\s,]+/).map(Number) ?? []
   if (viewBox[0] !== 0 || viewBox[1] !== 0) say(`the viewBox starts at ${viewBox[0]} ${viewBox[1]}; start it at 0 0`)
-  if (outputs.length && !outputs.some(size => sizeText(size) === sizeText(screen.size))) say(`the viewBox is ${sizeText(screen.size)}, but brief.md states Output ${outputs.map(sizeText).join(', ')}`)
-  const named = sizeInName(screen.label)
-  if (named && sizeText(named) !== sizeText(screen.size)) say(`the file name says ${sizeText(named)}, but the viewBox is ${sizeText(screen.size)}`)
+  // A screen may take a size the Output line does not list when its file name gives the size or
+  // ratio, as a ratio note from the studio makes it, or when it is a 3D scene, whose "size" gives it.
+  const named = shapeInName(screen.label)
+  if (outputs.length && !named && screen.kind !== 'scene' && !outputs.some(size => sizeText(size) === sizeText(screen.size))) {
+    say(`the viewBox is ${sizeText(screen.size)}, but brief.md states Output ${outputs.map(sizeText).join(', ')}. A screen of another size gives it in its file name, as ${variantOf(screen.label)}--${sizeText(screen.size)}`)
+  }
+  if (named?.size && sizeText(named.size) !== sizeText(screen.size)) say(`the file name says ${sizeText(named.size)}, but the viewBox is ${sizeText(screen.size)}`)
+  if (named?.ratio && !hasRatio(screen.size, named.ratio)) say(`the file name says ${named.ratio.join(':')}, but the viewBox is ${sizeText(screen.size)}`)
   for (const side of ['width', 'height']) {
     const stated = result.attributes?.[side]
     const expected = screen.size[side === 'width' ? 0 : 1]

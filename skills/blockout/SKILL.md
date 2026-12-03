@@ -16,8 +16,9 @@ shows each image at its own size, fitted to the window, with no Desktop/Tablet/P
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
 actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `s` download the
-clean PNG, `g` copy its prompt, `?` all keys. The
-user keeps one tab open for the whole loop: it moves to each new round by itself.
+clean PNG, `g` copy its prompt, `?` all keys. The size in the top bar opens the ratios the image
+can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
+each new round by itself.
 
 ```
 1 Understand → 2 Concepts (SVG) → user picks
@@ -47,7 +48,10 @@ that ignores it all):
 Each variant is one SVG, labelled with its file name: `A-split.svg` shows as « A Split ». When the
 image comes in several sizes, each size is a screen of the variant, named by its size:
 `A-split--1080x1350.svg` and `A-split--1080x1920.svg`. Give every variant the same sizes, so a
-variant switch keeps the size. Never edit an old round; copy it forward so the user can go back.
+variant switch keeps the size. A screen of a size the Output line does not list, from a ratio note,
+gives it in its file name: by ratio, as the studio names it, `A-split--9x16.svg`, or in pixels,
+`A-split--1200x628.svg`. A 3D scene gives its size in `size`. Never edit an old round; copy it
+forward so the user can go back.
 
 ## 1. Understand
 
@@ -55,7 +59,9 @@ Find out, from the user or the repo, and write in `brief.md`:
 
 - What the image is for and where it runs: a feed post, a story, a poster, a landing page hero.
 - The size, as one line that `verify.mjs` reads: `Output: 1080x1350`, or every size on the one line:
-  `Output: 1080x1350, 1080x1920`.
+  `Output: 1080x1350, 1080x1920`. It holds the sizes the image starts with. A variant or screen
+  that a ratio note gives another size keeps the line as it is: its file name or its scene gives
+  the size, and `verify.mjs` accepts it.
 - The subject: who or what is in it, and the one thing a viewer must get from it.
 - The text it carries, and whether the image model draws it or it is set later in a design tool.
   Image models misspell, so text set later is safer; then the blockout keeps clear space for it.
@@ -118,6 +124,34 @@ aspect ratio and the resolution. The line above it, such as `Set in your image t
 writes the prompt from the brief and the regions, so rebuild the round after you change the Style
 paragraph. Without a Style paragraph the prompt opens with a placeholder that asks for one, and
 `verify.mjs` warns.
+
+### Ratio notes
+
+The size in the studio's top bar, such as `1600 × 900 · 67%`, opens a menu of ratios: 1:1, 4:5,
+3:4, 2:3, 9:16, 16:9, 3:2, 4:3, 21:9, and Custom in pixels, with the image's own marked. A ratio
+shows at once as a dashed frame over the image, as tall as the image: a narrower ratio darkens the
+sides it would cut, a wider one hatches the space it would add. The image stays as it is. Under the
+frame, **Change this image to 9:16** or **Add 9:16 as another size** leaves a whole-image note,
+sent with the other notes. A ratio keeps the image's long side, so 1600 x 900 at 9:16 is 900 x
+1600; Custom keeps the pixels typed. The note has a `Ratio:` line, and makes a new round like any
+note:
+
+- `Ratio: change 9:16, 900 × 1600, in place of 1600 × 900` gives that screen the new size. Name an
+  SVG by the ratio, or by the pixels for Custom: `A-split--9x16.svg` or `A-split--1200x628.svg`
+  takes the place of `A-split.svg`. A 3D scene keeps its file name and changes its `size`.
+- `Ratio: add 9:16, 900 × 1600, as the new screen A-split--9x16` keeps that screen and adds a
+  screen of that name to the variant, so one variant holds 16:9 and 9:16. For a 3D scene it is
+  `A-split--9x16.scene.json` with the variant's own fields and the new `size`: for a variant
+  `{ "from": "hall.json", "camera": "wide" }`, `{ "from": "hall.json", "camera": "wide", "size":
+  [900, 1600] }`.
+
+An SVG at a new ratio is composed again, never stretched or squeezed: move and resize the regions
+for the new frame, and keep the hierarchy, so the biggest thing stays biggest and the eye goes to
+the same place first. A tall frame stacks what a wide one sets side by side. A 3D scene changes
+`size` only and keeps the camera's position, look-at point and lens, so the frame widens or
+narrows round the same centre. When the new frame would cut the subject, say so in the reply and
+offer a camera move; never move the camera silently. `round.mjs` warns about an object the camera
+no longer sees. The Prompt section's size line follows each screen's own size.
 
 ## 4. Final
 
@@ -288,8 +322,9 @@ open .blockout/<image>/concepts.html     # first build of the image only
 
 `round.mjs` packs every SVG of the round into the studio, prints one line and exits. `verify.mjs`
 opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then drives the
-studio and pins every region. It exits 1 on each problem it prints: a size that differs from the
-Output line, a region with no id or no label, a region no pin can reach, a colour, an image, a
+studio and pins every region. It exits 1 on each problem it prints: a size the Output line does
+not list, unless the file name gives it or it is a 3D scene; a file name whose size or ratio
+differs from its viewBox; a region with no id or no label, a region no pin can reach, a colour, an image, a
 network request. Fix every problem, and every `layout:`, `copy:` and `prompt:` line, before the
 user sees the round. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
 looks at the studio.
