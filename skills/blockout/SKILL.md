@@ -88,6 +88,12 @@ applies its [studio notes](../design-loop/SKILL.md#studio-notes): copy the round
 the variant and size it names, log one line per note in `brief.md`, build and check, and give the
 change per pin in the reply.
 
+The user can also take any image out of the studio: **Download** at the right of the top bar (key
+S) saves the variant and size on screen as a PNG at its exact output size without labels, the
+same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. The files are named
+`<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png` for the labelled one. It
+needs no server or network and leaves notes and pins as they are.
+
 ## 4. Final
 
 The final round holds one variant. Export it:

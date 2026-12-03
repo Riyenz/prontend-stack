@@ -349,6 +349,58 @@ function showToast(text) {
   toastTimer = setTimeout(function hideToast() { toast.hidden = true; }, 4000);
 }
 
+// A blockout's file name for the image on screen: <image>_<round>_<variant>[--<screen>].png, and
+// _labels before .png for the one with its labels.
+function downloadName(withLabels) {
+  return [FOLDER.split('/').pop(), ROUND, currentLabel()].join('_') + (withLabels ? '_labels' : '') + '.png';
+}
+
+// Saves the blockout image on screen as a PNG at its exact size: clean, as export.mjs makes it for
+// the image model, or with its labels. A copy of the screen's SVG is drawn onto a canvas, so it works
+// from the file with no server, and pins, notes and the selection stay as they are.
+async function downloadImage(withLabels) {
+  const buttons = document.querySelectorAll('#download button');
+  const svg = frame.contentDocument?.querySelector('body > svg');
+  if (!CANVAS || !svg || buttons[0].disabled) return;
+  for (const button of buttons) button.disabled = true;
+  const name = downloadName(withLabels);
+  try {
+    const [width, height] = viewSize();
+    const copy = svg.cloneNode(true);
+    copy.setAttribute('width', String(width));
+    copy.setAttribute('height', String(height));
+    if (!withLabels) {
+      const hide = copy.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
+      hide.textContent = 'text { display: none !important; }';
+      copy.append(hide);
+    }
+    const image = new Image();
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const draw = canvas.getContext('2d');
+    draw.fillStyle = '#ffffff';
+    draw.fillRect(0, 0, width, height);
+    draw.drawImage(image, 0, 0, width, height);
+    const blob = await new Promise(function toPng(done) { canvas.toBlob(done, 'image/png'); });
+    if (!blob) throw new Error('the browser made no PNG');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(function revoke() { URL.revokeObjectURL(link.href); }, 60000);
+    showToast('Downloaded ' + name);
+  }
+  catch (error) {
+    showToast('Could not download ' + name + ': ' + (error?.message || error));
+  }
+  finally {
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
 function loadNotes() {
   try {
     const saved = JSON.parse(localStorage.getItem(NOTES_KEY));
@@ -912,6 +964,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
+  if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
@@ -1109,6 +1162,8 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
 zoomButton.addEventListener('click', toggleZoom);
+document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
+document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });

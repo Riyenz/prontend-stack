@@ -4,10 +4,10 @@
 // Run: node test/blockout/blockout.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { checkClean, here, pngSize, repo, run, shotsDir } from './helpers.mjs'
+import { checkClean, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, repo, run, shotsDir } from './helpers.mjs'
 
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, 'round-1'), join(imageDir, 'round-1'), { recursive: true })
@@ -170,6 +170,35 @@ for (const part of [
   '- phone, labelled "phone, front on": centre; 37% wide, 59% high, from 31% across and 30% down.',
 ]) assert.ok(layout.includes(part), `layout.md lacks: ${part}\n${layout}`)
 console.log(`ok  export.mjs: labelled and clean PNGs at their exact sizes; the clean ones lose only the label pixels (${cleanPixels.join(', ')}) and match a render with the labels taken out\n\n----- layout.md -----\n${layout}----- end -----\n`)
+
+// Download in the studio: the image on screen as a PNG at its exact size, clean as export.mjs makes
+// it, or with its labels, named for the image, round and screen. Notes, the view and annotate mode
+// stay as they were.
+const downloads = await launchChromium()
+const studio = await (await downloads.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+studio.on('pageerror', error => errors.push(error.message))
+await studio.goto(`${pathToFileURL(join(imageDir, 'round-1.html')).href}#v=2&s=2`)
+await studio.waitForSelector('body[data-ready="true"]')
+assert.equal(await studio.evaluate(() => document.body.dataset.variant), 'B-split--1080x1920')
+await studio.keyboard.press('?')
+assert.equal(await studio.locator('#help dd', { hasText: 'Download the image on screen' }).isVisible(), true, '? lists the download keys')
+await studio.keyboard.press('Escape')
+await studio.keyboard.press('c')
+const before = await studio.evaluate(() => [location.hash, document.getElementById('notes-list').textContent, document.body.dataset.annotate])
+assert.equal(await studio.locator('#download-clean').isVisible(), true, 'a blockout round has a Download button')
+const cleanDownload = await download(studio, () => studio.click('#download-clean'))
+const labelledDownload = await download(studio, () => studio.keyboard.press('Shift+S'))
+assert.deepEqual([basename(cleanDownload), basename(labelledDownload)], ['post_round-1_B-split--1080x1920.png', 'post_round-1_B-split--1080x1920_labels.png'])
+assert.deepEqual(pngSize(cleanDownload), [1080, 1920])
+await checkClean(join(imageDir, 'round-1/B-split--1080x1920.svg'), labelledDownload, cleanDownload, { tolerance: DRAWN_TOLERANCE })
+const sameAsExport = [
+  await checkSameImage(labelledDownload, join(imageDir, 'final/B-split--1080x1920.png')),
+  await checkSameImage(cleanDownload, join(imageDir, 'final/B-split--1080x1920.clean.png')),
+]
+assert.deepEqual(await studio.evaluate(() => [location.hash, document.getElementById('notes-list').textContent, document.body.dataset.annotate]), before, 'a download leaves the view, the notes and annotate mode as they were')
+await downloads.close()
+assert.deepEqual(errors, [], 'no page errors')
+console.log(`ok  Download in the studio: the image on screen at its exact size, clean (key S) or with its labels (Shift+S), as export.mjs makes them but for ${sameAsExport.map(({ count, most }) => `${count} edge pixels within ${most} grey levels`).join(' and ')}`)
 
 await import('./scene.test.mjs')
 

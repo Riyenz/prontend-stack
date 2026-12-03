@@ -131,6 +131,8 @@ body[data-device="phone"] .device { border-radius: 28px; box-shadow: 0 0 0 10px 
 /* A blockout is one fixed-size image: no device switch, a plain sheet at the image's own size. */
 body[data-device="image"] .device { box-shadow: 0 0 0 1px rgba(var(--shadow), 0.14), 0 8px 24px rgba(var(--shadow), 0.12); }
 body[data-canvas="true"] #devices, body[data-canvas="true"] .device-only { display: none; }
+body:not([data-canvas="true"]) .canvas-only { display: none; }
+.download button:disabled { cursor: progress; }
 
 /* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
    selects; each note outlines its element and carries a numbered pin on its corner. */

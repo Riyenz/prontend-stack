@@ -4,10 +4,10 @@
 // Run on its own: node test/blockout/scene.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { checkClean, here, pngSize, project, readRender, regionBoxes, repo, run, shotsDir } from './helpers.mjs'
+import { checkClean, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, project, readRender, regionBoxes, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
 
 const errors = []
 const browser = await launchChromium()
@@ -55,13 +55,28 @@ await page.mouse.click(...laptop)
 await page.locator('#note-text').waitFor()
 assert.equal(await page.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"')
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-scene.png') })
+// Download from the studio while the note on #laptop is open: the PNGs export.mjs makes of the SVG
+// the studio shows, and the note stays open on #laptop.
+const deskClean = await download(page, () => page.click('#download-clean'))
+const deskLabelled = await download(page, () => page.click('#download-labels'))
+assert.deepEqual([basename(deskClean), basename(deskLabelled)], ['desk_round-1_A-desk.png', 'desk_round-1_A-desk_labels.png'])
+assert.deepEqual(pngSize(deskClean), [1600, 900])
+// verify.mjs drew the scene again after round.mjs, so the SVG to compare with is the studio's own.
+const shownSvg = join(repo, 'shown', 'A-desk.svg')
+mkdirSync(join(repo, 'shown'), { recursive: true })
+writeFileSync(shownSvg, await page.evaluate(() => new XMLSerializer().serializeToString(document.getElementById('screen').contentDocument.querySelector('body > svg'))))
+const deskRender = await renderLikeExport(shownSvg, [1600, 900])
+const deskSame = [await checkSameImage(deskLabelled, deskRender.png), await checkSameImage(deskClean, deskRender.clean)]
+await checkClean(shownSvg, deskLabelled, deskClean, { tolerance: DRAWN_TOLERANCE })
+assert.equal(await page.locator('#note-text').isVisible(), true, 'the note stays open')
+assert.equal(await page.locator('#note-target').textContent(), '#laptop, labelled "laptop, open, screen to camera"', 'and on #laptop')
 const deskExported = run('export.mjs', '.blockout/desk/round-1')
 assert.equal(deskExported.code, 0, deskExported.out)
 assert.deepEqual(pngSize(join(deskDir, 'final/A-desk.png')), [1600, 900])
 await checkClean(built('desk', 'A-desk'), join(deskDir, 'final/A-desk.png'), join(deskDir, 'final/A-desk.clean.png'))
 const deskLayout = readFileSync(join(deskDir, 'final/layout.md'), 'utf8')
 assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && deskLayout.indexOf('- desk,') < deskLayout.indexOf('- mug,'), `scene regions run back to front:\n${deskLayout}`)
-console.log('ok  3D desk: grey, a pin on #laptop, exported with a clean PNG')
+console.log(`ok  3D desk: grey, a pin on #laptop, exported with a clean PNG, and downloaded from the studio as both, as export.mjs draws them but for ${deskSame.map(({ count, most }) => `${count} pixels within ${most} grey levels`).join(' and ')}`)
 
 // Faults: colour anywhere, an unknown shape, field, pose or joint, and an opening off its wall.
 const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))

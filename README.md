@@ -59,7 +59,8 @@ tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rou
 Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
 that part of the image; a pin on empty space names the whole image. When you say final, it exports
 two PNGs at the exact size, one with the labels for you and a clean one without them, and writes a
-`prompt.md`. The clean PNG and the prompt go to an image model such as Gemini Image or GPT Image
+`prompt.md`. You can also download any image on screen from the studio's top bar, clean or with
+its labels, at any round. The clean PNG and the prompt go to an image model such as Gemini Image or GPT Image
 as the layout reference and the prompt. For a product shot or a room, where camera and depth
 matter, a variant can be a 3D scene drawn with Three.js instead: a game-style greybox with a grey
 checker on every surface, white lights, soft shadows and ambient occlusion, building parts such as

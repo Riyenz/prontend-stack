@@ -36,6 +36,10 @@ __STYLE__
     <button type="button" class="tool zoom" id="zoom-button" aria-pressed="false" title="Fit or actual size, key Z"><span id="zoom-label">Fit</span><kbd>Z</kbd></button>
   </div>
   <div class="topbar-end">
+    <div class="segmented download canvas-only" id="download" role="group" aria-label="Download the image">
+      <button type="button" id="download-clean" title="Download this image as a PNG at its exact size, without labels, for the image model. Key S"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span><kbd>S</kbd></button>
+      <button type="button" id="download-labels" title="Download this image with its labels. Shift+S"><span class="label">With labels</span><kbd>⇧S</kbd></button>
+    </div>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
   </div>
 </header>
@@ -103,6 +107,8 @@ __STYLE__
       <dt><kbd>C</kbd></dt><dd>Annotate: click a component or container to note it, or the space round the screen to note the whole screen</dd>
       <dt><kbd>Shift</kbd><kbd>C</kbd></dt><dd>Show or hide notes on the screen</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
+      <dt class="canvas-only"><kbd>S</kbd></dt><dd class="canvas-only">Download the image on screen as a PNG at its exact size, without labels: the image for the image model</dd>
+      <dt class="canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="canvas-only">Download it with its labels</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>

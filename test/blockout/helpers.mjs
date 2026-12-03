@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { renderSvg } from '../../skills/blockout/scripts/render.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 
 export const here = fileURLToPath(new URL('.', import.meta.url))
@@ -26,8 +27,10 @@ export const pngSize = (file) => {
 }
 
 // The clean PNG is the labelled PNG without its labels: it matches a render of the SVG with every
-// <text> taken out of the source, and differs from the labelled PNG only round the labels.
-export async function checkClean(svgFile, labelledPng, cleanPng) {
+// <text> taken out of the source, and differs from the labelled PNG only round the labels. tolerance
+// is how many grey levels a pixel may differ from that render by, for a PNG drawn on a canvas, which
+// smooths curved edges a little differently from a page.
+export async function checkClean(svgFile, labelledPng, cleanPng, { tolerance = 0 } = {}) {
   const [width, height] = pngSize(labelledPng)
   assert.deepEqual(pngSize(cleanPng), [width, height], `${cleanPng} is not ${width} x ${height}`)
   const browser = await launchChromium()
@@ -43,7 +46,7 @@ export async function checkClean(svgFile, labelledPng, cleanPng) {
   const reference = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`
   const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
   await page.goto('about:blank')
-  const compared = await page.evaluate(async ({ sources, boxes }) => {
+  const compared = await page.evaluate(async ({ sources, boxes, tolerance }) => {
     const read = async (source) => {
       const image = new Image()
       image.src = source
@@ -53,20 +56,80 @@ export async function checkClean(svgFile, labelledPng, cleanPng) {
       return draw.getImageData(0, 0, image.width, image.height).data
     }
     const [labelled, clean, reference] = await Promise.all(sources.map(read))
-    const same = (a, b, index) => a[index] === b[index] && a[index + 1] === b[index + 1] && a[index + 2] === b[index + 2]
+    const same = (a, b, index, by = 0) => [0, 1, 2].every(channel => Math.abs(a[index + channel] - b[index + channel]) <= by)
     const counts = { labelPixels: 0, outsideLabels: 0, unlikeReference: 0 }
     for (let index = 0; index < labelled.length; index += 4) {
-      if (!same(clean, reference, index)) counts.unlikeReference++
+      if (!same(clean, reference, index, tolerance)) counts.unlikeReference++
       if (same(labelled, clean, index)) continue
       counts.labelPixels++
       const [x, y] = [(index / 4) % innerWidth, Math.floor(index / 4 / innerWidth)]
       if (!boxes.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom)) counts.outsideLabels++
     }
     return counts
-  }, { sources: [dataUrl(labelledPng), dataUrl(cleanPng), reference], boxes })
+  }, { sources: [dataUrl(labelledPng), dataUrl(cleanPng), reference], boxes, tolerance })
   await browser.close()
   assert.ok(compared.labelPixels > 500 && compared.outsideLabels === 0 && compared.unlikeReference === 0, `${cleanPng} is not the blockout without its labels: ${JSON.stringify(compared)}`)
   return compared
+}
+
+// How two PNGs of one size differ: count, the pixels that differ at all, and most, the largest
+// difference of any pixel in grey levels.
+async function differentPixels(fileA, fileB) {
+  assert.deepEqual(pngSize(fileA), pngSize(fileB), `${fileA} and ${fileB} differ in size`)
+  const browser = await launchChromium()
+  const page = await browser.newPage()
+  const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
+  const found = await page.evaluate(async (sources) => {
+    const read = async (source) => {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const draw = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      draw.drawImage(image, 0, 0)
+      return draw.getImageData(0, 0, image.width, image.height).data
+    }
+    const [a, b] = await Promise.all(sources.map(read))
+    const found = { count: 0, most: 0 }
+    for (let index = 0; index < a.length; index += 4) {
+      const by = Math.max(...[0, 1, 2].map(channel => Math.abs(a[index + channel] - b[index + channel])))
+      if (by) found.count++
+      found.most = Math.max(found.most, by)
+    }
+    return found
+  }, [dataUrl(fileA), dataUrl(fileB)])
+  await browser.close()
+  return found
+}
+
+// The labelled and clean PNGs export.mjs would make of one SVG as it is now. Export draws a 3D scene
+// again, and two renders differ by a few grey levels, so a download is checked against its own SVG.
+export async function renderLikeExport(svgFile, size) {
+  const browser = await launchChromium()
+  const name = join(repo, 'renders', basename(svgFile, '.svg'))
+  mkdirSync(dirname(name), { recursive: true })
+  await renderSvg(browser, { size, file: svgFile, kind: 'scene' }, { png: `${name}.png`, clean: `${name}.clean.png` })
+  await browser.close()
+  return { png: `${name}.png`, clean: `${name}.clean.png` }
+}
+
+// A PNG the studio drew on a canvas matches one export.mjs rendered as a page: the same pixels but
+// for a few on curved edges, each within a few grey levels. Labels differ by a hundred or more.
+export async function checkSameImage(canvasPng, pagePng) {
+  const { count, most } = await differentPixels(canvasPng, pagePng)
+  const [width, height] = pngSize(pagePng)
+  assert.ok(most <= DRAWN_TOLERANCE && count < width * height / 1000, `${canvasPng} is not ${pagePng}: ${count} pixels differ, by up to ${most} grey levels`)
+  return { count, most }
+}
+
+// A canvas and a page smooth curved edges a little differently: up to 4 grey levels apart, measured.
+export const DRAWN_TOLERANCE = 8
+
+// Clicks or presses what downloads from the studio, and saves the download in the temp repo.
+export async function download(page, action) {
+  const [file] = await Promise.all([page.waitForEvent('download'), action()])
+  const saved = join(repo, 'downloads', file.suggestedFilename())
+  await file.saveAs(saved)
+  return saved
 }
 
 // The render a built scene SVG carries, as a data: URL.
