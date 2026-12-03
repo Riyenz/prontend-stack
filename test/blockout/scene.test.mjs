@@ -79,10 +79,10 @@ assert.ok(deskLayout.indexOf('- floor,') < deskLayout.indexOf('- desk,') && desk
 console.log(`ok  3D desk: grey, a pin on #laptop, exported with a clean PNG, and downloaded from the studio as both, as export.mjs draws them but for ${deskSame.map(({ count, most }) => `${count} pixels within ${most} grey levels`).join(' and ')}`)
 // The desk's prompt: the camera and the light, every object, the 3D rules, and the text export.mjs
 // writes to prompt.md.
-const deskPrompt = await checkPrompt(page, { layout: deskLayout, label: 'A-desk', scene: true })
-assert.match(deskPrompt, /The camera has a 28 mm wide lens, 1\.5 m above the floor, looking down\. Lights: the sun high behind the camera on the left\./)
-assert.ok(readFileSync(join(deskDir, 'final/prompt.md'), 'utf8').includes(`## A-desk.clean.png\n\n${deskPrompt}\n`), 'prompt.md has the studio\'s prompt')
-console.log(`ok  3D desk prompt: camera, light, every object and the 3D rules, as export.mjs writes it\n\n----- prompt -----\n${deskPrompt}\n----- end -----\n`)
+const deskPrompt = await checkPrompt(page, { layout: deskLayout, label: 'A-desk', scene: true, size: '16:9, 1600 x 900' })
+assert.match(deskPrompt, /^The camera has a 28 mm wide lens, 1\.5 m above the floor, looking down\. Lights: the sun high behind the camera on the left\. From back to front, with sizes as parts of the image: /m)
+assert.ok(readFileSync(join(deskDir, 'final/prompt.md'), 'utf8').includes(`## A-desk.clean.png\n\n> Set in your image tool: 16:9, 1600 x 900\n\n${deskPrompt}\n`), 'prompt.md has the size line, then the studio\'s prompt')
+console.log(`ok  3D desk prompt: camera, light, every object and the 3D rules, no size, as export.mjs writes it\n\n----- prompt -----\n${deskPrompt}\n----- end -----\n`)
 
 // Faults: colour anywhere, an unknown shape, field, pose or joint, and an opening off its wall.
 const scene = JSON.parse(readFileSync(join(here, 'scene/A-desk.scene.json'), 'utf8'))

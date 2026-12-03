@@ -5,8 +5,9 @@ const FOLDER = __FOLDER__;
 // of each image by label, as [width, height]: the studio shows each at its own size, with no device
 // switch, and notes name the region (a <g id> with a label) under a pin.
 const CANVAS = __CANVAS__;
-// null in a design-loop round. In a blockout round, the prompt for the image model by label: the
-// text to send with the clean PNG, as export.mjs writes it to final/prompt.md.
+// null in a design-loop round. In a blockout round, by label, { text, size }: the prompt to send with
+// the clean PNG, as export.mjs writes it to final/prompt.md, and the size for the image tool's own
+// settings, such as "16:9, 1600 x 900", shown above the prompt and never copied with it.
 const PROMPTS = __PROMPTS__;
 // The words that differ between the two kinds of round.
 const WORDS = CANVAS
@@ -61,6 +62,7 @@ const toast = document.getElementById('toast');
 const copyDialog = document.getElementById('copy-dialog');
 const copyText = document.getElementById('copy-text');
 const promptText = document.getElementById('prompt-text');
+const promptSize = document.getElementById('prompt-size');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
@@ -242,7 +244,10 @@ function show(groupIndex, screenIndex) {
   }
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
-  if (PROMPTS) promptText.value = currentPrompt();
+  if (PROMPTS) {
+    promptText.value = currentPrompt();
+    promptSize.textContent = PROMPTS[label]?.size ?? '';
+  }
   fit();
   renderPins();
   saveState();
@@ -411,7 +416,7 @@ function saveFile(blob, name) {
 }
 
 function currentPrompt() {
-  return PROMPTS?.[currentLabel()] ?? '';
+  return PROMPTS?.[currentLabel()]?.text ?? '';
 }
 
 // Copies the prompt for the image on screen. When the browser blocks the clipboard, the prompt is

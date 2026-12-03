@@ -5,7 +5,8 @@ import { join } from 'node:path'
 // one screen. Three plain paragraphs: what the image is and how it looks, from the Style paragraph of
 // brief.md; where each region sits, back to front, and for a 3D scene the camera and the lights; and
 // the rules for using the PNG. round.mjs packs one per screen into the studio, and export.mjs writes
-// the same text to final/prompt.md, so the two always agree.
+// the same text to final/prompt.md, so the two always agree. The prompt leaves out what the image
+// tool sets itself, the size and the ratio: those go on a line of their own, from shape.
 
 export const NO_STYLE = '(No style yet. Ask your agent to write a Style paragraph in brief.md: what the image is, its mood, light, medium and brand. Then rebuild this round.)'
 
@@ -33,12 +34,18 @@ export function readStyle(imageDir, variant) {
   return styles[variant] || styles[''] || null
 }
 
-// "1080 x 1350, 4:5", with the shape as a ratio of small numbers when it has one.
+// "4:5, 1080 x 1350": the shape as a ratio of small numbers when it has one, then the size.
 export function shape([width, height]) {
   const gcd = (a, b) => (b ? gcd(b, a % b) : a)
   const divisor = gcd(width, height)
   const ratio = width / divisor <= 32 ? `${width / divisor}:${height / divisor}` : `${(width / height).toFixed(2)}:1`
-  return `${width} x ${height}, ${ratio}`
+  return `${ratio}, ${width} x ${height}`
+}
+
+// The first thing in text, such as a Style paragraph, that the image tool sets itself: a size in
+// pixels, a ratio such as 16:9, a resolution. null when there is none.
+export function toolSettingIn(text) {
+  return /\b\d{2,5} ?[x×] ?\d{2,5}\b|\b\d{3,5} ?(?:px|pixels)\b|\baspect ratio\b|\bresolution\b|\b\d{3,4}p\b|\b[248]k\b|\b(?:[1-5]:[1-5]|16:9|9:16|16:10|10:16|21:9|9:21)\b/i.exec(text)?.[0] ?? null
 }
 
 // Where a box sits, in words: by thirds of the image, from the box's middle.
@@ -75,10 +82,9 @@ function regionLine(region, size) {
 }
 
 function layout(size, regions, scene) {
-  const frame = `The image is ${shape(size).replace(', ', ' pixels, ')}.`
-  const view = scene ? ` ${camera(scene)} ${lights(scene)}` : ''
+  const view = scene ? `${camera(scene)} ${lights(scene)} ` : ''
   const items = regions.map(region => regionLine(region, size))
-  return `${frame}${view} From back to front, with sizes as parts of the image: ${items.join('; ') || 'nothing'}.`
+  return `${view}From back to front, with sizes as parts of the image: ${items.join('; ') || 'nothing'}.`
 }
 
 function rules(scene) {

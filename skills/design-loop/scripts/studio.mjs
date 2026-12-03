@@ -8,8 +8,9 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // Packs one round into Prontend Studio: viewer.html with viewer.css and viewer.js inlined, then the
 // round's screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow
 // new builds, and an empty inbox.js. canvas is null for app screens shown at device sizes; for a
-// blockout, the size of each image by label, as [width, height]. prompts is null, or for a blockout
-// the prompt for the image model by label.
+// blockout, the size of each image by label, as [width, height]. prompts is null, or for a blockout,
+// by label, { text, size }: the prompt for the image model, and the size, such as "16:9, 1600 x 900",
+// that the studio shows above it for the image tool's own settings.
 export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null }) {
   const name = basename(designDir)
   const viewer = studioFile('viewer.html')

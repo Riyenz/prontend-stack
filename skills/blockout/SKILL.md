@@ -65,9 +65,10 @@ Find out, from the user or the repo, and write in `brief.md`:
 - The look, as one paragraph that starts `Style:` and ends at a blank line: what the image is, its
   mood, its light, its medium (photo, 3D render, flat illustration) and how it fits the brand, with
   the brand colours by name and hex, and any words the image model must draw. Plain sentences, no
-  markdown, about 60 words. It opens the prompt the studio shows for every image of the round. A
-  variant that needs a look of its own gets its own paragraph, `Style B-counter:`, named by the
-  variant's file name.
+  markdown, about 60 words. Leave out the size, ratio and resolution: the image tool sets them in
+  its own settings, and `verify.mjs` warns when the paragraph gives one. It opens the prompt the
+  studio shows for every image of the round. A variant that needs a look of its own gets its own
+  paragraph, `Style B-counter:`, named by the variant's file name.
 
 Keep it short; the user reads it. Keep the Style paragraph current: when the user's feedback is
 about the look rather than the layout, change it, and rebuild the round so the studio's prompt
@@ -110,9 +111,13 @@ paragraphs: the Style paragraph of the brief; the layout, from the regions back 
 its label with its place and size in words, and for a 3D scene the camera's lens, height and tilt
 and where the lights are; then the rules: use the PNG only for layout and camera, replace every grey
 shape with the real thing, draw no text from it, and for a 3D scene, draw no checker and read the
-mannequin as a real person. `round.mjs` writes it from the brief and the regions, so rebuild the
-round after you change the Style paragraph. Without a Style paragraph the prompt opens with a
-placeholder that asks for one, and `verify.mjs` warns.
+mannequin as a real person. Sizes are parts of the image, such as a third of the width, never
+pixels. The prompt leaves out what the image tool sets in its own settings: the size in pixels, the
+aspect ratio and the resolution. The line above it, such as `Set in your image tool: 16:9, 1600 x
+900`, gives those for the tool's settings; Copy and Download prompt leave it out. `round.mjs`
+writes the prompt from the brief and the regions, so rebuild the round after you change the Style
+paragraph. Without a Style paragraph the prompt opens with a placeholder that asks for one, and
+`verify.mjs` warns.
 
 ## 4. Final
 
@@ -126,16 +131,17 @@ For each size of the variant it writes two PNGs at the exact output size: `final
 with the labels, for the user and the brief, and `final/<variant>.clean.png` with the same grey
 shapes and layering and no labels, for the image model. It also writes `final/layout.md`: each
 region from back to front, with its label, where it sits in words, and its size and place in
-percent. And it writes `final/prompt.md`: for each size, under the clean PNG's name, the prompt the
-studio shows for it, built from the same regions. Do not write it by hand; to change it, change
+percent. And it writes `final/prompt.md`: for each size, under the clean PNG's name, a `>` line with
+the size to set in the image tool, then the prompt the studio shows for it, built from the same
+regions and without the size. Do not write it by hand; to change it, change
 the Style paragraph or the labels, and export again. A logo is better placed after generation:
 label its box `logo, placed later` and say in the Style paragraph to keep its space plain.
 
 ## Hand on
 
 The clean PNG and its prompt go to an image model together: `<variant>.clean.png` as the
-reference or input image, its section of `prompt.md` as the prompt, one size per call at the PNG's
-aspect ratio.
+reference or input image, its section of `prompt.md` without the `>` line as the prompt, one size
+per call, with the tool's aspect ratio and size set from that `>` line.
 The labelled PNG stays with the user and the brief. With the `treg` skill, search for an image
 endpoint that takes a reference image (Gemini Image, GPT Image edit), read its parameters, and
 call it. An endpoint that needs the image at a public URL means an upload: ask the user first.

@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
-import { promptFor } from './prompt.mjs'
+import { promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, screenPage, variantOf } from './screens.mjs'
 
@@ -42,12 +42,13 @@ const repoDir = basename(workRoot) === '.blockout' ? dirname(workRoot) : process
 const folder = relative(repoDir, imageDir).split(sep).join('/')
 const round = basename(roundDir)
 const canvas = Object.fromEntries(screens.map(screen => [screen.label, screen.size]))
-// Each screen's prompt for the image model, from its regions as export.mjs reads them.
+// Each screen's prompt for the image model, from its regions as export.mjs reads them, and the size
+// to set in the image tool, which the studio shows beside the prompt.
 const browser = await launchChromium()
 const prompts = {}
 for (const screen of screens) {
   const { regions } = await renderSvg(browser, screen)
-  prompts[screen.label] = promptFor(imageDir, variantOf(screen.label), screen, regions)
+  prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size) }
 }
 await browser.close()
 const { htmlFile, bytes } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts })
