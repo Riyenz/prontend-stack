@@ -12,8 +12,8 @@ variants, the screens of a variant when it has several, and the round's notes wi
 above them and Send to agent below. The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z`
-fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `?` all
-keys. A variant switch keeps the screen with the same name. The user keeps one tab open for the
+fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `l` light or
+dark studio, `?` all keys. A variant switch keeps the screen with the same name. The user keeps one tab open for the
 whole loop: it moves to each new round by itself.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click

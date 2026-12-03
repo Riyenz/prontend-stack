@@ -1,0 +1,254 @@
+// Light and dark studio. Builds a design-loop round as two round files and a blockout round in a temp
+// repo, then checks: the studio follows the system both ways, live, from the first paint; the toggle
+// (key L or its button) wins over the system, is kept for the next round file, and still toggles when
+// the page may not use storage; a switch keeps notes, pins, the variant, the zoom and an open menu;
+// the design in the frame keeps every pixel; text contrast in both modes; and no colour is written
+// outside viewer.css's light and dark sets. studio.test.mjs runs it last.
+// Run: node test/design-loop/theme.test.mjs [folder for screenshots]
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const skills = resolve(here, '../../skills')
+const viewerFile = name => readFileSync(join(skills, 'design-loop/scripts', name), 'utf8')
+const shotsDir = process.argv[2] ? resolve(process.argv[2]) : null
+if (shotsDir) mkdirSync(shotsDir, { recursive: true })
+
+const repo = mkdtempSync(join(tmpdir(), 'studio-theme-test-'))
+const build = (script, round) => execFileSync(process.execPath, [join(skills, script), round], { cwd: repo, encoding: 'utf8' })
+mkdirSync(join(repo, '.claude/skills/design-lab'), { recursive: true })
+writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({ build: `node ${JSON.stringify(join(here, 'lab/build.mjs'))} {round} {dist}` }))
+for (const round of ['round-1', 'round-2']) {
+  cpSync(join(here, 'round-1'), join(repo, '.design-lab/billing', round), { recursive: true })
+  build('design-loop/scripts/round.mjs', `.design-lab/billing/${round}`)
+}
+cpSync(join(here, '../blockout/round-1'), join(repo, '.blockout/post/round-1'), { recursive: true })
+writeFileSync(join(repo, '.blockout/post/brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nStyle: A bright, natural photo for a feed post.\n')
+build('blockout/scripts/round.mjs', '.blockout/post/round-1')
+const designRound = file => pathToFileURL(join(repo, '.design-lab/billing', file)).href
+const blockoutRound = pathToFileURL(join(repo, '.blockout/post/round-1.html')).href
+
+const browser = await launchChromium()
+const errors = []
+
+// The theme on the page and on the toggle: the mode, the button's tooltip, and which icon shows.
+const themeOf = page => page.evaluate(() => {
+  const button = document.getElementById('theme-button')
+  const shown = [...button.querySelectorAll('svg')].find(icon => getComputedStyle(icon).display !== 'none')
+  return `${document.documentElement.dataset.theme}: ${button.title}, ${shown.classList[1]}`
+})
+const LIGHT = 'light: Dark mode, key L, theme-moon'
+const DARK = 'dark: Light mode, key L, theme-sun'
+
+// live: rounds.js is read, which lists the rounds. Playwright's navigator.webdriver stops that.
+async function openStudio(url, { colorScheme = 'light', storage = true, live = false, context = null } = {}) {
+  context ??= await browser.newContext({ viewport: { width: 1600, height: 1000 }, colorScheme })
+  // The theme and the backdrop as they are when <body> first appears, before anything can paint.
+  await context.addInitScript(() => {
+    new MutationObserver(function onParse(_, observer) {
+      if (!document.body) return
+      observer.disconnect()
+      window.atFirstBody = `${document.documentElement.dataset.theme} ${getComputedStyle(document.body).backgroundColor}`
+    }).observe(document, { childList: true, subtree: true })
+  })
+  if (!storage) await context.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('This page may not use storage.', 'SecurityError') } }))
+  if (live) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
+  const page = await context.newPage()
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+  await page.goto(url)
+  await page.waitForSelector('body[data-ready="true"]')
+  return page
+}
+
+// The first paint already has the theme: the backdrop at the first <body> is the final one.
+async function paintedFromStart(page, theme) {
+  const final = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  assert.equal(await page.evaluate(() => window.atFirstBody), `${theme} ${final}`, 'the theme is set before the first paint')
+}
+
+// The design's pixels, inside the frame's rounded corners, which show the backdrop.
+async function framePixels(page) {
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const box = await page.locator('#screen').boundingBox()
+  const inset = 12
+  return page.screenshot({ clip: { x: box.x + inset, y: box.y + inset, width: Math.min(box.width, 1600 - box.x) - 2 * inset, height: Math.min(box.height, 1000 - box.y) - 2 * inset } })
+}
+
+async function shot(page, name) {
+  if (shotsDir) await page.screenshot({ path: join(shotsDir, name) })
+}
+
+// System light, then dark, live, and the other way round. Nothing reloads.
+for (const [system, other] of [['light', 'dark'], ['dark', 'light']]) {
+  const page = await openStudio(designRound('round-1.html'), { colorScheme: system })
+  await paintedFromStart(page, system)
+  assert.equal(await themeOf(page), system === 'light' ? LIGHT : DARK, `system ${system}`)
+  await page.evaluate(() => { window.sameLoad = true })
+  await page.emulateMedia({ colorScheme: other })
+  // The browser reports a system change at its next frame.
+  await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, other, { timeout: 2000 }).catch(() => {})
+  assert.equal(await themeOf(page), other === 'light' ? LIGHT : DARK, `the system turns ${other} while the studio is open`)
+  assert.equal(await page.evaluate(() => window.sameLoad), true, 'following the system does not reload')
+  await page.context().close()
+}
+console.log('ok  the studio follows the system, light or dark, from the first paint, and changes with it live')
+
+// The toggle wins over the system and keeps the page as it was: a note and its pin, the variant, the
+// zoom and the open round list.
+const page = await openStudio(designRound('round-1.html'), { live: true })
+await page.waitForSelector('body[data-live="true"]')
+await page.keyboard.press('2')
+await page.click('#screen-button')
+await page.locator('#note-text').fill('Make the total stand out.')
+await page.keyboard.press('Enter')
+await page.keyboard.press('z')
+await page.keyboard.press('r')
+const pageState = () => page.evaluate(() => ({
+  sameLoad: window.sameLoad,
+  notes: [...document.querySelectorAll('#notes-list .note-row')].map(row => row.textContent),
+  pins: document.querySelectorAll('#pins .pin').length,
+  variant: document.body.dataset.variant,
+  zoom: document.body.dataset.zoom,
+  roundMenu: !document.getElementById('round-menu').hidden,
+}))
+await page.evaluate(() => { window.sameLoad = true })
+const before = await pageState()
+assert.deepEqual([before.notes.length, before.pins, before.zoom, before.roundMenu], [1, 1, 'actual', true], JSON.stringify(before))
+await shot(page, 'design-loop-light.png')
+await page.keyboard.press('l')
+assert.equal(await themeOf(page), DARK, 'key L')
+assert.deepEqual(await pageState(), before, 'a switch by key keeps the page')
+await shot(page, 'design-loop-dark.png')
+await page.click('#theme-button')
+assert.equal(await themeOf(page), LIGHT, 'the button')
+assert.deepEqual(await pageState(), before, 'a switch by the button keeps the page, with the round list open')
+await page.keyboard.press('Escape')
+await page.keyboard.press('?')
+assert.ok((await page.locator('#help').textContent()).includes('Light or dark studio'), 'the shortcuts card lists key L')
+await page.keyboard.press('?')
+await page.keyboard.press('l')
+await page.emulateMedia({ colorScheme: 'light' })
+await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+assert.equal(await themeOf(page), DARK, 'the choice wins over the system')
+await page.goto(designRound('round-2.html'))
+await page.waitForSelector('body[data-ready="true"]')
+await paintedFromStart(page, 'dark')
+assert.equal(await themeOf(page), DARK, 'the next round file opens in the chosen mode')
+await page.context().close()
+console.log('ok  key L or the button switches; the choice wins over the system and opens the next round file in the same mode; notes, pins, variant, zoom and the open round list stay')
+
+// Storage refused, as a file:// page may be: the toggle still works for the open page.
+const refused = await openStudio(designRound('round-1.html'), { colorScheme: 'dark', storage: false })
+assert.equal(await themeOf(refused), DARK)
+await refused.keyboard.press('l')
+assert.equal(await themeOf(refused), LIGHT, 'key L with no storage')
+await refused.click('#theme-button')
+assert.equal(await themeOf(refused), DARK, 'the button with no storage')
+await refused.context().close()
+console.log('ok  with storage refused the toggle still switches the open page')
+
+// The design keeps every pixel: a UI variant, with its form field, and a blockout with its labels.
+// A design that follows the system's mode sees the same in both.
+for (const [kind, url] of [['UI variant', designRound('round-1.html')], ['blockout', blockoutRound]]) {
+  const view = await openStudio(url, { colorScheme: 'dark' })
+  const frameScheme = () => view.frames()[1].evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = [await framePixels(view), await frameScheme()]
+  await view.keyboard.press('l')
+  assert.equal(await themeOf(view), LIGHT)
+  const light = [await framePixels(view), await frameScheme()]
+  assert.ok(dark[0].length > 10000 && dark[0].equals(light[0]), `the ${kind} has the same pixels in light and dark`)
+  assert.equal(dark[1], light[1], `the ${kind} sees the same system mode in light and dark`)
+  if (kind === 'blockout') {
+    await shot(view, 'blockout-light.png')
+    await view.click('#ratio-trigger')
+    await view.keyboard.press('l')
+    assert.equal(await view.evaluate(() => document.getElementById('ratio-menu').hidden), false, 'a switch keeps the ratio menu open')
+    await view.keyboard.press('Escape')
+    await shot(view, 'blockout-dark.png')
+  }
+  await view.context().close()
+}
+console.log('ok  the design in the frame has the same pixels in light and dark, for a UI variant and a blockout')
+
+// Contrast, in both modes: text 4.5:1 against what is behind it, icons 3:1.
+const contrast = await openStudio(blockoutRound)
+const CHECKED = [
+  ['main text', '.screen-name', 4.5],
+  ['badge', '#mode-badge', 4.5],
+  ['panel title', '.section-title', 4.5],
+  ['panel row', '#variants button[aria-pressed="false"]', 4.5],
+  ['panel hint', '#send-status', 4.5],
+  ['Send to agent', '#send-button .label', 4.5],
+  ['toggle icon', '#theme-button', 3],
+]
+for (const theme of ['light', 'dark']) {
+  if (await contrast.evaluate(() => document.documentElement.dataset.theme) !== theme) await contrast.keyboard.press('l')
+  await contrast.evaluate(() => { document.getElementById('send-status').textContent ||= 'No agent is waiting.' })
+  const ratios = await contrast.evaluate((checked) => {
+    const rgb = (text) => {
+      const probe = document.createElement('canvas').getContext('2d')
+      probe.fillStyle = text
+      const value = probe.fillStyle
+      if (value.startsWith('#')) return [1, 3, 5].map(at => Number.parseInt(value.slice(at, at + 2), 16)).concat(1)
+      const [r, g, b, a] = value.match(/[\d.]+/g).map(Number)
+      return [r, g, b, a]
+    }
+    const behind = (element) => {
+      for (let at = element; at; at = at.parentElement) {
+        const color = rgb(getComputedStyle(at).backgroundColor)
+        if (color[3] > 0) return color
+      }
+      return [255, 255, 255, 1]
+    }
+    const channel = (value) => {
+      const c = value / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }
+    const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    return checked.map(([name, selector, least]) => {
+      const element = document.querySelector(selector)
+      const [fore, back] = [rgb(getComputedStyle(element).color), behind(element)]
+      const [high, low] = [luminance(fore), luminance(back)].sort((a, b) => b - a)
+      return { name, least, ratio: Math.round((high + 0.05) / (low + 0.05) * 100) / 100 }
+    })
+  }, CHECKED)
+  const failed = ratios.filter(({ ratio, least }) => ratio < least)
+  assert.deepEqual(failed, [], `${theme}: ${JSON.stringify(ratios)}`)
+  console.log(`ok  ${theme} contrast: ${ratios.map(({ name, ratio }) => `${name} ${ratio}`).join(', ')}`)
+}
+
+// No colour written outside viewer.css's two sets: no hex, no colour function and no colour name in
+// a rule, in the markup or in the script. The favicon is a file, drawn once in fixed colours.
+const css = viewerFile('viewer.css').replace(/\/\*[\s\S]*?\*\//g, '')
+const tokenSets = css.match(/:root(?:\[data-theme="dark"\])? \{[^}]*\}/g)
+assert.equal(tokenSets.length, 2, 'viewer.css has a light and a dark set')
+const rules = tokenSets.reduce((rest, set) => rest.replace(set, ''), css)
+const values = [...rules.matchAll(/\{([^{}]*)\}/g)].flatMap(([, block]) => block.split(';').map(line => line.slice(line.indexOf(':') + 1)))
+const markup = viewerFile('viewer.html').replace(/<link rel="icon"[^>]*>/, '')
+const script = viewerFile('viewer.js')
+const HEX = /#[0-9a-f]{3,8}\b(?![-\w])/gi
+const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi
+const words = text => text.replace(/var\(--[\w-]+\)/g, '').replace(/(['"])(?:(?!\1).)*\1/g, '').match(/[a-z][\w-]*/gi) ?? []
+const named = await contrast.evaluate(list => [...new Set(list)].filter(word => CSS.supports('color', word) && !/^(?:transparent|currentcolor|inherit|initial|unset|revert|revert-layer)$/i.test(word)), [
+  ...values.flatMap(words),
+  ...[...markup.matchAll(/\b(?:fill|stroke|color|style)="([^"]*)"/g)].flatMap(([, value]) => words(value)),
+])
+const written = {
+  'viewer.css': [...values.join(';').matchAll(HEX), ...values.join(';').matchAll(FUNCTION)].map(([text]) => text),
+  'viewer.html': [...markup.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>/g, '').matchAll(HEX), ...markup.matchAll(FUNCTION)].map(([text]) => text),
+  'viewer.js and the head script': [...`${script}\n${markup.match(/<script>([\s\S]*?)<\/script>/)[1]}`.matchAll(/['"`]#[0-9a-f]{3,8}['"`]|\b(?:rgba?|hsla?)\(/gi)].map(([text]) => text),
+  'colour names': named,
+}
+assert.deepEqual(Object.values(written).flat(), [], `colours written outside the light and dark sets: ${JSON.stringify(written)}`)
+await contrast.context().close()
+console.log('ok  every studio colour comes from the light or the dark set')
+
+await browser.close()
+assert.deepEqual(errors, [], 'no page errors')
+console.log('theme checks passed')

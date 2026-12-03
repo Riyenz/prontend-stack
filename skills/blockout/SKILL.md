@@ -16,7 +16,7 @@ shows each image at its own size, fitted to the window, with no Desktop/Tablet/P
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
 actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `s` download the
-clean PNG, `g` copy its prompt, `?` all keys. The size in the top bar opens the ratios the image
+clean PNG, `g` copy its prompt, `l` light or dark studio, `?` all keys. The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 

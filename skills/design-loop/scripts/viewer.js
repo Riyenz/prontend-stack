@@ -569,7 +569,8 @@ async function downloadImage(withLabels) {
     canvas.width = width;
     canvas.height = height;
     const draw = canvas.getContext('2d');
-    draw.fillStyle = '#ffffff';
+    // The sheet the studio shows under the image, the same in light and dark.
+    draw.fillStyle = getComputedStyle(deviceBox).backgroundColor;
     draw.fillRect(0, 0, width, height);
     draw.drawImage(image, 0, 0, width, height);
     const blob = await new Promise(function toPng(done) { canvas.toBlob(done, 'image/png'); });
@@ -1177,6 +1178,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
+  if (key.toLowerCase() === 'l') { toggleTheme(); return true; }
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
   if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
@@ -1389,6 +1391,8 @@ roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(
 document.getElementById('round-prev').addEventListener('click', function onRoundPrev() { stepRound(-1); });
 document.getElementById('round-next').addEventListener('click', function onRoundNext() { stepRound(1); });
 document.addEventListener('pointerdown', function onOutsideMenu(event) {
+  // Light or dark keeps an open menu open, to see it in the other mode.
+  if (event.target.closest('#theme-button')) return;
   if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
   if (!ratioMenu.hidden && !document.getElementById('ratio').contains(event.target)) setRatioMenu(false, false);
 });
@@ -1431,6 +1435,9 @@ noteText.addEventListener('keydown', function onNoteKey(event) {
 document.getElementById('copy-close').addEventListener('click', closeCopyDialog);
 copyDialog.addEventListener('click', function onCopyBackdrop(event) { if (event.target === copyDialog) closeCopyDialog(); });
 document.getElementById('help-button').addEventListener('click', function onHelpButton() { toggleHelp(); });
+// toggleTheme and applyTheme come from viewer.html's head script, which set the theme before the first paint.
+document.getElementById('theme-button').addEventListener('click', toggleTheme);
+applyTheme();
 help.addEventListener('click', function onHelpBackdrop(event) { if (event.target === help) toggleHelp(false); });
 
 window.addEventListener('keydown', function onKeydown(event) {
