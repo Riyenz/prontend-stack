@@ -35,7 +35,9 @@ the next round, and your tab moves to it. Notes stay in your browser, saved per 
 reload keeps them.
 
 A small badge after the Prontend Studio name says which kind of round is open: UI for a
-design-loop screen, Blockout for an image. The top bar lists every iteration by title, oldest first: Concepts, Round 1, Round 2 and on.
+design-loop screen, Blockout for an image. The studio is light or dark as your system is; the sun or
+moon left of `?` (key L) switches it, and every round file then opens that way. Only the studio
+changes: the screen or image keeps its own colours. The top bar lists every iteration by title, oldest first: Concepts, Round 1, Round 2 and on.
 Click one to look back; point at it to see what changed. To go back to one, open it and click
 Continue from that round: the agent builds the next round from it, and the rounds after it stay
 in the list.

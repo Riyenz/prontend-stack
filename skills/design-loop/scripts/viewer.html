@@ -8,6 +8,32 @@
 <style>
 __STYLE__
 </style>
+<script>
+// Light or dark studio, set before the first paint. The choice made with the toggle (key L) wins and
+// is kept for every round file; until then the studio follows the system, live. A file:// page may
+// refuse storage: the toggle then still works for the open page. viewer.js wires the toggle.
+const THEME_KEY = 'prontend-studio:theme';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+let chosenTheme = null;
+try { chosenTheme = localStorage.getItem(THEME_KEY); }
+catch {}
+function applyTheme() {
+  const dark = chosenTheme === 'dark' || (chosenTheme !== 'light' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const button = document.getElementById('theme-button');
+  if (!button) return;
+  button.title = (dark ? 'Light mode' : 'Dark mode') + ', key L';
+  button.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode');
+}
+function toggleTheme() {
+  chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem(THEME_KEY, chosenTheme); }
+  catch {}
+  applyTheme();
+}
+systemDark.addEventListener('change', applyTheme);
+applyTheme();
+</script>
 </head>
 <body data-device="desktop">
 <header class="topbar">
@@ -53,6 +79,7 @@ __STYLE__
       <button type="button" id="download-clean" title="Download this image as a PNG at its exact size, without labels, for the image model. Key S"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span><kbd>S</kbd></button>
       <button type="button" id="download-labels" title="Download this image with its labels. Shift+S"><span class="label">With labels</span><kbd>⇧S</kbd></button>
     </div>
+    <button type="button" class="icon-button" id="theme-button" title="Dark mode, key L" aria-label="Dark mode"><svg class="icon theme-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.25 4.25 0 0 0 6.85 6.85z"/></svg><svg class="icon theme-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg></button>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
   </div>
 </header>
@@ -140,6 +167,7 @@ __STYLE__
       <dt class="canvas-only"><kbd>S</kbd></dt><dd class="canvas-only">Download the image on screen as a PNG at its exact size, without labels: the image for the image model</dd>
       <dt class="canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="canvas-only">Download it with its labels</dd>
       <dt class="canvas-only"><kbd>G</kbd></dt><dd class="canvas-only">Copy the prompt for the image on screen, to send with the clean PNG</dd>
+      <dt><kbd>L</kbd></dt><dd>Light or dark studio. The design keeps its own colours</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>
