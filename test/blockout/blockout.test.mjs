@@ -6,12 +6,16 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { NO_STYLE } from '../../skills/blockout/scripts/prompt.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { checkClean, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, repo, run, shotsDir } from './helpers.mjs'
+import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, promptsOf, repo, run, shotsDir } from './helpers.mjs'
 
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, 'round-1'), join(imageDir, 'round-1'), { recursive: true })
-writeFileSync(join(imageDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\n- round-1: Photo on top, phone on the right.\n')
+// The Style paragraph runs over two lines; B-split has its own.
+const style = 'A bright, natural photo for a feed post: a cashier clocks in with one tap at a cafe counter. Morning light, 35 mm, unposed, emerald accents.'
+const styleB = 'A flat vector illustration of the same moment in two colours, night blue and emerald.'
+writeFileSync(join(imageDir, 'brief.md'), `# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nStyle: ${style.replace('. Morning', '.\nMorning')}\n\nStyle B-split: ${styleB}\n\n- round-1: Photo on top, phone on the right.\n`)
 
 // Build and check.
 const built = run('round.mjs', '.blockout/post/round-1')
@@ -147,8 +151,11 @@ for (const [name, [svg, expected]] of Object.entries(notes)) {
 const noBrief = join(repo, '.blockout/no-brief/round-1')
 cpSync(join(here, 'round-1'), noBrief, { recursive: true })
 run('round.mjs', '.blockout/no-brief/round-1')
-assert.match(run('verify.mjs', '.blockout/no-brief/round-1.html').out, /brief\.md has no "Output: 1080x1350" line/)
-console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}`)
+const noBriefOut = run('verify.mjs', '.blockout/no-brief/round-1.html').out
+assert.match(noBriefOut, /brief\.md has no "Output: 1080x1350" line/)
+assert.match(noBriefOut, /prompt: brief\.md has no Style paragraph, so the prompt for A-stack opens with a placeholder/)
+assert.ok(Object.values(promptsOf(join(repo, '.blockout/no-brief/round-1.html'))).every(text => text.startsWith(NO_STYLE)), 'without a Style paragraph, every prompt opens with the placeholder')
+console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}, no Style paragraph`)
 
 // Export: the chosen variant's PNGs at their exact sizes, and the layout prompt.md is written from.
 assert.match(run('export.mjs', '.blockout/post/round-1').out, /Name the variant to export: A-stack, B-split/)
@@ -175,7 +182,7 @@ console.log(`ok  export.mjs: labelled and clean PNGs at their exact sizes; the c
 // it, or with its labels, named for the image, round and screen. Notes, the view and annotate mode
 // stay as they were.
 const downloads = await launchChromium()
-const studio = await (await downloads.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+const studio = await (await downloads.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 studio.on('pageerror', error => errors.push(error.message))
 await studio.goto(`${pathToFileURL(join(imageDir, 'round-1.html')).href}#v=2&s=2`)
 await studio.waitForSelector('body[data-ready="true"]')
@@ -196,9 +203,29 @@ const sameAsExport = [
   await checkSameImage(cleanDownload, join(imageDir, 'final/B-split--1080x1920.clean.png')),
 ]
 assert.deepEqual(await studio.evaluate(() => [location.hash, document.getElementById('notes-list').textContent, document.body.dataset.annotate]), before, 'a download leaves the view, the notes and annotate mode as they were')
+console.log(`ok  Download in the studio: the image on screen at its exact size, clean (key S) or with its labels (Shift+S), as export.mjs makes them but for ${sameAsExport.map(({ count, most }) => `${count} edge pixels within ${most} grey levels`).join(' and ')}`)
+
+// The prompt for the image on screen: the variant's style, where each region sits, the rules for
+// a flat image. Copy (key G) and Download prompt give the same text, in a file named like the PNG,
+// and export.mjs wrote the same text to prompt.md.
+assert.equal(await studio.locator('#help dd', { hasText: 'Copy the prompt' }).count(), 1, '? lists the copy key')
+const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false })
+assert.ok(shownPrompt.split(/\s+/).length < 250, `the prompt is under 250 words:\n${shownPrompt}`)
+assert.match(shownPrompt.split('\n\n')[1], /^The image is 1080 x 1920 pixels, 9:16\. From back to front, with sizes as parts of the image: headline, 6 words, centred \(top centre, nine tenths wide, an eighth tall\); phone, front on \(centre, two fifths wide, two fifths tall\)\.$/)
+await studio.keyboard.press('g')
+await studio.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Copied the prompt for B-split--1080x1920'))
+const copiedPrompt = await studio.evaluate(() => navigator.clipboard.readText())
+const promptFile = await download(studio, () => studio.click('#prompt-download'))
+assert.equal(basename(promptFile), basename(cleanDownload).replace(/\.png$/, '.prompt.txt'), 'the prompt file is named like the PNG')
+assert.equal(copiedPrompt, shownPrompt, 'Copy gives the prompt shown')
+assert.equal(readFileSync(promptFile, 'utf8'), shownPrompt, 'Download prompt gives the same text')
+const promptMd = readFileSync(join(imageDir, 'final/prompt.md'), 'utf8')
+assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n${shownPrompt}\n`), `prompt.md has the studio's prompt:\n${promptMd}`)
+await studio.keyboard.press('1')
+await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false })
 await downloads.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Download in the studio: the image on screen at its exact size, clean (key S) or with its labels (Shift+S), as export.mjs makes them but for ${sameAsExport.map(({ count, most }) => `${count} edge pixels within ${most} grey levels`).join(' and ')}`)
+console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules; Copy (key G) and Download prompt (${basename(promptFile)}) give the text export.mjs writes to prompt.md\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
 
 await import('./scene.test.mjs')
 

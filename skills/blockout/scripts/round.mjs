@@ -1,7 +1,10 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
-import { readRound, screenPage } from './screens.mjs'
+import { promptFor } from './prompt.mjs'
+import { renderSvg } from './render.mjs'
+import { readRound, screenPage, variantOf } from './screens.mjs'
 
 const roundArg = process.argv[2]
 if (!roundArg) {
@@ -39,7 +42,15 @@ const repoDir = basename(workRoot) === '.blockout' ? dirname(workRoot) : process
 const folder = relative(repoDir, imageDir).split(sep).join('/')
 const round = basename(roundDir)
 const canvas = Object.fromEntries(screens.map(screen => [screen.label, screen.size]))
-const { htmlFile, bytes } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas })
+// Each screen's prompt for the image model, from its regions as export.mjs reads them.
+const browser = await launchChromium()
+const prompts = {}
+for (const screen of screens) {
+  const { regions } = await renderSvg(browser, screen)
+  prompts[screen.label] = promptFor(imageDir, variantOf(screen.label), screen, regions)
+}
+await browser.close()
+const { htmlFile, bytes } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)

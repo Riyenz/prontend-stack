@@ -2,8 +2,9 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { readStyle } from './prompt.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { readOutputSizes, readRound, sizeInName } from './screens.mjs'
+import { readOutputSizes, readRound, sizeInName, variantOf } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -29,6 +30,9 @@ const outputs = readOutputSizes(imageDir)
 if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so no size to check the viewBoxes against')
 
 const screens = await readRound(roundDir)
+for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
+  if (!readStyle(imageDir, variant)) warnings.push(`prompt: brief.md has no Style paragraph, so the prompt for ${variant} opens with a placeholder. Write one: what the image is, its mood, light, medium and brand`)
+}
 const browser = await launchChromium()
 const found = new Map()
 

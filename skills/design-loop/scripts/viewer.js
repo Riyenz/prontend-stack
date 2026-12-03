@@ -5,6 +5,9 @@ const FOLDER = __FOLDER__;
 // of each image by label, as [width, height]: the studio shows each at its own size, with no device
 // switch, and notes name the region (a <g id> with a label) under a pin.
 const CANVAS = __CANVAS__;
+// null in a design-loop round. In a blockout round, the prompt for the image model by label: the
+// text to send with the clean PNG, as export.mjs writes it to final/prompt.md.
+const PROMPTS = __PROMPTS__;
 // The words that differ between the two kinds of round.
 const WORDS = CANVAS
   ? { skill: 'blockout', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
@@ -57,6 +60,7 @@ const noteDelete = document.getElementById('note-delete');
 const toast = document.getElementById('toast');
 const copyDialog = document.getElementById('copy-dialog');
 const copyText = document.getElementById('copy-text');
+const promptText = document.getElementById('prompt-text');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
@@ -238,6 +242,7 @@ function show(groupIndex, screenIndex) {
   }
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
+  if (PROMPTS) promptText.value = currentPrompt();
   fit();
   renderPins();
   saveState();
@@ -386,12 +391,7 @@ async function downloadImage(withLabels) {
     draw.drawImage(image, 0, 0, width, height);
     const blob = await new Promise(function toPng(done) { canvas.toBlob(done, 'image/png'); });
     if (!blob) throw new Error('the browser made no PNG');
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    link.click();
-    setTimeout(function revoke() { URL.revokeObjectURL(link.href); }, 60000);
-    showToast('Downloaded ' + name);
+    saveFile(blob, name);
   }
   catch (error) {
     showToast('Could not download ' + name + ': ' + (error?.message || error));
@@ -399,6 +399,39 @@ async function downloadImage(withLabels) {
   finally {
     for (const button of buttons) button.disabled = false;
   }
+}
+
+function saveFile(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(function revoke() { URL.revokeObjectURL(link.href); }, 60000);
+  showToast('Downloaded ' + name);
+}
+
+function currentPrompt() {
+  return PROMPTS?.[currentLabel()] ?? '';
+}
+
+// Copies the prompt for the image on screen. When the browser blocks the clipboard, the prompt is
+// selected in the panel for ⌘C.
+async function copyPrompt() {
+  const text = currentPrompt();
+  if (!text) return;
+  if (await writeClipboard(text)) {
+    showToast('Copied the prompt for ' + currentLabel() + '. Send it with the clean PNG.');
+    return;
+  }
+  promptText.focus();
+  promptText.select();
+  showToast('The browser blocked the clipboard. The prompt is selected: press ' + (SEND_KEY === '⌘↵' ? '⌘C' : 'Ctrl+C') + '.');
+}
+
+// Saves the prompt as <the PNG's name>.prompt.txt, so the two files sort together.
+function downloadPrompt() {
+  const text = currentPrompt();
+  if (text) saveFile(new Blob([text], { type: 'text/plain' }), downloadName(false).replace(/\.png$/, '.prompt.txt'));
 }
 
 function loadNotes() {
@@ -965,6 +998,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
+  if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
@@ -1164,6 +1198,8 @@ annotateButton.addEventListener('click', function onAnnotateButton() { setAnnota
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
 document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
+document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
+document.getElementById('prompt-download').addEventListener('click', function onPromptDownload() { downloadPrompt(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });

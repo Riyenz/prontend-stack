@@ -58,6 +58,12 @@ __STYLE__
       <h2 class="section-title">Screens <span class="keys"><span class="detail" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></h2>
       <div class="list" id="screens" data-design-screens></div>
     </section>
+    <section class="panel-section prompt-panel canvas-only" id="prompt-panel">
+      <h2 class="section-title">Prompt <button type="button" class="text-button" id="prompt-copy" title="Copy the prompt for the image on screen, key G"><span class="label">Copy</span><kbd>G</kbd></button></h2>
+      <textarea class="prompt-text" id="prompt-text" readonly rows="7" aria-label="Prompt for the image model"></textarea>
+      <button type="button" class="text-button" id="prompt-download" title="Save the prompt as a text file named like the PNG">Download prompt</button>
+      <p class="prompt-hint">Send it to Gemini Image or GPT Image with the clean PNG from Download, key S.</p>
+    </section>
     <section class="panel-section notes-panel" id="notes-panel">
       <h2 class="section-title">Notes <button type="button" class="text-button" id="pins-toggle" title="Show or hide notes on the screen, Shift+C"><span id="pins-label">Hide on screen</span><kbd>⇧C</kbd></button></h2>
       <button type="button" class="tool annotate" id="annotate-button" aria-pressed="false" title="Annotate, key C"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Annotate</span><kbd>C</kbd></button>
@@ -109,6 +115,7 @@ __STYLE__
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
       <dt class="canvas-only"><kbd>S</kbd></dt><dd class="canvas-only">Download the image on screen as a PNG at its exact size, without labels: the image for the image model</dd>
       <dt class="canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="canvas-only">Download it with its labels</dd>
+      <dt class="canvas-only"><kbd>G</kbd></dt><dd class="canvas-only">Copy the prompt for the image on screen, to send with the clean PNG</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>

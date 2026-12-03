@@ -185,3 +185,30 @@ export function project({ position, lookAt, lens }, point, [width, height]) {
   const focal = Math.max(width, height) / 2 / (18 / lens)
   return [width / 2 + dot(offset, right) / depth * focal, height / 2 - dot(offset, up) / depth * focal]
 }
+
+// The prompt the studio shows for the image on screen, checked: three plain paragraphs in order,
+// the style first, then a layout part that names every region layout.md lists for label, then the
+// rules, with the 3D rules only for a scene. Returns the prompt.
+export async function checkPrompt(page, { style, layout, label, scene }) {
+  assert.equal(await page.locator('#prompt-panel').isVisible(), true, 'a blockout round has a Prompt section')
+  assert.equal(await page.evaluate(() => document.body.dataset.variant), label)
+  const prompt = await page.locator('#prompt-text').inputValue()
+  const parts = prompt.split('\n\n')
+  assert.equal(parts.length, 3, `the prompt is three paragraphs:\n${prompt}`)
+  if (style) assert.equal(parts[0], style, 'it opens with the brief\'s style for the variant')
+  assert.match(parts[1], /^The image is \d+ x \d+ pixels, /)
+  assert.ok(parts[2].startsWith('Use the attached image only as the layout and camera reference'), parts[2])
+  assert.equal(/checker|mannequin/i.test(parts[2]), scene, `3D rules ${scene ? 'appear' : 'do not appear'} for ${label}`)
+  assert.equal(/The camera has/.test(parts[1]), scene, `the camera is named ${scene ? 'for a 3D scene only' : 'only for a 3D scene'}`)
+  assert.ok(!/[#*`]|^\s*-\s/m.test(prompt), `the prompt has no markdown:\n${prompt}`)
+  if (layout) {
+    const section = layout.split('\n## ').find(part => part.includes(`${label}.clean.png`))
+    const labels = [...section.matchAll(/^- [\w-]+(?:, inside [\w-]+)?, labelled "(.+)": /gm)].map(match => match[1])
+    assert.ok(labels.length, `layout.md lists the regions of ${label}`)
+    for (const region of labels) assert.ok(parts[1].includes(`${region} (`), `the layout part names "${region}":\n${parts[1]}`)
+  }
+  return prompt
+}
+
+// The prompts a built round packs into its studio, by label.
+export const promptsOf = htmlFile => JSON.parse(/const PROMPTS = (.*);\n/.exec(readFileSync(htmlFile, 'utf8'))[1])

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { place, promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, variantOf } from './screens.mjs'
 
@@ -26,7 +27,6 @@ const screens = all.filter(screen => variantOf(screen.label) === variant)
 const imageDir = dirname(roundDir)
 const finalDir = join(imageDir, 'final')
 mkdirSync(finalDir, { recursive: true })
-// prompt.md is the agent's; only the PNGs and layout.md are this script's to replace.
 for (const file of readdirSync(finalDir)) {
   if (file.endsWith('.png')) rmSync(join(finalDir, file))
 }
@@ -34,6 +34,7 @@ for (const file of readdirSync(finalDir)) {
 const browser = await launchChromium()
 const problems = []
 const sections = []
+const prompts = []
 for (const screen of screens) {
   for (const line of screen.problems) problems.push(`${screen.label}: ${line}`)
   if (!screen.file || !screen.size) {
@@ -45,6 +46,7 @@ for (const screen of screens) {
   const result = await renderSvg(browser, screen, { png, clean })
   for (const line of [...result.problems, ...result.requests.map(request => `network: ${request}`)]) problems.push(`${screen.label}: ${line}`)
   sections.push(layoutSection(screen, basename(clean), basename(png), result.regions))
+  prompts.push(`## ${basename(clean)}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
   console.log(`${relative(process.cwd(), png)}\n${relative(process.cwd(), clean)}`)
 }
 await browser.close()
@@ -61,31 +63,23 @@ writeFileSync(layout, `# Layout of ${basename(imageDir)}
 
 From ${basename(roundDir)}, variant ${variant}, by export.mjs. Each size is two PNGs at the image's
 exact size. The .clean.png has the grey shapes without labels: it goes to the image model as a
-layout reference, not the look. The .png keeps the labels, for the user and the brief. The model
-never sees a label, so prompt.md names each region by the place and size given here.
+layout reference, not the look. The .png keeps the labels, for the user and the brief. The clean
+PNG has no labels, so prompt.md gives each region's label with the place and size given here.
 
 ${sections.join('\n\n')}
 `)
 console.log(relative(process.cwd(), layout))
 
-// "1080 x 1350, 4:5", with the shape as a ratio of small numbers when it has one.
-function shape([width, height]) {
-  const gcd = (a, b) => (b ? gcd(b, a % b) : a)
-  const divisor = gcd(width, height)
-  const ratio = width / divisor <= 32 ? `${width / divisor}:${height / divisor}` : `${(width / height).toFixed(2)}:1`
-  return `${width} x ${height}, ${ratio}`
-}
+// The prompt of each size, the text the studio's Prompt section shows for it.
+const prompt = join(finalDir, 'prompt.md')
+writeFileSync(prompt, `# Prompt for ${basename(imageDir)}
 
-// Where a box sits, in words: by thirds of the image, from the box's middle.
-function place(box, [width, height]) {
-  if (box.w >= width * 0.95 && box.h >= height * 0.95) return 'the whole image'
-  const third = (middle, total) => Math.min(2, Math.floor(middle / total * 3))
-  const across = ['left', 'centre', 'right'][third(box.x + box.w / 2, width)]
-  const down = ['top', 'middle', 'bottom'][third(box.y + box.h / 2, height)]
-  if (box.w >= width * 0.95) return `full width, ${down === 'middle' ? 'across the middle' : `at the ${down}`}`
-  if (down === 'middle') return across === 'centre' ? 'centre' : `middle ${across}`
-  return across === 'centre' ? `${down} centre` : `${down} ${across}`
-}
+From ${basename(roundDir)}, variant ${variant}, by export.mjs: the text the studio shows under Prompt.
+Send each size's prompt to the image model with its clean PNG.
+
+${prompts.join('\n\n')}
+`)
+console.log(relative(process.cwd(), prompt))
 
 function layoutSection(screen, clean, png, regions) {
   const [width, height] = screen.size

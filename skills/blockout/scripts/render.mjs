@@ -11,11 +11,11 @@ export async function blockNetwork(context, allowed) {
   return requests
 }
 
-// Opens one SVG file on its own and saves it at exactly its size: png with its labels, for people,
-// and, when asked, clean without them, for the image model. Every grey shape and its layering stay
+// Opens one SVG file on its own and, when asked, saves it at exactly its size: png with its labels,
+// for people, and clean without them, for the image model. Every grey shape and its layering stay
 // in both. Returns what inspectSvg found, the svg's own width and height attributes, and any
 // network request it made.
-export async function renderSvg(browser, screen, { png, clean }) {
+export async function renderSvg(browser, screen, { png, clean } = {}) {
   const [width, height] = screen.size
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
   const fileUrl = pathToFileURL(screen.file).href
@@ -34,7 +34,7 @@ export async function renderSvg(browser, screen, { png, clean }) {
     }, screen.size)
   }
   const found = await page.evaluate(inspectSvg, { scene: screen.kind === 'scene' })
-  await page.screenshot({ path: png })
+  if (png) await page.screenshot({ path: png })
   if (clean) {
     await page.evaluate(() => {
       const hide = document.createElementNS('http://www.w3.org/2000/svg', 'style')
