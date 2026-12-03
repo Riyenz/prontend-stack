@@ -99,10 +99,12 @@ __STYLE__
       <div class="boxes"><div id="pin-boxes"></div><div class="hover-box" id="hover-box" hidden><span class="hover-label" id="hover-label"></span></div></div>
       <div class="pins" id="pins"></div>
       <div class="reframe" id="reframe" hidden>
-        <div class="reframe-shade" id="reframe-start"></div>
-        <div class="reframe-shade" id="reframe-end"></div>
+        <div class="reframe-shade" data-side="left"></div>
+        <div class="reframe-shade" data-side="right"></div>
+        <div class="reframe-shade" data-side="top"></div>
+        <div class="reframe-shade" data-side="bottom"></div>
         <div class="reframe-frame" id="reframe-frame"><span class="reframe-label" id="reframe-label"></span></div>
-        <div class="reframe-actions">
+        <div class="reframe-actions" id="reframe-actions">
           <button type="button" class="button primary" id="reframe-change"></button>
           <button type="button" class="button" id="reframe-add"></button>
           <span class="reframe-keys"><kbd>Esc</kbd> cancel</span>

@@ -281,43 +281,53 @@ assert.equal(await hero.locator('#ratio-custom').isVisible(), true, 'the menu en
 assert.deepEqual(await marked(), ['16:9'], 'the image\'s own ratio is marked')
 assert.equal(await hero.locator('.ratio-row', { hasText: '9:16' }).locator('.detail').textContent(), '900 × 1600', 'a ratio keeps the long side')
 
-// The frame, as fractions of the image's width from its left edge: [left, right] of the frame and
-// of each shade, and what the shades mean.
+// The frame and the strips it shades, as [left, right, top, bottom] in fractions of the image's
+// width and height from its top left corner, each strip with what it means: cut or add.
 async function reframed() {
   const image = await hero.locator('#screen').boundingBox()
-  const span = async (selector) => {
-    const box = await hero.locator(selector).boundingBox()
-    return [box.x - image.x, box.x + box.width - image.x].map(value => Math.round(value / image.width * 1000) / 1000)
+  const edges = async (target) => {
+    const box = await target.boundingBox()
+    const across = value => Math.round((value - image.x) / image.width * 1000) / 1000
+    const down = value => Math.round((value - image.y) / image.height * 1000) / 1000
+    return [across(box.x), across(box.x + box.width), down(box.y), down(box.y + box.height)]
   }
-  const frame = await hero.locator('#reframe-frame').boundingBox()
-  return {
-    change: await hero.evaluate(() => document.getElementById('reframe').dataset.change),
-    frame: await span('#reframe-frame'),
-    shades: [await span('#reframe-start'), await span('#reframe-end')],
-    tall: Math.abs(frame.height - image.height) < 1 && Math.abs(frame.y - image.y) < 1,
-    image: await hero.evaluate(() => [document.getElementById('screen').offsetWidth, document.getElementById('screen').offsetHeight, document.body.dataset.variant]),
-  }
+  const shades = {}
+  for (const shade of await hero.locator('.reframe-shade:visible').all()) shades[await shade.getAttribute('data-side')] = [await shade.getAttribute('data-change'), ...await edges(shade)]
+  return { frame: await edges(hero.locator('#reframe-frame')), shades, image: await hero.evaluate(() => [document.getElementById('screen').offsetWidth, document.getElementById('screen').offsetHeight, document.body.dataset.variant]) }
+}
+// Numbers within 0.002, for edges measured in page pixels.
+function assertNear(actual, expected, message) {
+  const near = (a, b) => typeof b === 'number' ? typeof a === 'number' && Math.abs(a - b) <= 0.002 : typeof b !== 'object' ? a === b : Object.keys(a ?? {}).length === Object.keys(b).length && Object.keys(b).every(key => near(a?.[key], b[key]))
+  assert.ok(near(actual, expected), `${message}\n${JSON.stringify(actual)}`)
 }
 const pick = async (ratio) => {
   if (await hero.locator('#ratio-menu').isHidden()) await hero.click('#ratio-trigger')
   await hero.locator('.ratio-row', { hasText: ratio }).first().click()
 }
 const frameShown = () => hero.locator('#reframe').isVisible()
+// The frame is the new size centred on the image at the image's scale, as a 3D scene renders it from
+// the same camera. 1600 x 900 at 9:16 is 900 x 1600: 350 pixels cut from each side, 350 added above
+// and below.
 await hero.locator('.ratio-row', { hasText: '9:16' }).click()
-const narrow = await reframed()
-// 9:16 at the image's height is 506.25 of its 1600 pixels: 0.316 of the width, centred.
-assert.deepEqual(narrow, { change: 'cut', frame: [0.342, 0.658], shades: [[0, 0.342], [0.658, 1]], tall: true, image: [1600, 900, 'A-hero'] }, 'a narrower ratio shades the sides it cuts, inside the image')
-assert.equal(await hero.locator('#reframe-label').textContent(), '9:16, 900 × 1600: the dark sides are cut')
-if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-narrow.png') })
-await pick('21:9')
-const wide = await reframed()
-// 21:9 at the image's height is 2100 pixels: a quarter of 1600 more, an eighth on each side.
-assert.deepEqual(wide, { change: 'add', frame: [-0.156, 1.156], shades: [[-0.156, 0], [1, 1.156]], tall: true, image: [1600, 900, 'A-hero'] }, 'a wider ratio shades the space it adds, outside the image')
+assertNear(await reframed(), {
+  frame: [0.219, 0.781, -0.389, 1.389],
+  shades: { left: ['cut', 0, 0.219, 0, 1], right: ['cut', 0.781, 1, 0, 1], top: ['add', 0.219, 0.781, -0.389, 0], bottom: ['add', 0.219, 0.781, 1, 1.389] },
+  image: [1600, 900, 'A-hero'],
+}, 'a narrower ratio darkens the sides it cuts and hatches the space it adds above and below; the image stays as it is')
+assert.equal(await hero.locator('#reframe-label').textContent(), '9:16, 900 × 1600: dark is cut, hatched is added')
 const stageBox = await hero.locator('#stage').boundingBox()
-const wideBox = await hero.locator('#reframe-frame').boundingBox()
-const actionsBox = await hero.locator('.reframe-actions').boundingBox()
-assert.ok(wideBox.x >= stageBox.x && wideBox.x + wideBox.width <= stageBox.x + stageBox.width && actionsBox.y >= wideBox.y + wideBox.height && actionsBox.y + actionsBox.height <= stageBox.y + stageBox.height, 'the wider frame and its actions fit on the stage')
-if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-wide.png') })
+const tallBox = await hero.locator('#reframe-frame').boundingBox()
+const actionsBox = await hero.locator('#reframe-actions').boundingBox()
+assert.ok(tallBox.y >= stageBox.y && actionsBox.y >= tallBox.y + tallBox.height && actionsBox.y + actionsBox.height <= stageBox.y + stageBox.height, 'the frame and its actions under it fit on the stage')
+if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-narrow.png') })
+// 21:9 keeps the 1600 pixel long side: 1600 x 686, so it cuts 107 pixels above and below.
+await pick('21:9')
+assertNear(await reframed(), {
+  frame: [0, 1, 0.119, 0.881],
+  shades: { top: ['cut', 0, 1, 0, 0.119], bottom: ['cut', 0, 1, 0.881, 1] },
+  image: [1600, 900, 'A-hero'],
+}, '21:9 cuts above and below and adds nothing')
+assert.equal(await hero.locator('#reframe-label').textContent(), '21:9, 1600 × 686: dark is cut')
 await hero.keyboard.press('Escape')
 assert.equal(await frameShown(), false, 'Esc takes the frame away')
 await pick('9:16')
@@ -338,13 +348,19 @@ assert.equal(await hero.locator('#ratio-width').inputValue(), '1600', 'Custom st
 await hero.fill('#ratio-width', '1200')
 await hero.fill('#ratio-height', '628')
 await hero.click('#ratio-custom button[type="submit"]')
-assert.equal(await hero.locator('#reframe-label').textContent(), '1.91:1, 1200 × 628: the hatched sides are added', 'Custom keeps the pixels typed')
+assert.equal(await hero.locator('#reframe-label').textContent(), '1.91:1, 1200 × 628: dark is cut', 'Custom keeps the pixels typed')
 await hero.click('#reframe-add')
 await hero.keyboard.press('ArrowDown')
 await hero.click('#ratio-trigger')
 assert.deepEqual(await marked(), ['9:16'])
+// A wider ratio on the 900 x 1600 screen: 1600 x 900 adds 350 pixels each side and cuts 350 above and below.
 await pick('16:9')
-assert.equal((await reframed()).change, 'add')
+assertNear(await reframed(), {
+  frame: [-0.389, 1.389, 0.219, 0.781],
+  shades: { left: ['add', -0.389, 0, 0.219, 0.781], right: ['add', 1, 1.389, 0.219, 0.781], top: ['cut', 0, 1, 0, 0.219], bottom: ['cut', 0, 1, 0.781, 1] },
+  image: [900, 1600, 'A-hero--9x16'],
+}, 'a wider ratio hatches the space it adds at the sides and darkens what it cuts above and below')
+if (shotsDir) await hero.screenshot({ path: join(shotsDir, 'studio-ratio-wide.png') })
 await hero.click('#reframe-change')
 assert.deepEqual(await heroNotes(), [
   'Change A-hero to 9:16, 900 × 1600, from 16:9, 1600 × 900.',
@@ -364,7 +380,7 @@ for (const part of [
 ]) assert.ok(ratioMessage.includes(part), `the message lacks: ${part}\n${ratioMessage}`)
 await ratios.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  the size in the top bar lists the ratios with the current one marked; a narrower one shades what it cuts, a wider one the space it adds; Esc or the current ratio takes the frame away; Change and Add leave notes with the ratio and its size\n\n----- clipboard -----\n${ratioMessage}----- end -----\n`)
+console.log(`ok  the size in the top bar lists the ratios with the current one marked; a ratio shows as its size over the image, what it cuts dark and what it adds hatched, for a narrower and a wider one; Esc or the current ratio takes the frame away; Change and Add leave notes with the ratio and its size\n\n----- clipboard -----\n${ratioMessage}----- end -----\n`)
 
 await import('./scene.test.mjs')
 
