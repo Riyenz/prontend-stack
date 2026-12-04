@@ -9,10 +9,11 @@ const CANVAS = __CANVAS__;
 // the clean PNG, as export.mjs writes it to final/prompt.md, and the size for the image tool's own
 // settings, such as "16:9, 1600 x 900", shown above the prompt and never copied with it.
 const PROMPTS = __PROMPTS__;
-// The words that differ between the two kinds of round.
+// The words that differ between the two kinds of round. The final* words are for Final: what the
+// agent does with the final variant, and the steps of the skill it runs for it.
 const WORDS = CANVAS
-  ? { skill: 'blockout', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.' }
-  : { skill: 'design-loop', mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.' };
+  ? { skill: 'blockout', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.' }
+  : { skill: 'design-loop', mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 // A blockout's only device is the image itself.
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
@@ -69,6 +70,8 @@ const noteDelete = document.getElementById('note-delete');
 const toast = document.getElementById('toast');
 const copyDialog = document.getElementById('copy-dialog');
 const copyText = document.getElementById('copy-text');
+const finalButton = document.getElementById('final-button');
+const finalDialog = document.getElementById('final-dialog');
 const promptText = document.getElementById('prompt-text');
 const promptSize = document.getElementById('prompt-size');
 const start = new URLSearchParams(location.hash.slice(1));
@@ -83,8 +86,10 @@ let listensInScreen = false;
 // Each pin is { label, device, whole, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's
 // box in percent of the frame, selector finds the element again, target describes it for the agent. A
 // whole-screen pin has whole true and no element. A pin's number is its place in the list. general is
-// { text, sent } or null.
-let notes = loadNotes();
+// { text, sent } or null. final is { variant } once Final went out for that variant of the round.
+let notes = loadNotes(NOTES_KEY);
+// The variant the open Final panel is for, one of groups; null while the panel is closed.
+let finalGroup = null;
 let annotating = false;
 // 'fit' shrinks the screen to the stage; 'actual' shows it at 100% and scrolls the stage.
 let zoom = start.get('z') === '1' ? 'actual' : 'fit';
@@ -115,6 +120,8 @@ setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
+finalButton.title = 'Mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it, key F';
+document.getElementById('final-help').textContent = 'Final: mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it';
 
 function startIndex(name) {
   return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
@@ -427,6 +434,7 @@ function show(groupIndex, screenIndex) {
     promptText.value = currentPrompt();
     promptSize.textContent = PROMPTS[label]?.size ?? '';
   }
+  renderFinalButton();
   fit();
   renderPins();
   saveState();
@@ -465,8 +473,13 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash();
 }
 
+// A note box, the copy box or the Final panel holds the tab on this round until it closes.
+function holdsRound() {
+  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden;
+}
+
 function followPendingRound() {
-  if (pendingRound && !editor && copyDialog.hidden) goToRound(pendingRound);
+  if (pendingRound && !holdsRound()) goToRound(pendingRound);
 }
 
 function stepRound(step) {
@@ -492,6 +505,14 @@ function makeRoundRow(round, index) {
     const tag = document.createElement('span');
     tag.className = 'round-tag';
     tag.textContent = 'Latest';
+    title.append(tag);
+  }
+  const final = round.file === HERE ? notes.final : loadNotes(notesKey(round.file)).final;
+  if (final) {
+    const tag = document.createElement('span');
+    tag.className = 'round-final';
+    tag.textContent = 'Final';
+    tag.title = variantName(final.variant) + ' went to your agent as final';
     title.append(tag);
   }
   row.append(title);
@@ -612,9 +633,9 @@ async function copyPrompt() {
   showToast('The browser blocked the clipboard. The prompt is selected: press ' + (SEND_KEY === '⌘↵' ? '⌘C' : 'Ctrl+C') + '.');
 }
 
-function loadNotes() {
+function loadNotes(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem(NOTES_KEY));
+    const saved = JSON.parse(localStorage.getItem(key));
     if (saved && Array.isArray(saved.pins)) return saved;
   }
   catch {}
@@ -1052,10 +1073,32 @@ function nextStep(hasNotes) {
   return 'Next: use the ' + WORDS.skill + ' skill. In ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + apply + ', then build and check ' + next + '.' + tail;
 }
 
+// How a message to the agent opens: what it is, then where the screen and the round are.
+function messageHead(title) {
+  return [title, '', WORDS.folder + ': ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+}
+
 // One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
 function agentMessage(picked) {
-  const lines = ['Design notes from the ' + WORDS.skill + ' studio.', '', WORDS.folder + ': ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
+  const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
+  lines.push(...noteLines(picked), '', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
+  return lines.join('\n') + '\n';
+}
+
+// The user's "final" for one variant: its screens or sizes, the notes not sent yet, to apply first,
+// and what the agent does next.
+function finalMessage(group, picked) {
+  const lines = messageHead(WORDS.finalTitle);
+  lines.push('Variant: ' + group.name, WORDS.finalScreens + ':');
+  for (const screen of group.screens) lines.push('- ' + screen.screen + (CANVAS ? ', ' + shapeOf(sizeOf(screen.label, 'image')) : '') + ' (file ' + ROUND + '/' + screen.label + '.*)');
+  lines.push(...noteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. Apply any notes above as a new round first. Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps);
+  return lines.join('\n') + '\n';
+}
+
+// The notes of a message: the general note, then each pin by variant, screen and device.
+function noteLines(picked) {
+  const lines = [];
   if (picked.general) lines.push('', '## General note', '', picked.general.text);
   let variant = null;
   let label = null;
@@ -1083,8 +1126,7 @@ function agentMessage(picked) {
     if (pin.target?.path) lines.push('  Path: ' + pin.target.path);
     lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
   }
-  lines.push('', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
-  return lines.join('\n') + '\n';
+  return lines;
 }
 
 async function writeClipboard(text) {
@@ -1111,6 +1153,7 @@ async function postToAgent(text) {
   const { port, token } = inbox;
   spentToken = token;
   inbox = null;
+  renderSendButtons();
   try {
     const response = await fetch('http://127.0.0.1:' + port + '/notes?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text });
     return response.ok;
@@ -1120,35 +1163,124 @@ async function postToAgent(text) {
   }
 }
 
-// Sends the notes not sent yet to the agent's inbox.mjs, or copies them when none waits. When every
-// note was sent, it sends or copies all of them again.
-// goBack sends even with no notes: it asks the agent to start the next round from this older one.
-async function sendNotes(goBack) {
-  closeNote(true);
-  const fresh = { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
-  const isFresh = Boolean(fresh.general || fresh.pins.length);
-  const picked = isFresh || goBack ? fresh : notes;
-  const count = picked.pins.length + (picked.general ? 1 : 0);
-  if (!count && !goBack) {
-    showToast('No notes yet. Press C, then click a ' + WORDS.item + '.');
-    return;
-  }
-  const text = agentMessage(picked);
+// The general note and the pins not sent yet.
+function unsentNotes() {
+  return { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
+}
+
+function countNotes(picked) {
+  return picked.pins.length + (picked.general ? 1 : 0);
+}
+
+function markSent(picked) {
+  for (const pin of picked.pins) pin.sent = true;
+  if (picked.general) picked.general.sent = true;
+}
+
+// Sends a message to the agent's inbox.mjs, or copies it when none waits. When the browser blocks the
+// clipboard as well, the copy box shows it selected. The toast names what went, amount, and ends with after.
+async function deliver(text, amount, after) {
   const waited = Boolean(inbox);
   const sent = waited && await postToAgent(text);
   const copied = !sent && await writeClipboard(text);
-  for (const pin of picked.pins) pin.sent = true;
-  if (picked.general) picked.general.sent = true;
-  saveNotes();
-  const amount = count ? count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
-  const from = count && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '';
-  if (sent) showToast('Sent ' + amount + ' to your agent.' + from);
-  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + from);
+  if (sent) showToast('Sent ' + amount + ' to your agent.' + after);
+  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
   if (sent || copied) return;
   copyText.value = text;
   copyDialog.hidden = false;
   copyText.focus();
   copyText.select();
+}
+
+// Sends the notes not sent yet, or all of them again when every note was sent.
+// goBack sends even with no notes: it asks the agent to start the next round from this older one.
+async function sendNotes(goBack) {
+  closeNote(true);
+  const fresh = unsentNotes();
+  const isFresh = countNotes(fresh) > 0;
+  const picked = isFresh || goBack ? fresh : notes;
+  const count = countNotes(picked);
+  if (!count && !goBack) {
+    showToast('No notes yet. Press C, then click a ' + WORDS.item + '.');
+    return;
+  }
+  const text = agentMessage(picked);
+  markSent(picked);
+  saveNotes();
+  const amount = count ? count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
+  await deliver(text, amount, count && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '');
+}
+
+// "C Unit first" for C-unit-first: the variant as the panel shows it.
+function variantName(name) {
+  const parts = labelParts(name, VARIANT_PATTERN, 'mark');
+  return (parts.mark ? parts.mark + ' ' : '') + parts.text;
+}
+
+// Final names the variant on screen, until Final goes out; then the variant that went, for the rest of the round.
+function renderFinalButton() {
+  const group = groups[currentGroup];
+  document.getElementById('final-label').textContent = notes.final ? 'Final sent: ' + variantName(notes.final.variant) : group ? 'Final: ' + WORDS.finalVerb + ' ' + variantName(group.name) : 'Final';
+  finalButton.dataset.sent = String(Boolean(notes.final));
+}
+
+// The Final panel, for the variant on screen: what will happen, its screens or sizes, the notes that go
+// with it, and whether it goes straight to the agent or to the clipboard.
+function openFinal() {
+  const group = groups[currentGroup];
+  if (!group) return;
+  closeNote(true);
+  toggleHelp(false);
+  setRoundMenu(false, false);
+  setRatioMenu(false, false);
+  finalGroup = group;
+  const name = variantName(group.name);
+  document.getElementById('final-title').textContent = 'Mark ' + name + ' final and ask your agent to ' + WORDS.finalVerb + ' it';
+  document.getElementById('final-list-title').textContent = WORDS.finalScreens;
+  document.getElementById('final-screens').replaceChildren(...group.screens.map(function makeScreenItem(screen) {
+    const item = document.createElement('li');
+    item.textContent = CANVAS ? shapeOf(sizeOf(screen.label, 'image')) : labelParts(screen.screen, SCREEN_PATTERN).text;
+    item.title = screen.label;
+    return item;
+  }));
+  const count = countNotes(unsentNotes());
+  const finalNotes = document.getElementById('final-notes');
+  finalNotes.hidden = !count;
+  finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it. Your agent applies ' + (count === 1 ? 'it' : 'them') + ' before it ' + WORDS.finalVerb + 's.';
+  document.getElementById('final-agent').textContent = inbox ? 'Your agent is waiting, so this goes straight to it.' : 'No agent is waiting, so this copies the message for you to paste.';
+  document.getElementById('final-confirm').textContent = inbox ? 'Mark final and send' : 'Mark final and copy';
+  finalDialog.hidden = false;
+  document.getElementById('final-confirm').focus();
+}
+
+function closeFinal() {
+  finalGroup = null;
+  finalDialog.hidden = true;
+  finalButton.focus();
+}
+
+// Cancel or Esc: nothing goes out.
+function cancelFinal() {
+  closeFinal();
+  followPendingRound();
+}
+
+// Confirm: one message with the variant and the notes not sent yet, by the same path as Send. A round
+// built while the panel was open waits until the message is out.
+async function sendFinal() {
+  const group = finalGroup;
+  if (!group) return;
+  closeFinal();
+  const fresh = unsentNotes();
+  const count = countNotes(fresh);
+  const text = finalMessage(group, fresh);
+  markSent(fresh);
+  notes.final = { variant: group.name };
+  saveNotes();
+  renderFinalButton();
+  renderRounds();
+  await deliver(text, 'the final for ' + variantName(group.name) + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '');
+  followPendingRound();
 }
 
 function closeCopyDialog() {
@@ -1161,6 +1293,7 @@ function closeTopLayer() {
   if (!roundMenu.hidden) setRoundMenu(false, true);
   else if (!ratioMenu.hidden) setRatioMenu(false, true);
   else if (!copyDialog.hidden) closeCopyDialog();
+  else if (!finalDialog.hidden) cancelFinal();
   else if (!help.hidden) toggleHelp(false);
   else if (editor) closeNote(false);
   else if (reframeShown()) clearReframe();
@@ -1173,8 +1306,9 @@ function closeTopLayer() {
 function onKey(event) {
   const key = String(event.key);
   if (key === 'Escape') return closeTopLayer();
-  if (!copyDialog.hidden) return false;
+  if (!copyDialog.hidden || !finalDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }
+  if (key.toLowerCase() === 'f' && !event.shiftKey) { openFinal(); return true; }
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
@@ -1196,7 +1330,7 @@ function onKey(event) {
 
 // ⌘↵ or Ctrl+↵ sends, also while typing a note: the note is saved first.
 function isSendKey(event) {
-  return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && copyDialog.hidden;
+  return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && copyDialog.hidden && finalDialog.hidden;
 }
 
 function isTyping(target) {
@@ -1208,7 +1342,7 @@ window.designLabRounds = function onRounds(manifest) {
   const build = manifest.latest + '@' + manifest.built;
   if (seenBuild === null) seenBuild = build;
   if (build !== seenBuild) {
-    if (editor || !copyDialog.hidden) pendingRound = manifest.latest;
+    if (holdsRound()) pendingRound = manifest.latest;
     else goToRound(manifest.latest);
     return;
   }
@@ -1387,6 +1521,10 @@ document.getElementById('download-labels').addEventListener('click', function on
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
+finalButton.addEventListener('click', openFinal);
+document.getElementById('final-confirm').addEventListener('click', sendFinal);
+document.getElementById('final-cancel').addEventListener('click', cancelFinal);
+finalDialog.addEventListener('click', function onFinalBackdrop(event) { if (event.target === finalDialog) cancelFinal(); });
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });
 document.getElementById('round-prev').addEventListener('click', function onRoundPrev() { stepRound(-1); });
 document.getElementById('round-next').addEventListener('click', function onRoundNext() { stepRound(1); });

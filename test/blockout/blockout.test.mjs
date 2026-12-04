@@ -112,9 +112,27 @@ for (const part of [
   '- Pin 3, whole image: Too much grey at the bottom.\n',
   'Next: use the blockout skill. In .blockout/post, copy round-1/ to round-2/',
 ]) assert.ok(copied.includes(part), `the message lacks: ${part}\n${copied}`)
+console.log(`ok  the message for the agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
+
+// Final names the variant on screen, lists its sizes in the confirm panel, and sends them with the
+// blockout skill's Final step.
+assert.equal(await page.locator('#final-label').textContent(), 'Final: export A Stack')
+await page.keyboard.press('2')
+assert.equal(await page.locator('#final-label').textContent(), 'Final: export B Split', 'the label follows a variant switch')
+await page.keyboard.press('f')
+await page.locator('#final-dialog').waitFor()
+assert.equal(await page.locator('#final-title').textContent(), 'Mark B Split final and ask your agent to export it')
+assert.equal(await page.locator('#final-list-title').textContent(), 'Sizes')
+assert.deepEqual(await page.locator('#final-screens li').allTextContents(), ['4:5, 1080 × 1350', '9:16, 1080 × 1920'])
+assert.equal(await page.locator('#final-notes').isVisible(), false, 'with every note sent, no notes go with it')
+await page.click('#final-confirm')
+await page.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied the final for B Split. Paste into your agent.')
+const finalMessage = await page.evaluate(() => navigator.clipboard.readText())
+assert.equal(finalMessage, 'Blockout final from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nVariant: B-split\nSizes:\n- 1080x1350, 4:5, 1080 × 1350 (file round-1/B-split--1080x1350.*)\n- 1080x1920, 9:16, 1080 × 1920 (file round-1/B-split--1080x1920.*)\n\nNext: use the blockout skill. Apply any notes above as a new round first. Then take B-split in round-1 as final: run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.\n')
+assert.equal(await page.locator('#final-label').textContent(), 'Final sent: B Split')
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  the message for the agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
+console.log(`ok  Final in a blockout round: the panel lists the sizes, and the message asks for the export\n\n----- final, copied -----\n${finalMessage}----- end -----\n`)
 
 // verify.mjs fails on each fault, and says which.
 const good = readFileSync(join(here, 'round-1/B-split--1080x1350.svg'), 'utf8')

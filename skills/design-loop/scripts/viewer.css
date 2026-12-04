@@ -98,6 +98,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .round-row[aria-pressed="true"] { background: var(--chrome-3); }
 .round-row-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .round-tag { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); font-size: 11px; font-weight: 700; }
+/* A round whose Final went to the agent: a quiet outline, like the mode badge. */
+.round-final { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .round-row-summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
 
 /* Segmented controls: round switcher and devices. */
@@ -127,7 +129,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .ratio-custom .button { height: 28px; padding: 0 10px; }
 
 /* Tools and the main action. */
-.tool, .send, .icon-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); white-space: nowrap; cursor: pointer; }
+.tool, .send, .final, .icon-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); white-space: nowrap; cursor: pointer; }
 .tool:hover, .icon-button:hover { background: var(--chrome-3); }
 .tool[aria-pressed="true"] { border-color: var(--accent); background: var(--chrome-3); }
 .tool[aria-pressed="true"] .icon { color: var(--accent-text); }
@@ -141,6 +143,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .notes-panel { flex: 1 0 auto; }
 .send-panel { position: sticky; bottom: -16px; display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 12px 0 16px; border-top: 1px solid var(--line); background: var(--chrome); }
 .send-panel .send { justify-content: center; width: 100%; height: 36px; }
+/* Final sits above Send, outlined, so Send stays the main action. */
+.final { justify-content: center; width: 100%; height: 36px; border-color: var(--text-3); background: transparent; font-weight: 600; }
+.final:hover { background: var(--chrome-2); }
+.final[data-sent="true"] { border-color: var(--line); color: var(--text-2); }
+.final .label { min-width: 0; }
 .annotate { justify-content: flex-start; width: 100%; height: 36px; }
 .annotate kbd { margin-left: auto; }
 .send-status { margin: 0; padding: 0 8px; color: var(--text-3); font-size: 12px; line-height: 1.45; }
@@ -287,6 +294,15 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; align-items: center; }
 .dialog dt { display: flex; gap: 4px; }
 .dialog dd { margin: 0; color: var(--text-2); line-height: 1.35; }
+/* Final's confirm panel: what will happen, the screens or sizes that go, and the notes with them. */
+.final-dialog h2 { margin-bottom: 14px; line-height: 1.35; }
+.final-list-title { margin: 0 0 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.final-screens { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; margin: 0 0 14px; padding: 0; overflow-y: auto; list-style: none; }
+.final-screens li { padding: 7px 10px; border-radius: 6px; background: var(--chrome-2); font-variant-numeric: tabular-nums; }
+.final-dialog p { margin: 0 0 8px; color: var(--text-2); line-height: 1.45; }
+.final-dialog p[hidden] { display: none; }
+.final-dialog .actions { margin-top: 16px; }
+.final-dialog .button { display: inline-flex; align-items: center; gap: 8px; }
 .copy-dialog { width: min(640px, 100%); }
 .copy-dialog p { margin: 0 0 12px; color: var(--text-2); line-height: 1.45; }
 .copy-dialog textarea { height: min(360px, 50vh); font: 400 12px/1.5 var(--mono); }
