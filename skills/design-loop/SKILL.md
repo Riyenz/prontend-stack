@@ -9,10 +9,10 @@ The user reviews designs as files, never as a running app. Each round is one HTM
 opens in Prontend Studio, this skill's studio. Its top bar holds the screen and its rounds, by
 title, on the left, and Desktop/Tablet/Phone and the zoom in the middle. A left panel holds the
 variants, the screens of a variant when it has several, and the round's notes with Annotate
-above them and Send to agent below. The real screen, built from the repo's own components with
+above them and Final and Send to agent below. The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z`
-fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `l` light or
+fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `l` light or
 dark studio, `?` all keys. A variant switch keeps the screen with the same name. The user keeps one tab open for the
 whole loop: it moves to each new round by itself.
 
@@ -23,7 +23,9 @@ the space round the screen, or Add screen note in the panel, notes the whole scr
 note covers the whole round.
 Send to agent, under the notes, hands you every new note as one message
 while `inbox.mjs` waits. When nothing waits, Send puts the message on the clipboard, and the user
-pastes it into the chat. See [Studio notes](#studio-notes).
+pastes it into the chat. See [Studio notes](#studio-notes). Final, above Send, names the
+variant on screen, such as « Final: build C Unit first ». After a confirm in the studio, it sends
+the user's "final" for that variant the same way. See [Final message](#final-message).
 
 ```
 1 Understand → 2 Requirements → 3 Concepts (HTML) → user picks
@@ -133,6 +135,25 @@ go-back in `brief.md` as that new round's line.
 
 The notes stay in the user's browser, saved per round, so always build the changes as a new
 round. A rebuild of the same round keeps its old pins, which can then point at moved elements.
+
+### Final message
+
+A message that starts `Design final from the design-loop studio.` is the user's "final" for one
+variant, sent with the studio's Final button. It names the screen folder, the round and the
+variant, and lists the variant's screens. Then it gives the notes the user had not sent yet, in
+the studio notes format, and ends with a `Next:` line. Do not ask again whether it is final. Do
+these steps in order:
+
+1. Notes first. Copy the round it names to the next round folder with only that variant's files.
+   Apply the general note and the notes on that variant as [studio notes](#studio-notes), and log
+   each in `brief.md`. In the reply, name each note on another variant as not applied: that
+   variant is not final. With no notes, copy the variant alone the same way, or, when the round
+   already holds only that variant, take that round as the final round.
+2. Build the final round and run [6. Final](#6-final) on it. Log it in `brief.md` as that
+   round's line.
+3. Run [7. Handoff](#7-handoff). Its rule still holds: upload images to a public host only after
+   the user says yes.
+4. Build the screen in the repo. Follow the repo's normal flow and the brief.
 
 ## 6. Final
 

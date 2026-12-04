@@ -15,8 +15,10 @@ Each round is one file that opens in Prontend Studio, design-loop's studio. In a
 shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
-actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `s` download the
-clean PNG, `g` copy its prompt, `l` light or dark studio, `?` all keys. The size in the top bar opens the ratios the image
+actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s`
+download the clean PNG, `g` copy its prompt, `l` light or dark studio, `?` all keys. Final, above
+Send to agent, names the variant on screen, such as « Final: export B Counter »; see
+[Final message](#final-message). The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
@@ -169,6 +171,25 @@ the size to set in the image tool, then the prompt the studio shows for it, buil
 regions and without the size. Do not write it by hand; to change it, change
 the Style paragraph or the labels, and export again. A logo is better placed after generation:
 label its box `logo, placed later` and say in the Style paragraph to keep its space plain.
+
+### Final message
+
+A message that starts `Blockout final from the blockout studio.` is the user's "final" for one
+variant, sent with the studio's Final button. It names the image folder, the round and the
+variant, and lists the variant's sizes. Then it gives the notes the user had not sent yet, in the
+studio notes format, and ends with a `Next:` line. Do not ask again whether it is final. Do these
+steps in order:
+
+1. Notes first. When it holds notes, copy the round it names to the next round folder with only
+   that variant's files, apply the general note and the notes on that variant, and log each in
+   `brief.md`. Build and check that round. In the reply, name each note on another variant as not
+   applied: that variant is not final.
+2. Export the variant with `export.mjs`, from the round step 1 built, or from the round the
+   message names when it holds no notes.
+3. In the reply, give the paths of the clean PNGs, the labelled PNGs and `prompt.md`.
+
+Then [hand on](#hand-on) as usual. An image model that needs the image at a public URL still
+needs the user's yes first.
 
 ## Hand on
 

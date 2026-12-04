@@ -176,7 +176,7 @@ for (const [kind, url] of [['UI variant', designRound('round-1.html')], ['blocko
 }
 console.log('ok  the design in the frame has the same pixels in light and dark, for a UI variant and a blockout')
 
-// Contrast, in both modes: text 4.5:1 against what is behind it, icons 3:1.
+// Contrast, in both modes: text 4.5:1 against what is behind it, icons and Final's outline 3:1.
 const contrast = await openStudio(blockoutRound)
 const CHECKED = [
   ['main text', '.screen-name', 4.5],
@@ -185,6 +185,9 @@ const CHECKED = [
   ['panel row', '#variants button[aria-pressed="false"]', 4.5],
   ['panel hint', '#send-status', 4.5],
   ['Send to agent', '#send-button .label', 4.5],
+  ['Final', '#final-label', 4.5],
+  ['Final outline', '#final-button', 3, 'borderTopColor'],
+  ['Final panel', '#final-agent', 4.5],
   ['toggle icon', '#theme-button', 3],
 ]
 for (const theme of ['light', 'dark']) {
@@ -211,9 +214,9 @@ for (const theme of ['light', 'dark']) {
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
     }
     const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-    return checked.map(([name, selector, least]) => {
+    return checked.map(([name, selector, least, property = 'color']) => {
       const element = document.querySelector(selector)
-      const [fore, back] = [rgb(getComputedStyle(element).color), behind(element)]
+      const [fore, back] = [rgb(getComputedStyle(element)[property]), behind(element)]
       const [high, low] = [luminance(fore), luminance(back)].sort((a, b) => b - a)
       return { name, least, ratio: Math.round((high + 0.05) / (low + 0.05) * 100) / 100 }
     })
@@ -221,6 +224,11 @@ for (const theme of ['light', 'dark']) {
   const failed = ratios.filter(({ ratio, least }) => ratio < least)
   assert.deepEqual(failed, [], `${theme}: ${JSON.stringify(ratios)}`)
   console.log(`ok  ${theme} contrast: ${ratios.map(({ name, ratio }) => `${name} ${ratio}`).join(', ')}`)
+  if (shotsDir) {
+    await contrast.keyboard.press('f')
+    await shot(contrast, `final-${theme}.png`)
+    await contrast.keyboard.press('Escape')
+  }
 }
 
 // No colour written outside viewer.css's two sets: no hex, no colour function and no colour name in

@@ -1,6 +1,6 @@
 // Drives the design-loop studio in Chromium. Builds rounds with the fixture lab in a temp repo, then
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
-// old keys. Then runs theme.test.mjs, light and dark.
+// old keys, and Final. Then runs theme.test.mjs, light and dark.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -39,7 +39,7 @@ const browser = await (await loadChromium()).launch()
 const errors = []
 const roundUrl = file => pathToFileURL(join(screenDir, file)).href
 
-async function openStudio({ clipboard }) {
+async function openStudio({ clipboard, url = roundUrl('round-1.html') }) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: clipboard ? ['clipboard-read', 'clipboard-write'] : [] })
   // Playwright sets navigator.webdriver, which stops the studio from following new rounds. Hide it.
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
@@ -53,7 +53,7 @@ async function openStudio({ clipboard }) {
   page.on('pageerror', error => errors.push(error.message))
   // A refused connection is expected once: the send to an inbox that is gone.
   page.on('console', message => message.type() === 'error' && !message.text().includes('ERR_CONNECTION_REFUSED') && errors.push(message.text()))
-  await page.goto(roundUrl('round-1.html'))
+  await page.goto(url)
   await page.waitForSelector('body[data-ready="true"]')
   return page
 }
@@ -523,6 +523,109 @@ if (shotsDir) {
   await compare.screenshot({ path: join(shotsDir, 'screen-note.png') })
 }
 console.log(`ok  whole-screen notes from the space round the screen, the panel and a crumb\n\n----- clipboard -----\n${screenNotes}----- end -----\n`)
+
+// Final: a secondary button above Send names the variant on screen. F or a click opens a confirm panel
+// in the studio, and Esc sends nothing. Confirm sends one message with the variant's screens and the
+// notes not sent yet: copied when no agent waits, straight to a waiting inbox.mjs. The button then
+// says Final sent until the round changes, and the round list tags the round Final.
+const teamDir = join(repo, '.design-lab/team')
+for (const round of ['round-1', 'round-2']) {
+  cpSync(join(here, 'round-1'), join(teamDir, round), { recursive: true })
+  run('round.mjs', `.design-lab/team/${round}`)
+}
+const final = await openStudio({ clipboard: true, url: pathToFileURL(join(teamDir, 'round-2.html')).href })
+await final.waitForSelector('body[data-live="true"]')
+const finalLabel = () => final.locator('#final-label').textContent()
+const finalDialog = final.locator('#final-dialog')
+const finalClipboard = () => final.evaluate(() => navigator.clipboard.readText())
+const finalToast = text => final.waitForFunction(expected => document.getElementById('toast').textContent === expected, text, { timeout: 5000 })
+const finalNote = async (text) => {
+  await final.click('#screen-button')
+  await final.locator('#note-text').fill(text)
+  await final.keyboard.press('Enter')
+  await final.locator('#note-text').waitFor({ state: 'hidden' })
+}
+assert.equal(await finalLabel(), 'Final: build A Card')
+await final.keyboard.press('2')
+assert.equal(await finalLabel(), 'Final: build B List', 'the label follows a variant switch')
+const [finalBox, sendBox] = await Promise.all(['#final-button', '#send-button'].map(selector => final.locator(selector).boundingBox()))
+assert.ok(Math.abs(finalBox.x - sendBox.x) < 1 && Math.abs(finalBox.width - sendBox.width) < 1 && finalBox.y + finalBox.height <= sendBox.y && sendBox.y - finalBox.y - finalBox.height <= 8, `Final sits directly above Send, as wide: ${JSON.stringify([finalBox, sendBox])}`)
+assert.equal(await final.locator('#final-button').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)', 'Final is outlined, not filled')
+await final.keyboard.press('?')
+assert.equal(await final.locator('#final-help').textContent(), 'Final: mark the variant on screen final and ask your agent to build it', '? lists key F')
+await final.keyboard.press('?')
+await finalNote('Tighten the rows.')
+await final.evaluate(() => navigator.clipboard.writeText('untouched'))
+await final.keyboard.press('f')
+await finalDialog.waitFor()
+assert.equal(await final.locator('#final-title').textContent(), 'Mark B List final and ask your agent to build it')
+assert.equal(await final.locator('#final-list-title').textContent(), 'Screens')
+assert.deepEqual(await final.locator('#final-screens li').allTextContents(), ['Default', 'Empty'], 'the panel lists every screen of the variant')
+assert.equal(await final.locator('#final-notes').textContent(), '1 new note goes with it. Your agent applies it before it builds.')
+assert.equal(await final.locator('#final-agent').textContent(), 'No agent is waiting, so this copies the message for you to paste.')
+if (shotsDir) await final.screenshot({ path: join(shotsDir, 'final-confirm.png') })
+await final.keyboard.press('Escape')
+await finalDialog.waitFor({ state: 'hidden' })
+assert.equal(await finalClipboard(), 'untouched', 'Esc copies nothing')
+assert.equal(await final.locator('#send-button .unsent-count').textContent(), '1 new', 'Esc leaves the note unsent')
+assert.equal(await finalLabel(), 'Final: build B List')
+assert.equal(await final.locator('#toast').isVisible(), false, 'Esc says nothing was sent')
+await final.click('#final-button')
+await finalDialog.waitFor()
+await final.click('#final-cancel')
+assert.equal(await finalDialog.isVisible(), false, 'Cancel closes the panel')
+assert.equal(await finalClipboard(), 'untouched', 'Cancel copies nothing')
+
+await final.click('#final-button')
+assert.equal(await final.locator('#final-confirm').textContent(), 'Mark final and copy')
+await final.click('#final-confirm')
+await finalToast('No agent is waiting. Copied the final for B List with 1 note. Paste into your agent.')
+const copiedFinal = await finalClipboard()
+assert.ok(copiedFinal.startsWith('Design final from the design-loop studio.\n\nScreen folder: .design-lab/team\nRound: round-2 (.design-lab/team/round-2.html)\nVariant: B-list\nScreens:\n- Default (file round-2/B-list.*)\n- empty (file round-2/B-list--empty.*)\n\n## Variant B-list\n'), copiedFinal)
+assert.ok(copiedFinal.includes('- Pin 1, whole screen: Tighten the rows.\n'), copiedFinal)
+assert.ok(copiedFinal.endsWith('\nNext: use the design-loop skill. Apply any notes above as a new round first. Then take B-list in round-2 as final: run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.\n'), copiedFinal)
+assert.equal(await final.locator('#send-button .unsent-count').textContent(), '', 'the note went with the final')
+assert.equal(await finalLabel(), 'Final sent: B List')
+await final.keyboard.press('1')
+assert.equal(await finalLabel(), 'Final sent: B List', 'the button keeps the variant that went, after a variant switch')
+await final.keyboard.press('r')
+await final.locator('#round-menu').waitFor()
+const finalTags = () => final.locator('#round-menu .round-row').evaluateAll(rows => rows.map(row => [row.querySelector('.round-row-title').firstChild.textContent, row.querySelector('.round-final')?.textContent ?? '']))
+assert.deepEqual(await finalTags(), [['Round 2', 'Final'], ['Round 1', '']], 'the round list tags the round Final')
+assert.deepEqual(await final.locator('#round-menu .round-final').evaluate(tag => [getComputedStyle(tag).backgroundColor, getComputedStyle(tag).textTransform]), ['rgba(0, 0, 0, 0)', 'none'], 'the tag is quiet: no fill, sentence case')
+if (shotsDir) await final.screenshot({ path: join(shotsDir, 'final-round-list.png') })
+await final.keyboard.press('Escape')
+console.log(`ok  Final names the variant on screen; Esc or Cancel sends nothing; confirm copies the final with the unsent note; the button says Final sent and the round list tags the round\n\n----- final, copied -----\n${copiedFinal}----- end -----\n`)
+
+const teamInbox = spawn(process.execPath, [join(scripts, 'inbox.mjs'), '.design-lab/team'], { cwd: repo })
+let teamOut = ''
+teamInbox.stdout.on('data', (chunk) => { teamOut += chunk })
+const teamExit = new Promise(resolve => teamInbox.on('exit', resolve))
+await final.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 5000 })
+await finalNote('Use the short date.')
+await final.keyboard.press('f')
+await finalDialog.waitFor()
+assert.equal(await final.locator('#final-agent').textContent(), 'Your agent is waiting, so this goes straight to it.')
+assert.equal(await final.locator('#final-confirm').textContent(), 'Mark final and send')
+await final.keyboard.press('Enter')
+await finalToast('Sent the final for A Card with 1 note to your agent.')
+assert.equal(await teamExit, 0)
+for (const part of ['Design final from the design-loop studio.\n', 'Variant: A-card\nScreens:\n- Default (file round-2/A-card.*)\n- empty (file round-2/A-card--empty.*)\n', '- Pin 2, whole screen: Use the short date.\n', 'Then take A-card in round-2 as final: run 6. Final and 7. Handoff']) assert.ok(teamOut.includes(part), `inbox.mjs output lacks: ${part}\n${teamOut}`)
+assert.ok(!teamOut.includes('Tighten the rows.'), 'a note sent with an earlier final does not go again')
+assert.equal(await finalLabel(), 'Final sent: A Card')
+await final.reload()
+await final.waitForSelector('body[data-ready="true"]')
+assert.equal(await finalLabel(), 'Final sent: A Card', 'a reload keeps Final sent')
+cpSync(join(teamDir, 'round-2'), join(teamDir, 'round-3'), { recursive: true })
+run('round.mjs', '.design-lab/team/round-3')
+await final.waitForURL(/round-3\.html/, { timeout: 5000 })
+await final.waitForSelector('body[data-ready="true"]')
+await final.waitForFunction(() => document.querySelector('#round-count')?.textContent === 'of 3')
+assert.equal(await finalLabel(), 'Final: build A Card', 'a new round starts with Final again')
+await final.keyboard.press('r')
+assert.deepEqual(await finalTags(), [['Round 3', ''], ['Round 2', 'Final'], ['Round 1', '']], 'the round list keeps the tag on the round the final went from')
+await final.keyboard.press('Escape')
+console.log(`ok  Final to a waiting inbox.mjs, with the new note only; a reload keeps Final sent, a new round resets it and the list keeps the tag\n\n----- inbox.mjs output -----\n${teamOut}----- end -----\n`)
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

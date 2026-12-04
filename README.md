@@ -32,7 +32,9 @@ through a small helper it starts after each build. The line under the notes says
 agent is waiting. When none is, Send puts the notes on the clipboard as one message, and you
 paste them into Claude Code or any other coding agent. Either way the agent applies each note in
 the next round, and your tab moves to it. Notes stay in your browser, saved per round, so a
-reload keeps them.
+reload keeps them. When a variant is done, press F, or click Final above Send, and confirm in the
+studio: your agent takes that variant as final, with any notes you have not sent, and builds it.
+In a blockout round it exports it instead. The round list then tags that round Final.
 
 A small badge after the Prontend Studio name says which kind of round is open: UI for a
 design-loop screen, Blockout for an image. The studio is light or dark as your system is; the sun or
