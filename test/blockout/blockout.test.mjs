@@ -8,6 +8,7 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { NO_STYLE } from '../../skills/blockout/scripts/prompt.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { checkRoundCounter } from '../design-loop/round-counter.mjs'
 import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, promptsOf, repo, run, shotsDir } from './helpers.mjs'
 
 const imageDir = join(repo, '.blockout/post')
@@ -409,6 +410,22 @@ for (const part of [
 await ratios.close()
 assert.deepEqual(errors, [], 'no page errors')
 console.log(`ok  the size in the top bar lists the ratios with the current one marked; a ratio shows as its size over the image, what it cuts dark and what it adds hatched, for a narrower and a wider one; Esc or the current ratio takes the frame away; Change and Add leave notes with the ratio and its size\n\n----- clipboard -----\n${ratioMessage}----- end -----\n`)
+
+// The round switcher counts numbered rounds only, as in design-loop: concepts and three rounds, then
+// two rounds alone. One image per round keeps the builds quick.
+const buildRounds = (folder, rounds) => {
+  for (const round of rounds) {
+    mkdirSync(join(repo, folder, round), { recursive: true })
+    cpSync(join(here, 'round-1/A-stack--1080x1350.svg'), join(repo, folder, round, 'A-stack.svg'))
+    const result = run('round.mjs', `${folder}/${round}`)
+    assert.equal(result.code, 0, result.out)
+  }
+  return join(repo, folder)
+}
+const counter = await launchChromium()
+const counted = await checkRoundCounter(counter, { withConcepts: buildRounds('.blockout/rounds', ['concepts', 'round-1', 'round-2', 'round-3']), noConcepts: buildRounds('.blockout/two', ['round-1', 'round-2']), folder: '.blockout/rounds' })
+await counter.close()
+console.log(`ok  the switcher reads Concepts, then Round 1 of 3 to Round 3 of 3, or Round 2 of 2 with no concepts; ← → walk every page and stop at both ends\n    ← →: ${counted.visited.join(' / ')}\n    round list: ${counted.listed.join(' / ')}`)
 
 await import('./scene.test.mjs')
 

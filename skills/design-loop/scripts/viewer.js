@@ -1361,12 +1361,20 @@ function isOlderRound() {
   return newestRound() !== HERE;
 }
 
+// A round-<n>.html file's n. A concepts page has none: it comes before Round 1 and is not counted.
+function roundNumber(file) {
+  const number = /^round-(\d+)\.html$/.exec(file)?.[1];
+  return number ? Number(number) : null;
+}
+
+// The newest round's number, the total in "Round 3 of 3"; 0 with only concepts.
+function lastRoundNumber() {
+  return Math.max(0, ...rounds.map(function numberOf(round) { return roundNumber(round.file) ?? 0; }));
+}
+
 // The next round's number comes after the newest, also when the user went back to an older one.
 function nextRoundName() {
-  const numbers = rounds.map(function numberOf(round) { return /^round-(\d+)\.html$/.exec(round.file)?.[1]; }).filter(Boolean).map(Number);
-  const own = /^round-(\d+)$/.exec(ROUND)?.[1];
-  if (own) numbers.push(Number(own));
-  return 'round-' + ((numbers.length ? Math.max(...numbers) : 0) + 1);
+  return 'round-' + (Math.max(lastRoundNumber(), roundNumber(HERE) ?? 0) + 1);
 }
 
 // The round switcher in the top bar, and the strip that says when this round is an older one.
@@ -1376,14 +1384,16 @@ function renderRounds() {
   document.body.dataset.rounds = String(!switcher.hidden);
   const index = rounds.findIndex(function isHere(round) { return round.file === HERE; });
   document.getElementById('round-current').textContent = roundLabel(HERE);
-  document.getElementById('round-count').textContent = 'of ' + rounds.length;
+  const count = document.getElementById('round-count');
+  count.hidden = roundNumber(HERE) === null;
+  count.textContent = 'of ' + lastRoundNumber();
   document.getElementById('round-prev').disabled = index <= 0;
   document.getElementById('round-next').disabled = index < 0 || index >= rounds.length - 1;
   if (switcher.hidden) setRoundMenu(false, false);
   roundMenu.replaceChildren(...rounds.map(makeRoundRow).reverse());
   const strip = document.getElementById('older-strip');
   strip.hidden = !isOlderRound();
-  document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + ', an older round. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
+  document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + (roundNumber(HERE) === null ? '' : ', an older round') + '. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
   document.getElementById('continue-here').textContent = 'Continue from ' + roundLabel(HERE);
   fit();
 }

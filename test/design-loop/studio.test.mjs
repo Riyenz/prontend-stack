@@ -10,6 +10,7 @@ import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { checkRoundCounter } from './round-counter.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const scripts = resolve(here, '../../skills/design-loop/scripts')
@@ -626,6 +627,17 @@ await final.keyboard.press('r')
 assert.deepEqual(await finalTags(), [['Round 3', ''], ['Round 2', 'Final'], ['Round 1', '']], 'the round list keeps the tag on the round the final went from')
 await final.keyboard.press('Escape')
 console.log(`ok  Final to a waiting inbox.mjs, with the new note only; a reload keeps Final sent, a new round resets it and the list keeps the tag\n\n----- inbox.mjs output -----\n${teamOut}----- end -----\n`)
+
+// The round switcher counts numbered rounds only: concepts and three rounds, then two rounds alone.
+const buildRounds = (folder, rounds) => {
+  for (const round of rounds) {
+    cpSync(join(here, 'round-1'), join(repo, folder, round), { recursive: true })
+    run('round.mjs', `${folder}/${round}`)
+  }
+  return join(repo, folder)
+}
+const counted = await checkRoundCounter(browser, { withConcepts: buildRounds('.design-lab/rounds', ['concepts', 'round-1', 'round-2', 'round-3']), noConcepts: buildRounds('.design-lab/two', ['round-1', 'round-2']), folder: '.design-lab/rounds' })
+console.log(`ok  the switcher reads Concepts, then Round 1 of 3 to Round 3 of 3, or Round 2 of 2 with no concepts; ← → walk every page and stop at both ends\n    ← →: ${counted.visited.join(' / ')}\n    round list: ${counted.listed.join(' / ')}`)
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
