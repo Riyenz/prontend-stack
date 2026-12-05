@@ -1165,7 +1165,7 @@ function drawChanges() {
     if (area.why) box.dataset.why = area.why;
     return { area, box };
   });
-  changeLayer.replaceChildren(...drawnChanges.map(function boxOfArea(entry) { return entry.box; }));
+  changeLayer.replaceChildren(...drawnChanges.map(function changeBoxOf(drawn) { return drawn.box; }));
   positionChanges();
 }
 

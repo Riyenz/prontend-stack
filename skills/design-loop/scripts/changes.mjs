@@ -48,7 +48,7 @@ function readNote(entry, index, problems) {
   return {
     pin,
     variant: text(entry?.variant) || null,
-    screen: text(entry?.screen) || 'Default',
+    screen: /^(default)?$/i.test(text(entry?.screen)) ? 'Default' : text(entry?.screen),
     device: text(entry?.device).toLowerCase() || null,
     note: text(entry?.note),
     status: STATUSES.includes(status) ? status : 'applied',
@@ -66,8 +66,8 @@ export function readChanges(roundDir) {
   const notes = Array.isArray(data.notes) ? data.notes.map((entry, index) => readNote(entry, index, problems)) : []
   if (data.notes !== undefined && !Array.isArray(data.notes)) problems.push(`${FILE}: notes is not a list`)
   const areas = {}
-  for (const [label, devices] of Object.entries(data.areas ?? {})) {
-    for (const [device, boxes] of Object.entries(devices ?? {})) {
+  for (const [label, devices] of Object.entries(Object(data.areas))) {
+    for (const [device, boxes] of Object.entries(Object(devices))) {
       if (Array.isArray(boxes)) (areas[label] ??= {})[device] = boxes.filter(isBox)
     }
   }
@@ -197,11 +197,12 @@ async function diffImages([beforeUrl, afterUrl]) {
   }
   // Changes all over, such as new light in a 3D scene, read better as one area than as dozens.
   if (boxes.length > 24) boxes = [boxes.reduce((all, box) => ({ left: Math.min(all.left, box.left), top: Math.min(all.top, box.top), right: Math.max(all.right, box.right), bottom: Math.max(all.bottom, box.bottom) }))]
-  const percent = (value, total) => Math.round(Math.min(value, total) / total * 1000) / 10
+  const percent = (cells, total) => Math.round(Math.min(cells * cell, total) / total * 1000) / 10
+  const tenths = value => Math.round(value * 10) / 10
   return {
-    boxes: boxes
-      .sort((one, two) => one.top - two.top || one.left - two.left)
-      .map(({ left, top, right, bottom }) => ({ x: percent(left * cell, width), y: percent(top * cell, height), w: percent((right + 1) * cell, width) - percent(left * cell, width), h: percent((bottom + 1) * cell, height) - percent(top * cell, height) }))
-      .map(box => ({ ...box, w: Math.round(box.w * 10) / 10, h: Math.round(box.h * 10) / 10 })),
+    boxes: boxes.sort((one, two) => one.top - two.top || one.left - two.left).map(({ left, top, right, bottom }) => {
+      const [x, y] = [percent(left, width), percent(top, height)]
+      return { x, y, w: tenths(percent(right + 1, width) - x), h: tenths(percent(bottom + 1, height) - y) }
+    }),
   }
 }

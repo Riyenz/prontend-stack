@@ -122,7 +122,8 @@ whole screen of that variant, as seen at that device.
 1. Copy the round folder the message names to the next round folder.
 2. Apply each note to the variant, screen and device it names. A note on phone changes the
    phone layout only. The general note applies to every variant in the round.
-3. Write one line per note in `brief.md`: the round, the pin number, the note, what changed.
+3. Write one line per note in `brief.md`: the round, the pin number, the note, what changed. In
+   the same step, write the same notes in the new round's `changes.json` ([below](#what-changed)).
 4. Build and check the new round. The open tab moves to it by itself.
 5. In the reply, give the pin number and the change for each note. Name each note you did not
    apply, and say why.
@@ -131,7 +132,42 @@ The user can open any older round from the round titles in the studio's top bar 
 it. Then the message has a `Go back:` line, and the Next line names the round to copy: the older
 round, not the latest, into the round after the newest (round-1 to round-4 when round-3 exists).
 It may hold no notes at all. Keep the rounds after it; the user can still open them. Log the
-go-back in `brief.md` as that new round's line.
+go-back in `brief.md` as that new round's line, and in its `changes.json`.
+
+### What changed
+
+The studio lists `<round>/changes.json` above Notes, as "Changes from round 2", and outlines what
+changed on the screen. Write it in the new round folder with the brief lines, one entry per note,
+the general note and a Go back included:
+
+```json
+{
+  "round": "round-3",
+  "from": "round-2",
+  "notes": [
+    { "pin": 1, "variant": "A-card", "screen": "Default", "device": "desktop", "note": "Make the total bigger",
+      "status": "applied", "change": "The total is 28 px and bold", "box": [52, 30, 40, 6] },
+    { "pin": 2, "variant": "B-list", "screen": "empty", "device": "phone", "note": "Add a filter",
+      "status": "not applied", "reason": "The invoices API has no date filter" },
+    { "pin": "general", "note": "Use the short date", "status": "partly",
+      "change": "Dates read 15 Dec in the list", "reason": "The card's date comes from a shared component" }
+  ]
+}
+```
+
+- `round` is the new round and `from` the round it was built from: the round the message names,
+  or after a Go back the older round. A `changes.json` that came along with a copied folder names
+  the old round, and the studio ignores it.
+- `pin` is the pin's number, `"general"` for the general note, `"go back"` for a Go back, or
+  `null` for a note from chat. `variant`, `screen` and `device` come from the message's
+  `## Variant`, `### Screen` and device lines; leave them out for the general note and a Go back.
+- `note` is the note's text. `status` is `applied`, `partly` or `not applied`. `change` is one line
+  on what changed; `reason` says why when the note is not fully applied.
+- `box` is the note's `Box:` line as `[across, down, wide, high]`; leave it out for a whole-screen
+  note. A click on the entry then outlines the changed areas nearest it.
+
+`verify.mjs` adds `areas` to the file: it compares each screen with the same variant, screen and
+device in `from` and keeps the boxes that changed. Leave them; the next check writes them again.
 
 The notes stay in the user's browser, saved per round, so always build the changes as a new
 round. A rebuild of the same round keeps its old pins, which can then point at moved elements.
@@ -207,7 +243,7 @@ open .design-lab/<screen>/concepts.html     # first build of the screen only
 
 `round.mjs` runs the lab's build, packs fonts, images, scripts and styles into one file, wraps
 it in the viewer, prints one line and exits. `verify.mjs` opens the file with no server, clicks
-every screen of every variant at desktop (1440 px) and phone (390 px), saves PNGs, and exits 1 on any console
+every screen of every variant at desktop (1440 px), tablet and phone (390 px), saves PNGs, and exits 1 on any console
 error, any network request, or a screen that never loads. Fix every problem it prints before
 the user sees the file. It also prints a `slop:` line for each side stripe, gradient text,
 frosted panel or emoji icon it finds. Fix each one that comes from the variant's code; one in
@@ -215,9 +251,11 @@ the repo's own shell stays. At each device it prints a `layout:` line for text s
 word a line, a label cut to a few letters, or a page wider than the screen. Fix each one; most
 show only at phone size. It uses the repo's Playwright, or installs one once into
 `~/.cache/design-loop/playwright`. Look at a PNG only to judge a layout problem; the user looks
-at the HTML. Last, it turns on annotate mode on the first screen and clicks a text element. It
-fails when the note names no element, when typing in the note switches variant or device, or
-when Esc leaves a pin.
+at the HTML. It compares each PNG with the same one from the round this one came from, stores the
+changed boxes in `changes.json` and the built file, and prints a `changes since` line: a screen you
+changed that it does not name, or one it names that you did not touch, is worth a look. Last, it
+turns on annotate mode on the first screen and clicks a text element. It fails when the note names
+no element, when typing in the note switches variant or device, or when Esc leaves a pin.
 
 Run `open` only for the first build of a screen. After that the open tab checks `rounds.js`
 every 1.5 s and moves to the new round within 2 seconds, so never open the file again: a second
