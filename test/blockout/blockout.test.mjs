@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { NO_STYLE } from '../../skills/blockout/scripts/prompt.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { checkRoundCounter } from '../design-loop/round-counter.mjs'
-import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, promptsOf, repo, run, shotsDir } from './helpers.mjs'
+import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, promptsOf, repo, run, shotsDir, sizeLine } from './helpers.mjs'
 
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, 'round-1'), join(imageDir, 'round-1'), { recursive: true })
@@ -237,8 +237,9 @@ console.log(`ok  Download in the studio: the image on screen at its exact size, 
 // The prompt for the image on screen: the variant's style, where each region sits, the rules for
 // a flat image, and no size: the size is on a line of its own above it, for the image tool. Copy,
 // by key G or by its button, gives the same text without that line, and export.mjs wrote the same
-// text to prompt.md, under the same size line. Under the prompt box comes Generate, with no
-// Download prompt link and no hint, and Notes follows at the panel's gap between sections.
+// text to prompt.md, under the same size line. The Image panel holds Prompt, Generate and Results in
+// that order, with a divider between them; Notes stays in the review panel. The prompt box is at least
+// 240 px tall at 13/1.6, with no Download prompt link and no hint.
 assert.equal(await studio.locator('#help dd', { hasText: 'Copy the prompt' }).count(), 1, '? lists the copy key')
 const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 assert.ok(shownPrompt.split(/\s+/).length < 250, `the prompt is under 250 words:\n${shownPrompt}`)
@@ -254,11 +255,18 @@ assert.equal(await copyPrompt(() => studio.click('#prompt-copy')), shownPrompt, 
 const promptPanel = studio.locator('#prompt-panel')
 assert.equal(await promptPanel.getByText('Download prompt').count(), 0, 'the Prompt section has no Download prompt link')
 assert.equal(await promptPanel.getByText('Send it to Gemini Image or GPT Image').count(), 0, 'nor the hint under the prompt')
-const promptGap = await studio.evaluate(() => [
-  document.getElementById('notes-panel').getBoundingClientRect().top - document.getElementById('generate').getBoundingClientRect().bottom,
-  parseFloat(getComputedStyle(document.getElementById('prompt-panel').parentElement).rowGap),
-])
-assert.ok(Math.abs(promptGap[0] - promptGap[1]) < 0.5, `Notes follows the Prompt section's Generate at the panel's gap of ${promptGap[1]}px, not ${promptGap[0]}px`)
+const imageLayout = await studio.evaluate(() => {
+  const panel = document.getElementById('image-panel')
+  const sections = ['prompt-panel', 'generate', 'results-panel'].map(id => document.getElementById(id))
+  const box = document.getElementById('prompt-text')
+  return {
+    inPanel: sections.every(section => panel.contains(section)) && !panel.contains(document.getElementById('notes-panel')),
+    inOrder: sections.every((section, index) => !index || sections[index - 1].getBoundingClientRect().bottom <= section.getBoundingClientRect().top),
+    dividers: sections.slice(0, -1).map(section => getComputedStyle(section).borderBottomWidth),
+    box: [box.getBoundingClientRect().height >= 240, getComputedStyle(box).fontSize, getComputedStyle(box).lineHeight],
+  }
+})
+assert.deepEqual(imageLayout, { inPanel: true, inOrder: true, dividers: ['1px', '1px'], box: [true, '13px', '20.8px'] }, 'the Image panel: Prompt, Generate, Results, and a roomy prompt box')
 const promptMd = readFileSync(join(imageDir, 'final/prompt.md'), 'utf8')
 assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n> Set in your image tool: 9:16, 1080 x 1920\n\n${shownPrompt}\n`), `prompt.md has the size line, then the studio's prompt:\n${promptMd}`)
 await studio.keyboard.press('1')
@@ -297,10 +305,10 @@ const hero = await (await ratios.newContext({ viewport: { width: 1600, height: 1
 hero.on('pageerror', error => errors.push(error.message))
 await hero.goto(pathToFileURL(join(heroDir, 'round-1.html')).href)
 await hero.waitForSelector('body[data-ready="true"]')
-assert.equal(await hero.locator('#prompt-settings').textContent(), 'Set in your image tool: 16:9, 1600 x 900')
+assert.equal(await sizeLine(hero), 'Set in your image tool: 16:9, 1600 x 900')
 await hero.keyboard.press('ArrowDown')
 assert.equal(await hero.evaluate(() => document.body.dataset.variant), 'A-hero--9x16')
-assert.equal(await hero.locator('#prompt-settings').textContent(), 'Set in your image tool: 9:16, 900 x 1600', 'each screen shows its own size for the image tool')
+assert.equal(await sizeLine(hero), 'Set in your image tool: 9:16, 900 x 1600', 'each screen shows its own size for the image tool')
 await hero.keyboard.press('ArrowUp')
 const rowNames = () => hero.locator('.ratio-row .ratio-name').allTextContents()
 const marked = () => hero.locator('.ratio-row[aria-pressed="true"] .ratio-name').allTextContents()

@@ -78,13 +78,13 @@ the next round draws the image again at that ratio, keeping its long side, or ad
 size of the same variant. When you say final, it exports
 two PNGs at the exact size, one with the labels for you and a clean one without them, and a
 `prompt.md`. You need not wait for final: at any round, download the image on screen from the
-studio's top bar, clean or with its labels, and take its prompt from the Prompt section on the
-left, with Copy (key G). The prompt says what the image is and how it looks, where each part sits,
+studio's top bar, clean or with its labels, and take its prompt from the Image panel on the
+right, with Copy (key G). The prompt says what the image is and how it looks, where each part sits,
 and how to use the PNG. It leaves out the size and aspect ratio: the line above it gives them, to
 set in the image tool. Send the clean PNG and the prompt together to an image model such as Gemini
 Image or GPT Image, or press Generate (key I) under the prompt: it sends them to the image model you
-pick on Atlas Cloud, Nano Banana Pro by default, sets the size as that model's own setting, and
-shows what comes back as a row of results under the prompt. Click one to see it on the canvas in
+pick on Atlas Cloud, Nano Banana 2.1 by default, sets the size as that model's own setting, and
+shows what comes back as results under it. Key ] folds the Image panel for the whole canvas. Click one to see it on the canvas in
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
 `generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
@@ -138,8 +138,9 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 ## Tests
 
 `node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
-fixture lab and drives the studio in Chromium: keys, annotate mode, notes after a reload and a
-new round, and the copied message. It then runs `theme.test.mjs`, light and dark, and
+fixture lab and drives the studio in Chromium: the variant tabs, keys, annotate mode, Final and
+Send in a 1280 x 720 window, no Image panel in a UI round, notes after a reload and a new round,
+and the copied message. It then runs `theme.test.mjs`, light and dark, and
 `changes.test.mjs`, the changed areas `verify.mjs` finds and the studio's Changes section. It uses
 the Playwright that `verify.mjs` installs.
 
@@ -153,9 +154,11 @@ pin on each object, and labels that never overlap or run off the image, with lea
 labels moved off their objects. It uses the same Playwright, and installs Three.js once into
 `~/.cache/blockout/three`. Last it runs `test/blockout/generate.test.mjs`, which can also run on
 its own: Generate against a mock of Atlas Cloud, so it needs no key and spends nothing. It checks
-what is sent (the clean PNG, the prompt, the size setting, never the key), the saved results and
-their packing, the studio's results, switch, Download and notes, the copied message with no
-helper, progress and Cancel through the helper, and an Atlas Cloud error.
+what is sent (the clean PNG, the prompt, the size setting, never the key), each model's fields
+and the default, `models.mjs --refresh` on a saved copy of the catalog in `test/blockout/atlas-catalog`,
+the saved results and their packing, the Image panel and its `]` rail, the studio's results,
+switch, Download and notes, the copied message with no helper, progress and Cancel through the
+helper, and an Atlas Cloud error.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video and checks the timing, the prompt rules, the lock and what changed. It

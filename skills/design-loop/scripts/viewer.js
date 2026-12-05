@@ -21,6 +21,10 @@ const STATUS_MARKS = {
   'not applied': '<circle cx="8" cy="8" r="5.25"/><path d="M5.5 8h5"/>',
 };
 const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
+// The Image panel on the right, in a round with a prompt: shown or hidden (key ]), kept for every
+// round file. A window narrower than this opens with it hidden, as a rail, to leave the canvas room.
+const IMAGE_PANEL_KEY = 'prontend-studio:image-panel';
+const IMAGE_PANEL_MIN_WINDOW = 1280;
 // null in a design-loop round. In a blockout round, what Generate needs: { models, model, results }.
 // models are the image models it offers, as { id, name, price }; model the one brief.md names, or the
 // default; results the images generated from this round, newest first, each as generate.mjs kept it,
@@ -32,10 +36,10 @@ const BOARD = __BOARD__;
 // The words that differ between the two kinds of round. The final* words are for Final: what the
 // agent does with the final variant, and the steps of the skill it runs for it.
 const WORDS = BOARD
-  ? { skill: 'storyboard', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.' }
+  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.' }
   : CANVAS
-  ? { skill: 'blockout', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.' }
-  : { skill: 'design-loop', mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.' };
+  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.' }
+  : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 // A blockout's only device is the image itself.
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
@@ -103,6 +107,7 @@ const changesList = document.getElementById('changes-list');
 const changesButton = document.getElementById('changes-button');
 const changeLayer = document.getElementById('change-boxes');
 const resultImage = document.getElementById('result-image');
+const imagePanel = document.getElementById('image-panel');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
@@ -156,6 +161,7 @@ let generateLine = null;
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
+setupImagePanel();
 screenButton.textContent = WORDS.screenNote;
 document.getElementById('mode-badge').textContent = WORDS.mode;
 document.getElementById('mode-badge').title = WORDS.modeTitle;
@@ -214,6 +220,7 @@ function fit() {
   const readout = width + ' × ' + height + (scale < 1 ? ' · ' + Math.round(scale * 100) + '%' : '');
   document.getElementById('size').textContent = readout;
   document.getElementById('ratio-size').textContent = readout;
+  document.getElementById('strip-size').textContent = CANVAS ? shapeOf([width, height]).replace(', ', ' · ') : DEVICE_NAMES[document.body.dataset.device] + ' · ' + width + ' × ' + height;
   renderReframe();
   placeNoteBox();
 }
@@ -380,6 +387,46 @@ function toggleZoom() {
   saveState();
 }
 
+// The Image panel: shown unless the user hid it, and hidden at first in a narrow window. Absent in a
+// round with no prompt, a UI round.
+function setupImagePanel() {
+  imagePanel.hidden = !WORDS.panel;
+  if (!WORDS.panel) return;
+  for (const id of ['image-title', 'image-rail-label']) document.getElementById(id).textContent = WORDS.panel;
+  imagePanel.setAttribute('aria-label', WORDS.panel);
+  document.getElementById('image-rail').title = 'Show the ' + WORDS.panel + ' panel, key ]';
+  document.getElementById('image-help').textContent = 'Hide or show the ' + WORDS.panel + ' panel, for the whole canvas';
+  let saved = null;
+  try { saved = localStorage.getItem(IMAGE_PANEL_KEY); }
+  catch {}
+  setImagePanel(innerWidth >= IMAGE_PANEL_MIN_WINDOW && saved !== 'hidden', false);
+}
+
+function setImagePanel(shown, save) {
+  const hiding = document.getElementById(shown ? 'image-rail' : 'image-body');
+  const moveFocus = hiding.contains(document.activeElement);
+  document.body.dataset.imagePanel = shown ? 'shown' : 'hidden';
+  document.getElementById('image-rail').setAttribute('aria-expanded', String(shown));
+  document.getElementById('image-hide').setAttribute('aria-expanded', String(shown));
+  if (moveFocus) document.getElementById(shown ? 'image-hide' : 'image-rail').focus();
+  if (save) {
+    try { localStorage.setItem(IMAGE_PANEL_KEY, shown ? 'shown' : 'hidden'); }
+    catch {}
+  }
+}
+
+function toggleImagePanel() {
+  if (!WORDS.panel) return false;
+  setImagePanel(document.body.dataset.imagePanel !== 'shown', true);
+  return true;
+}
+
+// "B Counter", or "B Split · 9x16" for a screen of a variant with several.
+function screenName(label) {
+  const { name, screen } = splitLabel(label);
+  return variantName(name) + (screen === 'Default' ? '' : ' · ' + screen);
+}
+
 function setPinsShown(shown) {
   pinsShown = shown;
   document.body.dataset.pins = shown ? 'shown' : 'hidden';
@@ -486,7 +533,13 @@ function show(groupIndex, screenIndex) {
   setRatioMenu(false, false);
   if (PROMPTS) {
     promptText.value = currentPrompt();
-    promptSize.textContent = PROMPTS[label]?.size ?? '';
+    promptSize.replaceChildren(...(PROMPTS[label]?.size ?? '').split(', ').filter(Boolean).map(function makeChip(part) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = part;
+      return chip;
+    }));
+    document.getElementById('image-for').textContent = screenName(label);
   }
   renderResults();
   renderFinalButton();
@@ -712,12 +765,30 @@ function setupGenerate() {
   select.replaceChildren(...GENERATED.models.map(function makeModelOption(model) {
     const option = document.createElement('option');
     option.value = model.id;
-    option.textContent = model.name + ' · ' + model.price;
+    option.textContent = model.name + ' · ' + model.price + (model.newest ? ' · Newest' : '');
     option.title = model.id;
     return option;
   }));
   select.value = modelChoice(saved ?? GENERATED.model).id;
+  renderModelFace();
   renderGenerate();
+}
+
+// The picker shows its model as the select's own text cannot: the name, Newest, the price.
+function renderModelFace() {
+  const model = modelChoice(document.getElementById('generate-model').value);
+  document.getElementById('model-name').textContent = model.name;
+  document.getElementById('model-tag').hidden = !model.newest;
+  document.getElementById('model-price').textContent = model.price;
+  document.querySelector('.model-pick').title = model.name + ', ' + model.price + ' an image on Atlas Cloud: ' + model.id;
+}
+
+function imageCount() {
+  return Number(document.querySelector('#generate-count [aria-pressed="true"]')?.dataset.count) || 1;
+}
+
+function setImageCount(count) {
+  for (const button of document.querySelectorAll('#generate-count button')) button.setAttribute('aria-pressed', String(Number(button.dataset.count) === count));
 }
 
 function modelChoice(id) {
@@ -786,9 +857,11 @@ function renderResults() {
   }
   resultImage.hidden = !resultOnCanvas;
   document.body.dataset.result = resultOnCanvas ? 'shown' : 'hidden';
-  document.getElementById('results-head').hidden = !shown.length;
-  document.getElementById('results-count').textContent = shown.length ? String(shown.length) : '';
+  document.getElementById('results-count').textContent = shown.length ? String(shown.length) : 'none yet';
+  document.getElementById('result-download').hidden = !shown.length;
   document.getElementById('result-download').disabled = !resultOnCanvas;
+  document.getElementById('results-empty').hidden = shown.length > 0;
+  document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
   document.getElementById('result-switch').hidden = !shown.length;
   document.getElementById('show-blockout').setAttribute('aria-pressed', String(!resultOnCanvas));
   document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas)));
@@ -874,7 +947,7 @@ async function generateImage() {
   const label = currentLabel();
   if (!label) return;
   const model = modelChoice(document.getElementById('generate-model').value);
-  const count = Number(document.getElementById('generate-count').value) || 1;
+  const count = imageCount();
   if (!inbox) {
     await copyGenerate(label, model, count, false);
     return;
@@ -1473,7 +1546,6 @@ function setChangesShown(shown) {
   focusedChange = null;
   document.body.dataset.changes = shown ? 'shown' : 'hidden';
   changesButton.setAttribute('aria-pressed', String(shown));
-  document.getElementById('changes-label').textContent = shown ? 'Hide changes' : 'Show changes';
   renderChanges();
   saveState();
   if (!shown || drawnChanges.length || !currentLabel()) return;
@@ -1794,6 +1866,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
+  if (key === ']') return toggleImagePanel();
   if (key.toLowerCase() === 'h' && !event.shiftKey) { if (!CHANGES) return false; setChangesShown(!changesShown); return true; }
   if (key.toLowerCase() === 'l') { toggleTheme(); return true; }
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
@@ -2019,9 +2092,16 @@ document.getElementById('prompt-copy').addEventListener('click', function onProm
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
 document.getElementById('generate-cancel').addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
 document.getElementById('generate-model').addEventListener('change', function onModel(event) {
+  renderModelFace();
   try { localStorage.setItem(MODEL_KEY, event.target.value); }
   catch {}
 });
+document.getElementById('generate-count').addEventListener('click', function onCount(event) {
+  const count = Number(event.target.closest('button')?.dataset.count);
+  if (count) setImageCount(count);
+});
+document.getElementById('image-hide').addEventListener('click', function onImageHide() { setImagePanel(false, true); });
+document.getElementById('image-rail').addEventListener('click', function onImageRail() { setImagePanel(true, true); });
 document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas) setResultOnCanvas(null); });
 document.getElementById('show-result').addEventListener('click', function onShowResult() { if (!resultOnCanvas) toggleResult(); });
 document.getElementById('result-download').addEventListener('click', downloadResult);
@@ -2097,6 +2177,8 @@ window.addEventListener('keydown', function onKeydown(event) {
 });
 
 window.addEventListener('resize', fit);
+// The canvas fits again whenever its room changes: a panel shown or hidden, the older-round strip.
+new ResizeObserver(function onStageResize() { fit(); }).observe(stage);
 // A reload while a note is open keeps what was typed.
 window.addEventListener('pagehide', function onPageHide() { if (editor) commitNote(); });
 

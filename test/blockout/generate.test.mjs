@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { MODELS } from '../../skills/blockout/scripts/models.mjs'
+import { DEFAULT_MODEL, LEFT_OUT, MODELS, modelChoices, parseCatalog, refresh } from '../../skills/blockout/scripts/models.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MOCK_KEY, startAtlasMock } from './atlas-mock.mjs'
 import { checkClean, download, here, pngSize, promptsOf, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
@@ -73,7 +73,7 @@ console.log(`ok  generate.mjs with no key says where it goes, and sends nothing:
 const first = await generate(['--round', '1', '--variant', 'B-split', '--screen', '1080x1350'])
 assert.equal(first.code, 0, first.out)
 assert.equal(first.stdout.trim(), `.blockout/gen/generated/${FILE(1)}`, 'it prints the path of each image')
-assert.match(first.out, /^Drawing the clean PNG\nUploading the clean PNG to Atlas Cloud\nWaiting for Nano Banana Pro\nNano Banana Pro: processing\nSaved 1 of 1\n/, 'and its steps on stderr')
+assert.match(first.out, /^Drawing the clean PNG\nUploading the clean PNG to Atlas Cloud\nWaiting for Nano Banana 2.1\nNano Banana 2.1: processing\nSaved 1 of 1\n/, 'and its steps on stderr')
 assert.equal(mock.uploads.length, 1)
 const uploaded = join(repo, 'uploaded.png')
 writeFileSync(uploaded, mock.uploads[0])
@@ -82,7 +82,7 @@ const svgFile = join(imageDir, `round-1/${LABEL}.svg`)
 const labelled = await renderLikeExport(svgFile, [1080, 1350])
 await checkClean(svgFile, labelled.png, uploaded)
 const [request] = submitted()
-assert.deepEqual(bodyOf(request), { model: 'google/nano-banana-pro/edit', prompt: shownPrompt, images: [`${mock.base}/media/1.png`], aspect_ratio: '4:5', resolution: '2k', output_format: 'png' })
+assert.deepEqual(bodyOf(request), { model: 'google/nano-banana-2.1/edit', prompt: shownPrompt, reference_images: [`${mock.base}/media/1.png`], aspect_ratio: '4:5', resolution: '2k' })
 assert.equal(request.headers['x-atlascloud-object-expiration-hours'], '24', 'Atlas Cloud keeps the image a day, not longer')
 for (const [name, pattern] of Object.entries({ 'a size such as 1080 x 1350': /\d\s*[x×*]\s*\d/, 'a ratio such as 4:5': /\b\d+\s*:\s*\d+\b/, 'pixels': /\bpx\b|\bpixels?\b/i })) assert.doesNotMatch(bodyOf(request).prompt, pattern, `the prompt carries ${name}`)
 for (const sent of mock.requests) {
@@ -92,7 +92,7 @@ for (const sent of mock.requests) {
 assert.deepEqual(files(), [FILE(1).replace('.png', '.json'), FILE(1)])
 assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage), 'the PNG is kept as it came back')
 const record = JSON.parse(readFileSync(join(generatedDir, FILE(1).replace('.png', '.json')), 'utf8'))
-assert.deepEqual({ ...record, created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-pro/edit', name: 'Nano Banana Pro', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], prediction: 'prediction-1', created: 'string', seconds: 'number' })
+assert.deepEqual({ ...record, created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], prediction: 'prediction-1', created: 'string', seconds: 'number' })
 console.log(`ok  generate.mjs uploads the clean PNG (the blockout without its labels), sends the studio's prompt with aspect_ratio 4:5 and resolution 2k, keeps the image as it came back with its record, and sends the key to the API only\n    request: ${JSON.stringify({ ...bodyOf(request), prompt: `${shownPrompt.slice(0, 60)}…` })}`)
 
 // Two more with another model, which takes its image as reference_image_urls and its size in pixels.
@@ -108,16 +108,54 @@ assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage))
 assert.equal(JSON.parse(readFileSync(join(generatedDir, FILE(3).replace('.png', '.json')), 'utf8')).seed, 7, 'the record has the seed when one is given')
 console.log('ok  --count 2 with Qwen Image 3.0: one upload, two requests with reference_image_urls and size 1088*1344, saved as 2 and 3; image 1 is kept')
 
-// Every model maps its image field and size, and Seedream and GPT Image pick one of their sizes.
+// The models, each with its own image field, seed and price as Atlas Cloud's reference gives them, and
+// Nano Banana 2.1 first as the default.
+const fields = MODELS.map(model => [model.id, model.name, model.price, model.image, model.seed])
+assert.deepEqual(fields, [
+  ['google/nano-banana-2.1/edit', 'Nano Banana 2.1', '$0.04', 'reference_images', true],
+  ['google/nano-banana-pro/edit', 'Nano Banana Pro', '$0.14', 'images', true],
+  ['openai/gpt-image-2.6-flare/edit', 'GPT Image 2.6', '$0.0934', 'images', false],
+  ['bytedance/seedream-v5.5/edit', 'Seedream 5.5', '$0.0344', 'reference_images', false],
+  ['black-forest-labs/flux-3/edit', 'FLUX 3', '$0.0226', 'reference_images', false],
+  ['qwen-image-3.0/edit', 'Qwen Image 3.0', '$0.03', 'reference_image_urls', true],
+])
+assert.equal(DEFAULT_MODEL, 'google/nano-banana-2.1/edit')
+assert.deepEqual(modelChoices().filter(model => model.newest).map(model => model.id), [DEFAULT_MODEL], 'the default is tagged Newest')
+assert.ok(MODELS.every(model => !(model.id in LEFT_OUT)), 'no model is both listed and left out')
+console.log(`ok  the models with their image fields and prices; Nano Banana 2.1 is the default:\n    ${fields.map(([id, , price, image]) => `${id} ${price} ${image}`).join('\n    ')}`)
+
+// Every model takes the size in its own parameter: a ratio and resolution, free pixels, or a preset.
 const sizes = Object.fromEntries(MODELS.map(model => [model.id, model.size([1600, 900])]))
 assert.deepEqual(sizes, {
+  'google/nano-banana-2.1/edit': { aspect_ratio: '16:9', resolution: '2k' },
   'google/nano-banana-pro/edit': { aspect_ratio: '16:9', resolution: '2k' },
-  'google/nano-banana-2/edit': { aspect_ratio: '16:9', resolution: '2k' },
-  'openai/gpt-image-2/edit': { size: '2048x1152' },
-  'bytedance/seedream-v5.0-pro/edit': { size: '2048*1152' },
+  'openai/gpt-image-2.6-flare/edit': { size: '1600x896' },
+  'bytedance/seedream-v5.5/edit': { size: '2048*1152' },
+  'black-forest-labs/flux-3/edit': { aspect_ratio: '16:9', resolution: '1k' },
   'qwen-image-3.0/edit': { size: '1440*816' },
 })
+assert.deepEqual(MODELS.find(model => model.id === 'openai/gpt-image-2.6-flare/edit').size([1080, 1920]), { size: '1088x1920' }, 'GPT Image 2.6 takes any size in steps of 16')
 console.log(`ok  the size of a 1600 x 900 image, in each model's own parameter: ${JSON.stringify(sizes)}`)
+
+// models.mjs --refresh reads Atlas Cloud's public catalog and each model's reference: here a saved
+// copy, cut down and split over two pushes as the page sends it. It lists the edit models not in the
+// list and not left out on purpose, with price and image field; text-to-image, video and the rest stay out.
+const catalogDir = join(here, 'atlas-catalog')
+const catalog = readFileSync(join(catalogDir, 'media.html'), 'utf8')
+assert.deepEqual(parseCatalog(catalog).map(entry => entry.id).sort(), ['bytedance/seedream-v5.5/layer-decomposition', 'bytedance/seedance-2.0/text-to-video', 'google/nano-banana-2.1-developer/edit', 'google/nano-banana-2.1/edit', 'google/nano-banana-2.1/text-to-image', 'google/nano-banana-2/edit', 'luma/uni-1/edit'].sort(), 'each model once')
+const fetched = []
+const fromDisk = async (url) => {
+  fetched.push(url)
+  if (url.endsWith('/media.md')) return catalog
+  return readFileSync(join(catalogDir, `${url.replace('https://www.atlascloud.ai/models/', '').replace('/llms.txt', '').replaceAll('/', '_')}.llms.txt`), 'utf8')
+}
+const found = await refresh(fromDisk)
+assert.deepEqual(found.missing.map(({ id, price, image }) => [id, price, image]), [
+  ['google/nano-banana-2.1-developer/edit', '$0.0175 per image', { field: 'reference_images', list: true }],
+  ['luma/uni-1/edit', '$0.0477 per image', { field: 'image', list: false }],
+])
+assert.ok(fetched.every(url => url.startsWith('https://www.atlascloud.ai/models/')), `public pages only: ${fetched.join(', ')}`)
+console.log(`ok  models.mjs --refresh lists the edit models not yet in the list, from a saved catalog: ${found.missing.map(model => `${model.id} ${model.price}`).join(', ')}`)
 
 // The API refuses, or the model fails: a clear message, and nothing saved.
 mock.state.mode = 'balance'
@@ -127,7 +165,7 @@ assert.match(broke.out, /Atlas Cloud refused generateImage: 402 insufficient bal
 mock.state.mode = 'failed'
 const flagged = await generate(['--round', '1', '--variant', 'B-split', '--screen', '1080x1350'])
 assert.equal(flagged.code, 1)
-assert.match(flagged.out, /Nano Banana Pro failed: Prompt contains disallowed content \(code 1039\)/)
+assert.match(flagged.out, /Nano Banana 2.1 failed: Prompt contains disallowed content \(code 1039\)/)
 mock.state.mode = 'ok'
 assert.equal(files().length, 6, 'a refusal saves nothing')
 for (const output of [noKey, first, two, broke, flagged]) assert.ok(!output.out.includes(MOCK_KEY), 'no output shows the key')
@@ -137,7 +175,7 @@ console.log(`ok  a refusal or a failed image says why and saves nothing:\n    ${
 const packed = () => JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(htmlFile, 'utf8'))[1])
 assert.deepEqual(packed().results.map(result => result.file).sort(), [FILE(1), FILE(2), FILE(3)])
 assert.equal(packed().results.at(-1).file, FILE(1), 'newest first')
-assert.equal(packed().model, 'google/nano-banana-pro/edit', 'the default model')
+assert.equal(packed().model, DEFAULT_MODEL, 'the default model')
 writeFileSync(join(imageDir, 'brief.md'), `${readFileSync(join(imageDir, 'brief.md'), 'utf8')}\nModel: qwen-image-3.0/edit\n`)
 assert.equal(run('round.mjs', '.blockout/gen/round-1').code, 0)
 assert.deepEqual(packed().results.map(result => result.file).sort(), [FILE(1), FILE(2), FILE(3)], 'a build packs them too')
@@ -169,12 +207,13 @@ const onCanvas = () => page.evaluate(() => {
 })
 assert.equal(await page.evaluate(() => document.body.dataset.variant), LABEL)
 assert.equal(await page.locator('#generate-button').isVisible(), true, 'the Prompt section has Generate')
-assert.equal(await page.locator('#generate-model').inputValue(), 'google/nano-banana-pro/edit')
-assert.deepEqual(await page.locator('#generate-model option').allTextContents(), MODELS.map(model => `${model.name} · ${model.price}`))
-assert.deepEqual(await page.locator('#generate-count option').allTextContents(), ['1 image', '2 images', '3 images', '4 images'])
+assert.equal(await page.locator('#generate-model').inputValue(), DEFAULT_MODEL)
+assert.deepEqual(await page.locator('#generate-model option').allTextContents(), MODELS.map(model => `${model.name} · ${model.price}${model === MODELS[0] ? ' · Newest' : ''}`))
+assert.deepEqual([await page.locator('#model-name').textContent(), await page.locator('#model-tag').isVisible(), await page.locator('#model-price').textContent()], ['Nano Banana 2.1', true, '$0.04'], 'the picker shows the model, a Newest tag and the price')
+assert.deepEqual(await page.locator('#generate-count button').evaluateAll(buttons => buttons.map(button => button.textContent + (button.getAttribute('aria-pressed') === 'true' ? '*' : ''))), ['1*', '2', '3', '4'], 'a 1 to 4 count switch, at 1')
 const listed = await thumbs()
 assert.equal(listed.length, 3)
-assert.equal(listed.at(-1), `${FILE(1)}: Nano Banana Pro`, 'newest first, each with its model')
+assert.equal(listed.at(-1), `${FILE(1)}: Nano Banana 2.1`, 'newest first, each with its model')
 assert.match(await page.locator('#results .result-thumb .detail').last().textContent(), /^Result 1 · \d{2}:\d{2}$/, 'and its time')
 assert.equal(await onCanvas(), null, 'the blockout shows first')
 await page.locator(`#results .result-thumb[data-file="${FILE(1)}"]`).click()
@@ -226,7 +265,7 @@ await page.keyboard.press('ControlOrMeta+Enter')
 await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 2 notes.'))
 const notesMessage = await page.evaluate(() => navigator.clipboard.readText())
 for (const part of [
-  `- Pin 1, on the generated image ${FILE(1)}: Draw the phone face on, not tilted.\n  Generated image: .blockout/gen/generated/${FILE(1)}, by google/nano-banana-pro/edit. The pin is where the blockout's region sits under it.\n  Region: #phone, labelled "phone, front on"\n  Box: `,
+  `- Pin 1, on the generated image ${FILE(1)}: Draw the phone face on, not tilted.\n  Generated image: .blockout/gen/generated/${FILE(1)}, by google/nano-banana-2.1/edit. The pin is where the blockout's region sits under it.\n  Region: #phone, labelled "phone, front on"\n  Box: `,
   `- Pin 2, whole image, on the generated image ${FILE(1)}: Too dark overall.\n  Generated image: `,
   'Pins on the generated image are about what the image model drew from this blockout. Change the blockout, the Style paragraph in brief.md or the labels',
 ]) assert.ok(notesMessage.includes(part), `the message lacks: ${part}\n${notesMessage}`)
@@ -236,25 +275,65 @@ console.log(`ok  notes on a result: pins by the blockout's regions, shown on tha
 // Generate with no helper copies a message for the agent.
 await page.keyboard.press('b')
 await page.keyboard.press('i')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No helper is running. Copied: Generate B Split with Nano Banana Pro.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No helper is running. Copied: Generate B Split with Nano Banana 2.1.'))
 const generateMessage = await page.evaluate(() => navigator.clipboard.readText())
-assert.equal(generateMessage, `Generate B Split, screen 1080x1350, in round 1 with Nano Banana Pro
+assert.equal(generateMessage, `Generate B Split, screen 1080x1350, in round 1 with Nano Banana 2.1
 
 Image folder: .blockout/gen
 Round: round-1 (.blockout/gen/round-1.html)
 Image: ${LABEL}, 4:5, 1080 × 1350
-Model: google/nano-banana-pro/edit, 1 image
+Model: google/nano-banana-2.1/edit, 1 image
 
-Next: use the blockout skill. Run generate.mjs .blockout/gen --round round-1 --variant B-split --screen 1080x1350 --model google/nano-banana-pro/edit --count 1, then build round-1 again so the studio shows the images.
+Next: use the blockout skill. Run generate.mjs .blockout/gen --round round-1 --variant B-split --screen 1080x1350 --model google/nano-banana-2.1/edit --count 1, then build round-1 again so the studio shows the images.
 `)
-await page.selectOption('#generate-model', 'openai/gpt-image-2/edit')
-await page.selectOption('#generate-count', '2')
+await page.selectOption('#generate-model', 'openai/gpt-image-2.6-flare/edit')
+assert.deepEqual([await page.locator('#model-name').textContent(), await page.locator('#model-tag').isVisible(), await page.locator('#model-price').textContent()], ['GPT Image 2.6', false, '$0.0934'], 'the picker follows the pick')
+await page.click('#generate-count button[data-count="2"]')
 await page.click('#generate-button')
-await page.waitForFunction(() => document.getElementById('toast').textContent.includes('with GPT Image 2.'))
-assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--model openai\/gpt-image-2\/edit --count 2,/)
+await page.waitForFunction(() => document.getElementById('toast').textContent.includes('with GPT Image 2.6.'))
+assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--model openai\/gpt-image-2\.6-flare\/edit --count 2,/)
 assert.equal(await onCanvas(), null, 'the blockout stays')
 await page.context().close()
 console.log(`ok  Generate with no helper (key I or the button) copies a message for the agent, with the model and count picked\n\n----- clipboard -----\n${generateMessage}----- end -----\n`)
+
+// The Image panel: ] hides it to a rail and the canvas fits the room it leaves; the choice stays after a
+// reload. Below a 1280 px window it starts as the rail. An image with no results says what will show there.
+const panelPage = await studioContext(false)
+await panelPage.setViewportSize({ width: 1300, height: 1000 })
+const nextFrame = () => panelPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+await nextFrame()
+const panelState = () => panelPage.evaluate(() => ({ panel: Math.round(document.getElementById('image-panel').getBoundingClientRect().width), body: !document.getElementById('image-body').checkVisibility(), canvas: Math.round(document.getElementById('screen').getBoundingClientRect().width) }))
+const open = await panelState()
+assert.deepEqual([open.panel, open.body], [352, false], 'the Image panel is 352 px wide and open')
+assert.equal(await panelPage.locator('#image-title').textContent(), 'Image')
+assert.equal(await panelPage.locator('#image-for').textContent(), 'B Split · 1080x1350')
+await panelPage.keyboard.press(']')
+await nextFrame()
+const closed = await panelState()
+assert.deepEqual([closed.panel, closed.body], [40, true], '] folds it to a 40 px rail')
+assert.ok(closed.canvas > open.canvas, `Fit grows the canvas into the room: ${open.canvas} -> ${closed.canvas} px`)
+await panelPage.reload()
+await panelPage.waitForSelector('body[data-ready="true"]')
+assert.equal((await panelState()).panel, 40, 'it stays folded after a reload')
+await panelPage.click('#image-rail')
+await nextFrame()
+assert.deepEqual(await panelState(), open, 'the rail opens it again, and the canvas fits back')
+await panelPage.keyboard.press('?')
+assert.equal(await panelPage.locator('#image-help').isVisible(), true, '? lists ]')
+await panelPage.keyboard.press('Escape')
+await panelPage.keyboard.press('ArrowDown')
+assert.equal(await panelPage.evaluate(() => document.body.dataset.variant), 'B-split--1080x1920')
+assert.deepEqual([await panelPage.locator('#results-count').textContent(), await panelPage.locator('#result-download').isVisible(), await panelPage.locator('#results-empty').textContent()], ['none yet', false, 'Generated images for B Split · 1080x1920 show here, newest first. Click one to lay it over the blockout and compare.'], 'an image with no results says so')
+await panelPage.context().close()
+const small = await browser.newContext({ viewport: { width: 1200, height: 800 } })
+const smallPage = await small.newPage()
+await smallPage.goto(`${pathToFileURL(htmlFile).href}#v=2&s=1`)
+await smallPage.waitForSelector('body[data-ready="true"]')
+assert.deepEqual(await smallPage.evaluate(() => [Math.round(document.getElementById('image-panel').getBoundingClientRect().width), document.getElementById('image-rail').checkVisibility()]), [40, true], 'below 1280 px the panel starts as the rail')
+await smallPage.keyboard.press(']')
+assert.equal(await smallPage.evaluate(() => Math.round(document.getElementById('image-panel').getBoundingClientRect().width)), 352, 'and ] still opens it')
+await small.close()
+console.log(`ok  Image panel: ] folds it to a rail and back, the canvas fits ${open.canvas} -> ${closed.canvas} px, the choice survives a reload, it starts as a rail below 1280 px, and an image with no results says what shows there`)
 
 // Through the helper: inbox.mjs runs generate.mjs and streams its steps; the image shows when it comes.
 const helper = spawn(process.execPath, [join(scripts, 'design-loop/scripts/inbox.mjs'), '.blockout/gen'], { cwd: repo, env: { ...process.env, ...env } })
@@ -277,7 +356,7 @@ await live.keyboard.press('i')
 await live.waitForFunction(() => document.getElementById('generate-status').dataset.state === 'done', null, { timeout: 20000 })
 clearInterval(watch)
 assert.ok(progress.some(line => line.startsWith('running: ')), `the studio shows progress while it runs: ${progress.join(' / ')}`)
-assert.match(await status(), /^done: Generated 1 image with Nano Banana Pro in [\d.]+ s\.$/)
+assert.match(await status(), /^done: Generated 1 image with Nano Banana 2.1 in [\d.]+ s\.$/)
 assert.equal(await live.evaluate(() => document.querySelector('#results .result-thumb').dataset.file), FILE(4), 'the new image comes first')
 assert.equal(await live.evaluate(() => document.getElementById('result-image').dataset.file), FILE(4), 'and shows on the canvas')
 assert.ok(existsSync(join(generatedDir, FILE(4))))
@@ -323,7 +402,7 @@ for (const theme of ['light', 'dark']) {
 await live.context().close()
 helper.kill('SIGTERM')
 await helperExit
-assert.ok(helperOut.includes(`Generated .blockout/gen/generated/${FILE(4)} with google/nano-banana-pro/edit`), helperOut)
+assert.ok(helperOut.includes(`Generated .blockout/gen/generated/${FILE(4)} with google/nano-banana-2.1/edit`), helperOut)
 assert.ok(!helperOut.includes(MOCK_KEY), 'the helper prints no key')
 await browser.close()
 await mock.close()

@@ -132,6 +132,36 @@ assert.deepEqual(await badge.evaluate(element => [getComputedStyle(element).font
 assert.deepEqual([await page.locator('#size').isVisible(), await page.locator('#ratio-trigger').isVisible()], [true, false])
 console.log('ok  the UI badge after the wordmark; no ratio menu in a design-loop round')
 
+// Variants are tabs in a strip above the canvas: a click or a number key picks one, and the picked tab is filled.
+const tabs = page.locator('.variant-strip #variants button')
+const [strip, stage] = await Promise.all(['.variant-strip', '#stage'].map(selector => page.locator(selector).boundingBox()))
+assert.ok(strip.height === 48 && strip.y + strip.height <= stage.y, `a 48 px strip above the canvas: ${JSON.stringify(strip)}`)
+const tabState = () => tabs.evaluateAll(buttons => buttons.map(button => [['.mark', '.label', 'kbd'].map(part => button.querySelector(part)?.textContent).join(' '), button.getAttribute('aria-pressed'), getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)']))
+assert.deepEqual((await tabState()).map(([, pressed, filled]) => [pressed, filled]), [['true', true], ['false', false]], 'the first tab is picked and filled')
+assert.deepEqual((await tabState()).map(([text]) => text), ['A Card 1', 'B List 2'], 'a tab shows its letter, name and number key')
+await tabs.nth(1).click()
+assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['B-list desktop', ['false', 'true']], 'a click on a tab picks it')
+await page.keyboard.press('1')
+assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['A-card desktop', ['true', 'false']], 'key 1 picks the first tab')
+assert.equal(await page.locator('#strip-size').textContent(), 'Desktop · 1440 × 900', 'the device and size sit at the right of the strip')
+console.log('ok  variant tabs above the canvas switch by click and by number key')
+
+// A UI round has no Image panel and no ] key.
+assert.equal(await page.locator('#image-panel').isVisible(), false, 'no Image panel in a UI round')
+await page.keyboard.press(']')
+assert.equal(await page.locator('#image-panel').isVisible(), false, '] does nothing')
+await page.keyboard.press('?')
+assert.deepEqual([await page.locator('#help').isVisible(), await page.locator('#image-help').isVisible()], [true, false], '? does not list ]')
+await page.keyboard.press('Escape')
+console.log('ok  no Image panel in a UI round')
+
+// At 1280 × 720, Final and Send stay on screen, pinned to the bottom of the review panel.
+await page.setViewportSize({ width: 1280, height: 720 })
+const footer = await page.evaluate(() => ['#final-button', '#send-button'].map(selector => document.querySelector(selector).getBoundingClientRect()).map(box => [box.top >= 0 && box.bottom <= innerHeight, Math.round(box.bottom)]))
+assert.ok(footer.every(([inside]) => inside), `Final and Send are inside the window: ${JSON.stringify(footer)}`)
+await page.setViewportSize({ width: 1600, height: 1000 })
+console.log('ok  Final and Send stay visible at 1280 × 720')
+
 // The old keys.
 if (shotsDir) mkdirSync(shotsDir, { recursive: true })
 await page.waitForSelector('body[data-live="true"]')
@@ -242,11 +272,11 @@ await key('z')
 assert.equal(await page.locator('#zoom-label').textContent(), 'Fit')
 console.log('ok  Shift+C hides and shows notes; Z toggles actual size')
 
-// Pins keep their place when the frame shrinks to fit.
+// Pins keep their place when the frame shrinks to fit. A pin points from 75% across and down its badge.
 const pinPlace = () => page.evaluate(() => {
   const device = document.getElementById('device').getBoundingClientRect()
   const pin = document.querySelector('#pins .pin').getBoundingClientRect()
-  return [(pin.x + pin.width / 2 - device.x) / device.width, (pin.y + pin.height / 2 - device.y) / device.height, device.width]
+  return [(pin.x + pin.width * 0.75 - device.x) / device.width, (pin.y + pin.height * 0.75 - device.y) / device.height, device.width]
 })
 const before = await pinPlace()
 await page.setViewportSize({ width: 1100, height: 760 })

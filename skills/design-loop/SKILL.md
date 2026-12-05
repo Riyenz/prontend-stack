@@ -7,9 +7,10 @@ description: Design a screen with the user before anyone builds it - learn who u
 
 The user reviews designs as files, never as a running app. Each round is one HTML file that
 opens in Prontend Studio, this skill's studio. Its top bar holds the screen and its rounds, by
-title, on the left, and Desktop/Tablet/Phone and the zoom in the middle. A left panel holds the
-variants, the screens of a variant when it has several, and the round's notes with Annotate
-above them and Final and Send to agent below. The real screen, built from the repo's own components with
+title, on the left, and Desktop/Tablet/Phone and the zoom in the middle. The variants are tabs
+above the screen. A left panel holds the screens of a variant when it has several, what changed
+since the last round, and the round's notes with Annotate above them, with Final and Send to agent
+pinned at its foot. The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z`
 fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `l` light or
