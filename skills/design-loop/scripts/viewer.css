@@ -299,6 +299,35 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .generate-status[data-state="error"] { color: var(--accent-text); }
 .generate-status .text-button { flex: none; padding: 0; }
 .generate-status:not([data-state="running"]) .text-button { display: none; }
+/* Connect Atlas Cloud: a setup step, not an error, so no red anywhere in it. Until the helper finds a
+   key the card stands in for the Generate row: what Generate sends where, the key field with its eye,
+   Save key and Get a key. Once a key is saved it folds to one quiet line above the model picker. */
+.atlas { display: flex; flex-direction: column; gap: 12px; }
+.atlas[hidden], .atlas-card[hidden], .atlas-form[hidden], .atlas-line[hidden], .atlas-confirm[hidden], .atlas-offline[hidden], .atlas-message[hidden], .atlas-links[hidden], .atlas-env[hidden], .atlas-cancel[hidden] { display: none; }
+.generate[data-atlas="connect"] .generate-row, .generate[data-atlas="connect"] .generate-cost, .generate[data-atlas="connect"] .generate-status { display: none; }
+.atlas-card, .atlas-confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
+.atlas-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 650; }
+.atlas-about, .atlas-offline, .atlas-confirm p { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.5; }
+.atlas-form { display: flex; flex-direction: column; gap: 8px; }
+.atlas-field { position: relative; display: flex; }
+.atlas-field input { flex: 1; min-width: 0; height: 34px; padding: 0 38px 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font: 500 12px/1 var(--mono); }
+.atlas-field input::placeholder { color: var(--text-3); font-family: var(--font); }
+.atlas-field input:focus { outline: none; border-color: var(--selected); }
+.atlas-eye { position: absolute; top: 3px; right: 3px; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; }
+.atlas-eye:hover { background: var(--chrome-3); color: var(--text); }
+.atlas-eye .eye-shut, .atlas-eye[aria-pressed="true"] .eye-open { display: none; }
+.atlas-eye[aria-pressed="true"] .eye-shut { display: block; }
+.atlas-message { margin: 0; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.45; }
+.atlas-message[data-state="checking"] { color: var(--text-2); font-weight: 500; }
+.atlas-actions { display: flex; align-items: center; gap: 14px; }
+.atlas-actions .text-button { align-self: center; padding: 0; }
+.atlas-actions .button { display: inline-flex; align-items: center; gap: 8px; }
+.atlas-actions .button:disabled { opacity: 0.6; cursor: progress; }
+.atlas-line { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 4px 6px; color: var(--text-2); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.atlas-line .icon { width: 14px; height: 14px; color: var(--text-3); }
+.atlas-links, .atlas-env { grid-column: 2; display: flex; gap: 14px; }
+.atlas-links .text-button { padding: 0; }
+.atlas-env { color: var(--text-3); }
 #results-count { margin-left: auto; font-weight: 400; }
 #results-head .text-button:disabled { color: var(--text-3); text-decoration: none; cursor: default; }
 .results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -87,8 +87,10 @@ pick on Atlas Cloud (key E), Nano Banana 2.1 by default, each priced for the ima
 the size as that model's own setting, and shows what comes back as results under it. Key ] folds the Image panel for the whole canvas. Click one to see it on the canvas in
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
-`generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
-`ATLASCLOUD_API_KEY` environment variable or in the macOS Keychain item `atlascloud`. For a product shot or a room, where camera and depth matter, a variant can be a
+`generated/` and packed into the round file. Generate needs an Atlas Cloud key: paste it into the
+Connect Atlas Cloud card, which shows in its place until there is one, and the studio's helper checks it
+and saves it in the macOS Keychain item `atlascloud`; the `ATLASCLOUD_API_KEY` environment variable
+also works. For a product shot or a room, where camera and depth matter, a variant can be a
 3D scene drawn with Three.js instead: a game-style greybox with a grey checker on every surface,
 white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
 windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
@@ -163,7 +165,12 @@ and the default, each model's price against what Atlas Cloud billed in `test/blo
 `models.mjs --refresh` on a saved copy of the catalog and readmes in `test/blockout/atlas-catalog`,
 the saved results and their packing, the model picker with its keys and the cost line, the Image
 panel and its `]` rail, the studio's results, switch, Download and notes, the copied message with no
-helper, progress and Cancel through the helper, and an Atlas Cloud error.
+helper, progress and Cancel through the helper, and an Atlas Cloud error. Then
+`test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
+card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
+key, a saved key and its balance, Change key, Remove, no helper, both themes, and that the key is in
+no file, page, storage, log, reply or command line. Last it saves and removes a test-only item in
+the real Keychain.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the

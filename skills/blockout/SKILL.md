@@ -280,9 +280,11 @@ by megapixels or by tokens. To add a model, read its `llms.txt` at
 row; never run it on a build.
 
 The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
-item `atlascloud`, which the user adds with `security add-generic-password -s atlascloud -a "$USER"
--w`. Never ask the user for the key, never print it and never write it to a file. Without a key,
-`generate.mjs` says where it goes and sends nothing: pass that on.
+item `atlascloud`. The user pastes it into the studio's Connect Atlas Cloud card, which shows in
+place of the Generate row while `inbox.mjs` runs and finds no key: the helper checks it with Atlas
+Cloud's read-only balance and saves it in that item through `security`'s stdin. Never ask the user
+for the key, never print it and never write it to a file. Without a key, `generate.mjs` says where
+it goes and sends nothing: pass that on, and start `inbox.mjs` so the card can take it.
 
 ## Writing a blockout
 
