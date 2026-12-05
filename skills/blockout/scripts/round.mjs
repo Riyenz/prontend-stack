@@ -5,7 +5,7 @@ import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
 import { promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
-import { readRound, screenPage, variantOf } from './screens.mjs'
+import { mediumWarning, readRound, screenPage, variantOf } from './screens.mjs'
 
 const roundArg = process.argv[2]
 if (!roundArg) {
@@ -21,15 +21,16 @@ if (!existsSync(roundDir)) {
 const started = Date.now()
 const screens = await readRound(roundDir)
 if (!screens.length) {
-  console.error(`No .svg files in ${relative(process.cwd(), roundDir)}. Each variant is one SVG file.`)
+  console.error(`No .svg or .scene.json files in ${relative(process.cwd(), roundDir)}. Each variant is one SVG or .scene.json file, as the Medium line of brief.md says.`)
   process.exit(1)
 }
+const medium = mediumWarning(roundDir, screens)
 for (const screen of screens) {
   if (!screen.problems.length && !screen.size) screen.problems.push('no viewBox, so no size')
 }
 const broken = screens.filter(screen => screen.problems.length)
 if (broken.length) {
-  console.error(`Not built:\n${broken.flatMap(screen => screen.problems.map(line => `  ${basename(screen.source)}: ${line}`)).join('\n')}`)
+  console.error(`Not built:\n${broken.flatMap(screen => screen.problems.map(line => `  ${basename(screen.source)}: ${line}`)).join('\n')}${medium ? `\n  ${medium}` : ''}`)
   process.exit(1)
 }
 
@@ -62,3 +63,4 @@ for (const screen of screens) {
   for (const line of screen.warnings) console.log(`  ${basename(screen.source)}: ${line}`)
 }
 for (const line of warnings) console.log(`  ${line}`)
+if (medium) console.log(`  ${medium}`)

@@ -1,6 +1,6 @@
 ---
 name: blockout
-description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model, or generated on Atlas Cloud from the studio's Generate button. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, a Three.js 3D scene for a photo or an SVG for a flat layout, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model, or generated on Atlas Cloud from the studio's Generate button. For photos of people, rooms and products, social posts, posters, hero images, ads and app screens in a scene. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
 ---
 
 # Blockout
@@ -29,8 +29,8 @@ can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whol
 each new round by itself.
 
 ```
-1 Understand → 2 Concepts (SVG) → user picks
-→ 3 Variants A/B/C (SVG) → feedback → next round … → user says "final"
+1 Understand → 2 Concepts (SVG or 3D, from the Medium line) → user picks
+→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → feedback → next round … → user says "final"
 → 4 Final: PNG + prompt.md → hand on
 ```
 
@@ -44,23 +44,23 @@ that ignores it all):
 
 ```
 .blockout/<image>/
-  brief.md            the Output line, the Style paragraph, stage 1, one line per round and per studio note
-  concepts/           one SVG per concept                    → concepts.html
-  round-1/            one SVG per variant                    → round-1.html
+  brief.md            the Output and Medium lines, the Style paragraph, stage 1, one line per round and per studio note
+  concepts/           one SVG or .scene.json per concept     → concepts.html
+  round-1/            one SVG or .scene.json per variant     → round-1.html
   round-2/            copy of the round it builds on, then edited → round-2.html
-  round-2-shots/      one PNG per SVG from verify.mjs, at the exact size
+  round-2-shots/      one PNG per image from verify.mjs, at the exact size
   final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs
   generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
-Each variant is one SVG, labelled with its file name: `A-split.svg` shows as « A Split ». When the
-image comes in several sizes, each size is a screen of the variant, named by its size:
-`A-split--1080x1350.svg` and `A-split--1080x1920.svg`. Give every variant the same sizes, so a
-variant switch keeps the size. A screen of a size the Output line does not list, from a ratio note,
-gives it in its file name: by ratio, as the studio names it, `A-split--9x16.svg`, or in pixels,
-`A-split--1200x628.svg`. A 3D scene gives its size in `size`. Never edit an old round; copy it
-forward so the user can go back.
+Each variant is one SVG or one `.scene.json`, as the Medium line says, labelled with its file name:
+`A-split.svg` or `A-split.scene.json` shows as « A Split ». When the image comes in several sizes,
+each size is a screen of the variant, named by its size: `A-split--1080x1350.svg` and
+`A-split--1080x1920.svg`. Give every variant the same sizes, so a variant switch keeps the size. A
+screen of a size the Output line does not list, from a ratio note, gives it in its file name: by
+ratio, as the studio names it, `A-split--9x16.svg`, or in pixels, `A-split--1200x628.svg`. A 3D
+scene gives its size in `size`. Never edit an old round; copy it forward so the user can go back.
 
 ## 1. Understand
 
@@ -71,6 +71,19 @@ Find out, from the user or the repo, and write in `brief.md`:
   `Output: 1080x1350, 1080x1920`. It holds the sizes the image starts with. A variant or screen
   that a ratio note gives another size keeps the line as it is: its file name or its scene gives
   the size, and `verify.mjs` accepts it.
+- The medium, as one line that `round.mjs` and `verify.mjs` read: `Medium: 3D` or `Medium: SVG`.
+  Pick it by what the image is:
+  - **3D**: a photo or render of people or things in a real space, such as a room, a table, a
+    street, a product on a surface, or a person at a desk. Camera angle, depth and light decide
+    these images.
+  - **SVG**: a flat layout, such as a type-led poster, a graphic social post, an infographic, an
+    app screen or a flat illustration.
+  - **Mixed**, such as a photo with a headline over it: 3D. Hold the headline's space with a
+    `flat` band over the scene, or a clear area named in a label, and say in the Style paragraph
+    to keep it plain, so the prompt asks for it.
+  - When you cannot tell, ask the user in one line, with this rule.
+
+  An ad photo of a family at a table, with the owner on a laptop at one end, is 3D.
 - The subject: who or what is in it, and the one thing a viewer must get from it.
 - The text it carries, and whether the image model draws it or it is set later in a design tool.
   Image models misspell, so text set later is safer; then the blockout keeps clear space for it.
@@ -78,28 +91,59 @@ Find out, from the user or the repo, and write in `brief.md`:
   fonts and earlier marketing images. Write the colours, type and logo file in the brief. They go
   into the Style paragraph, never into the blockout.
 - The look, as one paragraph that starts `Style:` and ends at a blank line: what the image is, its
-  mood, its light, its medium (photo, 3D render, flat illustration) and how it fits the brand, with
-  the brand colours by name and hex, and any words the image model must draw. Plain sentences, no
-  markdown, about 60 words. Leave out the size, ratio and resolution: the image tool sets them in
-  its own settings, and `verify.mjs` warns when the paragraph gives one. It opens the prompt the
-  studio shows for every image of the round. A variant that needs a look of its own gets its own
-  paragraph, `Style B-counter:`, named by the variant's file name.
+  mood, its light, its medium and how it fits the brand, with the brand colours by name and hex, and
+  any words the image model must draw. Plain sentences, no markdown, about 60 words. Leave out the
+  size, ratio and resolution: the image tool sets them in its own settings, and `verify.mjs` warns
+  when the paragraph gives one. It opens the prompt the studio shows for every image of the round. A
+  variant that needs a look of its own gets its own paragraph, `Style B-counter:`, named by the
+  variant's file name. Its medium agrees with the Medium line: a photo or 3D render for
+  `Medium: 3D`, a flat illustration or graphic for `Medium: SVG`.
 
 Keep it short; the user reads it. Keep the Style paragraph current: when the user's feedback is
 about the look rather than the layout, change it, and rebuild the round so the studio's prompt
 shows it.
 
+Stage 1 is done when `brief.md` has the Output line, the Medium line and the Style paragraph, and
+the Style paragraph's medium agrees with the Medium line.
+
 ## 2. Concepts
 
-Build 3 blockouts in `concepts/` that differ in composition, not in style: what is where, what is
-biggest, and where the eye goes first. A person against a product, a big headline against a big
-photo, centred against split. Build, check and open them (see below). In the reply, give each
-concept one line on where the eye goes first, and recommend one. Wait for the pick; the user may
-mix two.
+Build 3 concepts in `concepts/`, in the medium of the Medium line. They differ in composition, not
+in style: what is where, what is biggest, and where the eye goes first.
+
+- `Medium: SVG`: 3 SVGs, such as a person against a product, a big headline against a big photo,
+  centred against split. [Writing a blockout](#writing-a-blockout) shows how.
+- `Medium: 3D`: 3 `.scene.json` files of the same place that differ in camera (lens, height,
+  angle) and in placement: who is where, and what is nearest the camera.
+  [3D scenes](#3d-scenes) has the format. A small table scene, the owner at a laptop with the
+  family behind, seen across the table's near end:
+
+  ```json
+  {
+    "size": [1080, 1350],
+    "camera": { "at": [1.4, 1.4], "eye": 1.3, "lookAt": [-0.4, 1, -1.4], "lens": 32 },
+    "objects": [
+      { "id": "floor", "label": "floor, tiled", "shape": "plane", "size": [8, 10] },
+      { "id": "back-wall", "label": "back wall, kitchen", "shape": "wall", "from": [-4, -4.5], "to": [4, -4.5], "height": 2.8 },
+      { "id": "table", "label": "long table, holiday food", "shape": "table", "size": [0.9, 0.75, 2.4], "position": [0, 0, -1.6] },
+      { "id": "chair", "label": "chair", "shape": "chair", "position": [-0.8, 0, -0.7], "rotation": [0, 90, 0] },
+      { "id": "owner", "label": "owner, working", "shape": "mannequin", "pose": "sitting", "position": [-0.75, 0, -0.7], "rotation": [0, 90, 0] },
+      { "id": "laptop", "label": "laptop, open", "shape": "laptop", "position": [-0.2, 0.75, -0.7], "rotation": [0, -90, 0] },
+      { "id": "family", "label": "family, cheering", "shape": "mannequin", "pose": "arms-out", "position": [-0.9, 0, -3.4], "repeat": { "count": 3, "step": [0.9, 0, 0] } }
+    ]
+  }
+  ```
+
+  The other two concepts might put the camera low at the table's far end, past the family to the
+  owner, or high over the owner's shoulder, with the family filling the frame.
+
+Build, check and open them (see below). In the reply, give each concept one line on where the eye
+goes first, and recommend one. Wait for the pick; the user may mix two.
 
 ## 3. Variants and rounds
 
-`round-1/` holds 3 variants of the chosen concept that differ in scale, placement or crop. For each
+`round-1/` holds 3 variants of the chosen concept in the same medium, as the Medium line says,
+that differ in scale, placement or crop; for 3D, in camera and placement. For each
 round, write one line in `brief.md` before you build it, as `- round-2: <what the user said, what
 changed>` (`- concepts: ...` for the concepts). The studio shows that line when the user points at
 the round's title. Copy the chosen round to the next folder, apply the feedback, and repeat until
@@ -286,6 +330,8 @@ item `atlascloud`, which the user adds with `security add-generic-password -s at
 
 ## Writing a blockout
 
+An SVG blockout, for `Medium: SVG`:
+
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" font-family="system-ui, sans-serif" font-size="28" fill="#4d4d4d">
   <rect width="1080" height="1350" fill="#f2f2f2"/>
@@ -324,8 +370,12 @@ item `atlascloud`, which the user adds with `security add-generic-password -s at
 
 ## 3D scenes
 
-Use a 3D blockout only when camera angle and depth decide the image: a product shot, a room, a
-hall, a desk scene. For anything flat, draw an SVG.
+`Medium: 3D` makes every concept and variant a 3D scene. The rule, as in
+[1. Understand](#1-understand): 3D is a photo or render of people or things in a real space, such
+as a room, a table, a street, a product on a surface, or a person at a desk. Camera angle, depth
+and light decide these images. SVG is a flat layout, such as a type-led poster, a graphic social
+post, an infographic, an app screen or a flat illustration. A photo with a headline over it is 3D,
+with a `flat` band for the headline.
 
 A 3D variant is a `<variant>.scene.json` in the round folder instead of an SVG. `round.mjs` draws
 it with Three.js from its camera, at the exact size, the way a game greybox looks: every surface in
@@ -452,16 +502,17 @@ node <skill>/scripts/verify.mjs .blockout/<image>/round-1.html
 open .blockout/<image>/concepts.html     # first build of the image only
 ```
 
-`round.mjs` packs every SVG of the round into the studio, prints one line and exits. `verify.mjs`
-opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then drives the
-studio and pins every region. It exits 1 on each problem it prints: a size the Output line does
-not list, unless the file name gives it or it is a 3D scene; a file name whose size or ratio
-differs from its viewBox; a region with no id or no label, a region no pin can reach, a colour, an image, a
-network request. Fix every problem, and every `layout:`, `copy:` and `prompt:` line, before the
-user sees the round. It also draws the round this one came from again, compares each image with
-its own there, and stores the changed boxes for the studio's Show changes; an image whose size
-changed counts as changed all over. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
-looks at the studio.
+`round.mjs` packs every SVG and scene of the round into the studio, prints one line and exits.
+`verify.mjs` opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then
+drives the studio and pins every region. It exits 1 on each problem it prints: a size the Output
+line does not list, unless the file name gives it or it is a 3D scene; a file name whose size or
+ratio differs from its viewBox; a region with no id or no label, a region no pin can reach, a
+colour, an image, a network request. Fix every problem, and every `layout:`, `copy:`, `prompt:` and
+`medium:` line, before the user sees the round. Both scripts print a `medium:` line when the round's
+files are not the kind the Medium line names, or when `brief.md` has no Medium line. `verify.mjs`
+also draws the round this one came from again, compares each image with its own there, and stores the changed
+boxes for the studio's Show changes; an image whose size changed counts as changed all over. It uses
+design-loop's Playwright. Look at a PNG only to judge the composition; the user looks at the studio.
 
 Run `open` only for the first build of an image: the open tab moves to each new round by itself.
 Then start the inbox in the background, as design-loop does after each build:
