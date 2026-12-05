@@ -26,9 +26,14 @@ const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
 // default; results the images generated from this round, newest first, each as generate.mjs kept it,
 // with the PNG as a data: URL in src.
 const GENERATED = __GENERATED__;
+// null outside a storyboard round. In one, its shots by label in play order, the timeline and the video
+// models; board.js draws the timeline, the shot panel, the script and the animatic from it.
+const BOARD = __BOARD__;
 // The words that differ between the two kinds of round. The final* words are for Final: what the
 // agent does with the final variant, and the steps of the skill it runs for it.
-const WORDS = CANVAS
+const WORDS = BOARD
+  ? { skill: 'storyboard', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.' }
+  : CANVAS
   ? { skill: 'blockout', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.' }
   : { skill: 'design-loop', mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.' };
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
@@ -392,9 +397,12 @@ function byName(a, b) {
   return a.localeCompare(b, undefined, { numeric: true });
 }
 
+// A storyboard's shots keep the board's play order; other screens sort by name.
 function groupLabels(labels) {
   const groupsByName = new Map();
-  for (const label of [...labels].sort(byName)) {
+  const order = BOARD ? Object.keys(BOARD.shots) : null;
+  const sorted = order ? [...labels].sort(function byPlay(a, b) { return order.indexOf(a) - order.indexOf(b); }) : [...labels].sort(byName);
+  for (const label of sorted) {
     const { name, screen } = splitLabel(label);
     if (!groupsByName.has(name)) groupsByName.set(name, { name, screens: [] });
     groupsByName.get(name).screens.push({ label, screen });
@@ -449,7 +457,9 @@ function makeTab(text, keyHint, onClick) {
 function renderScreens() {
   const screens = groups[currentGroup].screens;
   screenBar.replaceChildren(...screens.map(function makeScreenTab(screen, index) {
-    const button = makeTab(labelParts(screen.screen, SCREEN_PATTERN, 'number'), '', function onClick() { show(currentGroup, index); });
+    const shot = BOARD?.shots[screen.label];
+    const title = shot ? { mark: String(shot.n), markClass: 'number', text: shot.beat || pretty(shot.id) } : labelParts(screen.screen, SCREEN_PATTERN, 'number');
+    const button = makeTab(title, '', function onClick() { show(currentGroup, index); });
     button.dataset.label = screen.label;
     button.title = screen.screen;
     button.setAttribute('aria-pressed', String(index === currentScreen));
@@ -485,6 +495,7 @@ function show(groupIndex, screenIndex) {
   focusedChange = null;
   renderChanges();
   saveState();
+  document.dispatchEvent(new CustomEvent('studio:show', { detail: { label } }));
 }
 
 // A variant switch keeps the screen with the same name, so one screen compares across variants.
@@ -959,7 +970,9 @@ function pinNumber(pin) {
 
 function where(pin) {
   const { name, screen } = splitLabel(pin.label);
-  return [name, screen === 'Default' ? '' : screen, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : ''].filter(Boolean).join(' · ');
+  const shot = BOARD?.shots[pin.label];
+  const place = shot ? 'Shot ' + shot.n + ' ' + (shot.beat || screen) : screen === 'Default' ? '' : screen;
+  return [name, place, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : '', pin.at === undefined ? '' : 'at ' + boardTime(pin.at)].filter(Boolean).join(' · ');
 }
 
 function describeTarget(target) {
@@ -1561,7 +1574,8 @@ function noteLines(picked) {
     if (pin.label !== label) {
       label = pin.label;
       device = null;
-      lines.push('', '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+      const shot = BOARD?.shots[pin.label];
+      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
     }
     if (pin.device !== device) {
       device = pin.device;
@@ -1569,6 +1583,7 @@ function noteLines(picked) {
     }
     lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + (pin.result ? ', on the generated image ' + pin.result : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
+    if (pin.at !== undefined) lines.push('  At: ' + boardTime(pin.at) + ' into the video.');
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));
@@ -1761,6 +1776,7 @@ function closeTopLayer() {
 // Takes a KeyboardEvent or { key, code }. Returns true when the key did something.
 function onKey(event) {
   const key = String(event.key);
+  if (BOARD && boardKey(event)) return true;
   if (key === 'Escape') return closeTopLayer();
   if (!copyDialog.hidden || !finalDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }

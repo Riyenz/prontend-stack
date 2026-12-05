@@ -81,13 +81,16 @@ function regionLine(region, size) {
   return `${region.label} (${inside}${where}${extent})`
 }
 
-function layout(size, regions, scene) {
+// Where each region sits, back to front, with sizes as parts of the image; for a 3D scene, the camera
+// and the lights first. The storyboard's start-frame prompts use it too.
+export function layout(size, regions, scene) {
   const view = scene ? `${camera(scene)} ${lights(scene)} ` : ''
   const items = regions.map(region => regionLine(region, size))
   return `${view}From back to front, with sizes as parts of the image: ${items.join('; ') || 'nothing'}.`
 }
 
-function rules(scene) {
+// How the image model uses the clean PNG.
+export function rules(scene) {
   const lines = [
     'Use the attached image only as the layout and camera reference: keep each object\'s position and size and the camera angle, and take nothing else from it.',
     'Its grey shapes are placeholders: draw the real thing each stands for, in full colour and detail.',
