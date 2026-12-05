@@ -4,8 +4,9 @@ import { GTAOPass } from 'three-addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three-addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three-addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js'
+import { nearestOnBox, placeLabels } from './labels.mjs'
 import { build } from './parts.mjs'
-import { ARCHITECTURE, PLAIN } from './spec.mjs'
+import { ARCHITECTURE, PLAIN, SUBJECTS } from './spec.mjs'
 
 const radians = THREE.MathUtils.degToRad
 
@@ -26,8 +27,9 @@ function seeded(make) {
 // Runs in the page. Draws a checked scene: every surface in a world-space checker of two greys, lit
 // by white lights with soft shadows, ambient occlusion and tone mapping. Then draws it once more with
 // each region in a flat colour that is its number, and reads which region owns each block of pixels.
-// regions: [{ id, label, object, copies: [{ offset, mirror }] }], from scene.mjs.
-export function drawScene({ scene, regions, block, font }) {
+// regions: [{ id, label, object, copies: [{ offset, mirror }] }], from scene.mjs. label: the labels'
+// { size, family, halo }, as the SVG draws them: font size, font family and halo width in pixels.
+export function drawScene({ scene, regions, block, label }) {
   const started = performance.now()
   const [width, height] = scene.size
   const canvas = document.createElement('canvas')
@@ -186,62 +188,67 @@ export function drawScene({ scene, regions, block, font }) {
     open = next
   }
 
-  // Each label sits on its own region, as near its middle as it can without covering a label placed
-  // before it, or beside a region too small to hold it, so it does not hide a bulb or a far figure.
-  // A label covers another small region only when nothing else is free. The smallest regions place
-  // their labels first: they have the fewest places to put one.
-  const measure = document.createElement('canvas').getContext('2d')
-  measure.font = font
-  const lineHeight = Number.parseFloat(font) * 1.3
-  const labelOf = index => [measure.measureText(regions[index].label).width / 2 + 4, regions[index].label]
-  const isSmall = (list, index) => list.reduce((sum, [, , w, h]) => sum + w * h, 0) < labelOf(index)[0] * 2 * lineHeight * 3
-  const keepClear = rects.flatMap((list, index) => isSmall(list, index) ? list.map(([x, y, w, h]) => ({ index, box: [x, y, x + w, y + h] })) : [])
-  const placed = []
-  const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
-  const found = rects.map((list, index) => ({
-    list,
-    index,
-    area: list.reduce((sum, [, , w, h]) => sum + w * h, 0),
-    back: ARCHITECTURE.has(regions[index].object.shape),
-    distance: camera.position.distanceTo(new THREE.Box3().setFromObject(groups[index]).getCenter(new THREE.Vector3())),
-  }))
-  for (const region of [...found].sort((a, b) => a.area - b.area)) {
-    const { list, area } = region
-    region.d = list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join('')
-    if (!list.length) continue
-    const middle = list.reduce(([sx, sy], [x, y, w, h]) => [sx + (x + w / 2) * w * h / area, sy + (y + h / 2) * w * h / area], [0, 0])
-    const [half] = labelOf(region.index)
-    const boxAt = ([x, y]) => [x - half, y - lineHeight / 2, x + half, y + lineHeight / 2]
-    const [left, top] = [Math.min(...list.map(([x]) => x)), Math.min(...list.map(([, y]) => y))]
-    const [right, bottom] = [Math.max(...list.map(([x, , w]) => x + w)), Math.max(...list.map(([, y, , h]) => y + h))]
-    const inside = [middle, ...list.map(([x, y, w, h]) => [x + w / 2, y + h / 2])]
-      .filter(([x, y]) => list.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h))
-      .sort((a, b) => Math.hypot(a[0] - middle[0], a[1] - middle[1]) - Math.hypot(b[0] - middle[0], b[1] - middle[1]))
-    const across = (left + right) / 2
-    const down = (top + bottom) / 2
-    const beside = [[across, bottom + lineHeight / 2 + 4], [across, top - lineHeight / 2 - 4], [right + half + 4, down], [left - half - 4, down]]
-    const fits = ([x0, y0, x1, y1]) => x0 >= 0 && y0 >= 0 && x1 <= width && y1 <= height
-    // A small region tries beside itself first, then covers itself rather than another small region.
-    const small = isSmall(list, region.index)
-    const spots = small ? [...beside, ...inside] : [...inside, ...beside]
-    // The spot that covers least wins, the earliest on a tie. Covering another label is worst; a pixel
-    // over another small region counts as much as a pixel of a large region's label off its region.
-    const off = small ? () => 0 : box => (box[2] - box[0]) * (box[3] - box[1]) - list.reduce((sum, [x, y, w, h]) => sum + overlap(box, [x, y, x + w, y + h]), 0)
-    const cost = box => placed.reduce((sum, other) => sum + 1000 * overlap(box, other), 0)
-      + keepClear.reduce((sum, other) => other.index === region.index ? sum : sum + 100 * overlap(box, other.box), 0)
-      + 100 * off(box)
-    const free = spots.filter(spot => fits(boxAt(spot))).map(spot => ({ spot, cost: cost(boxAt(spot)) }))
-      .reduce((best, next) => next.cost < best.cost ? next : best, { spot: middle, cost: Infinity }).spot
-    placed.push(boxAt(free))
-    region.anchor = free.map(Math.round)
-  }
+  // Each label sits on its own region, or in the nearest free space with a leader to a dot on it
+  // (labels.mjs). Each label is measured as the SVG will draw it, with its halo and room round it.
+  const columns = Math.ceil(width / block)
+  const grid = new Uint16Array(columns * Math.ceil(height / block))
+  rects.forEach((list, index) => {
+    for (const [x, y, w, h] of list) {
+      for (let row = y / block; row < (y + h) / block; row++) grid.fill(index + 1, row * columns + x / block, row * columns + Math.ceil((x + w) / block))
+    }
+  })
+  const sizes = measureLabels(regions.map(region => region.label), label)
+  const halo = label.halo / 2
+  const placed = placeLabels({
+    columns,
+    rows: grid.length / columns,
+    block,
+    width,
+    height,
+    owner: grid,
+    labels: sizes.map(({ width: w, height: h }, index) => ({ size: [w + 2 * halo + label.size * 0.8, h + 2 * halo + label.size * 0.3], subject: SUBJECTS.has(regions[index].object.shape) })),
+  })
+  const found = rects.map((list, index) => {
+    const out = {
+      d: list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join(''),
+      back: ARCHITECTURE.has(regions[index].object.shape),
+      distance: camera.position.distanceTo(new THREE.Box3().setFromObject(groups[index]).getCenter(new THREE.Vector3())),
+    }
+    if (!placed[index]) return out
+    const { box, dot } = placed[index]
+    const { x, y, width: w, height: h } = sizes[index]
+    const middle = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
+    out.anchor = [Math.round(middle[0] - x - w / 2), Math.round(middle[1] - y - h / 2)]
+    const textBox = [out.anchor[0] + x - halo, out.anchor[1] + y - halo, out.anchor[0] + x + w + halo, out.anchor[1] + y + h + halo]
+    if (dot) out.leader = [nearestOnBox(textBox, dot), dot].map(point => point.map(value => Math.round(value * 10) / 10))
+    return out
+  })
   renderer.dispose()
   return {
     image,
     coloured,
     ms: { render: Math.round(drawn - started), regions: Math.round(performance.now() - drawn) },
-    regions: found.map(({ d, anchor, distance, back }) => ({ d, anchor, distance, back })),
+    regions: found,
   }
+}
+
+// The box of each label as an SVG text centred on 0, 0 draws it: { x, y, width, height }.
+function measureLabels(texts, { size, family }) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('font-family', family)
+  svg.setAttribute('font-size', String(size))
+  document.body.append(svg)
+  const boxes = texts.map((content) => {
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    text.setAttribute('text-anchor', 'middle')
+    text.setAttribute('dominant-baseline', 'middle')
+    text.textContent = content
+    svg.append(text)
+    const { x, y, width, height } = text.getBBox()
+    return { x, y, width, height }
+  })
+  svg.remove()
+  return boxes
 }
 
 // The scene's checker: squares of "size" metres in two greys, or none.

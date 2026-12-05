@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
+import { generatedFor } from './generated.mjs'
 import { promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, screenPage, variantOf } from './screens.mjs'
@@ -51,7 +52,8 @@ for (const screen of screens) {
   prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size) }
 }
 await browser.close()
-const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts })
+// The images Generate made from this round, so the studio shows them with no server.
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts, generated: generatedFor(imageDir, round) })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)

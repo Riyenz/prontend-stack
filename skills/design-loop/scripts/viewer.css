@@ -214,6 +214,39 @@ body:not([data-canvas="true"]) .canvas-only { display: none; }
 .prompt-settings { margin: 0 0 6px; padding: 0 8px; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .prompt-size { white-space: nowrap; }
 
+/* Generate, under the prompt: the model and how many, the button, its progress, then the images that
+   came back for the image on screen, newest first. One shows on the canvas in the blockout's place,
+   at the image's size, so the two line up. Clicks pass through it to the blockout's regions. */
+.generate { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.generate-row { display: flex; gap: 6px; }
+.generate select { min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: 500 12px/1 var(--font); }
+.generate select:focus { outline: none; border-color: var(--accent); }
+#generate-count { flex: none; width: 86px; }
+.generate-button { flex: 1; justify-content: center; }
+.generate-button:disabled { color: var(--text-3); cursor: progress; }
+.generate-status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 8px; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.generate-status[hidden] { display: none; }
+.generate-status[data-state="error"] { color: var(--accent-text); }
+.generate-status .text-button { flex: none; padding: 0; }
+.generate-status:not([data-state="running"]) .text-button { display: none; }
+.results-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; padding: 0 8px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.results-head[hidden] { display: none; }
+.results-head .text-button { padding: 0; font-weight: 500; }
+.results-head .text-button:disabled { color: var(--text-3); text-decoration: none; cursor: default; }
+.results { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; }
+.results:empty { display: none; }
+.result-thumb { display: flex; flex: none; flex-direction: column; gap: 4px; width: 108px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); text-align: left; cursor: pointer; }
+.result-thumb:hover { background: var(--chrome-3); }
+.result-thumb[aria-pressed="true"] { border-color: var(--accent); background: var(--chrome-3); }
+.result-thumb img { display: block; width: 100%; height: 60px; border-radius: 4px; object-fit: contain; background: var(--canvas); }
+.result-model { overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.result-thumb .detail { font-size: 11px; }
+.device { position: relative; }
+.result-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.result-image[hidden] { display: none; }
+/* Beside Fit: the blockout or the result on the canvas, when the image has results. */
+.result-switch[hidden] { display: none; }
+
 /* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
    selects; each note outlines its element and carries a numbered pin on its corner. */
 body[data-annotate="true"] .device { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -273,6 +306,8 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .change-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; vertical-align: top; }
 .change-status .icon { width: 12px; height: 12px; }
 .mark-fill { fill: currentColor; stroke: none; }
+/* They are the blockout's changes, so a generated image in its place shows none. */
+body[data-result="shown"] #change-boxes { display: none; }
 .change-box { position: absolute; border: 1.5px dashed var(--change-line); border-radius: 2px; box-shadow: 0 0 0 1px var(--change-halo), inset 0 0 0 1px var(--change-halo); }
 
 /* Notes list, in the panel. */

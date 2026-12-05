@@ -1,6 +1,6 @@
 ---
 name: blockout
-description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model, or generated on Atlas Cloud from the studio's Generate button. For social posts, posters, hero images, ads and app screens in a scene, and 3D scenes where camera and depth matter. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
 ---
 
 # Blockout
@@ -8,15 +8,17 @@ description: Block out an image with the user before an image model draws it - a
 Before an image model draws anything, the user and you agree where everything in the image goes.
 A blockout is that agreement: a grey-box wireframe at the image's exact size, where each part of
 the image is a named box with a short label. It ends at a PNG of the chosen blockout without its
-labels, for the image model, and the prompt that goes with it. Generating the image is the next
-step, not this skill's; [Hand on](#hand-on) says how.
+labels, for the image model, and the prompt that goes with it. At any round the studio's Generate
+sends that PNG and prompt to an image model on Atlas Cloud and shows what comes back beside the
+blockout; see [Generate](#generate).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
 shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
 actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s`
-download the clean PNG, `g` copy its prompt, `l` light or dark studio, `?` all keys. Final, above
+download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout or result, `l` light or
+dark studio, `?` all keys. Final, above
 Send to agent, names the variant on screen, such as « Final: export B Counter »; see
 [Final message](#final-message). The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
@@ -44,6 +46,7 @@ that ignores it all):
   round-2/            copy of the round it builds on, then edited → round-2.html
   round-2-shots/      one PNG per SVG from verify.mjs, at the exact size
   final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs
+  generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -196,11 +199,75 @@ needs the user's yes first.
 
 The clean PNG and its prompt go to an image model together: `<variant>.clean.png` as the
 reference or input image, its section of `prompt.md` without the `>` line as the prompt, one size
-per call, with the tool's aspect ratio and size set from that `>` line.
-The labelled PNG stays with the user and the brief. With the `treg` skill, search for an image
-endpoint that takes a reference image (Gemini Image, GPT Image edit), read its parameters, and
-call it. An endpoint that needs the image at a public URL means an upload: ask the user first.
-Without treg, give the user the paths of the clean PNG and `prompt.md`.
+per call, with the tool's aspect ratio and size set from that `>` line. The labelled PNG stays with
+the user and the brief. To draw it on Atlas Cloud, offer [Generate](#generate) on the final round;
+run it only on the user's yes. Without an Atlas Cloud key, give the user the paths of the clean PNG
+and `prompt.md`.
+
+## Generate
+
+**Generate** (key I), in the studio's Prompt section, sends the clean PNG of the image on screen
+and its prompt to an image model on Atlas Cloud (atlascloud.ai), with the model and the count (1 to
+4) picked above it. What comes back shows as a row of results under the prompt, newest first, each
+with its model and time. A click on one shows it on the canvas in the blockout's place, at the
+image's size; **Blockout | Result** beside Fit (key B) switches between the two, so they line up.
+Download, or key S, saves the result as it came back. Pins and image notes work on a result as on
+the blockout: a pin names the blockout's region under it.
+
+Notes on a result come marked `on the generated image <file>`, with a `Generated image:` line.
+They are about what the model drew from the blockout, so fix the cause upstream: the blockout, the
+Style paragraph or a label. Apply and log them like any studio note, build the next round, and
+generate again from it.
+
+The studio generates through `inbox.mjs`, which runs `generate.mjs` and streams its steps back: the
+studio shows the progress and a Cancel, and an error from Atlas Cloud as it came, with the blockout
+kept. When no inbox runs, Generate copies a message instead:
+
+```
+Generate B Counter in round 4 with Nano Banana Pro
+
+Image folder: .blockout/greybox-hall
+Round: round-4 (.blockout/greybox-hall/round-4.html)
+Image: B-counter, 16:9, 1600 × 900
+Model: google/nano-banana-pro/edit, 1 image
+
+Next: use the blockout skill. Run generate.mjs .blockout/greybox-hall --round round-4 --variant B-counter --model google/nano-banana-pro/edit --count 1, then build round-4 again so the studio shows the images.
+```
+
+Run what it says, then build that round again so the open tab reloads with the images:
+
+```bash
+node <skill>/scripts/generate.mjs .blockout/<image> --round 4 --variant B-counter [--screen 9x16] [--model <id>] [--count 1-4] [--seed <n>]
+node <skill>/scripts/round.mjs .blockout/<image>/round-4
+```
+
+`generate.mjs` takes the image and its prompt from the built round file, as the studio shows them,
+draws the clean PNG at the exact size, uploads it to Atlas Cloud, sends one request per image with
+the size as the model's own parameter and never in the prompt, and waits. It saves each image as
+`generated/<round>-<label>-<n>.png`, as it came back, with a `.json` beside it: the model, the
+prompt, the image's size and the size parameters sent, the pixels, the seed when given, the time,
+and the cost when the API returns one. Nothing is overwritten: a new image takes the next n. It
+packs the round's images into the round file, and `round.mjs` packs them on every build, so they
+show with no server. It uploads the image and prompt and costs money: run it only when the user
+presses Generate or asks for it, never on a build.
+
+| Model | Price an image | Reference image | Size parameter |
+|---|---|---|---|
+| `google/nano-banana-pro/edit` (default) | $0.14 | `images` | `aspect_ratio` and `resolution` 1k, 2k or 4k |
+| `google/nano-banana-2/edit` | $0.08 | `images` | `aspect_ratio` and `resolution` |
+| `openai/gpt-image-2/edit` | by size | `images` | `size`, the nearest of its sizes |
+| `bytedance/seedream-v5.0-pro/edit` | $0.036 | `images` | `size`, the nearest of its sizes |
+| `qwen-image-3.0/edit` | $0.03 | `reference_image_urls` | `size`, 512 to 1440 a side |
+
+The image's model is the one a `Model: <id>` line in `brief.md` names, else the default; the
+studio's picker and `--model` choose another for one call. The models and how each maps its fields
+are in `scripts/models.mjs`; to add one, read its `llms.txt` at
+`https://www.atlascloud.ai/models/<id>/llms.txt` and add a row.
+
+The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
+item `atlascloud`, which the user adds with `security add-generic-password -s atlascloud -a "$USER"
+-w`. Never ask the user for the key, never print it and never write it to a file. Without a key,
+`generate.mjs` says where it goes and sends nothing: pass that on.
 
 ## Writing a blockout
 
@@ -253,6 +320,11 @@ each object's label on it as an SVG in `.build/<round>/`, and prints how long ea
 about 2 to 6 s at 1600 x 900. Three.js and its add-ons are installed once into
 `~/.cache/blockout/three` and inlined, so nothing loads over the network. In the studio a pin on
 an object names it like a region; verify and export work as for an SVG.
+
+Labels never overlap, run off the image or lose words. Each sits on its object where it fits. One
+whose object is too small or too crowded, and the person's own, moves to the nearest free space with
+a thin leader line to a dot on the object; labels keep off the person (`mannequin`) where they can.
+The same scene always gives the same layout. The clean PNG has no labels or leaders.
 
 `round.mjs` stops on a colour, a texture, a coloured light or any other field the format does
 not have, an unknown shape, pose or joint, an opening that runs past its wall or overlaps

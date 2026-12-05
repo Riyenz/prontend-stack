@@ -21,6 +21,11 @@ const STATUS_MARKS = {
   'not applied': '<circle cx="8" cy="8" r="5.25"/><path d="M5.5 8h5"/>',
 };
 const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
+// null in a design-loop round. In a blockout round, what Generate needs: { models, model, results }.
+// models are the image models it offers, as { id, name, price }; model the one brief.md names, or the
+// default; results the images generated from this round, newest first, each as generate.mjs kept it,
+// with the PNG as a data: URL in src.
+const GENERATED = __GENERATED__;
 // The words that differ between the two kinds of round. The final* words are for Final: what the
 // agent does with the final variant, and the steps of the skill it runs for it.
 const WORDS = CANVAS
@@ -48,6 +53,8 @@ const ROUND = HERE.replace(/\.html$/, '');
 // Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
 const notesKey = function notesKey(file) { return 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + file; };
 const NOTES_KEY = notesKey(HERE);
+// The image model picked for Generate, kept per image folder.
+const MODEL_KEY = 'blockout:model:' + FOLDER;
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // A note on the whole screen: one variant and screen, at one device. It also stands in for an element,
 // as the outermost crumb and as what the mouse is over on the space round the screen in annotate mode.
@@ -90,6 +97,7 @@ const changesPanel = document.getElementById('changes-panel');
 const changesList = document.getElementById('changes-list');
 const changesButton = document.getElementById('changes-button');
 const changeLayer = document.getElementById('change-boxes');
+const resultImage = document.getElementById('result-image');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
 let currentGroup = startIndex('v');
@@ -130,6 +138,16 @@ let reframe = null;
 let changesShown = false;
 let focusedChange = null;
 let drawnChanges = [];
+// Generated images of this round, newest first; a Generate adds the new ones at the front.
+const results = GENERATED?.results ?? [];
+// The generated image on the canvas in the blockout's place, or null for the blockout. lastResult is,
+// by label, the one key B brings back.
+let resultOnCanvas = null;
+const lastResult = {};
+// A Generate under way: { label, model, count, controller, started, text, timer }. generateLine is the
+// last word on one that ended, { text, error }, until the next starts.
+let generating = null;
+let generateLine = null;
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
@@ -142,6 +160,7 @@ setPinsShown(pinsShown);
 changesPanel.hidden = !CHANGES;
 setChangesFolded(readChangesFolded(), false);
 setChangesShown(Boolean(CHANGES) && start.get('c') === '1');
+setupGenerate();
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
 finalButton.title = 'Mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it, key F';
@@ -152,7 +171,7 @@ function startIndex(name) {
 }
 
 function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '');
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '');
 }
 
 function saveState() {
@@ -453,11 +472,13 @@ function show(groupIndex, screenIndex) {
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
+  if (resultOnCanvas?.label !== label) resultOnCanvas = null;
   setRatioMenu(false, false);
   if (PROMPTS) {
     promptText.value = currentPrompt();
     promptSize.textContent = PROMPTS[label]?.size ?? '';
   }
+  renderResults();
   renderFinalButton();
   fit();
   renderPins();
@@ -501,9 +522,10 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash();
 }
 
-// A note box, the copy box or the Final panel holds the tab on this round until it closes.
+// A note box, the copy box, the Final panel or a Generate under way holds the tab on this round until
+// it ends: moving would cancel the Generate.
 function holdsRound() {
-  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden;
+  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating);
 }
 
 function followPendingRound() {
@@ -596,6 +618,10 @@ function downloadName(withLabels) {
 // the image model, or with its labels. A copy of the screen's SVG is drawn onto a canvas, so it works
 // from the file with no server, and pins, notes and the selection stay as they are.
 async function downloadImage(withLabels) {
+  if (resultOnCanvas && !withLabels) {
+    downloadResult();
+    return;
+  }
   const buttons = document.querySelectorAll('#download button');
   const svg = frame.contentDocument?.querySelector('body > svg');
   if (!CANVAS || !svg || buttons[0].disabled) return;
@@ -608,7 +634,7 @@ async function downloadImage(withLabels) {
     copy.setAttribute('height', String(height));
     if (!withLabels) {
       const hide = copy.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
-      hide.textContent = 'text { display: none !important; }';
+      hide.textContent = 'text, .leader { display: none !important; }';
       copy.append(hide);
     }
     const image = new Image();
@@ -661,6 +687,242 @@ async function copyPrompt() {
   showToast('The browser blocked the clipboard. The prompt is selected: press ' + (SEND_KEY === '⌘↵' ? '⌘C' : 'Ctrl+C') + '.');
 }
 
+// Generate, in a blockout round: the clean PNG of the image on screen and its prompt go to the image
+// model picked under Prompt, through the helper inbox.mjs runs, which runs generate.mjs and streams its
+// steps back. With no helper, Generate copies a message asking the agent to run generate.mjs. The
+// images that come back show under the prompt, newest first, and on the canvas in the blockout's place.
+
+function setupGenerate() {
+  if (!GENERATED) return;
+  let saved = null;
+  try { saved = localStorage.getItem(MODEL_KEY); }
+  catch {}
+  const select = document.getElementById('generate-model');
+  select.replaceChildren(...GENERATED.models.map(function makeModelOption(model) {
+    const option = document.createElement('option');
+    option.value = model.id;
+    option.textContent = model.name + ' · ' + model.price;
+    option.title = model.id;
+    return option;
+  }));
+  select.value = modelChoice(saved ?? GENERATED.model).id;
+  renderGenerate();
+}
+
+function modelChoice(id) {
+  return GENERATED.models.find(function isModel(model) { return model.id === id; }) ?? GENERATED.models.find(function isDefault(model) { return model.id === GENERATED.model; }) ?? GENERATED.models[0];
+}
+
+// The n of a result's file, <round>-<label>-<n>.png.
+function resultNumber(file) {
+  return Number(/-(\d+)\.png$/.exec(file)?.[1] ?? 0);
+}
+
+function resultName(file) {
+  return 'Result ' + resultNumber(file);
+}
+
+function resultByFile(file) {
+  return results.find(function isFile(result) { return result.file === file; }) ?? null;
+}
+
+function labelResults(label) {
+  return results.filter(function isLabel(result) { return result.label === label; });
+}
+
+function onResult() {
+  return resultOnCanvas ? { result: resultOnCanvas.file } : {};
+}
+
+// Shows a generated image on the canvas in the blockout's place, at the image's size, or with null the
+// blockout. Notes then show and go on what is on the canvas.
+function setResultOnCanvas(result) {
+  closeNote(true);
+  resultOnCanvas = result;
+  if (result) lastResult[result.label] = result.file;
+  renderResults();
+  renderPins();
+  saveState();
+}
+
+// Key B: the blockout or the generated image last shown for it, else the newest.
+function toggleResult() {
+  if (!GENERATED) return;
+  if (resultOnCanvas) {
+    setResultOnCanvas(null);
+    return;
+  }
+  const label = currentLabel();
+  const result = resultByFile(lastResult[label]) ?? labelResults(label)[0];
+  if (result) setResultOnCanvas(result);
+  else showToast('No generated image of ' + label + ' yet. Press I to generate one.');
+}
+
+// The local time an image came back, as 09:42.
+function resultTime(result) {
+  const created = new Date(result.created);
+  return Number.isNaN(created.getTime()) ? '' : String(created.getHours()).padStart(2, '0') + ':' + String(created.getMinutes()).padStart(2, '0');
+}
+
+// The results row for the image on screen, the canvas, and the buttons that act on them.
+function renderResults() {
+  if (!GENERATED) return;
+  const shown = labelResults(currentLabel());
+  if (resultOnCanvas && resultImage.dataset.file !== resultOnCanvas.file) {
+    resultImage.src = resultOnCanvas.src;
+    resultImage.dataset.file = resultOnCanvas.file;
+    resultImage.alt = resultName(resultOnCanvas.file) + ', by ' + resultOnCanvas.name;
+  }
+  resultImage.hidden = !resultOnCanvas;
+  document.body.dataset.result = resultOnCanvas ? 'shown' : 'hidden';
+  document.getElementById('results-head').hidden = !shown.length;
+  document.getElementById('results-count').textContent = shown.length ? String(shown.length) : '';
+  document.getElementById('result-download').disabled = !resultOnCanvas;
+  document.getElementById('result-switch').hidden = !shown.length;
+  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!resultOnCanvas));
+  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas)));
+  document.getElementById('results').replaceChildren(...shown.map(function makeResultThumb(result) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'result-thumb';
+    button.dataset.file = result.file;
+    button.setAttribute('aria-pressed', String(resultOnCanvas === result));
+    button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s';
+    const image = document.createElement('img');
+    image.src = result.src;
+    image.alt = '';
+    const model = document.createElement('span');
+    model.className = 'result-model';
+    model.textContent = result.name;
+    const time = document.createElement('span');
+    time.className = 'detail';
+    time.textContent = resultName(result.file) + ' · ' + resultTime(result);
+    button.append(image, model, time);
+    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result ? null : result); });
+    return button;
+  }));
+}
+
+// The PNG of the result on the canvas, as it came back from the image model.
+async function downloadResult() {
+  if (!resultOnCanvas) return;
+  try {
+    const blob = await (await fetch(resultOnCanvas.src)).blob();
+    saveFile(blob, resultOnCanvas.file);
+  }
+  catch (error) {
+    showToast('Could not download ' + resultOnCanvas.file + ': ' + (error?.message || error));
+  }
+}
+
+function renderGenerate() {
+  if (!GENERATED) return;
+  document.getElementById('generate-button').disabled = Boolean(generating);
+  document.getElementById('generate-button').title = (inbox ? 'Send the clean PNG and the prompt to the image model through your agent\'s helper' : 'No helper is running, so Generate copies a message for your agent') + ', key I';
+  const status = document.getElementById('generate-status');
+  const line = generating ? { text: generating.text + ', ' + Math.round((Date.now() - generating.started) / 1000) + ' s', state: 'running' } : generateLine ? { text: generateLine.text, state: generateLine.error ? 'error' : 'done' } : null;
+  status.hidden = !line;
+  if (!line) return;
+  status.dataset.state = line.state;
+  document.getElementById('generate-text').textContent = line.text;
+}
+
+// What Generate copies when no helper runs: what to generate, then how the agent does it.
+function generateMessage(label, model, count) {
+  const { name, screen } = splitLabel(label);
+  const sized = screen === 'Default' ? '' : ' --screen ' + screen;
+  return [
+    'Generate ' + variantName(name) + (screen === 'Default' ? '' : ', screen ' + screen + ',') + ' in ' + roundLabel(HERE).toLowerCase() + ' with ' + model.name,
+    '',
+    WORDS.folder + ': ' + FOLDER,
+    'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')',
+    'Image: ' + label + ', ' + shapeOf(sizeOf(label, 'image')),
+    'Model: ' + model.id + ', ' + count + (count === 1 ? ' image' : ' images'),
+    '',
+    'Next: use the blockout skill. Run generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + name + sized + ' --model ' + model.id + ' --count ' + count + ', then build ' + ROUND + ' again so the studio shows the images.',
+  ].join('\n') + '\n';
+}
+
+async function copyGenerate(label, model, count, helperGone) {
+  const text = generateMessage(label, model, count);
+  if (await writeClipboard(text)) {
+    showToast((helperGone ? 'Your agent\'s helper stopped. ' : 'No helper is running. ') + 'Copied: Generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + '. Paste into your agent.');
+    return;
+  }
+  copyText.value = text;
+  copyDialog.hidden = false;
+  copyText.focus();
+  copyText.select();
+}
+
+// Key I or the button: sends the image on screen to the picked model, count times, and shows each
+// image as it comes back. Cancel stops it. The blockout stays when it fails.
+async function generateImage() {
+  if (!GENERATED || generating) return;
+  const label = currentLabel();
+  if (!label) return;
+  const model = modelChoice(document.getElementById('generate-model').value);
+  const count = Number(document.getElementById('generate-count').value) || 1;
+  if (!inbox) {
+    await copyGenerate(label, model, count, false);
+    return;
+  }
+  const { port, token } = inbox;
+  const controller = new AbortController();
+  generating = { label, model, count, controller, started: Date.now(), text: 'Starting', timer: setInterval(renderGenerate, 1000) };
+  generateLine = null;
+  renderGenerate();
+  const added = [];
+  let failure = null;
+  let reached = false;
+  const onEvent = function onGenerateEvent(event) {
+    if (event.type === 'status') generating.text = event.text;
+    if (event.type === 'error') failure = event.text;
+    if (event.type !== 'result') return;
+    results.unshift(event.result);
+    added.push(event.result);
+    if (currentLabel() === event.result.label && !editor) setResultOnCanvas(event.result);
+    else renderResults();
+  };
+  try {
+    const response = await fetch('http://127.0.0.1:' + port + '/generate?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, label, model: model.id, count }), signal: controller.signal });
+    reached = true;
+    if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) onEvent(JSON.parse(line));
+    }
+  }
+  catch (error) {
+    if (controller.signal.aborted) failure = 'Cancelled.' + (added.length ? ' Kept ' + added.length + ' that came back first.' : '');
+    else if (!reached) failure = 'unreachable';
+    else failure ??= error?.message || String(error);
+  }
+  clearInterval(generating.timer);
+  generating = null;
+  if (failure === 'unreachable') {
+    spentToken = token;
+    inbox = null;
+    renderSendButtons();
+    renderGenerate();
+    await copyGenerate(label, model, count, true);
+  }
+  else {
+    generateLine = failure ? { text: failure, error: true }
+      : added.length ? { text: 'Generated ' + added.length + (added.length === 1 ? ' image' : ' images') + ' with ' + model.name + ' in ' + added[added.length - 1].seconds + ' s.', error: false }
+        : { text: 'The helper ended with no image.', error: true };
+    renderGenerate();
+    showToast(generateLine.error ? 'Generate: ' + generateLine.text : generateLine.text + ' It shows in the blockout\'s place; B switches back.');
+  }
+  followPendingRound();
+}
+
 function loadNotes(key) {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
@@ -697,7 +959,7 @@ function pinNumber(pin) {
 
 function where(pin) {
   const { name, screen } = splitLabel(pin.label);
-  return [name, screen === 'Default' ? '' : screen, CANVAS ? '' : DEVICE_NAMES[pin.device]].filter(Boolean).join(' · ');
+  return [name, screen === 'Default' ? '' : screen, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : ''].filter(Boolean).join(' · ');
 }
 
 function describeTarget(target) {
@@ -829,7 +1091,7 @@ function selectElement(element, x, y) {
   }
   closeNote(true);
   const percent = function percent(fraction) { return Math.round(fraction * 1000) / 10; };
-  const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false };
+  const pin = { label: currentLabel(), device: document.body.dataset.device, x: percent(x), y: percent(y), w: 0, h: 0, selector: '', target: null, text: '', sent: false, ...onResult() };
   openNote({ pin: element ? Object.assign(pin, aim(element)) : pin, chain: chainOf(element) });
 }
 
@@ -837,7 +1099,7 @@ function selectElement(element, x, y) {
 function noteScreen() {
   if (!currentLabel()) return;
   closeNote(true);
-  openNote({ pin: { label: currentLabel(), device: document.body.dataset.device, ...WHOLE_SCREEN, text: '', sent: false }, chain: [] });
+  openNote({ pin: { label: currentLabel(), device: document.body.dataset.device, ...WHOLE_SCREEN, text: '', sent: false, ...onResult() }, chain: [] });
 }
 
 // editor.chain holds what the note box offers, so the user can widen a note to a container or the screen.
@@ -960,6 +1222,7 @@ function jumpTo(pin) {
   }
   show(groupIndex, groups[groupIndex].screens.findIndex(function isPin(screen) { return screen.label === pin.label; }));
   setDevice(pin.device);
+  if ((pin.result ?? null) !== (resultOnCanvas?.file ?? null)) setResultOnCanvas(resultByFile(pin.result));
   openNote({ pin });
 }
 
@@ -967,7 +1230,9 @@ function jumpTo(pin) {
 function renderPins() {
   const label = currentLabel();
   const device = document.body.dataset.device;
-  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device; });
+  // A note on a generated image shows on that image, and a note on the blockout on the blockout.
+  const onCanvas = resultOnCanvas?.file ?? null;
+  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas; });
   if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
   drawn = pins.map(function drawPin(pin) {
     const badge = document.createElement('button');
@@ -1265,7 +1530,7 @@ function messageHead(title) {
 function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), '', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
+  lines.push(...noteLines(picked), ...generatedNoteLines(picked), '', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
   return lines.join('\n') + '\n';
 }
 
@@ -1302,7 +1567,8 @@ function noteLines(picked) {
       device = pin.device;
       lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
-    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + (pin.result ? ', on the generated image ' + pin.result : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));
@@ -1310,6 +1576,12 @@ function noteLines(picked) {
     lines.push(pin.w ? '  Box: ' + pin.x + '% across, ' + pin.y + '% down, ' + pin.w + '% wide, ' + pin.h + '% high.' : '  Spot: ' + pin.x + '% across, ' + pin.y + '% down.');
   }
   return lines;
+}
+
+// Notes on a generated image ask for a change upstream of the image model: what the agent does with them.
+function generatedNoteLines(picked) {
+  if (!picked.pins.some(function isOnResult(pin) { return pin.result; })) return [];
+  return ['', 'Pins on the generated image are about what the image model drew from this blockout. Change the blockout, the Style paragraph in brief.md or the labels so the next image gets them right, then generate again from the next round.'];
 }
 
 async function writeClipboard(text) {
@@ -1500,6 +1772,8 @@ function onKey(event) {
   if (key.toLowerCase() === 'l') { toggleTheme(); return true; }
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
   if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
+  if (key.toLowerCase() === 'i' && GENERATED) { generateImage(); return true; }
+  if (key.toLowerCase() === 'b' && GENERATED) { toggleResult(); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
@@ -1589,6 +1863,7 @@ window.designLabInbox = function onInbox(info) {
   if (waiting?.token === inbox?.token) return;
   inbox = waiting;
   renderSendButtons();
+  renderGenerate();
   fit();
 };
 
@@ -1698,6 +1973,7 @@ window.addEventListener('message', function onMessage(event) {
       return button;
     }));
     show(Math.min(currentGroup, groups.length - 1), currentScreen);
+    if (start.get('r')) setResultOnCanvas(labelResults(currentLabel()).find(function isStart(result) { return String(resultNumber(result.file)) === start.get('r'); }) ?? null);
     fit();
     document.body.dataset.ready = 'true';
   }
@@ -1714,6 +1990,15 @@ zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
 document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
+document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
+document.getElementById('generate-cancel').addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
+document.getElementById('generate-model').addEventListener('change', function onModel(event) {
+  try { localStorage.setItem(MODEL_KEY, event.target.value); }
+  catch {}
+});
+document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas) setResultOnCanvas(null); });
+document.getElementById('show-result').addEventListener('click', function onShowResult() { if (!resultOnCanvas) toggleResult(); });
+document.getElementById('result-download').addEventListener('click', downloadResult);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });
 document.getElementById('changes-collapse').addEventListener('click', function onChangesFold() { setChangesFolded(changesPanel.dataset.folded !== 'true', true); });
