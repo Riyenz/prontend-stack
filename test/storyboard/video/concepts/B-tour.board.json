@@ -1,0 +1,6 @@
+{ "shots": [
+  { "id": "open", "beat": "Hook", "duration": 2, "action": "Ana arrives at the cafe." },
+  { "id": "tap", "beat": "Tap in", "duration": 4, "action": "Ana taps in on her phone." },
+  { "id": "live", "beat": "Live board", "duration": 4, "action": "The dashboard shows her in." },
+  { "id": "cta", "beat": "CTA", "duration": 2, "action": "Logo and the offer." }
+] }

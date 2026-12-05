@@ -1,0 +1,329 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
+import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
+import { clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, VIDEO_MODELS } from './video-models.mjs'
+
+// A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
+// one panel, and one generated clip later. A shot's frame is <variant>--<id>.svg or .scene.json next
+// to it, drawn as a blockout; a shot with no frame shows as a card with its action, as in a script
+// round or a concept. This file reads boards and the brief, does the timing math, writes each shot's
+// prompts, and says what breaks the rules. round.mjs, verify.mjs and export.mjs all read it, so the
+// studio, the checks and the exported files agree.
+
+// Voiceover pace: 2.5 words a second, 150 a minute. A line that does not fit gets cut, never read faster.
+export const PACE = 2.5
+export const BOARD_SUFFIX = '.board.json'
+const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+// Fields a shot may have. Text fields are plain sentences; the rest say what they hold.
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'super', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
+const OTHER_FIELDS = ['id', 'duration', 'realUI', 'still', 'model', 'approved', 'continues']
+
+// Camera moves, by kind, with the words that name them. One move per shot. The studio draws the kind
+// as an arrow on the frame and plays it in the animatic.
+export const MOVES = {
+  'static': ['static', 'locked-off', 'locked off', 'fixed camera', 'holds still', 'stays still', 'holds steady'],
+  'push-in': ['push-in', 'push in', 'pushes in', 'dolly in', 'dolly-in', 'dollies in', 'zoom in', 'zooms in', 'crash zoom', 'creep in', 'creeps in'],
+  'pull-out': ['pull-out', 'pull out', 'pulls out', 'pull back', 'pulls back', 'dolly out', 'dolly-out', 'dollies out', 'zoom out', 'zooms out'],
+  'pan-left': ['pan left', 'pans left', 'pan-left'],
+  'pan-right': ['pan right', 'pans right', 'pan-right'],
+  'tilt-up': ['tilt up', 'tilts up', 'tilt-up'],
+  'tilt-down': ['tilt down', 'tilts down', 'tilt-down'],
+  'track-left': ['track left', 'tracks left', 'truck left', 'trucks left', 'slide left', 'slides left'],
+  'track-right': ['track right', 'tracks right', 'truck right', 'trucks right', 'slide right', 'slides right'],
+  'orbit-left': ['orbit left', 'orbits left', 'arc left', 'arcs left'],
+  'orbit-right': ['orbit right', 'orbits right', 'arc right', 'arcs right'],
+  'crane-up': ['crane up', 'cranes up', 'rise', 'rises', 'pedestal up', 'boom up', 'ascend', 'ascends'],
+  'crane-down': ['crane down', 'cranes down', 'descend', 'descends', 'pedestal down', 'boom down'],
+  'follow': ['follow', 'follows', 'tracking shot', 'tracks with', 'tracks alongside'],
+  'handheld': ['handheld', 'hand-held'],
+  'whip-pan': ['whip pan', 'whip-pan', 'whips'],
+}
+const SPEEDS = ['slow', 'slowly', 'gentle', 'gently', 'steady', 'steadily', 'smooth', 'smoothly', 'fast', 'quick', 'quickly', 'rapid', 'rapidly']
+
+const flat = text => String(text ?? '').replace(/\s+/g, ' ').trim()
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const mentions = (text, phrase) => new RegExp(`(^|[^a-z])${escape(phrase)}($|[^a-z])`, 'i').test(text)
+
+// The camera's part of a motion prompt: its first sentence up to "as" or "while", where the
+// subject's action starts. Moves are counted there only, so "steam rises" is not a crane.
+export function cameraClause(motion) {
+  const sentence = flat(motion).split(/(?<=[.!?])\s/)[0]
+  return sentence.split(/\s(?:as|while|and then)\s/i)[0]
+}
+
+// The kinds of camera move a text names, in the order of MOVES.
+export function movesIn(text) {
+  const lower = flat(text).toLowerCase()
+  return Object.keys(MOVES).filter(kind => MOVES[kind].some(word => mentions(lower, word)))
+}
+
+// The move field, such as "push-in, slow": its kind, its speed word, and the text as written.
+export function parseMove(text) {
+  const kinds = movesIn(text)
+  const speed = SPEEDS.find(word => mentions(flat(text).toLowerCase(), word)) ?? null
+  return { text: flat(text), kind: kinds.length === 1 ? kinds[0] : null, kinds, speed }
+}
+
+export function countWords(text) {
+  return flat(text).split(' ').filter(word => /[\p{L}\p{N}]/u.test(word)).length
+}
+
+// "00:12.5" from 12.5 seconds; whole seconds drop the tenths.
+export function timecode(seconds) {
+  const tenths = Math.round(seconds * 10)
+  const minutes = Math.floor(tenths / 600)
+  const rest = (tenths - minutes * 600) / 10
+  const whole = Math.floor(rest)
+  const fraction = tenths % 10 ? `.${tenths % 10}` : ''
+  return `${String(minutes).padStart(2, '0')}:${String(whole).padStart(2, '0')}${fraction}`
+}
+
+export const seconds = value => `${Math.round(value * 10) / 10} s`
+
+// What brief.md says that a board needs: the frame size from the Output line, the target Length in
+// seconds, the default video Model, the Look paragraph, and each Subject's fixed description.
+export function readBrief(videoDir) {
+  const file = join(videoDir, 'brief.md')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const field = name => new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*\\s*(.+)$`, 'im').exec(text)?.[1].trim() ?? null
+  const lengthText = field('length')
+  const length = lengthText ? Number(/(\d+(?:\.\d+)?)/.exec(lengthText)?.[1]) || null : null
+  const subjects = []
+  for (const [, label, description] of text.matchAll(/^[\s>*_-]*subject\s+([\w][\w-]*)[*_]*\s*:[*_]*\s*(.+)$/gim)) subjects.push({ label, description: flat(description) })
+  return {
+    exists: Boolean(text),
+    output: readOutputSizes(videoDir)[0] ?? null,
+    length,
+    model: field('model')?.split(/\s/)[0] ?? null,
+    type: field('type'),
+    look: paragraph(text, 'look'),
+    subjects,
+  }
+}
+
+// A paragraph that opens with "Key:" and runs to a blank line, a heading or a list item.
+function paragraph(text, key) {
+  const lines = text.split('\n')
+  const start = lines.findIndex(line => new RegExp(`^[\\s>*_-]*${key}[*_]*\\s*:`, 'i').test(line))
+  if (start < 0) return null
+  const end = lines.findIndex((line, at) => at > start && (!line.trim() || /^\s*([-*+]\s|#)/.test(line)))
+  const body = [lines[start].replace(new RegExp(`^[\\s>*_-]*${key}[*_]*\\s*:[*_]*`, 'i'), ''), ...lines.slice(start + 1, end < 0 ? undefined : end)].join(' ')
+  return flat(body.replace(/\*\*|__|`/g, '')) || null
+}
+
+// Every board in a round folder, in file order: { variant, file, shots, problems }.
+export function readBoards(roundDir) {
+  return readdirSync(roundDir)
+    .filter(file => file.endsWith(BOARD_SUFFIX) && !file.startsWith('.'))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(file => readBoard(join(roundDir, file)))
+}
+
+export function readBoard(file) {
+  const variant = basename(file, BOARD_SUFFIX)
+  const problems = []
+  let data
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'))
+  }
+  catch (error) {
+    return { variant, file, shots: [], problems: [`not valid JSON: ${error.message}`] }
+  }
+  const list = Array.isArray(data) ? data : data?.shots
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], problems: ['no shots: write { "shots": [ ... ] }'] }
+  const seen = new Set()
+  const shots = list.map((raw, index) => {
+    const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
+    const say = line => problems.push(`${where}: ${line}`)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      say('is not an object')
+      return null
+    }
+    for (const key of Object.keys(raw)) {
+      if (!TEXT_FIELDS.includes(key) && !OTHER_FIELDS.includes(key)) say(`has the field "${key}", which a shot does not have. Fields: ${[...OTHER_FIELDS, ...TEXT_FIELDS].join(', ')}`)
+    }
+    if (!ID.test(String(raw.id ?? ''))) say('needs an id in lower case with dashes, such as "tap-in"')
+    else if (seen.has(raw.id)) say(`the id "${raw.id}" is used twice`)
+    seen.add(raw.id)
+    if (!(Number(raw.duration) > 0)) say('needs a duration in seconds, such as 4 or 2.5')
+    for (const key of TEXT_FIELDS) {
+      if (raw[key] !== undefined && typeof raw[key] !== 'string') say(`${key} must be text`)
+    }
+    if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
+    if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
+    return {
+      id: String(raw.id ?? `shot-${index + 1}`),
+      ...Object.fromEntries(TEXT_FIELDS.map(key => [key, flat(raw[key])])),
+      duration: Number(raw.duration) || 0,
+      realUI: typeof raw.realUI === 'string' ? raw.realUI : null,
+      // A real screen with no start prompt is its own start image; a start prompt asks for a drawn one.
+      still: raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
+      model: typeof raw.model === 'string' ? raw.model : null,
+      approved: raw.approved === true,
+      continues: raw.continues === true,
+    }
+  }).filter(Boolean)
+  return { variant, file, shots, problems }
+}
+
+// Each shot's place on the timeline and how its voiceover fits: in and out in seconds, words, the
+// seconds the words take at PACE, and over, the seconds they run past the shot (0 when they fit).
+export function timeShots(shots) {
+  let at = 0
+  return shots.map((shot) => {
+    const words = countWords(shot.vo)
+    const voSeconds = Math.round(words / PACE * 10) / 10
+    const timed = { ...shot, in: at, out: at + shot.duration, words, voSeconds, over: Math.max(0, Math.round((voSeconds - shot.duration) * 10) / 10) }
+    at += shot.duration
+    return timed
+  })
+}
+
+// "16 words · 6.4 s · shot is 5 s · 1.4 s over": the line the studio and verify.mjs show under a VO.
+export function voMeter(shot) {
+  if (!shot.words) return ''
+  const fit = shot.over > 0 ? ` · ${seconds(shot.over)} over` : ' · fits'
+  return `${shot.words} ${shot.words === 1 ? 'word' : 'words'} · ${seconds(shot.voSeconds)} · shot is ${seconds(shot.duration)}${fit}`
+}
+
+// The subjects a text names, by their labels from the brief, so each prompt carries their fixed features.
+export function subjectsIn(text, subjects) {
+  return subjects.filter(subject => mentions(text, subject.label))
+}
+
+// The prompt for the image model that draws a shot's start frame, sent with the frame's clean PNG:
+// the shot's own words, each named subject with its fixed features, the shared Look paragraph, and
+// for a drawn frame the layout and the rules from the blockout prompt. layoutParagraphs is null for
+// a shot with no drawn frame. band is the clear band for the super, in words, or null.
+export function startPrompt(shot, brief, { layoutParagraphs = null, band = null } = {}) {
+  if (shot.still === 'frame') return null
+  return framePrompt(shot.start, shot, brief, { layoutParagraphs, band })
+}
+
+// The prompt for an end frame, for a shot whose ending matters: built as the start frame's is.
+export function endPrompt(shot, brief, options = {}) {
+  return shot.end ? framePrompt(shot.end, shot, brief, options) : null
+}
+
+function framePrompt(text, shot, brief, { layoutParagraphs, band }) {
+  if (!text) return null
+  const named = subjectsIn(text, brief.subjects).map(subject => `${subject.label}: ${subject.description.replace(/\.?$/, '.')}`)
+  const opening = [text.replace(/\.?$/, '.'), ...named].join(' ')
+  const rules = []
+  if (layoutParagraphs) rules.push(layoutParagraphs.rules)
+  if (shot.realUI) rules.push('The app screen is a real screenshot: keep it exactly as it is, sharp and flat to the camera, with every word and number unchanged.')
+  if (band) rules.push(`Keep ${band} plain and empty: text is set there in the edit.`)
+  return [opening, brief.look ?? NO_LOOK, layoutParagraphs?.layout, rules.join(' ')].filter(Boolean).join('\n\n')
+}
+
+export const NO_LOOK = '(No Look yet. Ask your agent to write a Look paragraph in brief.md: the medium, light, colour, lens and place, the same for every shot. Then rebuild this round.)'
+const LOCKED_SCREEN = 'The screen stays locked, with minimal subject motion.'
+
+// The prompt for the video model, sent with the approved start frame: the shot's motion, the locked
+// screen for a real UI shot, and its sound cues when the model makes sound.
+export function motionPrompt(shot, model) {
+  if (!shot.motion) return null
+  const parts = [shot.motion.replace(/\.?$/, '.')]
+  if (shot.realUI && !/screen stays locked/i.test(shot.motion)) parts.push(LOCKED_SCREEN)
+  if (shot.audio && model?.audio) parts.push(shot.audio.replace(/\.?$/, '.'))
+  return parts.join(' ')
+}
+
+const NEGATIVE = /\b(no|not|don't|do not|never|avoid|without|nothing)\b/i
+const DURATION = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b|\b\d+-second\b/i
+
+// What breaks the rules in one timed shot, as { problems, warnings }. stage is "concepts" or "round";
+// drawn says the shot has a frame of its own; regions are its frame's regions, by id.
+export function checkShot(shot, { stage, drawn, regions = [], brief, model }) {
+  const problems = []
+  const warnings = []
+  const regionIds = new Set(regions.map(region => region.id))
+  if (stage === 'concepts') return { problems, warnings }
+  if (!shot.action) problems.push('no action: say in one line what happens in the shot')
+  if (shot.over > 0) warnings.push(`timing: the VO runs past the shot: ${voMeter(shot)}. Cut words, or make the shot longer`)
+  if (shot.move) {
+    const move = parseMove(shot.move)
+    if (move.kinds.length > 1) problems.push(`move "${shot.move}" names ${move.kinds.length} camera moves (${move.kinds.join(', ')}); a shot has one`)
+    else if (!move.kind) problems.push(`move "${shot.move}" names no camera move; use one of: ${Object.keys(MOVES).join(', ')}`)
+  }
+  if (shot.super && countWords(shot.super) > 8) warnings.push(`copy: the super has ${countWords(shot.super)} words; keep it to 8 or fewer`)
+  if (shot.super && countWords(shot.super) / shot.duration > 3) warnings.push(`copy: the super has ${countWords(shot.super)} words for a ${seconds(shot.duration)} shot; give it 1 s for every 3 words`)
+  if (!drawn) return { problems, warnings }
+
+  // A drawn shot is ready to generate: it carries every prompt, and they keep to the rules.
+  if (!shot.move) problems.push('no move: name the one camera move, such as "push-in, slow" or "static"')
+  if (shot.still === 'generate' && !shot.start) problems.push('no start prompt: write what the start frame shows, for the image model')
+  if (!shot.motion) problems.push('no motion prompt: write "The camera [one move, speed] as [subject] [one action]."')
+  if (shot.realUI && !regionIds.has('screen')) problems.push(`realUI is set, but the frame has no #screen region for ${shot.realUI} to fill`)
+  if (shot.super && !regionIds.has('super')) problems.push('the shot has a super, but its frame has no #super region: draw the clear band where the text goes')
+  if (shot.still === 'frame' && !shot.realUI) warnings.push('prompt: still is "frame", so the grey frame itself would be the start image. That suits only a real screenshot; use "generate"')
+  if (model) {
+    const clip = clipSeconds(model, shot.duration)
+    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s; split it, or pick another model`)
+    if (shot.end && !model.end) problems.push(`${model.name} takes no end frame; drop end, or pick a model that takes one`)
+    if (shot.negative && !model.negative) warnings.push(`prompt: ${model.name} has no negative prompt, so negative is not sent. Say what you want instead`)
+    if (shot.audio && !model.audio) warnings.push(`prompt: ${model.name} makes no sound, so audio is not sent`)
+  }
+  const prompts = { start: shot.start, end: shot.end, motion: shot.motion, audio: shot.audio }
+  for (const [name, text] of Object.entries(prompts)) {
+    if (!text) continue
+    const setting = toolSettingIn(text) ?? DURATION.exec(text)?.[0]
+    if (setting) problems.push(`the ${name} prompt says "${setting}": the video tool sets size, ratio, resolution and length itself, so take it out`)
+    if (shot.super && text.toLowerCase().includes(shot.super.toLowerCase())) problems.push(`the ${name} prompt holds the super "${shot.super}": supers are set in the edit, never generated`)
+    if (name !== 'audio' && /["“”«»]/.test(text)) warnings.push(`prompt: the ${name} prompt quotes words, which a model would try to draw. Describe them instead`)
+    if (name !== 'audio' && NEGATIVE.test(text)) warnings.push(`prompt: the ${name} prompt says "${NEGATIVE.exec(text)[0]}". Say what to show instead${model?.negative ? ', or put it in negative' : ''}`)
+  }
+  if (shot.motion) {
+    if (!/^the camera\b/i.test(shot.motion)) warnings.push('prompt: the motion prompt should open "The camera [one move, speed] as ..."')
+    const moves = movesIn(cameraClause(shot.motion))
+    if (moves.length > 1) problems.push(`the motion prompt names ${moves.length} camera moves (${moves.join(', ')}); a shot has one`)
+    const kind = parseMove(shot.move).kind
+    if (kind && moves.length === 1 && moves[0] !== kind) warnings.push(`prompt: move says ${kind}, but the motion prompt reads as ${moves[0]}`)
+    if (countWords(shot.motion) > 60) warnings.push(`prompt: the motion prompt has ${countWords(shot.motion)} words. It says only what moves; the start image shows the rest`)
+  }
+  const motion = motionPrompt(shot, model)
+  if (model?.promptMax && motion && motion.length > model.promptMax) problems.push(`the motion prompt has ${motion.length} characters; ${model.name} takes ${model.promptMax}`)
+  for (const subject of brief.subjects) {
+    if (shot.motion && mentions(shot.motion, subject.label) && shot.start && !mentions(shot.start, subject.label) && shot.still === 'generate') warnings.push(`prompt: the motion prompt names ${subject.label}, but the start prompt does not, so the start frame may not show them`)
+  }
+  return { problems, warnings }
+}
+
+// The model a shot targets: its own, else the brief's, else the default.
+export function modelFor(shot, brief) {
+  return findVideoModel(shot.model ?? brief.model ?? DEFAULT_VIDEO_MODEL)
+}
+
+export function checkModelIds(shots, brief) {
+  const problems = []
+  const known = VIDEO_MODELS.map(model => model.id).join(', ')
+  if (brief.model && !findVideoModel(brief.model)) problems.push(`brief.md: Model "${brief.model}" is not one the storyboard knows: ${known}`)
+  for (const shot of shots) {
+    if (shot.model && !findVideoModel(shot.model)) problems.push(`shot ${shot.id}: model "${shot.model}" is not one the storyboard knows: ${known}`)
+  }
+  return problems
+}
+
+// What changed in a shot since the round before: one short line per field, frame included.
+export function shotChanges(before, after, frameChanged) {
+  if (!before) return ['new shot']
+  const lines = []
+  if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
+  if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `VO ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'VO added' : 'VO taken out')
+  const names = { beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
+  for (const [key, name] of Object.entries(names)) {
+    if ((before[key] ?? null) !== (after[key] ?? null) && (before[key] || after[key])) lines.push(`${name} changed`)
+  }
+  if (frameChanged) lines.push('frame redrawn')
+  if (!before.approved && after.approved) lines.push('approved, now locked')
+  if (before.approved && !after.approved) lines.push('unlocked')
+  return lines
+}
+
+// The fields of a shot as the lock compares them: everything but approved.
+export function lockedFields(shot) {
+  const { approved: _approved, in: _in, out: _out, ...rest } = shot
+  return JSON.stringify(rest)
+}

@@ -14,13 +14,16 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // that the studio shows above it for the image tool's own settings. generated is null, or for a
 // blockout, { models, model, results }: the image models Generate offers, the image's own, and the
 // images already generated from this round, newest first. The round's changes.json goes in too;
-// warnings are its problems, for round.mjs to print.
-export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null, generated = null }) {
+// warnings are its problems, for round.mjs to print. board is null, or for a storyboard, its shots,
+// timeline and models: the studio then adds board.css and board.js.
+export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null, generated = null, board = null }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => studioFile('viewer.css'))
     .replace('__SCRIPT__', () => studioFile('viewer.js'))
+    .replace('__BOARD_STYLE__', () => (board ? studioFile('board.css') : ''))
+    .replace('__BOARD_SCRIPT__', () => (board ? studioFile('board.js') : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))
     .replace('__CANVAS__', () => json(canvas))
@@ -28,6 +31,7 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
     .replace('__GENERATED__', () => json(generated))
     .replace('__FOLDER__', () => json(folder))
     .replace('__CHANGES__', () => json(changes))
+    .replace('__BOARD__', () => json(board))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
   writeFileSync(htmlFile, viewer)
