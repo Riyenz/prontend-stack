@@ -22,6 +22,12 @@ body[data-board-stage="concepts"] #final-button { display: none; }
 body[data-board-view="script"] .board-centre > .stage { display: none; }
 body[data-board-view="script"] .board-script { display: block; }
 .board-views button[aria-pressed="true"] kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
+/* The view switch has no icons, so Board and Script stay at every width; a narrow bar drops its key
+   hints instead, which keeps it on one row down to 900 px. */
+@media (max-width: 1080px) {
+  .topbar-center .board-views .label { display: inline; }
+  body[data-board] .topbar kbd, body[data-board] .round-keys { display: none; }
+}
 
 /* The marks over the frame: camera move, slate, timecode. For people only; never in a PNG for a model. */
 .board-marks { position: absolute; inset: 0; pointer-events: none; }
