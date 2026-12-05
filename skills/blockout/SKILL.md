@@ -106,8 +106,9 @@ Studio notes start with `Design notes from the blockout studio.` Each pin names 
 another, and its box in percent of the image. Find the region by its id in the SVG the note names.
 A pin marked `whole image` is about the whole composition at that size. Apply them as design-loop
 applies its [studio notes](../design-loop/SKILL.md#studio-notes): copy the round, apply each note to
-the variant and size it names, log one line per note in `brief.md`, build and check, and give the
-change per pin in the reply.
+the variant and size it names, log one line per note in `brief.md` and, in the same step, in the new
+round's [`changes.json`](../design-loop/SKILL.md#what-changed), with no `device`, build and check,
+and give the change per pin in the reply.
 
 The user can also take any image out of the studio: **Download** at the right of the top bar (key
 S) saves the variant and size on screen as a PNG at its exact output size without labels, the
@@ -418,7 +419,9 @@ studio and pins every region. It exits 1 on each problem it prints: a size the O
 not list, unless the file name gives it or it is a 3D scene; a file name whose size or ratio
 differs from its viewBox; a region with no id or no label, a region no pin can reach, a colour, an image, a
 network request. Fix every problem, and every `layout:`, `copy:` and `prompt:` line, before the
-user sees the round. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
+user sees the round. It also draws the round this one came from again, compares each image with
+its own there, and stores the changed boxes for the studio's Show changes; an image whose size
+changed counts as changed all over. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
 looks at the studio.
 
 Run `open` only for the first build of an image: the open tab moves to each new round by itself.

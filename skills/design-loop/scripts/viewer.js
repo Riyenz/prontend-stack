@@ -9,6 +9,18 @@ const CANVAS = __CANVAS__;
 // the clean PNG, as export.mjs writes it to final/prompt.md, and the size for the image tool's own
 // settings, such as "16:9, 1600 x 900", shown above the prompt and never copied with it.
 const PROMPTS = __PROMPTS__;
+// null when the round has no changes.json: round 1, the concepts and rounds built before it. Else
+// { from, notes, areas }: from the round this one was built from; notes the agent's word on each of
+// its notes, { pin, variant, screen, device, note, status, change, reason, box }; areas what
+// verify.mjs found changed, by label and device, each { x, y, w, h } in percent of the frame.
+const CHANGES = __CHANGES__;
+const STATUS_NAMES = { applied: 'Applied', partly: 'Partly', 'not applied': 'Not applied' };
+const STATUS_MARKS = {
+  applied: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
+  partly: '<circle cx="8" cy="8" r="5.25"/><path class="mark-fill" d="M8 2.75a5.25 5.25 0 0 1 0 10.5z"/>',
+  'not applied': '<circle cx="8" cy="8" r="5.25"/><path d="M5.5 8h5"/>',
+};
+const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
 // null in a design-loop round. In a blockout round, what Generate needs: { models, model, results }.
 // models are the image models it offers, as { id, name, price }; model the one brief.md names, or the
 // default; results the images generated from this round, newest first, each as generate.mjs kept it,
@@ -81,6 +93,10 @@ const finalButton = document.getElementById('final-button');
 const finalDialog = document.getElementById('final-dialog');
 const promptText = document.getElementById('prompt-text');
 const promptSize = document.getElementById('prompt-size');
+const changesPanel = document.getElementById('changes-panel');
+const changesList = document.getElementById('changes-list');
+const changesButton = document.getElementById('changes-button');
+const changeLayer = document.getElementById('change-boxes');
 const resultImage = document.getElementById('result-image');
 const start = new URLSearchParams(location.hash.slice(1));
 let groups = [];
@@ -117,6 +133,11 @@ let positionQueued = false;
 // The ratio frame over a blockout image: { label, ratio, size }, ratio [across, down] from the menu or
 // null for pixels typed in Custom, and size the new [width, height]. null when none is shown.
 let reframe = null;
+// Show changes (key H) outlines every changed area on screen; a click on an entry outlines its area
+// alone. drawnChanges holds the outlines as { area, box }.
+let changesShown = false;
+let focusedChange = null;
+let drawnChanges = [];
 // Generated images of this round, newest first; a Generate adds the new ones at the front.
 const results = GENERATED?.results ?? [];
 // The generated image on the canvas in the blockout's place, or null for the blockout. lastResult is,
@@ -136,6 +157,9 @@ document.getElementById('mode-badge').title = WORDS.modeTitle;
 setDevice(CANVAS ? 'image' : Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
 setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
+changesPanel.hidden = !CHANGES;
+setChangesFolded(readChangesFolded(), false);
+setChangesShown(Boolean(CHANGES) && start.get('c') === '1');
 setupGenerate();
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
@@ -147,7 +171,7 @@ function startIndex(name) {
 }
 
 function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '');
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '');
 }
 
 function saveState() {
@@ -458,6 +482,8 @@ function show(groupIndex, screenIndex) {
   renderFinalButton();
   fit();
   renderPins();
+  focusedChange = null;
+  renderChanges();
   saveState();
 }
 
@@ -484,6 +510,8 @@ function setDevice(device) {
   }
   fit();
   renderPins();
+  focusedChange = null;
+  renderChanges();
   saveState();
 }
 
@@ -1236,6 +1264,7 @@ function renderPins() {
 // stays where it was saved. Whole-screen pins line up along the top edge from the screen's corner, and
 // outline the screen only while open.
 function positionPins() {
+  positionChanges();
   let stacked = 0;
   for (const { pin, badge, outline } of drawn) {
     const element = liveElement(pin);
@@ -1305,6 +1334,160 @@ function renderNotes() {
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
   fit();
+}
+
+// The changed areas verify.mjs found on one screen at one device. undefined when it compared none.
+function changedAreas(label, device) {
+  return CHANGES?.areas[label]?.[device];
+}
+
+function entryLabel(entry) {
+  return entry.variant + (entry.screen && entry.screen !== 'Default' ? SCREEN_SEPARATOR + entry.screen : '');
+}
+
+// The entries for the variant on screen: its own notes, then those on every variant.
+function changeEntries() {
+  const name = groups[currentGroup]?.name;
+  return CHANGES ? CHANGES.notes.filter(function isOnVariant(entry) { return !entry.variant || entry.variant === name; }) : [];
+}
+
+// The areas a click on an entry outlines: the changed areas on screen, or when the agent gave the
+// pin's box, those nearer it than any other pin's box on this screen. So two notes on one screen each
+// outline their own, and a moved element's new place goes with the pin on its old place.
+function entryAreas(entry) {
+  const label = currentLabel();
+  const device = document.body.dataset.device;
+  const areas = changedAreas(label, device) ?? [];
+  if (!entry.box) return areas;
+  const pins = CHANGES.notes.filter(function isHere(other) { return other.box && other.variant && entryLabel(other) === label && (CANVAS || !other.device || other.device === device); });
+  return areas.filter(function isNearest(area) { return pins.every(function isFarther(other) { return gapBetween(area, other.box) >= gapBetween(area, entry.box); }); });
+}
+
+// How far apart an area and a box [x, y, w, h] are, in percent of the frame; 0 when they touch.
+function gapBetween(area, [x, y, w, h]) {
+  const across = Math.max(0, area.x - (x + w), x - (area.x + area.w));
+  const down = Math.max(0, area.y - (y + h), y - (area.y + area.h));
+  return Math.hypot(across, down);
+}
+
+function placeOf(entry) {
+  if (!entry.variant) return 'Every variant';
+  return [entry.variant, entry.screen === 'Default' ? '' : entry.screen, CANVAS ? '' : DEVICE_NAMES[entry.device] ?? ''].filter(Boolean).join(' · ');
+}
+
+function makeChangeRow(entry) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'change-row';
+  row.setAttribute('aria-pressed', String(entry === focusedChange));
+  const numbered = Number.isInteger(entry.pin);
+  const lead = entry.pin === 'general' ? 'General note' : entry.pin === 'go back' ? 'Go back' : numbered ? '' : 'From chat';
+  const result = { applied: entry.change, partly: [entry.change, entry.reason].filter(Boolean).join('. '), 'not applied': entry.reason || entry.change }[entry.status];
+  row.title = [placeOf(entry), (lead || 'Pin ' + entry.pin) + ': ' + entry.note, STATUS_NAMES[entry.status] + (entry.change ? ': ' + entry.change : ''), entry.reason ? 'Why: ' + entry.reason : ''].filter(Boolean).join('\n');
+  if (numbered) {
+    const badge = document.createElement('span');
+    badge.className = 'badge change-pin';
+    badge.textContent = String(entry.pin);
+    row.append(badge);
+  }
+  const body = document.createElement('span');
+  body.className = 'change-body';
+  const note = document.createElement('span');
+  note.className = 'change-note';
+  note.textContent = (lead ? lead + ': ' : '') + entry.note;
+  const line = document.createElement('span');
+  line.className = 'change-result';
+  const status = document.createElement('span');
+  status.className = 'change-status';
+  status.dataset.status = entry.status;
+  status.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">' + STATUS_MARKS[entry.status] + '</svg>';
+  status.append(STATUS_NAMES[entry.status]);
+  line.append(status, result ? ' · ' + result : '');
+  body.append(note, line);
+  row.append(body);
+  row.addEventListener('click', function onChangeRow() { focusChange(entry === focusedChange ? null : entry); });
+  return row;
+}
+
+// The Changes section, for the variant on screen, and the outlines on the screen.
+function renderChanges() {
+  if (!CHANGES) return;
+  const entries = changeEntries();
+  document.getElementById('changes-title').textContent = 'Changes from ' + fromName();
+  changesList.replaceChildren(...entries.map(makeChangeRow));
+  const hint = document.getElementById('changes-hint');
+  const areas = changedAreas(currentLabel(), document.body.dataset.device) ?? [];
+  hint.textContent = areas[0]?.why === 'new' ? 'New in this round.' : 'No notes on this variant.';
+  hint.hidden = entries.length > 0 && areas[0]?.why !== 'new';
+  drawChanges();
+}
+
+function drawChanges() {
+  const areas = focusedChange ? entryAreas(focusedChange) : changesShown ? changedAreas(currentLabel(), document.body.dataset.device) ?? [] : [];
+  drawnChanges = areas.map(function drawArea(area) {
+    const box = document.createElement('div');
+    box.className = 'change-box';
+    if (area.why) box.dataset.why = area.why;
+    return { area, box };
+  });
+  changeLayer.replaceChildren(...drawnChanges.map(function changeBoxOf(drawn) { return drawn.box; }));
+  positionChanges();
+}
+
+// The areas are where they were in verify.mjs's shot, at the top of the screen: they move with its scroll.
+function positionChanges() {
+  let scroll = [0, 0];
+  try { scroll = CANVAS ? scroll : [frame.contentWindow.scrollX, frame.contentWindow.scrollY]; }
+  catch {}
+  const [width, height] = viewSize();
+  for (const { area, box } of drawnChanges) {
+    Object.assign(box.style, { left: area.x - scroll[0] / width * 100 + '%', top: area.y - scroll[1] / height * 100 + '%', width: area.w + '%', height: area.h + '%' });
+  }
+}
+
+function setChangesShown(shown) {
+  changesShown = shown;
+  focusedChange = null;
+  document.body.dataset.changes = shown ? 'shown' : 'hidden';
+  changesButton.setAttribute('aria-pressed', String(shown));
+  document.getElementById('changes-label').textContent = shown ? 'Hide changes' : 'Show changes';
+  renderChanges();
+  saveState();
+  if (!shown || drawnChanges.length || !currentLabel()) return;
+  const areas = changedAreas(currentLabel(), document.body.dataset.device);
+  showToast(areas ? 'Nothing changed on this screen since ' + fromName() + '.' : 'verify.mjs has not compared this screen with ' + fromName() + '.');
+}
+
+// "round 3" for round-3: the round this one was built from.
+function fromName() {
+  return CHANGES.from ? CHANGES.from.replace(/-/g, ' ') : 'the round before';
+}
+
+// A click on an entry outlines its area alone, on its own screen and device, scrolled into view.
+function focusChange(entry) {
+  const label = entry?.variant ? entryLabel(entry) : null;
+  const groupIndex = groups.findIndex(function hasLabel(group) { return group.screens.some(function isLabel(screen) { return screen.label === label; }); });
+  if (groupIndex >= 0 && label !== currentLabel()) show(groupIndex, groups[groupIndex].screens.findIndex(function isLabel(screen) { return screen.label === label; }));
+  if (!CANVAS && DEVICE_SIZES[entry?.device] && entry.device !== document.body.dataset.device) setDevice(entry.device);
+  focusedChange = entry;
+  renderChanges();
+  if (!entry) return;
+  if (drawnChanges.length) drawnChanges[0].box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  else showToast('No changed area on this screen for ' + (Number.isInteger(entry.pin) ? 'pin ' + entry.pin : 'this note') + '.');
+}
+
+function readChangesFolded() {
+  try { return localStorage.getItem(CHANGES_FOLDED_KEY) === 'true'; }
+  catch { return false; }
+}
+
+// Folded or not, per viewer: kept for every round file.
+function setChangesFolded(folded, save) {
+  changesPanel.dataset.folded = String(folded);
+  document.getElementById('changes-collapse').setAttribute('aria-expanded', String(folded === false));
+  if (!save) return;
+  try { localStorage.setItem(CHANGES_FOLDED_KEY, String(folded)); }
+  catch {}
 }
 
 // Send goes straight to a waiting inbox.mjs, else copies the notes for the user to paste.
@@ -1569,6 +1752,7 @@ function closeTopLayer() {
   else if (!help.hidden) toggleHelp(false);
   else if (editor) closeNote(false);
   else if (reframeShown()) clearReframe();
+  else if (focusedChange) focusChange(null);
   else if (annotating) setAnnotating(false);
   else return false;
   return true;
@@ -1584,6 +1768,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
+  if (key.toLowerCase() === 'h' && !event.shiftKey) { if (!CHANGES) return false; setChangesShown(!changesShown); return true; }
   if (key.toLowerCase() === 'l') { toggleTheme(); return true; }
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
   if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
@@ -1815,6 +2000,8 @@ document.getElementById('show-blockout').addEventListener('click', function onSh
 document.getElementById('show-result').addEventListener('click', function onShowResult() { if (!resultOnCanvas) toggleResult(); });
 document.getElementById('result-download').addEventListener('click', downloadResult);
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
+changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });
+document.getElementById('changes-collapse').addEventListener('click', function onChangesFold() { setChangesFolded(changesPanel.dataset.folded !== 'true', true); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 finalButton.addEventListener('click', openFinal);
 document.getElementById('final-confirm').addEventListener('click', sendFinal);

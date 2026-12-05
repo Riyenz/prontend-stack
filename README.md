@@ -46,6 +46,12 @@ down to Concepts. Pick one to look back; each shows what changed. To go back to 
 Continue from that round: the agent builds the next round from it, and the rounds after it stay
 in the list.
 
+Each round after the first lists what changed above Notes, as "Changes from round 2": for each of
+your notes on the variant on screen, its pin, the note, whether the agent applied it, partly or not,
+and what changed or why not. Press H, or click Show changes, to outline every changed area of the
+screen; click an entry to outline its area alone. The check step finds those areas itself by
+comparing each screen with the round before, so they are there even when the agent wrote nothing.
+
 ```
 1 Understand → 2 Requirements → 3 Concepts → you pick
 → 4 Brief → 5 Variants A/B/C → feedback → next round … → you say "final"
@@ -112,7 +118,9 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 
 `node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
 fixture lab and drives the studio in Chromium: keys, annotate mode, notes after a reload and a
-new round, and the copied message. It uses the Playwright that `verify.mjs` installs.
+new round, and the copied message. It then runs `theme.test.mjs`, light and dark, and
+`changes.test.mjs`, the changed areas `verify.mjs` finds and the studio's Changes section. It uses
+the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,

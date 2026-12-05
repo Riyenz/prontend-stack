@@ -1,7 +1,9 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { findChangedAreas, parentRound, saveAreas } from './changes.mjs'
 import { launchChromium } from './chromium.mjs'
+import { repackChanges } from './studio.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -11,11 +13,16 @@ if (!htmlArg) {
 
 const htmlFile = resolve(process.cwd(), htmlArg)
 const fileUrl = pathToFileURL(htmlFile).href
-const shotsDir = join(dirname(htmlFile), `${basename(htmlFile, '.html')}-shots`)
+const designDir = dirname(htmlFile)
+const round = basename(htmlFile, '.html')
+const shotsDir = join(designDir, `${round}-shots`)
 mkdirSync(shotsDir, { recursive: true })
+const shotName = ({ device, label }) => `${device}-${label.trim().replace(/[^\w.-]+/g, '_')}.png`
 
 const problems = []
 const shots = []
+// { label, device, file } for each shot, to compare with the round this one came from.
+const taken = []
 const slop = new Map()
 const layout = new Map()
 
@@ -116,11 +123,12 @@ catch {
   problems.push('the screen never sent design-lab:ready (blank or crashed lab page)')
 }
 
-// Every screen of every variant: a variant button, then each of its screen buttons when the round has screens.
+// Every screen of every variant: a variant button, then each of its screen buttons when the round has
+// screens. Tablet is shot only for the changed areas; the layout checks run at desktop and phone.
 const labels = new Set()
 const variantButtons = page.locator('[data-design-variants] button')
 const screenButtons = page.locator('[data-design-screens] button')
-for (const device of ['desktop', 'phone']) {
+for (const device of ['desktop', 'tablet', 'phone']) {
   await page.click(`[data-design-devices] button[data-device="${device}"]`)
   for (let variant = 0; variant < await variantButtons.count(); variant++) {
     await variantButtons.nth(variant).click()
@@ -130,15 +138,17 @@ for (const device of ['desktop', 'phone']) {
       await page.waitForTimeout(900)
       const label = await page.evaluate(() => document.body.dataset.variant)
       labels.add(label)
-      const path = join(shotsDir, `${device}-${label.trim().replace(/[^\w.-]+/g, '_')}.png`)
+      const path = join(shotsDir, shotName({ device, label }))
       await page.locator('#screen').screenshot({ path })
       shots.push(path)
+      taken.push({ label, device, file: path })
       const screenFrame = await (await page.$('#screen')).contentFrame()
       if (device === 'desktop') {
         for (const line of await screenFrame.evaluate(findSlop)) {
           if (!slop.has(line)) slop.set(line, label)
         }
       }
+      if (device === 'tablet') continue
       for (const line of await screenFrame.evaluate(findLayout)) {
         const key = `${device}: ${line}`
         if (!layout.has(key)) layout.set(key, label)
@@ -175,18 +185,39 @@ async function checkAnnotate() {
     return
   }
   if (!(await page.locator('#note-target').textContent()).trim()) problems.push('annotate: the studio cannot read the element under a pin, so notes carry no element hint')
-  await note.pressSequentially('1 2 p t d ? n c')
+  await note.pressSequentially('1 2 p t d ? n c h')
   for (const key of ['ArrowRight', 'ArrowDown']) await page.keyboard.press(key)
   const after = await view()
-  if (after !== before || await page.locator('#help').isVisible()) problems.push(`annotate: typing in a note fired studio keys (${before} became ${after})`)
+  if (after !== before || await page.locator('#help').isVisible() || await page.evaluate(() => document.body.dataset.changes === 'shown')) problems.push(`annotate: typing in a note fired studio keys (${before} became ${after})`)
   await page.keyboard.press('Escape')
   if (await page.locator('#pins .pin').count()) problems.push('annotate: Esc left a pin behind')
 }
+
+// Each screen against the same variant, screen and device in the round this one came from. The boxes
+// go in <round>/changes.json and into the built file, for the studio's Show changes.
+async function findChanges() {
+  const roundDir = join(designDir, round)
+  const from = existsSync(roundDir) && parentRound(roundDir)
+  if (!from) return null
+  const parentShotsDir = join(designDir, `${from}-shots`)
+  if (!existsSync(parentShotsDir)) return `changes: no ${from}-shots to compare with; run verify.mjs on ${from} first`
+  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir, shotName })
+  saveAreas(roundDir, from, areas)
+  const packed = repackChanges(designDir, round)
+  const changed = Object.entries(areas).map(([label, devices]) => {
+    const shown = Object.entries(devices).filter(([, boxes]) => boxes.length)
+    if (!shown.length) return ''
+    return shown.some(([, boxes]) => boxes[0].why === 'new') ? `${label} (new)` : `${label} (${shown.map(([device, boxes]) => `${device} ${boxes.length}`).join(', ')})`
+  }).filter(Boolean)
+  return `changes since ${from}: ${changed.join(', ') || 'none'}${packed ? '' : `. ${round}.html is older than Show changes; build it again with round.mjs`}`
+}
+const changesLine = labels.size ? await findChanges() : null
 if (labels.size) await checkAnnotate()
 await browser.close()
 
 console.log(shots.join('\n'))
 console.log(`screens: ${labels.size}  problems: ${problems.length}  slop: ${slop.size}  layout: ${layout.size}`)
+if (changesLine) console.log(changesLine)
 for (const line of problems) console.log(`  ${line}`)
 for (const [line, label] of slop) console.log(`  slop: ${line}  (first in ${label})`)
 for (const [line, label] of layout) console.log(`  layout: ${line}  (first in ${label})`)

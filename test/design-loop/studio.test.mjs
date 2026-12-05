@@ -1,6 +1,7 @@
 // Drives the design-loop studio in Chromium. Builds rounds with the fixture lab in a temp repo, then
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
-// old keys, and Final. Then runs theme.test.mjs, light and dark.
+// old keys, and Final. Then runs theme.test.mjs, light and dark, and changes.test.mjs, what changed
+// since the round before.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -643,5 +644,6 @@ await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
 
 await import('./theme.test.mjs')
+await import('./changes.test.mjs')
 
 console.log('all checks passed')

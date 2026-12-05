@@ -53,7 +53,7 @@ for (const screen of screens) {
 }
 await browser.close()
 // The images Generate made from this round, so the studio shows them with no server.
-const { htmlFile, bytes } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts, generated: generatedFor(imageDir, round) })
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts, generated: generatedFor(imageDir, round) })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)
@@ -61,3 +61,4 @@ for (const screen of screens.filter(screen => screen.ms)) console.log(`  ${basen
 for (const screen of screens) {
   for (const line of screen.warnings) console.log(`  ${basename(screen.source)}: ${line}`)
 }
+for (const line of warnings) console.log(`  ${line}`)
