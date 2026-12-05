@@ -14,10 +14,10 @@ import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './v
 // model of the pass, draft (cheap, to judge timing and motion in the animatic) or final (the clip the
 // edit uses). The start image is, in order: the last frame of the shot before's clip when the shot
 // continues it; the still named with --still; the clean frame when the shot's real screen is its
-// own start image; else the newest still made for the shot with Generate still. The clip is kept as
+// own start image; else the newest still made for the shot with Make the picture. The clip is kept as
 // clips/<shot id>-<pass>-<n>.mp4 with a .json of how it was made and its cost, and its last frame as
 // -last.png, then the round is built again so the animatic plays it in place of the frame.
-// It costs money each run: run it only when the user presses Draft clip or Final clip, or asks.
+// It costs money each run: run it only when the user presses Make a preview or Make the final, or asks.
 
 const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> --pass draft|final [--still <file in generated/>] [--json]
   e.g. node clip.mjs .storyboard/clocktap-demo --round 2 --shot A-shift--door --pass draft`, { shot: { type: 'string' }, pass: { type: 'string' }, still: { type: 'string' } })
@@ -112,7 +112,7 @@ function startImage() {
   }
   if (shot.still === 'frame') return { kind: 'frame' }
   const still = readResults(videoDir, round).find(result => result.label === label)
-  if (!still) fail(`Shot ${shot.n} has no still yet. Make one with Generate still (key I) in the studio, approve it, then make the clip.`)
+  if (!still) fail(`Shot ${shot.n} has no still yet. Make one with Make the picture (key I) in the studio's Make tab, pick it, then make the clip.`)
   return { kind: 'still', file: still.file, png: readFileSync(join(videoDir, GENERATED_DIR, still.file)) }
 }
 

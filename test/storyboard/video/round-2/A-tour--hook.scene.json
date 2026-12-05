@@ -1,0 +1,12 @@
+{
+  "size": [1920, 1080],
+  "light": { "sun": { "from": [-3, 5, 4], "power": 2 }, "fill": 0.5 },
+  "camera": { "frame": "ana" },
+  "objects": [
+    { "id": "back-wall", "label": "cafe back wall", "shape": "wall", "from": [-3, -1.2], "to": [3, -1.2], "height": 3 },
+    { "id": "machine", "label": "coffee machine", "shape": "box", "size": [0.6, 0.45, 0.4], "position": [0.75, 1.17, -0.9] },
+    { "id": "shelf", "label": "wooden cafe counter", "shape": "counter", "size": [2.6, 0.95, 0.5], "position": [0, 0, -0.95] },
+    { "id": "ana", "label": "Ana, phone in hand", "shape": "mannequin", "height": 1.62, "pose": "standing", "joints": { "right-shoulder": [30, 6, 10], "right-elbow": 70 }, "position": [-0.1, 0, -0.1] },
+    { "id": "phone", "label": "her phone", "shape": "phone", "hand": "ana", "position": [0, -0.02, 0.02] }
+  ]
+}

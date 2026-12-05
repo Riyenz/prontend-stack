@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 // Waits for the studio's Send to agent, saves and prints the notes, then exits. Run it in the
 // background: a harness that wakes the agent when a background command ends hands it the notes.
 // Meanwhile, in a blockout or storyboard round, the studio's Generate runs the blockout skill's
-// generate.mjs here, and in a storyboard round its Draft clip, Final clip and Generate VO run the
-// storyboard skill's clip.mjs and voice.mjs; none of them ends the wait.
+// generate.mjs here, and in a storyboard round its Make a preview, Make the final and Make the voice
+// run the storyboard skill's clip.mjs and voice.mjs; none of them ends the wait.
 const WAIT_MINUTES = 110
 const script = name => fileURLToPath(new URL(name, import.meta.url))
 const GENERATE_SCRIPT = script('../../blockout/scripts/generate.mjs')

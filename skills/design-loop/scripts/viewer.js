@@ -709,7 +709,7 @@ async function downloadImage(withLabels) {
     copy.setAttribute('height', String(height));
     if (!withLabels) {
       const hide = copy.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
-      hide.textContent = 'text, .leader { display: none !important; }';
+      hide.textContent = 'text, .leader, .band { display: none !important; }';
       copy.append(hide);
     }
     const image = new Image();
@@ -841,13 +841,15 @@ function renderModelPicker() {
   renderCost();
 }
 
-// One quiet line under Generate: what the count picked costs on the model picked, for the image on screen.
+// One quiet line under Generate: what the count picked costs on the model picked, for the image on
+// screen. studio:cost tells the storyboard's Picture step, which shows the same price.
 function renderCost() {
   const amount = modelChoice(pickedModel).prices[currentLabel()];
   const count = imageCount();
   const line = document.getElementById('generate-cost');
   line.hidden = amount === undefined;
   line.textContent = amount === undefined ? '' : count + (count === 1 ? ' image' : ' images') + ' · about ' + money(amount * count);
+  document.dispatchEvent(new CustomEvent('studio:cost'));
 }
 
 function pickModel(id) {
@@ -881,7 +883,8 @@ function setModelMenu(open, moveFocus) {
 function placeModelMenu() {
   if (modelMenu.hidden) return;
   const trigger = modelTrigger.getBoundingClientRect();
-  const section = document.getElementById('generate').getBoundingClientRect();
+  // The section that holds the picker: Generate, or the storyboard's Picture step.
+  const section = modelPicker.closest('.panel-section, .board-step').getBoundingClientRect();
   modelMenu.style.right = document.documentElement.clientWidth - section.right + 8 + 'px';
   modelMenu.style.minWidth = section.width - 16 + 'px';
   const height = modelMenu.offsetHeight;

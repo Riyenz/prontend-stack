@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { blockNetwork } from '../../blockout/scripts/render.mjs'
-import { parseMove, timecode } from './board.mjs'
+import { moveEnd } from '../../blockout/scripts/scene/camera.mjs'
+import { parseMove } from './board.mjs'
+import { moveWords } from './plain.mjs'
 
 // What a storyboard draws on and round a shot's frame, beyond the blockout itself: a card for a shot
 // with no frame yet, the real screenshot in a real UI frame, a small picture for the timeline, and
@@ -88,7 +90,7 @@ export async function thumbnail(browser, svg, [width, height], { labels = false,
   const context = await browser.newContext({ viewport: { width: across, height: down }, deviceScaleFactor: 1 })
   await blockNetwork(context, [])
   const page = await context.newPage()
-  const hide = labels ? '' : 'text { display: none !important; }'
+  const hide = labels ? '' : 'text, .leader, .band { display: none !important; }'
   await page.setContent(`<!doctype html><style>html, body { margin: 0; } svg { display: block; width: ${across}px; height: ${down}px; } ${hide}</style>${svg.replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>/gi, '')}`)
   await settleImages(page)
   const jpeg = await page.screenshot({ type: 'jpeg', quality: 72 })
@@ -96,92 +98,126 @@ export async function thumbnail(browser, svg, [width, height], { labels = false,
   return `data:image/jpeg;base64,${jpeg.toString('base64')}`
 }
 
-const MOVE_NAMES = {
-  'static': 'LOCKED OFF',
-  'push-in': 'PUSH IN',
-  'pull-out': 'PULL OUT',
-  'pan-left': 'PAN L',
-  'pan-right': 'PAN R',
-  'tilt-up': 'TILT UP',
-  'tilt-down': 'TILT DOWN',
-  'track-left': 'TRACK L',
-  'track-right': 'TRACK R',
-  'orbit-left': 'ORBIT L',
-  'orbit-right': 'ORBIT R',
-  'crane-up': 'CRANE UP',
-  'crane-down': 'CRANE DOWN',
-  'follow': 'FOLLOW',
-  'handheld': 'HANDHELD',
-  'whip-pan': 'WHIP PAN',
-}
-
 const RED = '#d6402f'
+const INK = '#1c1a17'
 
-// The arrow for a camera move, drawn over the frame the way a storyboard artist draws it: a push-in
-// or pull-out as the end framing, dashed, with arrows from corner to corner; a pan, track or tilt as
-// one long arrow; an orbit as a curved one. Returns the marks and where the move's name goes.
-function moveMarks(kind, [width, height], stroke) {
-  const arrow = (x1, y1, x2, y2) => {
-    const angle = Math.atan2(y2 - y1, x2 - x1)
+// The marks a storyboard artist puts over a shot's frame, for people only: where the camera move
+// ends and arrows towards it, a chip that says the move in plain words, the slate (Shot 4) and the
+// time. They sit over the frame in the studio and in the board PNG, never in the clean PNG an image
+// model gets. lens is the camera's, so the end of the move is where the camera really ends. avoid is
+// the boxes [left, top, right, bottom] of words already on the frame, as a flat sketch's labels: a
+// chip moves off them, down from the top or up from the bottom. Returns { chips, marks, clear }:
+// chips as { box, text, dark }, marks as SVG paths with dashed ones apart, and clear, the boxes and
+// lines labels keep off, for a 3D frame's label placement.
+export function shotMarks(shot, number, [width, height], { lens = 35, avoid = [] } = {}) {
+  const font = Math.round(height / 36)
+  const pad = Math.round(height / 45)
+  const stroke = Math.max(2, Math.round(height / 220))
+  const chipHeight = Math.round(font * 1.6)
+  const chip = (text, x, y, dark, align = 'left') => {
+    const w = Math.round(text.length * font * 0.6 + font)
+    const left = align === 'right' ? x - w : x
+    return { box: [left, y, left + w, y + chipHeight], text, dark }
+  }
+  const time = `${clockTime(shot.in)} – ${clockTime(shot.out)} · ${Math.round(shot.duration * 10) / 10} s`
+  const move = shot.move ? parseMove(shot.move) : null
+  const chips = [chip(`Shot ${number}`, pad, pad, true), chip(time, width - pad, pad, false, 'right')]
+  if (move?.kind) chips.push(chip(moveWords(move.kind, move.speed).replace(/^The camera/, 'Camera'), pad, height - pad - chipHeight, false))
+  const meets = ([l, t, r, b], [ol, ot, or, ob]) => l < or + pad / 2 && r > ol - pad / 2 && t < ob + pad / 2 && b > ot - pad / 2
+  for (const item of chips) {
+    const down = item.box[1] < height / 2
+    for (let tries = 0; tries < 6; tries++) {
+      const hit = avoid.find(other => meets(item.box, other))
+      if (!hit) break
+      const shift = down ? hit[3] + pad / 2 - item.box[1] : hit[1] - pad / 2 - item.box[3]
+      item.box = [item.box[0], item.box[1] + shift, item.box[2], item.box[3] + shift].map(Math.round)
+    }
+  }
+
+  const lines = []
+  const dashed = []
+  const solid = []
+  const roomOf = box => [box[0] - stroke * 3, box[1] - stroke * 3, box[2] + stroke * 3, box[3] + stroke * 3]
+  const inChip = ([x, y]) => chips.some(({ box }) => { const [l, t, r, b] = roomOf(box); return x >= l && x <= r && y >= t && y <= b })
+  const arrow = (from, to) => {
+    const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
     const head = stroke * 4
-    const wing = a => `${x2 - head * Math.cos(angle + a)},${y2 - head * Math.sin(angle + a)}`
-    return `<path d="M${x1},${y1} L${x2},${y2} M${wing(0.5)} L${x2},${y2} L${wing(-0.5)}"/>`
+    const wing = turn => [to[0] - head * Math.cos(angle + turn), to[1] - head * Math.sin(angle + turn)]
+    lines.push([from, to], [wing(0.5), to, wing(-0.5)])
+    solid.push(`M${pt(from)} L${pt(to)} M${pt(wing(0.5))} L${pt(to)} L${pt(wing(-0.5))}`)
   }
-  const [w, h] = [width, height]
-  const inner = { x: w * 0.2, y: h * 0.2, w: w * 0.6, h: h * 0.6 }
-  const corners = [[0, 0], [1, 0], [0, 1], [1, 1]]
-  const frameIn = `<rect x="${inner.x}" y="${inner.y}" width="${inner.w}" height="${inner.h}" stroke-dasharray="${stroke * 3} ${stroke * 2}"/>`
-  switch (kind) {
-    case 'push-in':
-      return { marks: frameIn + corners.map(([cx, cy]) => arrow(w * (0.04 + cx * 0.92), h * (0.06 + cy * 0.88), inner.x + cx * inner.w, inner.y + cy * inner.h)).join(''), label: [w / 2, inner.y - stroke * 3] }
-    case 'pull-out':
-      return { marks: frameIn + corners.map(([cx, cy]) => arrow(inner.x + cx * inner.w, inner.y + cy * inner.h, w * (0.04 + cx * 0.92), h * (0.06 + cy * 0.88))).join(''), label: [w / 2, inner.y - stroke * 3] }
-    case 'pan-left': case 'track-left': case 'whip-pan':
-      return { marks: arrow(w * 0.78, h * 0.5, w * 0.22, h * 0.5) + (kind === 'whip-pan' ? arrow(w * 0.7, h * 0.56, w * 0.3, h * 0.56) : ''), label: [w / 2, h * 0.5 - stroke * 4] }
-    case 'pan-right': case 'track-right':
-      return { marks: arrow(w * 0.22, h * 0.5, w * 0.78, h * 0.5), label: [w / 2, h * 0.5 - stroke * 4] }
-    case 'tilt-up': case 'crane-up':
-      return { marks: arrow(w * 0.88, h * 0.78, w * 0.88, h * 0.22), label: [w * 0.88, h * 0.16] }
-    case 'tilt-down': case 'crane-down':
-      return { marks: arrow(w * 0.88, h * 0.22, w * 0.88, h * 0.78), label: [w * 0.88, h * 0.16] }
+  // An arrow from a point along the way from a to b, moved on past any chip, to a point further on.
+  const along = (a, b, from, to) => {
+    const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    let start = from
+    while (start < to - 0.2 && inChip(at(start))) start += 0.05
+    while (inChip(at(to)) && to > start + 0.2) to -= 0.05
+    arrow(at(start), at(to))
+  }
+  const end = move?.kind ? moveEnd(move.kind, move.speed, lens, width / height) : null
+  if (end) {
+    const [l, t, r, b] = [end[0] * width, end[1] * height, end[2] * width, end[3] * height].map(Math.round)
+    const [cl, ct, cr, cb] = [Math.max(l, 0), Math.max(t, 0), Math.min(r, width), Math.min(b, height)]
+    const edges = [[[l, t], [r, t]], [[r, t], [r, b]], [[r, b], [l, b]], [[l, b], [l, t]]]
+      .filter(([[x1, y1], [x2, y2]]) => !(x1 === x2 && (x1 <= 0 || x1 >= width)) && !(y1 === y2 && (y1 <= 0 || y1 >= height)))
+      .map(([[x1, y1], [x2, y2]]) => [[clamp(x1, 0, width), clamp(y1, 0, height)], [clamp(x2, 0, width), clamp(y2, 0, height)]])
+    for (const edge of edges) {
+      lines.push(edge)
+      dashed.push(`M${pt(edge[0])} L${pt(edge[1])}`)
+    }
+    const corners = [[[0, 0], [cl, ct]], [[width, 0], [cr, ct]], [[0, height], [cl, cb]], [[width, height], [cr, cb]]]
+    if (move.kind === 'push-in') for (const [outer, inner] of corners) along(outer, inner, 0.35, 0.92)
+    if (move.kind === 'pull-out') for (const [outer, inner] of corners) along(inner, outer, 0.08, 0.6)
+  }
+  const middle = [width / 2, height / 2]
+  const low = height * 0.86
+  switch (move?.kind) {
+    case 'pan-left': case 'track-left': arrow([width * 0.6, low], [width * 0.4, low]); break
+    case 'pan-right': case 'track-right': arrow([width * 0.4, low], [width * 0.6, low]); break
+    case 'whip-pan': arrow([width * 0.66, low], [width * 0.34, low]); arrow([width * 0.62, low + stroke * 4], [width * 0.38, low + stroke * 4]); break
+    case 'tilt-up': case 'crane-up': arrow([width * 0.95, height * 0.62], [width * 0.95, height * 0.38]); break
+    case 'tilt-down': case 'crane-down': arrow([width * 0.95, height * 0.38], [width * 0.95, height * 0.62]); break
     case 'orbit-left': case 'orbit-right': {
-      const [from, to] = kind === 'orbit-right' ? [w * 0.25, w * 0.75] : [w * 0.75, w * 0.25]
-      const sweep = kind === 'orbit-right' ? 0 : 1
-      const end = arrow(to - (to - from) * 0.02, h * 0.71, to, h * 0.7)
-      return { marks: `<path d="M${from},${h * 0.7} A${w * 0.25},${h * 0.12} 0 0 ${sweep} ${to},${h * 0.7}"/>${end}`, label: [w / 2, h * 0.6] }
+      const [from, to] = move.kind === 'orbit-right' ? [width * 0.32, width * 0.68] : [width * 0.68, width * 0.32]
+      const arc = Array.from({ length: 13 }, (_, step) => {
+        const turn = Math.PI * step / 12
+        return [from + (to - from) * (1 - Math.cos(turn)) / 2, low - Math.sin(turn) * height * 0.06]
+      })
+      lines.push(arc)
+      solid.push(`M${arc.map(pt).join(' L')}`)
+      arrow(arc[11], arc[12])
+      break
     }
-    case 'follow':
-      return { marks: arrow(w * 0.3, h * 0.86, w * 0.7, h * 0.86) + arrow(w * 0.3, h * 0.92, w * 0.7, h * 0.92), label: [w / 2, h * 0.82] }
+    case 'follow': arrow([width * 0.4, low], [width * 0.6, low]); arrow([width * 0.4, low + stroke * 4], [width * 0.6, low + stroke * 4]); break
     case 'handheld': {
-      const points = Array.from({ length: 13 }, (_, index) => `${w * (0.3 + index * 0.4 / 12)},${h * 0.88 + (index % 2 ? -1 : 1) * stroke * 2}`)
-      return { marks: `<polyline points="${points.join(' ')}"/>`, label: [w / 2, h * 0.83] }
+      const zigzag = Array.from({ length: 13 }, (_, index) => [middle[0] + (index - 6) * width * 0.02, low + (index % 2 ? -1 : 1) * stroke * 2])
+      lines.push(zigzag)
+      solid.push(`M${zigzag.map(pt).join(' L')}`)
+      break
     }
-    default:
-      return { marks: '', label: [w * 0.82, h * 0.92] }
   }
+  return { chips, marks: { solid, dashed, stroke }, clear: { boxes: chips.map(({ box }) => roomOf(box)), lines }, font }
 }
 
-// The marks over one shot's frame, as an SVG of the frame's size: the camera move with its name and
-// speed, the slate (SH 04), the timecode with the duration, and REAL UI on a real screenshot.
-export function overlaySvg(shot, number, [width, height]) {
-  const stroke = Math.max(2, Math.round(height / 160))
-  const font = Math.round(height / 30)
-  const pad = Math.round(height / 40)
-  const move = shot.move ? parseMove(shot.move) : null
-  const { marks, label } = move?.kind ? moveMarks(move.kind, [width, height], stroke) : { marks: '', label: null }
-  const moveName = move?.kind ? MOVE_NAMES[move.kind] + (move.speed ? `, ${move.speed.replace(/ly$/, '').toUpperCase()}` : '') : ''
-  const moveText = moveName && label ? `<text x="${label[0]}" y="${label[1]}" text-anchor="middle" fill="${RED}" stroke="#fff" stroke-width="${stroke * 1.5}" paint-order="stroke" font-weight="700">${xml(moveName)}</text>` : ''
-  const tag = (x, text, dark) => {
-    const w = Math.round(text.length * font * 0.62 + pad)
-    const box = `<rect x="${x}" y="${pad}" width="${w}" height="${Math.round(font * 1.5)}" rx="${Math.round(font / 4)}" fill="${dark ? '#1c1a17' : '#fff'}" stroke="#1c1a17" stroke-width="${dark ? 0 : stroke / 2}"/>`
-    return { svg: `${box}<text x="${x + pad / 2}" y="${pad + font * 1.08}" fill="${dark ? '#fff' : '#1c1a17'}">${xml(text)}</text>`, w }
-  }
-  const slate = tag(pad, `SH ${String(number).padStart(2, '0')}`, true)
-  const real = shot.realUI ? tag(pad * 2 + slate.w, 'REAL UI', false) : { svg: '', w: 0 }
-  const clock = `${timecode(shot.in)}–${timecode(shot.out)} · ${Math.round(shot.duration * 10) / 10} s`
-  const clockWidth = Math.round(clock.length * font * 0.62 + pad)
-  const time = tag(width - pad - clockWidth, clock, false)
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${font}"><g fill="none" stroke="${RED}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${marks}</g>${moveText}${slate.svg}${real.svg}${time.svg}</svg>`
+// The marks of shotMarks as an SVG of the frame's size. The camera's marks keep off the real screen:
+// screen, the #screen region's box { x, y, w, h }, is cut out of them, so its words stay readable.
+export function overlaySvg({ chips, marks, font }, [width, height], screen = null) {
+  const cut = screen ? `<mask id="shot-marks-mask"><rect width="${width}" height="${height}" fill="#fff"/><rect x="${Math.round(screen.x - marks.stroke * 2)}" y="${Math.round(screen.y - marks.stroke * 2)}" width="${Math.round(screen.w + marks.stroke * 4)}" height="${Math.round(screen.h + marks.stroke * 4)}" fill="#000"/></mask>` : ''
+  const paths = [...marks.solid.map(d => `<path d="${d}"/>`), ...marks.dashed.map(d => `<path d="${d}" stroke-dasharray="${marks.stroke * 3} ${marks.stroke * 2}"/>`)].join('')
+  const camera = paths ? `<g fill="none" stroke="${RED}" stroke-width="${marks.stroke}" stroke-linecap="round" stroke-linejoin="round"${screen ? ' mask="url(#shot-marks-mask)"' : ''}><g stroke="#fff" stroke-width="${marks.stroke * 2.4}" opacity="0.7">${paths}</g>${paths}</g>` : ''
+  const chipSvg = chips.map(({ box: [l, t, r, b], text, dark }) => `<rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" rx="${Math.round(font / 4)}" fill="${dark ? INK : '#fff'}" fill-opacity="${dark ? 1 : 0.94}"/><text x="${l + font / 2}" y="${(t + b) / 2}" dominant-baseline="central" fill="${dark ? '#fff' : INK}">${xml(text)}</text>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${font}" font-weight="600">${cut}${camera}${chipSvg}</svg>`
+}
+
+const pt = ([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+// "0:03" or "1:02.5": the time in the video, as the studio says it.
+function clockTime(seconds) {
+  const tenths = Math.round(seconds * 10)
+  const minutes = Math.floor(tenths / 600)
+  const rest = (tenths - minutes * 600) / 10
+  return `${minutes}:${String(Math.floor(rest)).padStart(2, '0')}${tenths % 10 ? `.${tenths % 10}` : ''}`
 }
 
 // Saves one shot's frame as two PNGs at its exact size: board, the frame with its labels and the
@@ -201,7 +237,7 @@ export async function shotPngs(browser, { label, svg, overlay }, [width, height]
     await page.screenshot({ path: board })
   }
   if (clean) {
-    await page.setContent(`<!doctype html><style>html, body { margin: 0; } body > svg { display: block; ${layer} } text { display: none !important; }</style>${stripped}`)
+    await page.setContent(`<!doctype html><style>html, body { margin: 0; } body > svg { display: block; ${layer} } text, .leader, .band { display: none !important; }</style>${stripped}`)
     await settleImages(page)
     await page.screenshot({ path: clean })
   }

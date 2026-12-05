@@ -13,9 +13,15 @@ aloud, draw a shot's still and make its clip on Atlas Cloud, and the animatic pl
 back in the shot's place; see [Clips and VO](#clips-and-vo).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
-own views: the shots on a timeline under the frame, a shot panel with its fields and prompts, the
-A/V script (key V), and the animatic (Space), which plays the frames, or the clips, with their
-camera moves, the VO and the supers, in time. Notes go on a region of a frame as in a blockout,
+own views: the shots on a timeline under the frame, a shot panel, the A/V script (key V), and the
+animatic (Space), which plays the frames, or the clips, with their camera moves, the VO and the
+supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
+the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
+closer », the film terms small under them), what the narrator says and whether it fits, the text on
+screen, the sound and what comes next. Make has the three steps that make it, each with its state
+and price: 1 Voice, 2 Picture (the start frame), 3 Moving clip. Approve sits under both. The
+studio uses plain words for people who do not work in video; the A/V script, verify and this skill
+keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
 or on a moment of the video (key N). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
@@ -43,7 +49,7 @@ there that ignores it all):
   round-1/          <variant>.board.json, the script                  → round-1.html
   round-2/          copy of the round it builds on, then edited, with a frame per shot → round-2.html
   round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
-  generated/        stills from Generate still: <round>-<label>-<n>.png and .json
+  generated/        stills from Make the picture: <round>-<label>-<n>.png and .json
   clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
   voice/            <shot id>-<n>.mp3 and .json, from voice.mjs
   final/            from export.mjs
@@ -133,7 +139,28 @@ reads:
 - `#super`: the clear band where the super will sit in the edit. A shot with a `super` must have
   one; the prompts ask for that part of the image to stay calm and empty.
 
-The studio draws the camera move as arrows on the frame, and the shot's number and time on it.
+**3D frames.** Draw a shot with people, hands or a place as a 3D scene,
+`<variant>--<shot id>.scene.json` ([3D scenes](../blockout/SKILL.md#3d-scenes)). An end card or
+motion graphics can stay a flat SVG. In a scene:
+
+- The camera is a framing camera, `{ "frame": "ana" }`, with `turn` and `lens` when the defaults
+  are wrong. The build sets its `size` and `angle` from the shot's, so the frame always matches the
+  shot list. A camera placed by hand gets a warning, as the two would disagree.
+- `#screen` is a `phone` or `laptop` object; the build lays the shot's `realUI` screenshot on it.
+  A phone in a hand names the mannequin in `hand`.
+- `#super` is a `flat` band: `{ "id": "super", "label": "super, 2 words", "box": [x, y, width,
+  height] }` in pixels.
+
+The image model gets the clean render, with no labels, bands or marks. The animatic, and the
+shot's « Play the camera move », draw the set live and move the camera through the shot's `move`,
+so a push-in comes closer and a pan turns. « Look around the set » turns the view as the user
+drags; it snaps back when the shot plays. A shot with a clip plays the clip in the animatic.
+
+**Marks.** The studio marks each frame for people: the shot's number at the top left, its time at
+the top right, the move in words at the bottom left, and the move drawn in red: a dashed box where
+a push-in ends or a pull-out starts, with arrows to it, an arrow for a pan, tilt, track or crane,
+an arc for an orbit. Labels keep off the marks and the real screen. The clean PNG has none of
+them.
 
 Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
@@ -194,14 +221,14 @@ each model reads its prompt.
 
 These cost money. Run them only when the user presses the button or asks.
 
-**Generate still** (key I) draws a shot's start frame from its clean frame and start prompt with an
-image model, as blockout's [Generate](../blockout/SKILL.md#generate) does. The user picks the
-still to start from by clicking it, so it shows on the canvas. A shot whose real screen is its
-start image needs no still.
+**Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
+frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
+does; key E picks the model. The user picks the still to start from by clicking it, so it shows on
+the canvas. A shot whose real screen is its start image needs no still.
 
-**Draft clip** and **Final clip**, under the motion prompt, send the start image and the motion
-prompt to an image-to-video model. A draft is cheap, to judge timing and motion in the animatic;
-a final is the clip the edit uses. Both take the same prompt; each model gets its own fields, and
+**Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
+prompt to an image-to-video model. The studio calls a draft a preview. A draft is cheap, to judge
+timing and motion in the animatic; a final is the clip the edit uses. Both take the same prompt; each model gets its own fields, and
 the shortest length it takes that covers the shot, to trim in the edit.
 
 | Pass | Model | Price a second | Lengths | Notes |
@@ -215,10 +242,10 @@ starts from, in order: the last frame of the shot before's clip when the shot `c
 still picked on the canvas; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
 the cost Atlas billed, and its last frame. The round is built again and the animatic plays the
-newest final, else the newest draft, marked F or D on the timeline and on the slate. A clip made
+newest final, else the newest draft, marked F or P on the timeline and FINAL or PREVIEW on the slate. A clip made
 from an older motion prompt stays listed but no longer plays.
 
-**Generate VO**, under a shot's VO line, or **VO for N lines** on the timeline, reads lines with
+**Make the voice** (Make tab, step 1), or **Voice for N lines** on the timeline, reads lines with
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
 Voice paragraph, then "Say only the words after the colon, nothing else:" and the spoken line. Each
 clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<shot id>-<n>.mp3`,
@@ -266,6 +293,6 @@ node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # in the background,
 line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
-and stops. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
+and stops, and each 3D set draws live. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).

@@ -1,7 +1,9 @@
-// The storyboard skill: the timing and prompt rules in board.mjs, building and checking the fixture's
-// concepts, script and board rounds, the lock on an approved shot, the studio (timeline, approve,
-// a note at a moment, the animatic), clips and VO made against a mock of Atlas Cloud, so no key is
-// needed and nothing is spent, and the export.
+// The storyboard skill: the timing and prompt rules in board.mjs, the plain words the studio says,
+// building and checking the fixture's concepts, script and board rounds (two of its frames 3D sets,
+// one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
+// tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
+// clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
+// export.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -14,6 +16,7 @@ import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { cameraClause, checkShot, movesIn, passModels, readBrief, spokenLine, timeShots, voMeter } from '../../skills/storyboard/scripts/board.mjs'
 import { reportedCost } from '../../skills/blockout/scripts/atlas.mjs'
 import { clipRate, clipSeconds, findVideoModel, videoRequest, voiceText } from '../../skills/storyboard/scripts/video-models.mjs'
+import { framingWords, moveWords, thenWords } from '../../skills/storyboard/scripts/plain.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -55,6 +58,19 @@ assert.ok(checked.problems.some(line => /start prompt says "16:9"/.test(line)), 
 assert.ok(checked.problems.some(line => /motion prompt names 2 camera moves/.test(line)), checked.problems.join('\n'))
 assert.ok(checked.problems.some(line => /motion prompt says "3 seconds"/.test(line)), checked.problems.join('\n'))
 ok('board.mjs: VO estimate and measured length, the spoken line, one camera move, no sizes or durations in prompts')
+
+// ---- The studio's plain words for the film terms, and the scripts it is made of.
+assert.equal(framingWords('MCU', 'slightly low'), 'From the chest up, looking up from below')
+assert.equal(framingWords('extreme wide', 'overhead'), 'The whole place, from far away, from straight above')
+assert.equal(moveWords('pan-left', 'fast'), 'The camera quickly turns left')
+assert.equal(moveWords('static', 'slow'), 'The camera stays still')
+assert.equal(thenWords('whip pan', 4), 'A quick blur across to shot 4')
+assert.equal(thenWords('fade out', null), 'Fades out to the end')
+// viewer.js and board.js share one global scope in the studio, so a name in both replaces one of them.
+const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/design-loop/scripts', file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|var|class) (\w+)/gm)].map(match => match[1]))
+const viewerNames = topNames('viewer.js')
+assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name viewer.js has')
+ok('plain words: framing, move and what comes next; board.js and viewer.js declare no name twice')
 
 // ---- Passes and models: Kling for drafts (the brief's here), Seedance for finals, each in its own fields.
 const passes = passModels({}, brief)
@@ -98,7 +114,16 @@ const board2 = boardOf('round-2')
 assert.equal(board2.shots['A-tour--live'].still, 'frame', 'a real screen with no start prompt is its own start image')
 assert.equal(board2.shots['A-tour--tap-in'].still, 'generate', 'a start prompt asks for a drawn still')
 assert.equal(board2.shots['A-tour--end'].spoken, 'Try Clock Tap free.')
-ok('rounds: concepts, a script round that flags the overrun, a board round that verifies with its changes since round-1')
+// The 3D sets: the frame camera placed from the shot's size and angle, the real app screen on the
+// phone, the flat frames flat, and the live view in the round.
+const hook2 = board2.shots['A-tour--hook']
+assert.deepEqual(Object.keys(hook2.set.scene.camera).sort(), ['lens', 'lookAt', 'position'])
+assert.deepEqual([hook2.plain.framing, hook2.plain.move], ['From the waist up, at eye level', 'The camera slowly moves closer'])
+assert.deepEqual(board2.shots['A-tour--tap-in'].set.screens, { screen: 'screens/clock.png' })
+assert.match(board2.pictures['screens/clock.png'], /^data:image\/png;base64,/)
+assert.equal(board2.shots['A-tour--live'].set, null)
+assert.match(readFileSync(join(videoDir, 'round-2.html'), 'utf8'), /import \{ liveView \} from 'blockout\/live\.mjs'/)
+ok('rounds: concepts, a script round that flags the overrun, a board round that verifies with its changes since round-1, its 3D sets framed from each shot\'s size and angle with the real screen on the phone')
 
 // ---- An approved shot is locked: a later round that changes it fails verify.
 cpSync(join(videoDir, 'round-2'), join(videoDir, 'round-3'), { recursive: true, filter: source => !source.endsWith('changes.json') })
@@ -144,12 +169,33 @@ await page.click('.board-block[data-shot="A-tour--hook"]')
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
-assert.match(await page.locator('.board-slate').textContent(), /^SH 01 · 00:0\d.* · FRAME$/)
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · Sketch$/)
+await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
+await page.keyboard.press('Escape')
+assert.equal(await page.locator('.board-live').getAttribute('data-shown'), 'false')
+// The shot panel: the shot's place, its story in plain words, the steps to make it, and its camera
+// move played on its own.
+await page.click('.board-block[data-shot="A-tour--tap-in"]')
+assert.equal(await page.locator('.board-count').textContent(), 'Shot 2 of 4')
+assert.match(await page.locator('.board-when').textContent(), /^0:03 – 0:06 · 3 seconds$/)
+await page.click('#board-tab-story')
+assert.match(await page.locator('.board-camera').textContent(), /Up close, looking down from above.*The camera stays still\..*CU · high · static/)
+await page.click('#board-tab-make')
+assert.equal(await page.locator('#board-tab-make').getAttribute('aria-selected'), 'true')
+assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3] of 3 done$/)
+assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
+assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
+await page.click('#board-tab-story')
+await page.click('.board-block[data-shot="A-tour--hook"]')
+await page.click('.board-play-move')
+await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
+assert.deepEqual(await page.evaluate(() => [playing?.until, playing?.sketch]), [3 - 0.02, true], 'the shot plays its own camera move, to its end')
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-camera-move.png') })
 await page.keyboard.press('Escape')
 await page.keyboard.press('v')
 assert.equal(await page.locator('.board-av tbody tr').count(), 4)
 await page.keyboard.press('v')
-ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames, the A/V script')
+ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, a shot\'s camera move, the A/V script')
 
 // ---- Clips and VO, against the mock: no key is sent anywhere but the API, and nothing is spent.
 const media = join(repo, 'media')
@@ -162,7 +208,7 @@ const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--sho
 assert.equal(noKey.code, 1)
 assert.match(noKey.out, /No Atlas Cloud API key/)
 const noStill = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--tap-in', '--pass', 'draft'], env)
-assert.match(noStill.out, /has no still yet. Make one with Generate still/)
+assert.match(noStill.out, /has no still yet. Make one with Make the picture/)
 const final = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'final', '--json'], env)
 assert.equal(final.code, 0, final.out)
 const generateVideo = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body))
@@ -202,6 +248,7 @@ await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
 await page.waitForSelector('body[data-ready="true"]')
 assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
 await page.click('.board-block[data-shot="A-tour--live"]')
+await page.click('#board-tab-make')
 assert.match(await page.locator('.board-clip-row').first().textContent(), /Final.*Seedance 2\.0 · 4 s · ≈ \$0\.36.*in the animatic/)
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
 await page.keyboard.press('Space')

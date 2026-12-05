@@ -71,7 +71,10 @@ const fileUrl = pathToFileURL(htmlFile).href
 const media = Object.values(readBuiltBoard(htmlFile)?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src].filter(Boolean))
 const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href)])
 const page = await context.newPage()
+// A GL driver's performance note is the headless browser reading the live 3D canvas back to show
+// it, not a fault in the studio.
 page.on('console', (message) => {
+  if (/^\[\.WebGL-[^\]]*\]GL Driver Message/.test(message.text())) return
   if (message.type() === 'error' || message.type() === 'warning') problems.push(`studio: console.${message.type()}: ${message.text().slice(0, 300)}`)
 })
 page.on('pageerror', error => problems.push(`studio: page error: ${error.message.slice(0, 300)}`))
@@ -106,8 +109,8 @@ for (const label of ready ? Object.keys(result.shots) : []) {
   await block.click()
   await settle()
   if (await page.evaluate(() => document.body.dataset.variant) !== label) say('a click on its block did not show it')
-  const title = (await page.locator('.board-title').textContent()).trim()
-  if (!title.startsWith(String(shot.n))) say(`the shot panel shows "${title}"`)
+  const count = (await page.locator('.board-count').textContent()).trim()
+  if (!count.startsWith(`Shot ${shot.n} of `)) say(`the shot panel shows "${count}"`)
   // A pin on every region names it.
   const box = await page.locator('#screen').boundingBox()
   const scale = box.width / result.size[0]
@@ -137,9 +140,26 @@ if (ready) {
   await page.waitForTimeout(700)
   const played = await page.evaluate(() => ({ playing: document.body.dataset.playing, time: document.getElementById('board-time')?.textContent }))
   if (played.playing !== 'true') problems.push('studio: Space did not play the animatic')
-  if (played.time?.startsWith('00:00 /')) problems.push(`studio: the playhead did not move: ${played.time}`)
+  if (played.time?.startsWith('0:00 /')) problems.push(`studio: the playhead did not move: ${played.time}`)
   await page.keyboard.press('Escape')
   if (await page.evaluate(() => document.body.dataset.playing) === 'true') problems.push('studio: Esc did not stop the animatic')
+  // Each 3D set draws live, at the end of its camera move, for the animatic.
+  const sets = Object.keys(result.shots).filter(label => result.shots[label].set)
+  const loaded = sets.length && await page.waitForFunction(() => typeof window.boardLive === 'function', null, { timeout: 10000 }).then(() => true, () => false)
+  if (sets.length && !loaded) problems.push('studio: the 3D sets did not load, so the animatic moves their frames flat')
+  for (const label of loaded ? sets : []) {
+    const failed = await page.evaluate(async (label) => {
+      const shot = BOARD.shots[label]
+      try {
+        await live().draw(label, liveInput(shot), { kind: shot.moveKind, speed: shot.moveSpeed, t: 1 })
+        return null
+      }
+      catch (error) {
+        return String(error?.message ?? error)
+      }
+    }, label)
+    if (failed) problems.push(`${label}: studio: its 3D set does not draw live: ${failed}`)
+  }
   // The script view lists every shot of the board on screen.
   await page.keyboard.press('v')
   const rows = await page.locator('.board-av tbody tr').count()

@@ -1,13 +1,16 @@
 // The storyboard in Prontend Studio, added after viewer.js in a storyboard round. BOARD holds each
-// shot by label in play order: its fields, its timing, its prompts, the marks over its frame and a
-// small picture. This file adds the timeline with the animatic under the stage, the shot panel on the
-// right, and the A/V script view. Notes, pins, Send, Final, rounds and the theme stay viewer.js's:
-// a note at a moment, an approval and a model pick are notes like any other, so they reach the
-// agent the same way. Draft clip, Final clip and Generate VO run the storyboard's clip.mjs and
-// voice.mjs through the agent's inbox.mjs, which build the round again; the tab then reloads with
-// the clip or VO in it, and the animatic plays them.
+// shot by label in play order: its fields, its timing, its prompts, the marks over its frame, a small
+// picture, its words for people who do not work in video, and for a shot drawn in 3D, its set. This
+// file adds the timeline with the animatic under the stage, the shot panel on the right, the A/V
+// script view, and the live 3D set a shot's camera move plays on. Notes, pins, Send, Final, rounds
+// and the theme stay viewer.js's: a note at a moment, an approval and a model pick are notes like
+// any other, so they reach the agent the same way. A preview clip, a final clip and the voice run the
+// storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs, which build the round again;
+// the tab then reloads with the clip or voice in it, and the animatic plays them. The panel speaks
+// plainly (the narrator, text on screen, a preview); the A/V script keeps the film terms.
 
 const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
+const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
 // Shown on the frame while the animatic plays: how far each camera move goes, as the frame's content
 // moves against the camera. scale is the zoom at the start and the end; x and y are shifts in percent
@@ -98,11 +101,7 @@ function passModel(shot, pass) {
 }
 
 function passName(pass) {
-  return pass === 'final' ? 'Final' : 'Draft';
-}
-
-function money(value) {
-  return '$' + (value < 0.1 ? value.toFixed(3) : value.toFixed(2));
+  return pass === 'final' ? 'Final' : 'Preview';
 }
 
 // The clip the animatic plays for a shot: its newest final made from the motion prompt as it is, else
@@ -110,6 +109,11 @@ function money(value) {
 function clipToPlay(shot) {
   const fresh = (shot.clips ?? []).filter(function isFresh(clip) { return !clip.stale; });
   return fresh.find(function isFinal(clip) { return clip.pass === 'final'; }) ?? fresh[0] ?? null;
+}
+
+// The clip playing now for a shot: none while one shot's camera move plays on its sketch.
+function playedClip(shot) {
+  return playing?.sketch ? null : clipToPlay(shot);
 }
 
 function shotBefore(shot) {
@@ -123,13 +127,13 @@ function startImageFor(shot) {
   if (shot.continues) {
     const before = shotBefore(shot);
     const clip = before && before.clips.find(function hasLast(item) { return !item.stale && item.lastFrame; });
-    return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + clip.pass + ' clip.' } : { ready: false, still: null, text: 'Continues shot ' + (before ? before.n : '?') + ': make its clip first; its last frame starts this one.' };
+    return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Continues shot ' + (before ? before.n : '?') + ': make its clip first. Its last frame starts this one.' };
   }
-  if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the clean frame: the real screen, no image model.' };
+  if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the clean sketch, with the real app screen in it. No picture model.' };
   const onCanvas = resultOnCanvas && resultOnCanvas.label === shot.label ? resultOnCanvas : null;
-  if (onCanvas) return { ready: true, still: onCanvas.file, text: 'Starts from the still on the canvas, ' + onCanvas.file + '.' };
+  if (onCanvas) return { ready: true, still: onCanvas.file, text: 'Starts from the picture on the canvas, ' + onCanvas.file + '.' };
   const made = results.some(function isShot(result) { return result.label === shot.label; });
-  return { ready: false, still: null, text: made ? 'Pick the still to start from: click it under Start frame, so it shows on the canvas.' : 'Make a still first: Generate still (I), then pick it.' };
+  return { ready: false, still: null, text: made ? 'Pick the picture it starts from in step 2, so it shows on the canvas.' : clipToPlay(shot) ? 'A new clip needs a picture to start from: make one in step 2.' : 'Make the picture it starts from first, in step 2.' };
 }
 
 // The notes a shot carries of one kind: approve, unlock or model.
@@ -173,7 +177,7 @@ function toggleApprove(label) {
 
 // A model pick is a note too: the agent writes it into the board, which keeps the prompts and the
 // clip length right for that model.
-function pickModel(label, id) {
+function pickVideoModel(label, id) {
   const shot = BOARD.shots[label];
   for (const pin of shotNotes(label, 'model').filter(function isUnsent(pin) { return !pin.sent; })) dropShotNote(pin);
   if (id === shot.model) return;
@@ -215,19 +219,42 @@ const timeline = element('section', 'board-timeline');
 timeline.id = 'board-timeline';
 timeline.setAttribute('aria-label', 'Timeline');
 centre.append(stage, scriptView, timeline);
-// The studio's right panel holds the shot: its head, fields, VO and changes, then the Prompt, Generate
-// and Results sections for the start frame, then the other prompts. ] hides it as in a blockout.
+// The studio's right panel holds the shot: its head, the Story and Make tabs, and Approve pinned under
+// them. ] hides it as in a blockout.
 const inspector = document.getElementById('image-scroll');
 inspector.classList.add('board-inspector');
-const promptPanel = document.getElementById('prompt-panel');
-const stillSections = [promptPanel, document.getElementById('generate'), document.getElementById('results-panel')];
-// A shot with no frame has no start frame to make: the sections wait here, hidden, still in the page
-// for viewer.js.
+inspector.setAttribute('role', 'tabpanel');
+const shotHead = element('header', 'board-shot-head');
+const shotTabs = element('div', 'segmented board-tabs');
+shotTabs.setAttribute('role', 'tablist');
+shotTabs.setAttribute('aria-label', 'Shot');
+const shotFoot = element('footer', 'board-shot-foot');
+inspector.before(shotHead, shotTabs);
+inspector.after(shotFoot);
+const hideButton = document.getElementById('image-hide');
+for (const id of ['image-title', 'image-rail-label']) document.getElementById(id).textContent = 'Shot';
+// The studio's prompt, image model and results go into the Picture step. Their sections wait here,
+// hidden, still in the page for viewer.js, and so do the parts while another tab shows.
 const parked = element('div');
 parked.hidden = true;
 document.getElementById('image-panel').append(parked);
-const generateLabel = promptPanel.querySelector('#generate-button .label');
-if (generateLabel) generateLabel.textContent = 'Generate still';
+parked.append(document.getElementById('prompt-panel'), document.getElementById('generate'), document.getElementById('results-panel'));
+const pictureParts = {
+  text: document.getElementById('prompt-text'),
+  settings: document.getElementById('prompt-settings'),
+  copy: document.getElementById('prompt-copy'),
+  model: document.getElementById('model-picker'),
+  count: document.getElementById('generate-count'),
+  status: document.getElementById('generate-status'),
+  results: document.getElementById('results'),
+  download: document.getElementById('result-download'),
+};
+let boardTab = 'story';
+try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
+catch {}
+// The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
+let shownPane = '';
+const openParts = new Set();
 const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
 const superText = element('div', 'board-super');
@@ -264,110 +291,120 @@ document.querySelector('.screens-control .section-title').firstChild.textContent
 variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 'Board');
 
 const helpList = help.querySelector('dl');
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], [['A'], 'Approve the shot on screen, which locks it in the next rounds'], [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy the motion prompt for the video model']]) {
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], [['A'], 'Approve the shot on screen, which locks it in the next rounds'], [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy how it moves, the prompt for the video model']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
 }
 
-// ---- The shot panel.
+// ---- The shot panel: a head with the shot's place, name and time and what changed since the round
+// before; a Story tab, what the shot shows and says in plain words, and a Make tab, its voice,
+// picture and moving clip as three steps; and Approve, pinned under both.
 
-function field(name, value, wide) {
-  const box = element('div', 'board-field' + (wide ? ' wide' : ''));
-  box.append(element('span', 'board-field-name', name), element('span', 'board-field-value', value || '—'));
-  return box;
+function secondsWords(value) {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded + (rounded === 1 ? ' second' : ' seconds');
 }
 
-function promptBlock(title, text, settings, copyLabel, copyKey) {
-  const section = element('section', 'panel-section board-prompt');
-  const heading = element('h2', 'section-title');
-  heading.append(element('span', '', title));
-  if (text) {
-    const copy = element('button', 'text-button');
-    copy.type = 'button';
-    copy.append(element('span', 'label', 'Copy'));
-    if (copyKey) copy.append(element('kbd', '', copyKey));
-    copy.addEventListener('click', function onCopy() { copyToClipboard(text, copyLabel); });
-    heading.append(copy);
-  }
-  section.append(heading);
-  if (settings) section.append(settings);
-  if (text) {
-    const area = element('textarea', 'prompt-text');
-    area.readOnly = true;
-    area.rows = Math.min(9, Math.max(3, Math.ceil(text.length / 44)));
-    area.value = text;
-    area.setAttribute('aria-label', title);
-    section.append(area);
-  }
-  return section;
+// "0:03", the time in the video as the panel and the slate say it.
+function shotTime(seconds) {
+  const tenths = Math.round(seconds * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = (tenths - minutes * 600) / 10;
+  return minutes + ':' + String(Math.floor(rest)).padStart(2, '0') + (tenths % 10 ? '.' + (tenths % 10) : '');
+}
+
+function setTab(tab) {
+  boardTab = tab;
+  try { localStorage.setItem(BOARD_TAB_KEY, tab); }
+  catch {}
+  renderInspector();
 }
 
 function renderInspector() {
   const shot = currentShot();
-  parked.append(...stillSections);
+  const pane = shot ? shot.label + ' ' + boardTab : '';
+  const scroll = pane === shownPane ? inspector.scrollTop : 0;
+  shownPane = pane;
+  parked.append(...Object.values(pictureParts));
   inspector.replaceChildren();
-  document.getElementById('image-for').textContent = shot ? shot.n + ' ' + (shot.beat || pretty(shot.id)) : '';
+  document.getElementById('image-for').textContent = shot ? 'Shot ' + shot.n : '';
+  renderShotHead(shot);
+  renderTabs(shot);
+  renderFoot(shot);
   if (!shot) return;
-  const head = element('section', 'panel-section board-head');
-  const title = element('h2', 'board-title');
-  title.append(element('span', 'board-number', String(shot.n)), element('span', '', shot.beat || pretty(shot.id)));
-  const when = element('p', 'board-when', videoTime(shot.in) + '–' + videoTime(shot.out) + ' · ' + boardSeconds(shot.duration));
-  const tags = element('div', 'board-tags');
-  if (shot.realUI) tags.append(element('span', 'board-tag', 'Real UI'));
-  if (shot.continues) tags.append(element('span', 'board-tag', 'Continues the last shot'));
-  if (shot.approved) tags.append(element('span', 'board-tag ok', 'Approved · locked'));
-  head.append(title, when);
-  if (tags.childElementCount) head.append(tags);
+  inspector.append(BOARD.stage === 'board' && boardTab === 'make' ? makePane(shot) : storyPane(shot));
+  inspector.scrollTop = scroll;
+}
+
+function renderShotHead(shot) {
+  shotHead.replaceChildren();
+  if (!shot) return;
+  const labels = boardOf(shot.variant).labels;
+  const at = labels.indexOf(shot.label);
+  const top = element('div', 'board-shot-row');
+  const count = element('span', 'board-count', (BOARD.stage === 'concepts' ? 'Panel ' : 'Shot ') + shot.n + ' of ' + labels.length);
+  const nav = element('span', 'board-nav');
+  for (const [step, name, glyph] of [[-1, 'Previous shot', '‹'], [1, 'Next shot', '›']]) {
+    const button = element('button', 'icon-button board-nav-button', glyph);
+    button.type = 'button';
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    button.disabled = !labels[at + step];
+    button.addEventListener('click', function onStep() {
+      stopPlaying();
+      showShot(labels[at + step]);
+    });
+    nav.append(button);
+  }
+  nav.append(hideButton);
+  top.append(count, nav);
+  const title = element('h2', 'board-title', shot.beat || pretty(shot.id));
+  const bottom = element('div', 'board-shot-row');
+  bottom.append(element('span', 'board-when', shotTime(shot.in) + ' – ' + shotTime(shot.out) + ' · ' + secondsWords(shot.duration)));
+  if (BOARD.from) {
+    const since = roundLabel(BOARD.from + '.html').toLowerCase();
+    const changes = shot.plain.changes.filter(function isChange(line) { return !/^approved/.test(line); });
+    const chip = element('span', 'board-chip', changes.length ? 'Changed: ' + changes.join(', ') : 'No changes since ' + since);
+    chip.dataset.changed = String(changes.length > 0);
+    chip.title = changes.length ? 'Since ' + since + ': ' + changes.join(', ') : '';
+    bottom.append(chip);
+  }
+  shotHead.append(top, title, bottom);
+}
+
+function renderTabs(shot) {
+  shotTabs.replaceChildren();
+  shotTabs.hidden = !shot || BOARD.stage !== 'board';
+  if (shotTabs.hidden) return;
+  const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)].filter(function isNeeded(step) { return step.needed; });
+  const done = steps.filter(function isDone(step) { return step.done; }).length;
+  for (const [tab, name] of [['story', 'Story'], ['make', 'Make · ' + done + ' of ' + steps.length + ' done']]) {
+    const button = element('button', '', name);
+    button.type = 'button';
+    button.id = 'board-tab-' + tab;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', String(boardTab === tab));
+    button.setAttribute('aria-pressed', String(boardTab === tab));
+    button.setAttribute('aria-controls', 'image-scroll');
+    button.addEventListener('click', function onTab() { setTab(tab); });
+    shotTabs.append(button);
+  }
+}
+
+function renderFoot(shot) {
+  shotFoot.replaceChildren();
+  shotFoot.hidden = !shot;
+  if (!shot) return;
   if (BOARD.stage === 'concepts') {
     const pick = element('button', 'tool board-approve');
     pick.type = 'button';
     pick.append(element('span', 'label', 'Pick ' + variantName(shot.variant)));
     pick.addEventListener('click', function onPick() { pickConcept(shot.variant); });
-    head.append(pick);
-  }
-  else {
-    head.append(approveButton(shot));
-  }
-  inspector.append(head);
-
-  const fields = element('section', 'panel-section board-fields');
-  if (BOARD.stage !== 'concepts') fields.append(field('Size', shot.size), field('Angle', shot.angle), field('Move', shot.move));
-  fields.append(field('Action', shot.action, true));
-  if (BOARD.stage !== 'concepts') fields.append(field('Super', shot.super), field('SFX / music', shot.sfx), field('Out', shot.transition));
-  inspector.append(fields);
-
-  if (shot.vo) {
-    const vo = element('section', 'panel-section board-vo');
-    vo.dataset.over = String(shot.over > 0);
-    vo.append(element('span', 'board-field-name', 'VO'), element('p', 'board-vo-line', shot.vo), element('p', 'board-meter', shot.meter));
-    if (shot.spoken && shot.spoken !== shot.vo) vo.append(element('p', 'board-model-facts', 'Read as: ' + shot.spoken));
-    if (BOARD.stage === 'board') vo.append(voiceRow(shot));
-    inspector.append(vo);
-  }
-
-  if (BOARD.from) {
-    const changes = element('section', 'panel-section board-changes');
-    changes.append(element('h2', 'section-title', 'Since ' + roundLabel(BOARD.from + '.html')));
-    changes.append(element('p', 'board-change-list', shot.changes.length ? shot.changes.join(' · ') : 'Unchanged'));
-    inspector.append(changes);
-  }
-
-  if (BOARD.stage === 'concepts') return;
-  if (!shot.drawn) {
-    inspector.append(element('p', 'board-empty', BOARD.stage === 'script' ? 'Script round: frames and prompts come once the script is agreed.' : 'No frame yet.'));
+    shotFoot.append(pick, element('p', 'board-foot-note', 'The next round writes the script from the concept you pick.'));
     return;
   }
-  promptPanel.querySelector('.section-title').firstChild.textContent = 'Start frame · image ';
-  promptPanel.dataset.empty = String(!shot.prompts.start);
-  const frameNote = promptPanel.querySelector('.board-frame-note') ?? element('p', 'prompt-settings board-frame-note');
-  frameNote.textContent = shot.still === 'frame' ? 'No image model: the clean frame is the start image, with the real screenshot in it. Download it with S.' : '';
-  promptPanel.append(frameNote);
-  for (const section of stillSections.slice(1)) section.hidden = !shot.prompts.start;
-  inspector.append(...stillSections);
-  if (shot.prompts.end) inspector.append(promptBlock('End frame · image', shot.prompts.end, null, 'end-frame prompt', ''));
-  inspector.append(promptBlock('Motion · video', shot.prompts.motion, clipSection(shot), 'motion prompt', 'M'));
-  if (shot.prompts.negative) inspector.append(promptBlock('Negative prompt', shot.prompts.negative, null, 'negative prompt', ''));
+  shotFoot.append(approveButton(shot), element('p', 'board-foot-note', shot.approved ? 'Approved and locked: the next round keeps it exactly as it is.' : 'Approved shots stay exactly as they are in the next round.'));
 }
 
 function approveButton(shot) {
@@ -378,7 +415,7 @@ function approveButton(shot) {
   const unlock = shotNotes(shot.label, 'unlock')[0];
   const label = shot.approved
     ? unlock ? (unlock.sent ? 'Unlock sent' : 'Unlock asked, not sent') : 'Unlock'
-    : approval ? (approval.sent ? 'Approved, sent' : 'Approved, not sent') : 'Approve shot';
+    : approval ? (approval.sent ? 'Approved, sent' : 'Approved, not sent') : 'Approve this shot';
   button.setAttribute('aria-pressed', String(Boolean(approval) || (shot.approved && !unlock)));
   button.title = shot.approved ? 'Approved and locked: the next rounds leave it as it is' : 'Approve: lock this shot as it is, key A';
   button.append(element('span', 'board-check', '✓'), element('span', 'label', label));
@@ -388,34 +425,358 @@ function approveButton(shot) {
   return button;
 }
 
-// Under the motion prompt: what the clip starts from, Draft clip and Final clip with each pass's
-// model, length and price, the final model's picker, a job under way, and the shot's clips.
-function clipSection(shot) {
-  const box = element('div', 'prompt-settings board-clips');
+function block(name, ...content) {
+  const box = element('section', 'board-block-part');
+  box.append(element('h3', 'board-label', name), ...content);
+  return box;
+}
+
+function actions(...items) {
+  const row = element('div', 'board-actions');
+  row.append(...items.filter(Boolean));
+  return row;
+}
+
+function storyPane(shot) {
+  const pane = element('div', 'board-pane');
+  pane.dataset.tab = 'story';
+  pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
+  if (BOARD.stage !== 'concepts') pane.append(block('Camera', cameraCard(shot)));
+  if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
+  if (BOARD.stage !== 'concepts') {
+    const pairs = element('dl', 'board-pairs');
+    const pair = function pair(name, value) {
+      pairs.append(element('dt', '', name), element('dd', value ? '' : 'board-none', value || 'None'));
+    };
+    if (!shot.vo) pair('Narrator says', '');
+    pair('Text on screen', shot.super);
+    pair('Sound', shot.sfx);
+    pair('Then', shot.plain.then);
+    if (shot.realUI) pair('Screen', 'The real app screen');
+    if (shot.continues) pair('Starts', 'Where shot ' + (shot.n - 1) + ' ends');
+    pane.append(pairs);
+  }
+  if (BOARD.stage === 'script') pane.append(element('p', 'board-empty', 'A script round: sketches, pictures and clips come once the script is agreed.'));
+  else if (BOARD.stage === 'board' && !shot.drawn) pane.append(element('p', 'board-empty', 'No sketch of this shot yet.'));
+  return pane;
+}
+
+// The camera in words: a small picture of the framing with the move's arrows, the framing and the
+// move in plain words, the film terms small under them, and buttons to see the move.
+function cameraCard(shot) {
+  const card = element('div', 'board-camera');
+  const words = element('div', 'board-camera-words');
+  words.append(element('strong', '', shot.plain.framing), element('span', '', shot.plain.move + '.'));
+  if (shot.plain.film) words.append(element('span', 'board-film', shot.plain.film));
+  card.append(framingPicture(shot), words);
+  if (BOARD.stage === 'board' && shot.drawn) {
+    const play = element('button', 'text-button board-play-move');
+    play.type = 'button';
+    play.textContent = shot.moveKind && shot.moveKind !== 'static' ? '▶ Play the camera move' : '▶ Play the shot';
+    play.addEventListener('click', function onPlayMove() { playShot(shot); });
+    let lookButton = null;
+    if (hasLive(shot)) {
+      lookButton = element('button', 'text-button board-look-button', looking?.label === shot.label ? 'Back to the shot\'s framing' : 'Look around the set');
+      lookButton.type = 'button';
+      lookButton.setAttribute('aria-pressed', String(looking?.label === shot.label));
+      lookButton.addEventListener('click', function onLook() { setLooking(looking?.label === shot.label ? null : shot); });
+    }
+    card.append(actions(play, lookButton));
+  }
+  return card;
+}
+
+// The framing as a picture 64 by 40: the frame, a person at the shot's size, and red arrows for the move.
+const FIGURES = {
+  EWS: '<circle cx="32" cy="23" r="1.4"/><rect x="31" y="24.6" width="2" height="5" rx="1"/>',
+  WS: '<circle cx="32" cy="10" r="3"/><rect x="28.5" y="13.6" width="7" height="22" rx="3"/>',
+  MWS: '<circle cx="32" cy="10" r="4.2"/><path d="M23 40 V22 Q23 15.5 32 15.5 Q41 15.5 41 22 V40 Z"/>',
+  MS: '<circle cx="32" cy="14" r="6"/><path d="M17 40 Q18 21.5 32 21.5 Q46 21.5 47 40 Z"/>',
+  MCU: '<circle cx="32" cy="16" r="8"/><path d="M10 40 Q12 26 32 26 Q52 26 54 40 Z"/>',
+  CU: '<circle cx="32" cy="20" r="12"/><path d="M4 40 Q8 33 32 33 Q56 33 60 40 Z"/>',
+  ECU: '<circle cx="32" cy="22" r="24"/>',
+};
+
+function arrowPath(x1, y1, x2, y2) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const wing = function wing(turn) { return (x2 - 3.2 * Math.cos(angle + turn)).toFixed(1) + ' ' + (y2 - 3.2 * Math.sin(angle + turn)).toFixed(1); };
+  return 'M' + x1 + ' ' + y1 + ' L' + x2 + ' ' + y2 + ' M' + wing(0.6) + ' L' + x2 + ' ' + y2 + ' L' + wing(-0.6);
+}
+
+const MOVE_MARKS = {
+  'push-in': [arrowPath(3, 3, 10, 8), arrowPath(61, 3, 54, 8), arrowPath(3, 37, 10, 32), arrowPath(61, 37, 54, 32)],
+  'pull-out': [arrowPath(10, 8, 3, 3), arrowPath(54, 8, 61, 3), arrowPath(10, 32, 3, 37), arrowPath(54, 32, 61, 37)],
+  'pan-left': [arrowPath(42, 36, 22, 36)],
+  'pan-right': [arrowPath(22, 36, 42, 36)],
+  'track-left': [arrowPath(42, 36, 22, 36)],
+  'track-right': [arrowPath(22, 36, 42, 36)],
+  'tilt-up': [arrowPath(58, 28, 58, 10)],
+  'tilt-down': [arrowPath(58, 10, 58, 28)],
+  'crane-up': [arrowPath(58, 28, 58, 10)],
+  'crane-down': [arrowPath(58, 10, 58, 28)],
+  'orbit-left': ['M44 36 Q32 29 20 36', arrowPath(23, 34.6, 20, 36)],
+  'orbit-right': ['M20 36 Q32 29 44 36', arrowPath(41, 34.6, 44, 36)],
+  'follow': [arrowPath(22, 36, 42, 36)],
+  'whip-pan': [arrowPath(46, 33, 18, 33), arrowPath(42, 37, 22, 37)],
+  'handheld': ['M20 36 L24 33 L28 37 L32 33 L36 37 L40 33 L44 36'],
+};
+
+function framingPicture(shot) {
+  const box = element('span', 'board-framing');
+  box.setAttribute('aria-hidden', 'true');
+  const figure = FIGURES[shot.plain.size] ?? FIGURES.MS;
+  const marks = (MOVE_MARKS[shot.moveKind] ?? []).map(function markOf(d) { return '<path d="' + d + '"/>'; }).join('');
+  box.innerHTML = '<svg viewBox="0 0 64 40"><defs><clipPath id="board-framing-clip"><rect x="1" y="1" width="62" height="38" rx="2"/></clipPath></defs><g class="board-framing-figure" clip-path="url(#board-framing-clip)">' + figure + '</g><rect class="board-framing-edge" x="1" y="1" width="62" height="38" rx="2"/><g class="board-framing-move">' + marks + '</g></svg>';
+  return box;
+}
+
+// The narrator's line, a button to hear it, and whether it fits the shot.
+function narratorCard(shot) {
+  const card = element('div', 'board-quote');
+  card.append(element('q', 'board-vo-line', shot.vo));
+  if (shot.spoken && shot.spoken !== shot.vo) card.append(element('p', 'board-note', 'Read as: ' + shot.spoken));
+  if (BOARD.stage === 'concepts') return card;
+  const play = element('button', 'icon-button board-round', '▶');
+  play.type = 'button';
+  play.setAttribute('aria-label', shot.voice ? 'Play the voice' : 'Hear the line in the browser\'s voice');
+  play.addEventListener('click', function onListen() {
+    if (shot.voice) playVoice(shot);
+    else speak(shot);
+  });
+  card.append(actions(play, element('span', 'board-note', shot.voice ? shot.voice.name + '\'s voice · ' + secondsWords(shot.voice.seconds) : 'No recording yet: the browser\'s voice reads it')), fitBar(shot));
+  return card;
+}
+
+function fitBar(shot) {
+  const fit = element('div', 'board-fit');
+  fit.dataset.over = String(shot.over > 0);
+  fit.title = shot.meter;
+  const bar = element('div', 'board-fit-bar');
+  const fill = element('i');
+  fill.style.width = Math.min(100, shot.voSeconds / shot.duration * 100) + '%';
+  bar.append(fill);
+  const words = shot.over > 0
+    ? 'Runs over: ' + boardSeconds(shot.voSeconds) + ' for the shot\'s ' + boardSeconds(shot.duration) + '. Cut ' + boardSeconds(shot.over)
+    : 'Fits: ' + boardSeconds(shot.voSeconds) + ' of the shot\'s ' + boardSeconds(shot.duration);
+  fit.append(bar, element('span', 'board-meter', words));
+  return fit;
+}
+
+// Where each step of making the shot stands: { needed, done, text }.
+function voiceStep(shot) {
+  if (!shot.vo) return { needed: false, done: false, text: 'Not needed' };
+  if (shot.voice) return { needed: true, done: true, text: 'Done' };
+  return { needed: true, done: false, text: shot.voiceStale ? 'Line changed' : 'Not started' };
+}
+
+function pictureStep(shot) {
+  if (!shot.drawn) return { needed: true, done: false, text: 'No sketch yet' };
+  if (shot.still === 'frame') return { needed: true, done: true, text: 'Ready' };
+  if (shot.continues) {
+    const ready = startImageFor(shot).ready;
+    return { needed: true, done: ready, text: ready ? 'Ready' : 'Waiting' };
+  }
+  if (resultOnCanvas && resultOnCanvas.label === shot.label) return { needed: true, done: true, text: 'Picked' };
+  if (clipToPlay(shot)) return { needed: true, done: true, text: 'Used' };
+  return { needed: true, done: false, text: labelResults(shot.label).length ? 'Pick one' : 'Not started' };
+}
+
+function clipStep(shot) {
+  const clip = clipToPlay(shot);
+  if (clip) return { needed: true, done: clip.pass === 'final', text: clip.pass === 'final' ? 'Final ready' : 'Preview ready' };
+  return { needed: true, done: false, text: shot.clips.length ? 'Prompt changed' : 'Not started' };
+}
+
+function stepCard(number, title, hint, step) {
+  const item = element('li', 'board-step');
+  item.dataset.state = step.done ? 'done' : step.needed ? 'todo' : 'none';
+  const head = element('header', 'board-step-head');
+  const words = element('div');
+  words.append(element('h3', '', title), element('p', 'board-step-hint', hint));
+  head.append(element('span', 'board-step-number', step.done ? '✓' : String(number)), words, element('span', 'board-step-state', step.text));
+  item.append(head);
+  return item;
+}
+
+// A step's main button: what it does, and its price.
+// The Picture button's price and tooltip, for the model and count picked; they follow a new pick.
+function pictureCost(button, shot) {
+  const model = modelChoice(pickedModel);
+  const count = imageCount();
+  const each = model.prices[shot.label];
+  button.querySelector('.board-price')?.remove();
+  if (each !== undefined) button.append(element('span', 'board-price', (model.about ? 'about ' : '') + money(each * count)));
+  button.title = model.name + (count > 1 ? ', ' + count + ' pictures' : '') + ': the clean sketch and the prompt to the picture model' + (inbox ? '' : '. No helper is running, so this copies a message for your agent') + ', key I';
+}
+
+function mainButton(label, price, primary) {
+  const button = element('button', 'tool board-main' + (primary ? ' primary' : ''));
+  button.type = 'button';
+  button.append(element('span', 'label', label));
+  if (price) button.append(element('span', 'board-price', price));
+  return button;
+}
+
+// A fold for a step's prompt and settings, kept open across renders.
+function disclosure(key, title, ...content) {
+  const details = element('details', 'board-more');
+  details.open = openParts.has(key);
+  details.addEventListener('toggle', function onToggle() {
+    if (details.open) openParts.add(key);
+    else openParts.delete(key);
+  });
+  details.append(element('summary', '', title), ...content.filter(Boolean));
+  return details;
+}
+
+function promptArea(text, name) {
+  const area = element('textarea', 'prompt-text board-prompt-text');
+  area.readOnly = true;
+  area.rows = Math.min(9, Math.max(3, Math.ceil(text.length / 44)));
+  area.value = text;
+  area.setAttribute('aria-label', name);
+  return area;
+}
+
+function copyButton(text, what, key) {
+  const copy = element('button', 'text-button board-copy');
+  copy.type = 'button';
+  copy.append(element('span', 'label', 'Copy'));
+  if (key) copy.append(element('kbd', '', key));
+  copy.addEventListener('click', function onCopy() { copyToClipboard(text, what); });
+  return copy;
+}
+
+function makePane(shot) {
+  const pane = element('div', 'board-pane');
+  pane.dataset.tab = 'make';
+  const steps = element('ol', 'board-steps');
+  steps.append(voiceCard(shot), pictureCard(shot), clipCard(shot));
+  pane.append(steps);
+  return pane;
+}
+
+function voiceCard(shot) {
+  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator\'s line for this shot' : 'This shot has no narrator line', voiceStep(shot));
+  if (!shot.vo) return item;
+  if (shot.voice) item.append(take('Take · ' + boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }));
+  else if (shot.voiceStale) item.append(element('p', 'board-step-note warn', 'The line changed since its last take.'));
+  const button = mainButton(shot.voice ? 'Record a new take' : 'Make the voice', money(voiceCost([shot])), !shot.voice);
+  button.classList.add('board-voice-button');
+  button.title = 'Read the line with ' + BOARD.voice.name + ' on ' + BOARD.voice.model + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+  button.disabled = Boolean(boardJob);
+  button.addEventListener('click', function onVoice() { makeVoice([shot.label]); });
+  item.append(actions(button));
+  const status = jobStatus(shot, 'voice');
+  if (status) item.append(status);
+  return item;
+}
+
+function take(text, name, onPlay) {
+  const row = element('div', 'board-take');
+  const play = element('button', 'icon-button board-round', '▶');
+  play.type = 'button';
+  play.setAttribute('aria-label', name);
+  play.addEventListener('click', onPlay);
+  row.append(play, element('span', '', text));
+  return row;
+}
+
+// The picture the clip starts from: made by the image model from the clean sketch, picked onto the
+// canvas. The studio's own prompt, model picker and results sit in it.
+function pictureCard(shot) {
+  const step = pictureStep(shot);
+  const item = stepCard(2, 'Picture', 'The first frame. The clip starts from it.', step);
+  if (!shot.drawn) {
+    item.append(element('p', 'board-step-note', 'The picture model works from the sketch: draw it first.'));
+    return item;
+  }
+  if (shot.still === 'frame' || shot.continues) {
+    item.append(element('p', 'board-step-note', startImageFor(shot).text));
+    return item;
+  }
+  const made = labelResults(shot.label);
+  const picked = resultOnCanvas && resultOnCanvas.label === shot.label ? resultOnCanvas : null;
+  const shown = picked ?? resultByFile(lastResult[shot.label]) ?? made[0] ?? null;
+  if (shown) {
+    const big = element('button', 'board-picture');
+    big.type = 'button';
+    big.setAttribute('aria-pressed', String(Boolean(picked)));
+    big.title = picked ? 'On the canvas: the clip starts from it. Click to show the sketch again' : 'Use this picture: show it on the canvas, so the clip starts from it';
+    const image = element('img');
+    image.src = shown.src;
+    image.alt = resultName(shown.file) + ', by ' + shown.name;
+    big.append(image);
+    if (!picked) big.append(element('span', 'board-picture-pick', 'Use this picture'));
+    big.addEventListener('click', function onPick() { setResultOnCanvas(picked ? null : shown); });
+    item.append(big);
+  }
+  const button = mainButton(made.length ? 'Make another' : 'Make the picture', '', !made.length);
+  button.id = 'board-picture-button';
+  button.disabled = Boolean(generating);
+  pictureCost(button, shot);
+  button.addEventListener('click', generateImage);
+  item.append(actions(button, made.length ? element('span', 'board-step-note', made.length + (made.length === 1 ? ' picture so far' : ' pictures so far')) : null, made.length ? pictureParts.download : null), pictureParts.status);
+  if (made.length > 1) item.append(pictureParts.results);
+  const settings = element('div', 'board-settings');
+  const modelLine = element('div', 'board-setting');
+  modelLine.append(element('span', 'board-label', 'Picture model'), pictureParts.model);
+  const countLine = element('div', 'board-setting');
+  countLine.append(element('span', 'board-label', 'How many'), pictureParts.count);
+  settings.append(modelLine, countLine);
+  item.append(disclosure('picture', 'What we ask the picture model for', pictureParts.text, pictureParts.settings, actions(pictureParts.copy), settings));
+  return item;
+}
+
+// The moving clip: a cheap, fast preview first, then the final, each with its model and price; the
+// clips made so far; and under a fold, the motion prompt and the final model.
+function clipCard(shot) {
+  const item = stepCard(3, 'Moving clip', 'Make a cheap preview first. Make the final once you like how it moves.', clipStep(shot));
   const start = startImageFor(shot);
-  box.append(element('p', 'board-model-facts' + (start.ready ? '' : ' warn'), start.text));
+  if (!start.ready) item.append(element('p', 'board-step-note warn', start.text));
+  if (shot.clips.length) item.append(clipList(shot));
+  const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
+  const previewed = fresh.some(function isPreview(clip) { return clip.pass === 'draft'; });
+  const finished = fresh.some(function isFinal(clip) { return clip.pass === 'final'; });
+  const choice = element('div', 'board-choice');
   for (const pass of ['draft', 'final']) {
     const model = passModel(shot, pass);
     const seconds = shot.clipSeconds[pass];
-    const row = element('div', 'board-pass');
-    const button = element('button', 'tool board-clip-button');
+    const name = pass === 'draft' ? (previewed ? 'Another preview' : 'Make a preview') : (finished ? 'Another final' : 'Make the final');
+    const primary = pass === 'draft' ? !previewed && !finished : previewed && !finished;
+    const button = element('button', 'tool board-clip-button' + (primary ? ' primary' : ''));
     button.type = 'button';
     button.dataset.pass = pass;
-    button.append(element('span', 'label', passName(pass) + ' clip'), element('span', 'detail', model.name + (seconds ? ' · ' + seconds + ' s · ' + money(clipRate(model, shot) * seconds) : ' · too short for the shot')));
-    button.title = (pass === 'draft' ? 'A cheap clip to judge timing and motion' : 'The clip the edit uses') + ': the start image and the motion prompt to ' + model.name + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.append(element('span', 'label', name), element('span', 'detail', shortModel(model) + ' · ' + (pass === 'draft' ? 'fast' : 'best') + (seconds ? ' · ' + money(clipRate(model, shot) * seconds) : ' · too short for the shot')));
+    button.title = (pass === 'draft' ? 'A cheap clip to judge the timing and the motion' : 'The clip the edit uses') + ': ' + model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
     button.disabled = Boolean(boardJob) || !seconds || !start.ready;
     button.addEventListener('click', function onClip() { makeClip(shot.label, pass, start.still); });
-    row.append(button);
-    if (pass === 'final') row.append(finalModelPick(shot));
-    box.append(row);
+    choice.append(button);
   }
-  const model = passModel(shot, 'final');
-  const facts = [shot.audio && model.audio ? 'sound on' : 'sound off', shot.prompts.end ? 'end frame on' : 'no end frame', shot.clip > shot.duration + 1e-9 ? 'trim to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
-  box.append(element('span', 'board-model-facts', facts.join(' · ')));
+  item.append(choice);
   const status = jobStatus(shot, 'clip');
-  if (status) box.append(status);
-  if (shot.clips.length) box.append(clipList(shot));
-  return box;
+  if (status) item.append(status);
+  const model = passModel(shot, 'final');
+  const facts = [shot.audio && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
+  const pick = element('label', 'board-setting');
+  pick.append(element('span', 'board-label', 'Final model'), finalModelPick(shot));
+  const motion = shot.prompts.motion;
+  item.append(disclosure('motion', 'How it moves',
+    motion ? promptArea(motion, 'How it moves, for the video model') : null,
+    actions(motion ? copyButton(motion, 'motion prompt', 'M') : null, element('span', 'board-step-note', facts.join(' · '))),
+    pick,
+    shot.prompts.end ? element('h4', 'board-label', 'The end picture') : null,
+    shot.prompts.end ? promptArea(shot.prompts.end, 'The end picture, for the picture model') : null,
+    shot.prompts.end ? actions(copyButton(shot.prompts.end, 'end picture prompt')) : null,
+    shot.prompts.negative ? element('h4', 'board-label', 'What to keep out') : null,
+    shot.prompts.negative ? promptArea(shot.prompts.negative, 'What to keep out, for the video model') : null,
+  ));
+  return item;
+}
+
+// "Kling" from "Kling 3.0": the model's family, as the buttons name it.
+function shortModel(model) {
+  return model.name.replace(/\s+v?\d[\w.]*.*$/i, '') || model.name;
 }
 
 // The model's price for a second of this shot's clip: with sound on, some cost more.
@@ -433,7 +794,7 @@ function finalModelPick(shot) {
     option.selected = model.id === picked;
     select.append(option);
   }
-  select.addEventListener('change', function onModel() { pickModel(shot.label, select.value); });
+  select.addEventListener('change', function onModel() { pickVideoModel(shot.label, select.value); });
   if (picked !== shot.model) select.title = 'Asked for ' + modelName(picked) + ' in a note; this round still uses ' + modelName(shot.model);
   return select;
 }
@@ -444,12 +805,12 @@ function clipList(shot) {
   for (const clip of shot.clips) {
     const item = element('li', 'board-clip-row');
     item.dataset.pass = clip.pass;
-    const play = element('button', 'text-button', '▶');
+    const cost = clip.cost === null ? '' : (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
+    const play = element('button', 'icon-button board-round', '▶');
     play.type = 'button';
     play.title = 'Play this clip on the frame';
     play.setAttribute('aria-label', 'Play ' + clip.file);
     play.addEventListener('click', function onPlay() { previewClip(clip); });
-    const cost = clip.cost === null ? '' : (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
     item.append(play, element('span', 'board-pass-tag', passName(clip.pass)), element('span', '', clip.name + ' · ' + clip.seconds + ' s' + (cost ? ' · ' + cost : '')));
     if (clip.stale) item.append(element('span', 'board-tag', 'older prompt'));
     else if (clip === playable) item.append(element('span', 'board-tag ok', 'in the animatic'));
@@ -457,29 +818,6 @@ function clipList(shot) {
     list.append(item);
   }
   return list;
-}
-
-// Under the VO line: its clip, or Generate VO, with the price of a take.
-function voiceRow(shot) {
-  const row = element('div', 'board-voice-row');
-  if (shot.voice) {
-    const play = element('button', 'text-button', '▶');
-    play.type = 'button';
-    play.setAttribute('aria-label', 'Play the VO clip');
-    play.addEventListener('click', function onPlay() { playVoice(shot); });
-    row.append(play, element('span', 'board-model-facts', 'VO clip · ' + boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name));
-  }
-  else if (shot.voiceStale) row.append(element('span', 'board-model-facts warn', 'The line changed since its VO clip.'));
-  const button = element('button', 'tool board-voice-button');
-  button.type = 'button';
-  button.append(element('span', 'label', shot.voice ? 'New take' : 'Generate VO'), element('span', 'detail', BOARD.voice.name + ' · ' + money(voiceCost([shot]))));
-  button.title = 'Read the line with ' + BOARD.voice.name + ' on ' + BOARD.voice.model + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
-  button.disabled = Boolean(boardJob);
-  button.addEventListener('click', function onVoice() { makeVoice([shot.label]); });
-  row.append(button);
-  const status = jobStatus(shot, 'voice');
-  if (status) row.append(status);
-  return row;
 }
 
 function voiceCost(shots) {
@@ -591,10 +929,10 @@ function renderTimeline() {
   const play = element('button', 'tool board-play');
   play.type = 'button';
   play.id = 'board-play';
-  play.title = (playing ? 'Pause' : 'Play the animatic') + ', key Space';
+  play.title = (playing ? 'Pause' : 'Play the animatic, each shot with its camera move') + ', key Space';
   play.append(element('span', 'board-play-icon', playing ? '❚❚' : '▶'), element('span', 'label', playing ? 'Pause' : 'Play'), element('kbd', '', 'Space'));
   play.addEventListener('click', togglePlay);
-  const clock = element('span', 'detail board-clock', videoTime(playhead) + ' / ' + videoTime(board.total));
+  const clock = element('span', 'detail board-clock', shotTime(playhead) + ' / ' + shotTime(board.total));
   clock.id = 'board-time';
   head.append(play, clock);
   if (BOARD.target) {
@@ -607,7 +945,7 @@ function renderTimeline() {
     const approved = board.labels.filter(function isApproved(label) { return BOARD.shots[label].approved; }).length;
     head.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
     const over = board.labels.filter(function isOver(label) { return BOARD.shots[label].over > 0; }).length;
-    if (over) head.append(element('span', 'board-pill warn', over + (over === 1 ? ' VO runs over' : ' VOs run over')));
+    if (over) head.append(element('span', 'board-pill warn', over + (over === 1 ? ' narrator line runs over' : ' narrator lines run over')));
   }
   const spacer = element('span', 'board-spacer');
   head.append(spacer);
@@ -615,8 +953,8 @@ function renderTimeline() {
   if (missing.length) {
     const all = element('button', 'text-button board-voice-all');
     all.type = 'button';
-    all.textContent = 'VO for ' + missing.length + (missing.length === 1 ? ' line' : ' lines') + ' · ' + money(voiceCost(missing));
-    all.title = 'Read every line with no VO clip yet with ' + BOARD.voice.name;
+    all.textContent = 'Voice for ' + missing.length + (missing.length === 1 ? ' line' : ' lines') + ' · ' + money(voiceCost(missing));
+    all.title = 'Read every narrator line with no voice yet, with ' + BOARD.voice.name;
     all.disabled = Boolean(boardJob);
     all.addEventListener('click', function onAll() { makeVoice([]); });
     head.append(all);
@@ -624,7 +962,7 @@ function renderTimeline() {
   const voice = element('button', 'text-button board-voice');
   voice.type = 'button';
   voice.textContent = voiceOn ? 'Sound: on' : 'Sound: off';
-  voice.title = 'The VO clips in the animatic, and the browser\'s voice for a line with none yet';
+  voice.title = 'The narrator\'s voice in the animatic, and the browser\'s voice for a line with none yet';
   voice.setAttribute('aria-pressed', String(voiceOn));
   voice.addEventListener('click', function onVoice() {
     voiceOn = !voiceOn;
@@ -635,7 +973,7 @@ function renderTimeline() {
   const note = element('button', 'text-button board-note-here');
   note.type = 'button';
   note.id = 'board-note-here';
-  note.append(element('span', 'label', 'Note at ' + videoTime(playhead)), element('kbd', '', 'N'));
+  note.append(element('span', 'label', 'Note at ' + shotTime(playhead)), element('kbd', '', 'N'));
   note.addEventListener('click', noteAtPlayhead);
   head.append(voice, note);
 
@@ -658,7 +996,7 @@ function renderTimeline() {
   const ruler = element('div', 'board-ruler');
   const step = rulerStep(board.total);
   for (let at = 0; at <= board.total + 1e-9; at += step) {
-    const tick = element('span', 'board-tick', videoTime(at));
+    const tick = element('span', 'board-tick', shotTime(at));
     tick.style.left = at / board.total * 100 + '%';
     ruler.append(tick);
   }
@@ -674,19 +1012,19 @@ function shotBlock(shot) {
   block.dataset.over = String(shot.over > 0);
   const approval = shotNotes(shot.label, 'approve')[0];
   block.dataset.approved = shot.approved ? 'locked' : approval ? 'asked' : 'no';
-  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (shot.over > 0 ? '. VO ' + boardSeconds(shot.over) + ' over' : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
+  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (shot.over > 0 ? '. The narrator runs ' + boardSeconds(shot.over) + ' over' : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
   const picture = element('img', 'board-thumb');
   picture.src = shot.thumb;
   picture.alt = '';
   const name = element('span', 'board-block-name', shot.n + ' ' + (shot.beat || shot.id));
-  const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · VO +' + boardSeconds(shot.over) : ''));
+  const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · ' + boardSeconds(shot.over) + ' over' : ''));
   block.append(picture, name, meta);
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
-    const mark = element('span', 'board-pass-mark', clip.pass === 'final' ? 'F' : 'D');
+    const mark = element('span', 'board-pass-mark', clip.pass === 'final' ? 'F' : 'P');
     mark.dataset.pass = clip.pass;
-    mark.title = passName(clip.pass) + ' clip, ' + clip.name;
+    mark.title = passName(clip.pass) + ' clip, ' + clip.name + ', in the animatic';
     block.append(mark);
   }
   if (shot.changes.length && !(shot.changes.length === 1 && /^approved/.test(shot.changes[0]))) block.append(element('span', 'board-changed', ''));
@@ -708,7 +1046,7 @@ function momentMarks(board) {
     const mark = element('button', 'board-moment', String(pinNumber(pin)));
     mark.type = 'button';
     mark.style.left = pin.at / board.total * 100 + '%';
-    mark.title = videoTime(pin.at) + ': ' + pin.text;
+    mark.title = shotTime(pin.at) + ': ' + pin.text;
     mark.addEventListener('click', function onMoment(event) {
       event.stopPropagation();
       stopPlaying();
@@ -732,8 +1070,121 @@ function seek(board, seconds) {
   renderTimeline();
 }
 
+// ---- The 3D set: a shot drawn in 3D plays its camera move on a live canvas over its sketch, from the
+// framing the build drew, and the user can drag round the set. blockout's live.mjs draws it; the
+// round loads it as a module, which may come after this script, so a shot plays its move on the flat
+// sketch until it has loaded.
+
+const liveCanvas = element('canvas', 'board-live');
+liveCanvas.dataset.shown = 'false';
+deviceWrap.querySelector('.device').after(liveCanvas);
+const lookHint = element('div', 'board-look-hint', 'Drag to look around the set. Play or Esc goes back to the shot\'s framing.');
+deviceWrap.append(lookHint);
+let liveView = null;
+// The shot the canvas should show, the newest draw asked for while one runs, and the sets that failed.
+let liveWanted = null;
+let liveNext = null;
+let liveDrawing = false;
+const liveFailed = new Set();
+// While the user looks round a shot's set: { label, yaw, pitch } in degrees.
+let looking = null;
+
+function live() {
+  if (!liveView && typeof window.boardLive === 'function') liveView = window.boardLive(liveCanvas);
+  return liveView;
+}
+
+function hasLive(shot) {
+  return Boolean(shot?.set && !liveFailed.has(shot.label) && live());
+}
+
+function liveInput(shot) {
+  const screens = {};
+  for (const [id, path] of Object.entries(shot.set.screens)) {
+    if (BOARD.pictures[path]) screens[id] = BOARD.pictures[path];
+  }
+  return { scene: shot.set.scene, regions: shot.set.regions, screens };
+}
+
+// Builds the sets of these shots ahead, so a move starts at once.
+function prepareLive(shots) {
+  for (const shot of shots) {
+    if (hasLive(shot)) live().prepare(shot.label, liveInput(shot)).catch(function noSet() {});
+  }
+}
+
+// Shows shot on the live canvas at t through its move, or with null the sketch again.
+function showLive(shot, t) {
+  liveWanted = shot ? shot.label : null;
+  if (!shot) {
+    liveCanvas.dataset.shown = 'false';
+    return;
+  }
+  liveNext = { shot, t };
+  if (!liveDrawing) drawLive();
+}
+
+async function drawLive() {
+  liveDrawing = true;
+  while (liveNext) {
+    const { shot, t } = liveNext;
+    liveNext = null;
+    try {
+      await live().draw(shot.label, liveInput(shot), { kind: shot.moveKind, speed: shot.moveSpeed, t, look: looking && looking.label === shot.label ? looking : null });
+      if (liveWanted === shot.label) liveCanvas.dataset.shown = 'true';
+    }
+    catch (error) {
+      liveFailed.add(shot.label);
+      if (liveWanted === shot.label) liveCanvas.dataset.shown = 'false';
+      console.warn('Shot ' + shot.n + '\'s 3D set could not be drawn live: ' + (error?.message || error));
+    }
+  }
+  liveDrawing = false;
+}
+
+// Look around: the shot's set on the live canvas, turned as the user drags; null goes back.
+function setLooking(shot) {
+  if (shot && hasLive(shot)) {
+    stopPlaying();
+    looking = { label: shot.label, yaw: 0, pitch: 0 };
+    hideLabels(true);
+    showLive(shot, 0);
+  }
+  else {
+    looking = null;
+    if (!playing) {
+      hideLabels(false);
+      showLive(null);
+    }
+  }
+  document.body.dataset.looking = String(Boolean(looking));
+  renderInspector();
+}
+
+liveCanvas.addEventListener('pointerdown', function onGrab(event) {
+  if (!looking) return;
+  event.preventDefault();
+  liveCanvas.setPointerCapture(event.pointerId);
+  const start = { x: event.clientX, y: event.clientY, yaw: looking.yaw, pitch: looking.pitch };
+  function onDrag(move) {
+    if (!looking) return;
+    looking.yaw = start.yaw - (move.clientX - start.x) * 0.3;
+    looking.pitch = Math.max(-60, Math.min(60, start.pitch + (move.clientY - start.y) * 0.2));
+    showLive(BOARD.shots[looking.label], 0);
+  }
+  function onDrop() {
+    liveCanvas.removeEventListener('pointermove', onDrag);
+    liveCanvas.removeEventListener('pointerup', onDrop);
+    liveCanvas.removeEventListener('pointercancel', onDrop);
+  }
+  liveCanvas.addEventListener('pointermove', onDrag);
+  liveCanvas.addEventListener('pointerup', onDrop);
+  liveCanvas.addEventListener('pointercancel', onDrop);
+});
+
 // ---- The animatic: each frame for its time, its camera move played on it, its VO as a caption and
-// its super in its band. A clip, once generated, plays in its place.
+// its super in its band. A shot drawn in 3D plays its move on its set; a flat one moves its sketch.
+// A clip, once generated, plays in its place.
 
 function screenSvg() {
   try { return frame.contentDocument.body.firstElementChild; }
@@ -745,7 +1196,7 @@ function hideLabels(hidden) {
   try {
     const head = frame.contentDocument.head;
     const style = head.querySelector('#board-play-style');
-    if (hidden && !style) head.append(Object.assign(frame.contentDocument.createElement('style'), { id: 'board-play-style', textContent: 'text { display: none !important; }' }));
+    if (hidden && !style) head.append(Object.assign(frame.contentDocument.createElement('style'), { id: 'board-play-style', textContent: 'text, .leader, .band { display: none !important; }' }));
     if (!hidden && style) style.remove();
   }
   catch {}
@@ -818,8 +1269,8 @@ function renderPlayOverlays(shot) {
   superText.hidden = !superText.textContent;
   if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
   else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
-  const clip = playing && shot ? clipToPlay(shot) : null;
-  slate.textContent = playing && shot ? 'SH ' + String(shot.n).padStart(2, '0') + ' · ' + videoTime(playhead) + (clip ? ' · ' + passName(clip.pass).toUpperCase() + ' · ' + clip.name : ' · FRAME') : '';
+  const clip = playing && shot ? playedClip(shot) : null;
+  slate.textContent = playing && shot ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + (clip ? ' · ' + passName(clip.pass).toUpperCase() + ' · ' + clip.name : ' · Sketch') : '';
   slate.dataset.pass = clip ? clip.pass : 'frame';
   slate.hidden = !slate.textContent;
 }
@@ -840,17 +1291,30 @@ function togglePlay() {
   else startPlaying();
 }
 
-function startPlaying() {
+// Plays the board from the playhead; until, in seconds, stops it there and puts the playhead back.
+// sketch plays the sketches and their camera moves, never the clips. Looking round a set ends: the
+// camera snaps back to the shot's framing.
+function startPlaying(until, { sketch = false } = {}) {
   const board = currentBoard();
   closeNote(true);
   if (annotating) setAnnotating(false);
   if (boardView === 'script') setView('board');
+  if (looking) setLooking(null);
   if (playhead >= board.total - 0.05) playhead = 0;
-  playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null };
+  playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null, until: typeof until === 'number' ? until : null, sketch };
   document.body.dataset.playing = 'true';
   hideLabels(true);
+  prepareLive(board.labels.map(function shotOf(label) { return BOARD.shots[label]; }));
   renderTimeline();
   requestAnimationFrame(tick);
+}
+
+// Plays one shot's camera move on its sketch, with its sound, then shows its first frame again.
+function playShot(shot) {
+  stopPlaying();
+  if (shot.label !== currentLabel()) showShot(shot.label);
+  playhead = shot.in;
+  startPlaying(shot.out - 0.02, { sketch: true });
 }
 
 function stopPlaying() {
@@ -862,6 +1326,7 @@ function stopPlaying() {
   voAudio.pause();
   showClip(null);
   moveFrame(null, 0);
+  showLive(null);
   hideLabels(false);
   renderPlayOverlays(null);
   renderTimeline();
@@ -871,8 +1336,9 @@ function tick(now) {
   if (!playing) return;
   const board = boardOf(playing.variant);
   playhead = playing.from + (now - playing.startedAt) / 1000;
-  if (playhead >= board.total) {
-    playhead = board.total;
+  const end = playing.until ?? board.total;
+  if (playhead >= end) {
+    playhead = playing.until === null ? board.total : playing.from;
     stopPlaying();
     return;
   }
@@ -880,17 +1346,26 @@ function tick(now) {
   if (shot.label !== playing.label) {
     playing.label = shot.label;
     if (shot.label !== currentLabel()) showShot(shot.label);
-    showClip(clipToPlay(shot), playhead - shot.in);
+    showClip(playedClip(shot), playhead - shot.in);
     soundFor(shot, playhead - shot.in);
     renderTimeline();
   }
-  // A clip carries its own camera move; a frame gets the drawn one.
-  moveFrame(clipToPlay(shot) ? null : shot, (playhead - shot.in) / shot.duration);
+  // A clip carries its own camera move. A 3D set plays the move live; a flat sketch moves as a picture.
+  const progress = (playhead - shot.in) / shot.duration;
+  const clip = playedClip(shot);
+  if (!clip && hasLive(shot)) {
+    moveFrame(null, 0);
+    showLive(shot, progress);
+  }
+  else {
+    showLive(null);
+    moveFrame(clip ? null : shot, progress);
+  }
   renderPlayOverlays(shot);
   const mark = document.getElementById('board-playhead');
   if (mark) mark.style.left = playhead / board.total * 100 + '%';
   const clock = document.getElementById('board-time');
-  if (clock) clock.textContent = videoTime(playhead) + ' / ' + videoTime(board.total);
+  if (clock) clock.textContent = shotTime(playhead) + ' / ' + shotTime(board.total);
   requestAnimationFrame(tick);
 }
 
@@ -988,12 +1463,20 @@ function renderBoard() {
 function boardKey(event) {
   const key = String(event.key);
   if (key === 'Escape' && playing) { stopPlaying(); return true; }
+  if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && !clipVideo.hidden) { showClip(null); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
   if (key === ' ') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'board' ? 'script' : 'board'); return true; }
   if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage !== 'concepts') { toggleApprove(currentLabel()); return true; }
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
+  // E picks the picture model, which sits in the Make tab under the Picture step's fold.
+  if (key.toLowerCase() === 'e' && !event.shiftKey && GENERATED && BOARD.stage === 'board') {
+    openParts.add('picture');
+    setTab('make');
+    if (pictureParts.model.offsetParent) setModelMenu(true, true);
+    return true;
+  }
   if (key.toLowerCase() === 'm' && !event.shiftKey && currentShot()?.prompts.motion) { copyToClipboard(currentShot().prompts.motion, 'motion prompt'); return true; }
   return false;
 }
@@ -1001,16 +1484,35 @@ function boardKey(event) {
 document.addEventListener('studio:show', function onShow() {
   const shot = currentShot();
   if (shot && !playing && (playhead < shot.in || playhead >= shot.out)) playhead = shot.in;
+  if (looking && looking.label !== shot?.label) setLooking(null);
+  if (shot && !playing) {
+    const labels = boardOf(shot.variant).labels;
+    prepareLive([shot, BOARD.shots[labels[labels.indexOf(shot.label) + 1]]]);
+  }
   renderBoard();
   if (boardView !== 'script') return;
   try { history.replaceState(null, '', stateHash() + '&b=script'); }
   catch {}
 });
-// A new still, or another one picked onto the canvas, changes what the clip starts from.
+// A new picture, or another one picked onto the canvas, changes the Picture step and what the clip
+// starts from; so does a Generate that starts or ends.
+document.addEventListener('studio:cost', function onCost() {
+  const button = document.getElementById('board-picture-button');
+  if (button && currentShot()) pictureCost(button, currentShot());
+});
 document.addEventListener('studio:results', function onResults() {
-  const shot = currentShot();
-  const box = inspector.querySelector('.board-clips');
-  if (shot && box) box.replaceWith(clipSection(shot));
+  if (!playing) {
+    renderInspector();
+    renderTimeline();
+  }
+});
+new MutationObserver(function onGenerate() {
+  if (!playing && boardTab === 'make') renderInspector();
+}).observe(document.getElementById('generate-button'), { attributes: true, attributeFilter: ['disabled'] });
+// The live view loads as a module after this script: its shots then offer to look round the set.
+document.addEventListener('board:live', function onLive() {
+  prepareLive([currentShot()]);
+  renderInspector();
 });
 // Notes change the approve button, the counts on the timeline and the moment marks.
 new MutationObserver(function onNotes() {

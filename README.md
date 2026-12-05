@@ -104,10 +104,13 @@ Files live in `.blockout/<image>/`, kept out of git.
 demo, a product ad, a social reel. It writes a brief, shows 3 concepts, then an A/V script timed at
 2.5 words of VO a second, with the lines that run past their shot flagged. From the next round,
 every shot has a grey-box frame drawn as a blockout and its prompts: a start frame for the image
-model and one motion prompt, "The camera [one move, speed] as [subject] [one action]." Real app
-screens stay real: the screenshot is the start frame and the screen stays locked. Prontend Studio
-shows the shots on a timeline, plays them as an animatic with their camera moves, VO and supers
-(Space), and lists the A/V script (key V). Notes go on a region of a frame or on a moment of the
+model and one motion prompt, "The camera [one move, speed] as [subject] [one action]." A frame with
+people or a place is a 3D set whose camera comes from the shot's size and angle, with real app
+screens on its phone or laptop. Real app screens stay real: the screenshot is the start frame and
+the screen stays locked. Prontend Studio shows the shots on a timeline, plays them as an animatic
+with their camera moves drawn live in the 3D sets, VO and supers (Space), and lists the A/V script
+(key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
+each with its price (Make). Notes go on a region of a frame or on a moment of the
 video (key N); Approve shot (key A) locks a shot, and verify fails a later round that changes it.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini
 TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
@@ -163,8 +166,9 @@ panel and its `]` rail, the studio's results, switch, Download and notes, the co
 helper, progress and Cancel through the helper, and an Atlas Cloud error.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
-from a small fixture video and checks the timing, the prompt rules, the lock and what changed. It
-drives the studio (approve, a note at a moment, the animatic, the A/V script), makes a final clip
+from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the
+lock and what changed. It drives the studio (the shot panel's tabs, approve, a note at a moment,
+the animatic with a 3D set drawn live, a shot's camera move, the A/V script), makes a final clip
 and VO for every line against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
 exports the final round. It needs ffmpeg.

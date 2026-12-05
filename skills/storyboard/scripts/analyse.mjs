@@ -2,10 +2,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { layout, place, rules, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
+import { regionsOf } from '../../blockout/scripts/scene.mjs'
+import { reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/scene/camera.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
-import { cardSvg, overlaySvg, screenshotUrl, thumbnail, withScreenshot } from './frames.mjs'
+import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { clipsFor, readClips, readVoice, voiceFor } from './media.mjs'
+import { plainShot } from './plain.mjs'
 import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, videoModelChoices, VOICE_MODEL, voiceText } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
@@ -43,27 +46,31 @@ export async function analyseRound(roundDir, browser) {
   }
   problems.push(...checkModelIds(boards.flatMap(board => board.shots), brief))
 
-  // The drawn frames, by label <variant>--<shot id>, as blockout reads them.
-  const frames = new Map((await readRound(roundDir)).map(screen => [screen.label, screen]))
-  const labels = new Set(boards.flatMap(board => board.shots.map(shot => `${board.variant}--${shot.id}`)))
-  for (const label of frames.keys()) {
-    if (!labels.has(label)) problems.push(`${basename(frames.get(label).source)} belongs to no shot: name a frame <variant>--<shot id>, as a shot in <variant>.board.json`)
-  }
-
   // The clips and VO made so far, by shot id. A VO clip of the words the voice reads now gives the
   // shot's VO its measured length in place of the estimate.
   const clips = readClips(videoDir)
   const voice = readVoice(videoDir)
   const heard = shots => Object.fromEntries(shots.map(shot => [shot.id, voiceFor(shot.id, spokenLine(shot, brief), voice).voice?.seconds]).filter(([, value]) => Number.isFinite(value)))
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so VO clips use "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
+  const timedBoards = boards.map(board => ({ board, timed: timeShots(board.shots, heard(board.shots)) }))
+
+  // The drawn frames, by label <variant>--<shot id>, as blockout reads them. A 3D frame is drawn for
+  // its shot: from the shot's size and angle, with its real screenshot on the device's screen, and
+  // with its labels kept off the marks and the screen.
+  const byLabel = new Map(timedBoards.flatMap(({ board, timed }) => timed.map((shot, index) => [`${board.variant}--${shot.id}`, { shot, number: index + 1 }])))
+  const prepare = (label, scene) => byLabel.has(label) ? sceneForShot(scene, byLabel.get(label), { size, videoDir }) : {}
+  const frames = new Map((await readRound(roundDir, { prepare })).map(screen => [screen.label, screen]))
+  for (const label of frames.keys()) {
+    if (!byLabel.has(label)) problems.push(`${basename(frames.get(label).source)} belongs to no shot: name a frame <variant>--<shot id>, as a shot in <variant>.board.json`)
+  }
 
   const previous = previousRound(roundDir)
   const before = previous ? readBoards(previous) : []
   const shotsOut = {}
   const screens = []
   const boardsOut = []
-  for (const board of boards) {
-    const timed = timeShots(board.shots, heard(board.shots))
+  const pictures = {}
+  for (const { board, timed } of timedBoards) {
     const drawnCount = timed.filter(shot => frames.has(`${board.variant}--${shot.id}`)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
       for (const shot of timed.filter(shot => !frames.has(`${board.variant}--${shot.id}`))) problems.push(`${board.variant}: shot ${shot.id} has no frame, while other shots have one. Draw ${board.variant}--${shot.id}.svg`)
@@ -100,9 +107,11 @@ export async function analyseRound(roundDir, browser) {
           layoutParagraphs = { layout: layout(frame.size, regions.filter(region => region.id !== 'super'), scene), rules: rules(scene) }
         }
       }
+      const scene = frame?.kind === 'scene' && frame.file ? frame.scene : null
       if (shot.realUI) {
         const url = screenshotUrl(videoDir, shot.realUI)
         if (!url) say(`realUI names ${shot.realUI}, which is not a PNG, JPEG or WebP file in the video folder`)
+        else if (scene) pictures[shot.realUI] = url
         else if (frame?.file && regions.some(region => region.id === 'screen')) svg = await withScreenshot(browser, svg, size, url) ?? svg
       }
       const checked = checkShot(shot, { stage, drawn, regions, brief, models: [models.draft, models.final] })
@@ -121,6 +130,10 @@ export async function analyseRound(roundDir, browser) {
             motion: motionPrompt(shot, model),
             negative: model?.negative ? shot.negative || null : null,
           }
+      const move = shot.move ? parseMove(shot.move) : { kind: null, speed: null }
+      const changes = oldTimed ? shotChanges(oldShot, shot, frameChanged) : []
+      const avoid = scene ? [] : regions.flatMap(region => region.texts ?? []).map(box => [box.x, box.y, box.x + box.w, box.y + box.h])
+      const marks = shotMarks(shot, index + 1, size, { lens: frame?.camera?.lens ?? lensOf(frame?.camera, size), avoid })
       shotsOut[label] = {
         ...shot,
         label,
@@ -128,7 +141,9 @@ export async function analyseRound(roundDir, browser) {
         n: index + 1,
         drawn,
         meter: voMeter(shot),
-        moveKind: shot.move ? parseMove(shot.move).kind : null,
+        moveKind: move.kind,
+        moveSpeed: move.speed,
+        plain: plainShot({ ...shot, moveKind: move.kind, moveSpeed: move.speed, changes }, index < timed.length - 1 ? index + 2 : null),
         model: model.id,
         models: { draft: models.draft.id, final: model.id },
         clip: clipSeconds(model, shot.duration),
@@ -137,11 +152,13 @@ export async function analyseRound(roundDir, browser) {
         spoken: spokenLine(shot, brief),
         ...voiceFor(shot.id, spokenLine(shot, brief), voice),
         clips: stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips),
-        changes: oldTimed ? shotChanges(oldShot, shot, frameChanged) : [],
+        changes,
         regions,
         superBox: percentBox(regions.find(region => region.id === 'super')?.box, size),
         thumb: await thumbnail(browser, svg, size, { labels: !drawn }),
-        overlay: overlaySvg(shot, index + 1, size),
+        overlay: overlaySvg(marks, size, shot.realUI ? regions.find(region => region.id === 'screen')?.box : null),
+        // The set a 3D frame was drawn from, for the studio to play the camera move live.
+        set: scene ? { scene, regions: regionsOf(scene), screens: shot.realUI && pictures[shot.realUI] ? { screen: shot.realUI } : {} } : null,
       }
       screens.push({ label, svg })
     }
@@ -168,9 +185,43 @@ export async function analyseRound(roundDir, browser) {
       voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, lead: voiceText(brief.voice.direction, '').length },
       from: previous ? basename(previous) : null,
       boards: boardsOut,
+      pictures,
       shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),
     },
   }
+}
+
+// How a 3D frame is drawn for its shot. A camera that frames an object takes the shot's size and
+// angle; one placed by hand keeps its place, with a warning. A real UI shot needs #screen to be a
+// phone or laptop, and its screenshot goes on that screen. The labels keep off the marks over the
+// frame and off the screen.
+function sceneForShot(scene, { shot, number }, { size, videoDir }) {
+  const problems = []
+  const warnings = []
+  let camera = scene.camera
+  if (camera.frame !== undefined) {
+    camera = { ...camera, ...(shot.size && { size: shot.size }), ...(shot.angle && { angle: shot.angle }) }
+    if (shot.size && !shotSize(shot.size)) warnings.push(`the shot size "${shot.size}" is not one the camera knows (${Object.keys(SHOT_SIZES).join(', ')}), so it frames a medium shot`)
+  }
+  else warnings.push('the camera is placed by hand, so the shot\'s size and angle do not move it. Frame the subject with "camera": { "frame": "<id>" }')
+  const screens = {}
+  if (shot.realUI) {
+    const device = scene.objects.find(object => object.id === 'screen')
+    const url = screenshotUrl(videoDir, shot.realUI)
+    if (!['phone', 'laptop'].includes(device?.shape)) problems.push('a real UI shot needs a phone or laptop with the id "screen", so the screenshot goes on its screen')
+    else if (url) screens.screen = url
+  }
+  const { clear } = shotMarks(shot, number, size, { lens: lensOf(camera, size) })
+  return { scene: { ...scene, camera }, screens, clear, keepOff: ['screen'], problems, warnings }
+}
+
+// A camera's lens in mm: its own, its shot size's, or from its field of view.
+function lensOf(camera, [width, height]) {
+  if (!camera) return 35
+  if (camera.lens) return camera.lens
+  if (camera.frame !== undefined) return SHOT_SIZES[shotSize(camera.size) ?? 'MS'].lens
+  if (camera.fov) return reach(1, width / height)[1] / Math.tan(camera.fov * Math.PI / 360)
+  return 35
 }
 
 // The round this one was copied from: round-<n-1>, when it holds boards. Concepts come before round-1
