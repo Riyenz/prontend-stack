@@ -248,9 +248,11 @@ assert.equal(await copied.locator('#changes-panel').isVisible(), false, 'a copie
 await copied.context().close()
 console.log('ok  a changes.json that came with the copy is refused and shows nothing')
 
-// A blockout: fixed canvas, a ratio change all changed, a moved region found.
+// A blockout: fixed canvas, a ratio change all changed, a moved region found, and a 3D scene that did
+// not change shows no change, though its ambient occlusion is drawn from noise.
 const hero = join(repo, '.blockout/hero')
 cpSync(join(here, '../blockout/ratio'), join(hero, 'round-1'), { recursive: true })
+cpSync(join(here, '../blockout/scene/A-desk.scene.json'), join(hero, 'round-1/B-desk.scene.json'))
 writeFileSync(join(hero, 'brief.md'), 'Output: 1600x900, 900x1600\n\nStyle: A bright photo of a barista handing over a cup.\n')
 run('blockout/scripts/round.mjs', '.blockout/hero/round-1')
 run('blockout/scripts/verify.mjs', '.blockout/hero/round-1')
@@ -266,6 +268,7 @@ run('blockout/scripts/round.mjs', '.blockout/hero/round-2')
 const heroOut = run('blockout/scripts/verify.mjs', '.blockout/hero/round-2')
 assert.match(heroOut, /^changes since round-1: A-hero--9x16 \(2 areas\), A-hero \(size\)$/m)
 const heroAreas = readChanges('.blockout/hero/round-2/changes.json').areas
+assert.deepEqual(heroAreas['B-desk'].image, [], 'the 3D scene that did not change shows no change')
 assert.deepEqual(heroAreas['A-hero'].image, [{ x: 0, y: 0, w: 100, h: 100, why: 'size' }], 'a ratio change makes all of the image changed')
 const moved = [520 / 900 * 100, 1360 / 1600 * 100, 300 / 900 * 100, 88 / 1600 * 100]
 assert.ok(heroAreas['A-hero--9x16'].image.some(area => contains([area.x, area.y, area.w, area.h], moved)), `an area holds the moved button: ${JSON.stringify(heroAreas['A-hero--9x16'].image)}`)
@@ -278,7 +281,7 @@ assert.ok(near(await outlines(image), asList(heroAreas['A-hero--9x16'].image)), 
 await image.keyboard.press('l')
 await shot(image, 'changes-blockout-dark.png')
 await image.context().close()
-console.log(`ok  blockout: ${heroOut.split('\n').find(line => line.startsWith('changes'))}; the outlines fit the fixed canvas`)
+console.log(`ok  blockout: ${heroOut.split('\n').find(line => line.startsWith('changes'))}, and none in the unchanged 3D scene; the outlines fit the fixed canvas`)
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

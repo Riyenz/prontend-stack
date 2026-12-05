@@ -9,6 +9,20 @@ import { ARCHITECTURE, PLAIN } from './spec.mjs'
 
 const radians = THREE.MathUtils.degToRad
 
+// GTAOPass draws its denoise noise from Math.random. A fixed seed gives a scene the same pixels in
+// every render, so verify.mjs finds no change in a scene that did not change.
+function seeded(make) {
+  const random = Math.random
+  let state = 1
+  Math.random = () => (state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 2 ** 32
+  try {
+    return make()
+  }
+  finally {
+    Math.random = random
+  }
+}
+
 // Runs in the page. Draws a checked scene: every surface in a world-space checker of two greys, lit
 // by white lights with soft shadows, ambient occlusion and tone mapping. Then draws it once more with
 // each region in a flat colour that is its number, and reads which region owns each block of pixels.
@@ -113,7 +127,7 @@ export function drawScene({ scene, regions, block, font }) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 }))
   composer.addPass(new RenderPass(world, camera))
   if (light.ao !== false) {
-    const occlusion = new GTAOPass(world, camera, width, height)
+    const occlusion = seeded(() => new GTAOPass(world, camera, width, height))
     occlusion.updateGtaoMaterial({ radius: Math.min(1.5, Math.max(0.06, radius * 0.12)), distanceExponent: 1, thickness: 1, scale: 1.8, samples: 16 })
     occlusion.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
     composer.addPass(occlusion)

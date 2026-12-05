@@ -347,9 +347,9 @@ studio and pins every region. It exits 1 on each problem it prints: a size the O
 not list, unless the file name gives it or it is a 3D scene; a file name whose size or ratio
 differs from its viewBox; a region with no id or no label, a region no pin can reach, a colour, an image, a
 network request. Fix every problem, and every `layout:`, `copy:` and `prompt:` line, before the
-user sees the round. It also compares each PNG with the same image in the round this one came from
-and stores the changed boxes for the studio's Show changes; an image whose size changed counts as
-changed all over. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
+user sees the round. It also draws the round this one came from again, compares each image with
+its own there, and stores the changed boxes for the studio's Show changes; an image whose size
+changed counts as changed all over. It uses design-loop's Playwright. Look at a PNG only to judge the composition; the user
 looks at the studio.
 
 Run `open` only for the first build of an image: the open tab moves to each new round by itself.

@@ -77,14 +77,19 @@ for (const screen of screens) {
 }
 
 // Each image against the same one in the round this one came from, before the studio opens, so the
-// boxes are in the built file it checks. A ratio change makes all of the image changed.
+// boxes are in the built file it checks. The parent's images are drawn again now, so only what the
+// round changed shows, not a change of the renderer since. A ratio change makes all of it changed.
 let changesLine = null
 const from = parentRound(roundDir)
-if (from && !existsSync(join(imageDir, `${from}-shots`))) changesLine = `changes: no ${from}-shots to compare with; run verify.mjs on ${from} first`
-else if (from) {
+if (from) {
   const shotName = ({ label }) => `${label}.png`
+  const parentShotsDir = join(imageDir, '.build', from, 'shots')
+  mkdirSync(parentShotsDir, { recursive: true })
+  for (const screen of await readRound(join(imageDir, from))) {
+    if (screen.file && screen.size) await renderSvg(browser, screen, { png: join(parentShotsDir, shotName(screen)) })
+  }
   const taken = [...found.keys()].map(label => ({ label, device: 'image', file: join(shotsDir, shotName({ label })) }))
-  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir: join(imageDir, `${from}-shots`), shotName })
+  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir, shotName })
   saveAreas(roundDir, from, areas)
   const packed = repackChanges(imageDir, basename(roundDir))
   const changed = Object.entries(areas).filter(([, { image }]) => image.length).map(([label, { image }]) => `${label} (${image[0].why ?? `${image.length} ${image.length === 1 ? 'area' : 'areas'}`})`)

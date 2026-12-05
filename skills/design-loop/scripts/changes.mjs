@@ -126,8 +126,8 @@ export async function findChangedAreas(browser, { shots, parentShotsDir, shotNam
 const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
 
 // Runs in the browser. Marks each cell of a grid where pixels differ, joins marked cells less than
-// two cells apart into one area, and returns each area's box in percent of the image. A different
-// size returns { size: true }.
+// two cells apart into one area, drops an area with fewer changed pixels than a quarter of a cell,
+// and returns each area's box in percent of the image. A different size returns { size: true }.
 async function diffImages([beforeUrl, afterUrl]) {
   const load = async (url) => {
     const image = new Image()
@@ -163,8 +163,10 @@ async function diffImages([beforeUrl, afterUrl]) {
     seen[first] = 1
     const queue = [first]
     const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    let changed = 0
     while (queue.length) {
       const current = queue.pop()
+      changed += counts[current]
       const [column, row] = [current % columns, Math.floor(current / columns)]
       Object.assign(box, { left: Math.min(box.left, column), top: Math.min(box.top, row), right: Math.max(box.right, column), bottom: Math.max(box.bottom, row) })
       for (let down = -2; down <= 2; down++) {
@@ -179,7 +181,7 @@ async function diffImages([beforeUrl, afterUrl]) {
         }
       }
     }
-    boxes.push(box)
+    if (changed >= cell * cell / 4) boxes.push(box)
   }
   // Boxes that overlap become one.
   const overlap = (one, two) => one.left <= two.right && two.left <= one.right && one.top <= two.bottom && two.top <= one.bottom
