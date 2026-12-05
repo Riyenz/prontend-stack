@@ -1,0 +1,6 @@
+{ "shots": [
+  { "id": "queue", "beat": "Pain", "duration": 3, "action": "A queue of staff waits at a paper logbook.", "vo": "Still signing a logbook?" },
+  { "id": "tap", "beat": "Turn", "duration": 3, "action": "Ana taps her phone on the counter tag." },
+  { "id": "live", "beat": "Proof", "duration": 4, "action": "The owner's dashboard fills in live." },
+  { "id": "cta", "beat": "CTA", "duration": 2, "action": "Logo and the offer." }
+] }

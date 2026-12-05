@@ -1,0 +1,14 @@
+{ "shots": [
+  { "id": "hook", "beat": "Hook", "duration": 3, "size": "MS", "angle": "eye level", "move": "push-in, slow", "action": "Ana steps up to the counter, phone in hand.", "vo": "Seven a.m. The cafe opens.", "sfx": "Door chime, soft guitar starts",
+    "start": "Medium shot at eye level of Ana standing behind a wooden cafe counter, holding her phone at her side, a coffee machine behind her",
+    "motion": "The camera pushes in slowly as Ana steps up to the counter. Steam drifts from the coffee machine.",
+    "audio": "Ambient noise: a quiet cafe, cups clinking." },
+  { "id": "tap-in", "beat": "Tap in", "duration": 3, "size": "CU", "angle": "high", "move": "static", "realUI": "screens/clock.png", "action": "Ana's thumb taps Clock in on her phone.", "vo": "Ana clocks in with one tap.", "super": "One tap", "transition": "cut",
+    "start": "Close-up from above of Ana's hand holding her phone over the wooden counter, thumb resting beside the screen",
+    "motion": "The camera holds still as Ana's thumb taps the screen once." },
+  { "id": "live", "beat": "Live board", "duration": 4, "size": "WS", "angle": "eye level", "move": "pan right, slow", "realUI": "screens/board.png", "still": "frame", "action": "The owner's dashboard shows Ana in, on time.", "vo": "The owner sees it live.",
+    "motion": "The camera pans slowly right across the dashboard." },
+  { "id": "end", "beat": "End card", "duration": 2, "size": "WS", "angle": "eye level", "move": "static", "action": "Logo and offer on cream.", "vo": "Try ClockTap free.", "super": "Try ClockTap free", "transition": "fade out",
+    "start": "A plain cream wall with soft window light from the left and a small green plant in the lower right",
+    "motion": "The camera stays still as soft light drifts across the wall." }
+] }

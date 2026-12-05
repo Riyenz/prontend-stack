@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="system-ui, sans-serif" font-size="34" fill="#4d4d4d">
+  <rect width="1920" height="1080" fill="#f2f2f2"/>
+  <g id="wall"><rect width="1920" height="700" fill="#e6e6e6"/><text x="40" y="60">back wall, shelves of cups, window light from the left</text></g>
+  <g id="machine"><rect x="1240" y="300" width="420" height="400" fill="#bdbdbd"/><text x="1260" y="350">coffee machine</text></g>
+  <g id="ana"><ellipse cx="820" cy="640" rx="190" ry="420" fill="#9a9a9a"/><text x="700" y="420">Ana, cashier</text></g>
+  <g id="counter"><rect y="740" width="1920" height="340" fill="#cfcfcf"/><text x="40" y="800">wooden counter</text></g>
+</svg>
