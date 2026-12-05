@@ -113,8 +113,9 @@ it in the studio (sizes, pins on regions and on empty space, the copied message,
 its frame and notes), makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
 `test/blockout/scene.test.mjs`, which can also run on its own: 3D scenes, measured in their
 renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
-bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, and a
-pin on each object. It uses the same Playwright, and installs Three.js once into
+bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, a
+pin on each object, and labels that never overlap or run off the image, with leaders only for
+labels moved off their objects. It uses the same Playwright, and installs Three.js once into
 `~/.cache/blockout/three`.
 
 ## License

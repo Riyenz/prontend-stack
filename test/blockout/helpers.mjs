@@ -27,7 +27,7 @@ export const pngSize = (file) => {
 }
 
 // The clean PNG is the labelled PNG without its labels: it matches a render of the SVG with every
-// <text> taken out of the source, and differs from the labelled PNG only round the labels. tolerance
+// <text> and leader taken out of the source, and differs from the labelled PNG only round them. tolerance
 // is how many grey levels a pixel may differ from that render by, for a PNG drawn on a canvas, which
 // smooths curved edges a little differently from a page.
 export async function checkClean(svgFile, labelledPng, cleanPng, { tolerance = 0 } = {}) {
@@ -36,12 +36,12 @@ export async function checkClean(svgFile, labelledPng, cleanPng, { tolerance = 0
   const browser = await launchChromium()
   const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage()
   await page.goto(pathToFileURL(svgFile).href)
-  const boxes = await page.evaluate(() => [...document.querySelectorAll('text')].map((text) => {
-    const box = text.getBoundingClientRect()
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('text, .leader')].map((label) => {
+    const box = label.getBoundingClientRect()
     return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6]
   }))
   const unlabelled = join(repo, 'unlabelled.svg')
-  writeFileSync(unlabelled, readFileSync(svgFile, 'utf8').replace(/<text\b[\s\S]*?<\/text>/g, ''))
+  writeFileSync(unlabelled, readFileSync(svgFile, 'utf8').replace(/<text\b[\s\S]*?<\/text>|<(path|circle) class="leader"[^>]*\/>/g, ''))
   await page.goto(pathToFileURL(unlabelled).href)
   const reference = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`
   const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`

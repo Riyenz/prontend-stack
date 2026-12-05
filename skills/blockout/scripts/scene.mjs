@@ -247,11 +247,12 @@ export async function sceneToSvg(browser, scene) {
   await page.setContent(`<!doctype html><html><body style="margin:0"><script type="importmap">${JSON.stringify(importMap()).replace(/</g, '\\u003c')}</script>
 <script type="module">import { drawScene } from 'blockout/draw.mjs'; window.drawScene = drawScene;</script></body></html>`)
   const regions = regionsOf(scene)
-  const fontSize = Math.max(16, Math.round(width / 56))
+  const label = { size: Math.max(16, Math.round(width / 56)), family: 'system-ui, sans-serif' }
+  label.halo = Math.round(label.size / 4)
   let drawn
   try {
     await page.waitForFunction(() => window.drawScene, null, { timeout: 30000 })
-    drawn = await page.evaluate(input => window.drawScene(input), { scene, regions, block: BLOCK, font: `${fontSize}px system-ui, sans-serif` })
+    drawn = await page.evaluate(input => window.drawScene(input), { scene, regions, block: BLOCK, label })
   }
   catch (error) {
     drawn = { error: errors[0] ?? error.message.split('\n')[0] }
@@ -268,13 +269,25 @@ export async function sceneToSvg(browser, scene) {
   const order = regions.map((region, index) => ({ region, ...drawn.regions[index] }))
     .filter(entry => entry.d)
     .sort((a, b) => b.back - a.back || b.distance - a.distance)
+  // A label moved off its region has a leader: a thin line in the labels' grey and halo to a dot on
+  // the region, named by data-region. Leaders lie under every label, so a label's halo hides a leader
+  // that must pass behind it. Clicks go through them, and the clean PNG hides them with the labels.
+  const line = Math.max(1.5, Math.round(label.size / 6) / 2)
+  const leaders = order.filter(entry => entry.leader).map(({ region, leader: [from, to] }) => {
+    const d = `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`
+    const own = `class="leader" data-region="${region.id}" pointer-events="none"`
+    return `  <path ${own} d="${d}" fill="none" stroke="#ffffff" stroke-width="${line + label.halo}" stroke-linecap="round"/>
+  <path ${own} d="${d}" fill="none" stroke="#333333" stroke-width="${line}"/>
+  <circle ${own} cx="${to[0]}" cy="${to[1]}" r="${line * 2}" fill="#333333" stroke="#ffffff" stroke-width="${label.halo / 2}" paint-order="stroke"/>
+`
+  })
   const groups = order.map(({ region, d, anchor }) => `  <g id="${region.id}">
     <path d="${d}" fill="#808080" fill-opacity="0"/>
-    <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${Math.round(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">${escape(region.label)}</text>
+    <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${label.halo}" stroke-linejoin="round" paint-order="stroke">${escape(region.label)}</text>
   </g>`)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="system-ui, sans-serif" font-size="${fontSize}" fill="#333333">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="${label.family}" font-size="${label.size}" fill="#333333">
   <image class="render" href="${drawn.image}" width="${width}" height="${height}"/>
-${groups.join('\n')}
+${leaders.join('')}${groups.join('\n')}
 </svg>
 `
   return { svg, problems, warnings, ms: drawn.ms }

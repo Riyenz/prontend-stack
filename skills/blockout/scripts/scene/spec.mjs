@@ -29,6 +29,8 @@ export const SHAPES = {
 export const PLAIN = new Set(['mannequin', 'bulb'])
 // Shapes that are the room itself; the SVG layers them first.
 export const ARCHITECTURE = new Set(['plane', 'wall', 'ceiling'])
+// Shapes that are the image's subject: every label keeps off them where it can, their own included.
+export const SUBJECTS = new Set(['mannequin'])
 
 // Each joint and how many angles it takes, in degrees. waist and neck: [bend forward, turn left,
 // lean left]. Shoulders and hips: [forward, out, twist inward]. Elbows, knees, wrists and ankles:

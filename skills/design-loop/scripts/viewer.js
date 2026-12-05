@@ -580,7 +580,7 @@ async function downloadImage(withLabels) {
     copy.setAttribute('height', String(height));
     if (!withLabels) {
       const hide = copy.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
-      hide.textContent = 'text { display: none !important; }';
+      hide.textContent = 'text, .leader { display: none !important; }';
       copy.append(hide);
     }
     const image = new Image();
