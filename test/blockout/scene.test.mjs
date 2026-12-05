@@ -307,5 +307,92 @@ assert.ok(hoverBox.every((value, index) => Math.abs(value - percent[index]) < 0.
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-figure.png') })
 console.log(`ok  3D mannequin: standing ${Math.round(tall(standing) / expected * 175)} cm, and the poses ${Object.keys(figures).join(', ')} are each a region verify pins, boxed without their labels`)
 
+// Labels: each sits on its object, or off it with a leader to a dot on it, and none overlaps another,
+// crosses the image's edge, loses words or covers the person. The greybox hall's two shots and a
+// crowded shelf, measured in the SVG the studio shows; verify.mjs draws each scene again and gets the
+// same layout.
+const jar = { id: 'jar', label: 'jar of dried beans, glass, lid on', shape: 'cylinder', size: [0.05, 0.14], position: [-1.1, 1.09, -0.4], repeat: { count: 12, step: [0.2, 0, 0] }, each: true }
+const scenes = {
+  ...Object.fromEntries(['hall.json', 'A-wide.scene.json', 'B-counter.scene.json'].map(file => [file, JSON.parse(readFileSync(join(here, 'hall', file), 'utf8'))])),
+  'C-shelf.scene.json': {
+    size,
+    camera: { position: [0, 1.4, 3.2], lookAt: [0, 1, 0], lens: 35 },
+    objects: [
+      { id: 'floor', label: 'floor, worn concrete', shape: 'plane', size: [8, 8] },
+      { id: 'wall', label: 'back wall, plain plaster', shape: 'wall', from: [-4, -0.6], to: [4, -0.6], height: 3 },
+      { id: 'shelf', label: 'shelf, one long board', shape: 'box', size: [2.6, 0.04, 0.3], position: [0, 1, -0.4] },
+      jar,
+      { ...jar, id: 'tin', label: 'tin of tomatoes, label facing out', shape: 'box', size: [0.08, 0.1, 0.08], position: [-1, 0.55, -0.4], repeat: { count: 11, step: [0.2, 0, 0] } },
+      { id: 'person', label: 'person reaching for a jar, 1.75 m', shape: 'mannequin', position: [1.6, 0, -0.1], rotation: [0, -60, 0] },
+      { id: 'bulb', label: 'bare bulb', shape: 'bulb', position: [-0.6, 2, 0.2], cord: 0.6 },
+    ],
+  },
+}
+build('labels', scenes)
+// Each shot's labels by object id; A-wide takes its objects from hall.json.
+const labelsOf = shot => Object.fromEntries((scenes[`${shot}.scene.json`].objects ?? scenes['hall.json'].objects).map(object => [object.id, object.label]))
+// Every region of a built SVG: its label as drawn with its halo, its blocks, and its leader if any.
+async function labelsIn(svgFile) {
+  await page.goto(pathToFileURL(svgFile).href)
+  return page.evaluate(() => [...document.querySelectorAll('g[id]')].map((group) => {
+    const text = group.querySelector(':scope > text')
+    const halo = Number(text.getAttribute('stroke-width')) / 2
+    const { x, y, width, height } = text.getBBox()
+    const leader = document.querySelector(`path.leader[data-region="${group.id}"]`)
+    const dot = document.querySelector(`circle.leader[data-region="${group.id}"]`)
+    return {
+      id: group.id,
+      text: text.textContent,
+      box: [x - halo, y - halo, x + width + halo, y + height + halo],
+      rects: [...group.querySelector(':scope > path').getAttribute('d').matchAll(/M(\d+) (\d+)h(\d+)v(\d+)/g)].map(match => match.slice(1).map(Number)),
+      leader: leader && { from: leader.getAttribute('d').match(/^M([\d.]+) ([\d.]+)/).slice(1).map(Number), dot: ['cx', 'cy'].map(name => Number(dot.getAttribute(name))) },
+      parts: document.querySelectorAll(`.leader[data-region="${group.id}"]`).length,
+    }
+  }))
+}
+const overlaps = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1])
+const covers = (rects, box) => rects.some(([x, y, w, h]) => overlaps([x, y, x + w, y + h], box))
+const around = ([x, y], reach) => [x - reach, y - reach, x + reach, y + reach]
+function checkLabels(name, labels, [imageWidth, imageHeight]) {
+  const labelOf = labelsOf(name)
+  const subject = labels.find(label => label.id === 'person')
+  for (const label of labels) {
+    const where = `${name}: the label of #${label.id}`
+    assert.equal(label.text, labelOf[label.id] ?? labelOf[label.id.replace(/-\d+$/, '')], `${where} is whole`)
+    const [left, top, right, bottom] = label.box
+    assert.ok(left >= 0 && top >= 0 && right <= imageWidth && bottom <= imageHeight, `${where} crosses the image's edge: ${label.box.map(Math.round)}`)
+    const middle = [(left + right) / 2, (top + bottom) / 2]
+    if (label.leader) {
+      assert.equal(label.parts, 3, `${where} has a line, its halo and a dot`)
+      assert.ok(covers(label.rects, around(label.leader.dot, 0.5)), `${where} has its dot on #${label.id}`)
+      assert.ok(!covers(label.rects, around(middle, 2)), `${where} has a leader but sits on #${label.id}`)
+      const [x, y] = label.leader.from
+      const edge = Math.min(Math.abs(x - left), Math.abs(x - right), Math.abs(y - top), Math.abs(y - bottom))
+      assert.ok(edge <= 1.5 && x >= left - 1.5 && x <= right + 1.5 && y >= top - 1.5 && y <= bottom + 1.5, `${where}: its leader starts at the label, ${label.leader.from} for ${label.box.map(Math.round)}`)
+    }
+    else {
+      assert.equal(label.parts, 0, `${where} has part of a leader`)
+      assert.ok(covers(label.rects, around(middle, 4)), `${where} has no leader but sits off #${label.id}`)
+    }
+    if (subject) assert.ok(!covers(subject.rects, label.box), `${where} covers the person`)
+  }
+  for (const [index, label] of labels.entries()) {
+    for (const other of labels.slice(index + 1)) assert.ok(!overlaps(label.box, other.box), `${name}: the labels of #${label.id} and #${other.id} overlap`)
+  }
+  return labels.filter(label => label.leader).map(label => label.id)
+}
+const shots = { 'A-wide': [1600, 900], 'B-counter': [1280, 1600], 'C-shelf': size }
+const firstRun = Object.fromEntries(Object.keys(shots).map(label => [label, readFileSync(built('labels', label), 'utf8')]))
+const moved = {}
+for (const [label, frame] of Object.entries(shots)) moved[label] = checkLabels(label, await labelsIn(built('labels', label)), frame)
+assert.ok(moved['B-counter'].includes('person') && moved['B-counter'].includes('book'), `B-counter: the person's and the book's labels move off the person, with leaders: ${moved['B-counter']}`)
+assert.ok(moved['C-shelf'].length >= 12, `C-shelf: the jars and tins are too small for their labels, so most get leaders: ${moved['C-shelf']}`)
+const labelsVerified = run('verify.mjs', '.blockout/labels/round-1')
+assert.equal(labelsVerified.code, 0, labelsVerified.out)
+const layoutOf = svg => svg.replace(/href="data:[^"]*"/, '')
+for (const label of Object.keys(shots)) assert.equal(layoutOf(readFileSync(built('labels', label), 'utf8')), layoutOf(firstRun[label]), `${label}: a second render lays the labels out the same`)
+if (shotsDir) for (const label of Object.keys(shots)) cpSync(join(repo, '.blockout/labels/round-1-shots', `${label}.png`), join(shotsDir, `labels-${label}.png`))
+console.log(`ok  3D labels: none overlaps, crosses the edge, loses words or covers the person, in the hall's two shots and a crowded shelf, the same on a second render; leaders only for labels off their objects (${Object.entries(moved).map(([label, ids]) => `${label}: ${ids.length}`).join(', ')})`)
+
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

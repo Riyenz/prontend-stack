@@ -320,6 +320,11 @@ about 2 to 6 s at 1600 x 900. Three.js and its add-ons are installed once into
 `~/.cache/blockout/three` and inlined, so nothing loads over the network. In the studio a pin on
 an object names it like a region; verify and export work as for an SVG.
 
+Labels never overlap, run off the image or lose words. Each sits on its object where it fits. One
+whose object is too small or too crowded, and the person's own, moves to the nearest free space with
+a thin leader line to a dot on the object; labels keep off the person (`mannequin`) where they can.
+The same scene always gives the same layout. The clean PNG has no labels or leaders.
+
 `round.mjs` stops on a colour, a texture, a coloured light or any other field the format does
 not have, an unknown shape, pose or joint, an opening that runs past its wall or overlaps
 another, and a camera name `cameras` does not have. An object the camera does not see is a

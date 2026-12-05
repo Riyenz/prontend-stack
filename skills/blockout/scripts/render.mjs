@@ -12,9 +12,9 @@ export async function blockNetwork(context, allowed) {
 }
 
 // Opens one SVG file on its own and, when asked, saves it at exactly its size: png with its labels,
-// for people, and clean without them, for the image model. Every grey shape and its layering stay
-// in both. Returns what inspectSvg found, the svg's own width and height attributes, and any
-// network request it made.
+// for people, and clean without them or their leaders, for the image model. Every grey shape and
+// its layering stay in both. Returns what inspectSvg found, the svg's own width and height
+// attributes, and any network request it made.
 export async function renderSvg(browser, screen, { png, clean } = {}) {
   const [width, height] = screen.size
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
@@ -38,7 +38,7 @@ export async function renderSvg(browser, screen, { png, clean } = {}) {
   if (clean) {
     await page.evaluate(() => {
       const hide = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-      hide.textContent = 'text { display: none !important; }'
+      hide.textContent = 'text, .leader { display: none !important; }'
       document.documentElement.append(hide)
     })
     await page.screenshot({ path: clean })
@@ -110,7 +110,10 @@ function inspectSvg({ scene }) {
     const label = labelOf(group)
     if (!label) problems.push(`region #${group.id} has no label; give it a <text> that says what goes there`)
     if (/["“”„«»]/.test(label)) warnings.push(`copy: the label of #${group.id} quotes words (${label.slice(0, 60)}). Describe the text instead, such as "headline, 6 words", and put the words in prompt.md`)
-    const rect = group.getBoundingClientRect()
+    // The region's box spans its own shapes, without a label that reaches past them or sits away
+    // from them at the end of a leader, so the point pinned lands on the region itself.
+    const shapes = [...group.children].filter(child => /^(rect|circle|ellipse|path|polygon|polyline)$/.test(child.localName)).map(child => child.getBoundingClientRect())
+    const rect = shapes.length ? { left: Math.min(...shapes.map(box => box.left)), top: Math.min(...shapes.map(box => box.top)), right: Math.max(...shapes.map(box => box.right)), bottom: Math.max(...shapes.map(box => box.bottom)) } : group.getBoundingClientRect()
     const seen = { left: Math.max(0, rect.left), top: Math.max(0, rect.top), right: Math.min(innerWidth, rect.right), bottom: Math.min(innerHeight, rect.bottom) }
     const visible = seen.right > seen.left && seen.bottom > seen.top
     const point = visible ? grid(seen, 16).find(spot => regionAt(spot) === group) ?? null : null
@@ -133,10 +136,7 @@ function inspectSvg({ scene }) {
       if (cover) warnings.push(`layout: #${cover.id} covers the label of #${group.id}`)
     }
     const parent = group.parentElement?.closest('g[id]')?.id ?? null
-    // The region's box spans its own shapes, without a label that reaches past them.
-    const shapes = [...group.children].filter(child => /^(rect|circle|ellipse|path|polygon|polyline)$/.test(child.localName)).map(child => child.getBoundingClientRect())
-    const outline = shapes.length ? { left: Math.min(...shapes.map(box => box.left)), top: Math.min(...shapes.map(box => box.top)), right: Math.max(...shapes.map(box => box.right)), bottom: Math.max(...shapes.map(box => box.bottom)) } : rect
-    regions.push({ id: group.id, label, parent, point, box: { x: outline.left, y: outline.top, w: outline.right - outline.left, h: outline.bottom - outline.top } })
+    regions.push({ id: group.id, label, parent, point, box: { x: rect.left, y: rect.top, w: rect.right - rect.left, h: rect.bottom - rect.top } })
   }
   const emptyPoint = grid({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, 24).find(spot => !regionAt(spot)) ?? null
   return { problems, warnings, regions, emptyPoint }
