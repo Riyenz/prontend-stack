@@ -1,0 +1,51 @@
+// A stand-in for Atlas Cloud's video and audio APIs, for the storyboard tests: upload, generateVideo,
+// generateAudio, poll and the output URLs, as the docs at atlascloud.ai describe them. It records
+// every request so a test can check what went out. mode 'failed' makes predictions fail.
+import { createServer } from 'node:http'
+
+export const MOCK_KEY = 'mock-key-5b2e91'
+
+// video is an MP4 and audio a WAV the finished predictions give; lastFrame, when set, comes back as a
+// second output of a video whose request asked for return_last_frame.
+export async function startMediaMock({ video, audio, lastFrame }) {
+  const requests = []
+  const state = { mode: 'ok' }
+  const predictions = new Map()
+  const server = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    const body = Buffer.concat(chunks)
+    const url = new URL(request.url, 'http://127.0.0.1')
+    requests.push({ method: request.method, path: url.pathname, headers: request.headers, body })
+    const send = (status, json) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(json))
+    }
+    const output = { '/outputs/clip.mp4': ['video/mp4', video], '/outputs/line.wav': ['audio/wav', audio], '/outputs/last.png': ['image/png', lastFrame] }[url.pathname]
+    if (output) {
+      response.writeHead(200, { 'Content-Type': output[0] })
+      return response.end(output[1])
+    }
+    if (request.headers.authorization !== `Bearer ${MOCK_KEY}`) return send(401, { code: 401, msg: 'invalid token', data: null })
+    if (request.method === 'POST' && url.pathname === '/api/v1/model/uploadMedia') return send(200, { code: 200, data: { download_url: `${base}/media/${requests.length}.png` } })
+    const kind = { '/api/v1/model/generateVideo': 'video', '/api/v1/model/generateAudio': 'audio' }[url.pathname]
+    if (request.method === 'POST' && kind) {
+      const id = `prediction-${predictions.size + 1}`
+      predictions.set(id, { kind, json: JSON.parse(body.toString('utf8')), polls: 0 })
+      return send(200, { code: 200, data: { id, status: 'created' } })
+    }
+    const polled = /^\/api\/v1\/model\/prediction\/(.+)$/.exec(url.pathname)?.[1]
+    if (request.method === 'GET' && predictions.has(polled)) {
+      const prediction = predictions.get(polled)
+      prediction.polls++
+      if (state.mode === 'failed') return send(200, { code: 200, data: { id: polled, status: 'failed', error: 'The image did not pass review', outputs: [] } })
+      if (prediction.polls < 2) return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
+      const outputs = prediction.kind === 'audio' ? [`${base}/outputs/line.wav`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
+      return send(200, { code: 200, data: { id: polled, status: 'completed', outputs } })
+    }
+    send(404, { code: 404, msg: 'not found', data: null })
+  })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  const base = `http://127.0.0.1:${server.address().port}`
+  return { base, requests, state, predictions, close: () => new Promise(done => server.close(done)) }
+}

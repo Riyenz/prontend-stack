@@ -100,6 +100,27 @@ Files live in `.blockout/<image>/`, kept out of git.
 → you say "final" → 4 labelled + clean PNG, prompt.md → image model, or Generate at any round
 ```
 
+**storyboard** plans a short video with you shot by shot before a video model makes it: an app
+demo, a product ad, a social reel. It writes a brief, shows 3 concepts, then an A/V script timed at
+2.5 words of VO a second, with the lines that run past their shot flagged. From the next round,
+every shot has a grey-box frame drawn as a blockout and its prompts: a start frame for the image
+model and one motion prompt, "The camera [one move, speed] as [subject] [one action]." Real app
+screens stay real: the screenshot is the start frame and the screen stays locked. Prontend Studio
+shows the shots on a timeline, plays them as an animatic with their camera moves, VO and supers
+(Space), and lists the A/V script (key V). Notes go on a region of a frame or on a moment of the
+video (key N); Approve shot (key A) locks a shot, and verify fails a later round that changes it.
+Each round lists what changed since the last. At any round the studio can read the VO with Gemini
+TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
+cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
+animatic in the shot's place. When you say final, it exports each start frame as a clean PNG,
+`shots.md` with every prompt and the tool settings beside it, and `script.md`. Files live in
+`.storyboard/<video>/`, kept out of git.
+
+```
+1 Understand → 2 Concepts → you pick → 3 Script → 4 Board rounds → feedback, approve shots …
+→ you say "final" → 5 start frames, shots.md, script.md → video model, or clips and VO at any round
+```
+
 ## Stacks
 
 | Stack | Status |
@@ -135,6 +156,13 @@ its own: Generate against a mock of Atlas Cloud, so it needs no key and spends n
 what is sent (the clean PNG, the prompt, the size setting, never the key), the saved results and
 their packing, the studio's results, switch, Download and notes, the copied message with no
 helper, progress and Cancel through the helper, and an Atlas Cloud error.
+
+`node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
+from a small fixture video and checks the timing, the prompt rules, the lock and what changed. It
+drives the studio (approve, a note at a moment, the animatic, the A/V script), makes a final clip
+and VO for every line against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
+what is sent per model and that no file holds the key, plays the clip in the animatic, and
+exports the final round. It needs ffmpeg.
 
 ## License
 

@@ -533,10 +533,10 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash();
 }
 
-// A note box, the copy box, the Final panel or a Generate under way holds the tab on this round until
-// it ends: moving would cancel the Generate.
+// A note box, the copy box, the Final panel or a Generate under way, or a storyboard clip or VO, holds
+// the tab on this round until it ends: moving would cancel it.
 function holdsRound() {
-  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating);
+  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy());
 }
 
 function followPendingRound() {
@@ -812,6 +812,7 @@ function renderResults() {
     button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result ? null : result); });
     return button;
   }));
+  document.dispatchEvent(new CustomEvent('studio:results'));
 }
 
 // The PNG of the result on the canvas, as it came back from the image model.
@@ -968,11 +969,20 @@ function pinNumber(pin) {
   return index < 0 ? notes.pins.length + 1 : index + 1;
 }
 
+// A moment in a video as 01:05.5, for a note pinned to it: the viewer writes these notes too, before
+// board.js runs.
+function videoTime(seconds) {
+  const tenths = Math.round(seconds * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = (tenths - minutes * 600) / 10;
+  return String(minutes).padStart(2, '0') + ':' + String(Math.floor(rest)).padStart(2, '0') + (tenths % 10 ? '.' + (tenths % 10) : '');
+}
+
 function where(pin) {
   const { name, screen } = splitLabel(pin.label);
   const shot = BOARD?.shots[pin.label];
   const place = shot ? 'Shot ' + shot.n + ' ' + (shot.beat || screen) : screen === 'Default' ? '' : screen;
-  return [name, place, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : '', pin.at === undefined ? '' : 'at ' + boardTime(pin.at)].filter(Boolean).join(' · ');
+  return [name, place, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : '', pin.at === undefined ? '' : 'at ' + videoTime(pin.at)].filter(Boolean).join(' · ');
 }
 
 function describeTarget(target) {
@@ -1583,7 +1593,7 @@ function noteLines(picked) {
     }
     lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + (pin.result ? ', on the generated image ' + pin.result : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
-    if (pin.at !== undefined) lines.push('  At: ' + boardTime(pin.at) + ' into the video.');
+    if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));

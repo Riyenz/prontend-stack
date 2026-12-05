@@ -6,6 +6,7 @@ import { findChangedAreas, parentRound, saveAreas } from '../../design-loop/scri
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
+import { readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 
 // Checks a built storyboard round before the user sees it. The boards, frames and prompts keep the
@@ -66,7 +67,9 @@ if (from) {
 // The studio.
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
-const studioRequests = await blockNetwork(context, [fileUrl])
+// The round file, and the clips and VO it plays from beside it: they are too big to pack in.
+const media = Object.values(readBuiltBoard(htmlFile)?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src].filter(Boolean))
+const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href)])
 const page = await context.newPage()
 page.on('console', (message) => {
   if (message.type() === 'error' || message.type() === 'warning') problems.push(`studio: console.${message.type()}: ${message.text().slice(0, 300)}`)

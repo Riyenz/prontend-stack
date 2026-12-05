@@ -77,7 +77,7 @@ function shotSection(shot, name) {
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
-  if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})`)
+  if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, clip ${shot.voice.src}` : ''}`)
   if (shot.super) lines.push(`- Super, set in the edit: ${shot.super}`)
   if (shot.sfx) lines.push(`- SFX / music: ${shot.sfx}`)
   if (shot.transition) lines.push(`- Out: ${shot.transition}`)
@@ -88,8 +88,15 @@ function shotSection(shot, name) {
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')
   if (shot.prompts.end) lines.push('### End frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.end, '')
   if (shot.prompts.motion) {
-    const settings = [`${model.name} (${model.id})`, shot.clip > shot.duration ? `${shot.clip} s clip, trimmed to ${seconds(shot.duration)}` : `${shot.clip} s clip`, model.audio ? `sound on (${model.audio})` : 'no sound', shot.prompts.end ? `end frame in ${model.end}` : 'no end frame']
-    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings.join(' · ')}`, '', shot.prompts.motion, '')
+    // The same motion prompt goes to the draft model and the final one, each with its own settings.
+    const settings = pass => {
+      const each = findVideoModel(shot.models[pass])
+      const clip = shot.clipSeconds[pass]
+      return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.audio && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
+    }
+    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings('draft')}`, `> ${settings('final')}`, '', shot.prompts.motion, '')
+    const made = shot.clips.filter(clip => !clip.stale)
+    if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (${clip.pass}, ${clip.name})`).join(', ')}`, '')
   }
   if (shot.prompts.negative) lines.push(`Negative prompt (${model.negative}): ${shot.prompts.negative}`, '')
   return lines.join('\n')

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
-import { clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, VIDEO_MODELS } from './video-models.mjs'
+import { clipSeconds, DEFAULT_VOICE, findVideoModel, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
 // one panel, and one generated clip later. A shot's frame is <variant>--<id>.svg or .scene.json next
@@ -17,7 +17,9 @@ export const BOARD_SUFFIX = '.board.json'
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 // Fields a shot may have. Text fields are plain sentences; the rest say what they hold.
-const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'super', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
+// say is the VO as the voice reads it, when that differs from the written line: numbers and names
+// spelled out as spoken. The script, captions and the timing keep vo.
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
 const OTHER_FIELDS = ['id', 'duration', 'realUI', 'still', 'model', 'approved', 'continues']
 
 // Camera moves, by kind, with the words that name them. One move per shot. The studio draws the kind
@@ -83,7 +85,9 @@ export function timecode(seconds) {
 export const seconds = value => `${Math.round(value * 10) / 10} s`
 
 // What brief.md says that a board needs: the frame size from the Output line, the target Length in
-// seconds, the default video Model, the Look paragraph, and each Subject's fixed description.
+// seconds, the Draft model and Final model, the Look paragraph, each Subject's fixed description, and
+// for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
+// line, a word the voice reads as written after the colon.
 export function readBrief(videoDir) {
   const file = join(videoDir, 'brief.md')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
@@ -92,11 +96,15 @@ export function readBrief(videoDir) {
   const length = lengthText ? Number(/(\d+(?:\.\d+)?)/.exec(lengthText)?.[1]) || null : null
   const subjects = []
   for (const [, label, description] of text.matchAll(/^[\s>*_-]*subject\s+([\w][\w-]*)[*_]*\s*:[*_]*\s*(.+)$/gim)) subjects.push({ label, description: flat(description) })
+  const say = [...text.matchAll(/^[\s>*_-]*say\s+(.+?)[*_]*\s*:[*_]*\s*(.+)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() }))
   return {
     exists: Boolean(text),
     output: readOutputSizes(videoDir)[0] ?? null,
     length,
-    model: field('model')?.split(/\s/)[0] ?? null,
+    draft: field('draft model')?.split(/\s/)[0].replace(/`/g, '') ?? null,
+    final: field('final model')?.split(/\s/)[0].replace(/`/g, '') ?? null,
+    voice: { direction: paragraph(text, 'voice'), name: field('voice name')?.split(/\s/)[0] ?? null },
+    say,
     type: field('type'),
     look: paragraph(text, 'look'),
     subjects,
@@ -170,12 +178,15 @@ export function readBoard(file) {
 
 // Each shot's place on the timeline and how its voiceover fits: in and out in seconds, words, the
 // seconds the words take at PACE, and over, the seconds they run past the shot (0 when they fit).
-export function timeShots(shots) {
+// measured holds, by shot id, the length in seconds of a VO clip made from the line as it is now: it
+// replaces the estimate at PACE.
+export function timeShots(shots, measured = {}) {
   let at = 0
   return shots.map((shot) => {
     const words = countWords(shot.vo)
-    const voSeconds = Math.round(words / PACE * 10) / 10
-    const timed = { ...shot, in: at, out: at + shot.duration, words, voSeconds, over: Math.max(0, Math.round((voSeconds - shot.duration) * 10) / 10) }
+    const heard = shot.vo && Number.isFinite(measured[shot.id]) ? measured[shot.id] : null
+    const voSeconds = heard ?? Math.round(words / PACE * 10) / 10
+    const timed = { ...shot, in: at, out: at + shot.duration, words, voSeconds, measured: heard !== null, over: Math.max(0, Math.round((voSeconds - shot.duration) * 10) / 10) }
     at += shot.duration
     return timed
   })
@@ -185,7 +196,15 @@ export function timeShots(shots) {
 export function voMeter(shot) {
   if (!shot.words) return ''
   const fit = shot.over > 0 ? ` · ${seconds(shot.over)} over` : ' · fits'
-  return `${shot.words} ${shot.words === 1 ? 'word' : 'words'} · ${seconds(shot.voSeconds)} · shot is ${seconds(shot.duration)}${fit}`
+  return `${shot.words} ${shot.words === 1 ? 'word' : 'words'} · ${shot.measured ? 'read in ' : ''}${seconds(shot.voSeconds)} · shot is ${seconds(shot.duration)}${fit}`
+}
+
+// The VO as the voice reads it: the shot's say, else its vo with each word the brief's Say lines name
+// replaced by how it is said.
+export function spokenLine(shot, brief) {
+  if (shot.say) return shot.say
+  if (!shot.vo) return ''
+  return brief.say.reduce((line, { word, spoken }) => line.replace(new RegExp(`(?<![\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), spoken), shot.vo)
 }
 
 // The subjects a text names, by their labels from the brief, so each prompt carries their fixed features.
@@ -236,7 +255,9 @@ const DURATION = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b|\b\d+-second\b/i
 
 // What breaks the rules in one timed shot, as { problems, warnings }. stage is "concepts" or "round";
 // drawn says the shot has a frame of its own; regions are its frame's regions, by id.
-export function checkShot(shot, { stage, drawn, regions = [], brief, model }) {
+// models are the shot's draft and final models; the motion prompt is the same for both.
+export function checkShot(shot, { stage, drawn, regions = [], brief, models = [] }) {
+  const model = models[models.length - 1]
   const problems = []
   const warnings = []
   const regionIds = new Set(regions.map(region => region.id))
@@ -259,12 +280,12 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, model }) {
   if (shot.realUI && !regionIds.has('screen')) problems.push(`realUI is set, but the frame has no #screen region for ${shot.realUI} to fill`)
   if (shot.super && !regionIds.has('super')) problems.push('the shot has a super, but its frame has no #super region: draw the clear band where the text goes')
   if (shot.still === 'frame' && !shot.realUI) warnings.push('prompt: still is "frame", so the grey frame itself would be the start image. That suits only a real screenshot; use "generate"')
-  if (model) {
-    const clip = clipSeconds(model, shot.duration)
-    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s; split it, or pick another model`)
-    if (shot.end && !model.end) problems.push(`${model.name} takes no end frame; drop end, or pick a model that takes one`)
-    if (shot.negative && !model.negative) warnings.push(`prompt: ${model.name} has no negative prompt, so negative is not sent. Say what you want instead`)
-    if (shot.audio && !model.audio) warnings.push(`prompt: ${model.name} makes no sound, so audio is not sent`)
+  for (const each of new Set(models.filter(Boolean))) {
+    const clip = clipSeconds(each, shot.duration)
+    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, longer than ${each.name}'s longest clip of ${Math.max(...each.durations)} s; split it, or pick another model`)
+    if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
+    if (shot.negative && !each.negative) warnings.push(`prompt: ${each.name} has no negative prompt, so negative is not sent. Say what you want instead`)
+    if (shot.audio && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so audio is not sent`)
   }
   const prompts = { start: shot.start, end: shot.end, motion: shot.motion, audio: shot.audio }
   for (const [name, text] of Object.entries(prompts)) {
@@ -284,22 +305,28 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, model }) {
     if (countWords(shot.motion) > 60) warnings.push(`prompt: the motion prompt has ${countWords(shot.motion)} words. It says only what moves; the start image shows the rest`)
   }
   const motion = motionPrompt(shot, model)
-  if (model?.promptMax && motion && motion.length > model.promptMax) problems.push(`the motion prompt has ${motion.length} characters; ${model.name} takes ${model.promptMax}`)
+  for (const each of new Set(models.filter(Boolean))) {
+    if (each.promptMax && motion && motion.length > each.promptMax) problems.push(`the motion prompt has ${motion.length} characters; ${each.name} takes ${each.promptMax}`)
+  }
   for (const subject of brief.subjects) {
     if (shot.motion && mentions(shot.motion, subject.label) && shot.start && !mentions(shot.start, subject.label) && shot.still === 'generate') warnings.push(`prompt: the motion prompt names ${subject.label}, but the start prompt does not, so the start frame may not show them`)
   }
   return { problems, warnings }
 }
 
-// The model a shot targets: its own, else the brief's, else the default.
-export function modelFor(shot, brief) {
-  return findVideoModel(shot.model ?? brief.model ?? DEFAULT_VIDEO_MODEL)
+// The models a shot's clips come from, by pass: the brief's Draft model, and the shot's own model,
+// else the brief's Final model. Each falls back to the pass's default.
+export function passModels(shot, brief) {
+  return Object.fromEntries(PASSES.map(pass => [pass, findVideoModel((pass === 'final' && shot.model) || brief[pass] || PASS_MODELS[pass]) ?? findVideoModel(PASS_MODELS[pass])]))
 }
 
 export function checkModelIds(shots, brief) {
   const problems = []
   const known = VIDEO_MODELS.map(model => model.id).join(', ')
-  if (brief.model && !findVideoModel(brief.model)) problems.push(`brief.md: Model "${brief.model}" is not one the storyboard knows: ${known}`)
+  for (const pass of PASSES) {
+    if (brief[pass] && !findVideoModel(brief[pass])) problems.push(`brief.md: ${pass === 'draft' ? 'Draft' : 'Final'} model "${brief[pass]}" is not one the storyboard knows: ${known}`)
+  }
+  if (brief.voice.name && !VOICE_NAMES.includes(brief.voice.name)) problems.push(`brief.md: Voice name "${brief.voice.name}" is not a Gemini voice: ${VOICE_NAMES.join(', ')} (default ${DEFAULT_VOICE})`)
   for (const shot of shots) {
     if (shot.model && !findVideoModel(shot.model)) problems.push(`shot ${shot.id}: model "${shot.model}" is not one the storyboard knows: ${known}`)
   }
@@ -322,8 +349,9 @@ export function shotChanges(before, after, frameChanged) {
   return lines
 }
 
-// The fields of a shot as the lock compares them: everything but approved.
+// The fields of a shot as the lock compares them: what its board says, but approved. The timing that
+// timeShots adds is left out: a VO clip's measured length is no change to the shot.
 export function lockedFields(shot) {
-  const { approved: _approved, in: _in, out: _out, ...rest } = shot
+  const { approved: _approved, in: _in, out: _out, words: _words, voSeconds: _voSeconds, measured: _measured, over: _over, ...rest } = shot
   return JSON.stringify(rest)
 }

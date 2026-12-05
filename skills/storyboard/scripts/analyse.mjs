@@ -3,9 +3,10 @@ import { basename, dirname, join } from 'node:path'
 import { layout, place, rules, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, endPrompt, lockedFields, modelFor, motionPrompt, PACE, parseMove, readBoards, readBrief, seconds, shotChanges, startPrompt, timeShots, voMeter } from './board.mjs'
+import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, thumbnail, withScreenshot } from './frames.mjs'
-import { clipSeconds, DEFAULT_VIDEO_MODEL, videoModelChoices } from './video-models.mjs'
+import { clipsFor, readClips, readVoice, voiceFor } from './media.mjs'
+import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, videoModelChoices, VOICE_MODEL, voiceText } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -49,13 +50,20 @@ export async function analyseRound(roundDir, browser) {
     if (!labels.has(label)) problems.push(`${basename(frames.get(label).source)} belongs to no shot: name a frame <variant>--<shot id>, as a shot in <variant>.board.json`)
   }
 
+  // The clips and VO made so far, by shot id. A VO clip of the words the voice reads now gives the
+  // shot's VO its measured length in place of the estimate.
+  const clips = readClips(videoDir)
+  const voice = readVoice(videoDir)
+  const heard = shots => Object.fromEntries(shots.map(shot => [shot.id, voiceFor(shot.id, spokenLine(shot, brief), voice).voice?.seconds]).filter(([, value]) => Number.isFinite(value)))
+  if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so VO clips use "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
+
   const previous = previousRound(roundDir)
   const before = previous ? readBoards(previous) : []
   const shotsOut = {}
   const screens = []
   const boardsOut = []
   for (const board of boards) {
-    const timed = timeShots(board.shots)
+    const timed = timeShots(board.shots, heard(board.shots))
     const drawnCount = timed.filter(shot => frames.has(`${board.variant}--${shot.id}`)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
       for (const shot of timed.filter(shot => !frames.has(`${board.variant}--${shot.id}`))) problems.push(`${board.variant}: shot ${shot.id} has no frame, while other shots have one. Draw ${board.variant}--${shot.id}.svg`)
@@ -69,7 +77,8 @@ export async function analyseRound(roundDir, browser) {
       const say = line => problems.push(`${label}: ${line}`)
       const frame = frames.get(label)
       const drawn = Boolean(frame)
-      const model = modelFor(shot, brief)
+      const models = passModels(shot, brief)
+      const model = models.final
       let svg = cardSvg(shot, size)
       let regions = []
       let band = null
@@ -96,7 +105,7 @@ export async function analyseRound(roundDir, browser) {
         if (!url) say(`realUI names ${shot.realUI}, which is not a PNG, JPEG or WebP file in the video folder`)
         else if (frame?.file && regions.some(region => region.id === 'screen')) svg = await withScreenshot(browser, svg, size, url) ?? svg
       }
-      const checked = checkShot(shot, { stage, drawn, regions, brief, model })
+      const checked = checkShot(shot, { stage, drawn, regions, brief, models: [models.draft, models.final] })
       for (const line of checked.problems) say(line)
       for (const line of checked.warnings) warnings.push(`${line}  (${label})`)
       const oldShot = oldTimed?.get(shot.id)
@@ -120,9 +129,14 @@ export async function analyseRound(roundDir, browser) {
         drawn,
         meter: voMeter(shot),
         moveKind: shot.move ? parseMove(shot.move).kind : null,
-        model: model?.id ?? DEFAULT_VIDEO_MODEL,
-        clip: model ? clipSeconds(model, shot.duration) : null,
+        model: model.id,
+        models: { draft: models.draft.id, final: model.id },
+        clip: clipSeconds(model, shot.duration),
+        clipSeconds: Object.fromEntries(PASSES.map(pass => [pass, clipSeconds(models[pass], shot.duration)])),
         prompts,
+        spoken: spokenLine(shot, brief),
+        ...voiceFor(shot.id, spokenLine(shot, brief), voice),
+        clips: stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips),
         changes: oldTimed ? shotChanges(oldShot, shot, frameChanged) : [],
         regions,
         superBox: percentBox(regions.find(region => region.id === 'super')?.box, size),
@@ -149,8 +163,9 @@ export async function analyseRound(roundDir, browser) {
       pace: PACE,
       look: Boolean(brief.look),
       size: shape(size),
-      defaultModel: brief.model ?? DEFAULT_VIDEO_MODEL,
+      passes: Object.fromEntries(PASSES.map(pass => [pass, brief[pass] ?? PASS_MODELS[pass]])),
       models: videoModelChoices(),
+      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, lead: voiceText(brief.voice.direction, '').length },
       from: previous ? basename(previous) : null,
       boards: boardsOut,
       shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),

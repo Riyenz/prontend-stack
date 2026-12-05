@@ -1,0 +1,230 @@
+// The storyboard skill: the timing and prompt rules in board.mjs, building and checking the fixture's
+// concepts, script and board rounds, the lock on an approved shot, the studio (timeline, approve,
+// a note at a moment, the animatic), clips and VO made against a mock of Atlas Cloud, so no key is
+// needed and nothing is spent, and the export.
+// Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { cameraClause, checkShot, movesIn, passModels, readBrief, spokenLine, timeShots, voMeter } from '../../skills/storyboard/scripts/board.mjs'
+import { reportedCost } from '../../skills/blockout/scripts/atlas.mjs'
+import { clipRate, clipSeconds, findVideoModel, videoRequest, voiceText } from '../../skills/storyboard/scripts/video-models.mjs'
+import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const scripts = resolve(here, '../../skills/storyboard/scripts')
+const shotsDir = process.argv[2] ? resolve(process.argv[2]) : null
+if (shotsDir) mkdirSync(shotsDir, { recursive: true })
+const repo = mkdtempSync(join(tmpdir(), 'storyboard-test-'))
+const videoDir = join(repo, '.storyboard/video')
+cpSync(join(here, 'video'), videoDir, { recursive: true })
+const exec = promisify(execFile)
+// Async, so a mock in this process can answer the script.
+async function run(script, args, env = {}) {
+  try {
+    const { stdout, stderr } = await exec(process.execPath, [join(scripts, script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...env }, encoding: 'utf8', maxBuffer: 1 << 24 })
+    return { code: 0, out: stdout + stderr }
+  }
+  catch (error) {
+    return { code: error.code, out: `${error.stdout}${error.stderr}` }
+  }
+}
+const ok = text => console.log(`ok  ${text}`)
+const boardOf = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
+
+// ---- board.mjs: timing, the spoken line, the camera clause, the rules a shot keeps.
+const brief = readBrief(videoDir)
+assert.equal(brief.length, 12)
+assert.equal(brief.draft, 'kwaivgi/kling-v3.0-pro/image-to-video')
+assert.match(brief.voice.direction, /^Say this warmly/)
+const [estimated] = timeShots([{ id: 'a', vo: 'Sixteen words that run on and on past the end of a five second shot today.', duration: 5 }])
+assert.equal(voMeter(estimated), '16 words · 6.4 s · shot is 5 s · 1.4 s over')
+const [heard] = timeShots([{ id: 'a', vo: 'One tap and she is in.', duration: 3 }], { a: 1.9 })
+assert.equal(voMeter(heard), '6 words · read in 1.9 s · shot is 3 s · fits')
+assert.equal(spokenLine({ vo: 'Try ClockTap free.' }, brief), 'Try Clock Tap free.')
+assert.equal(spokenLine({ vo: 'Try ClockTap free.', say: 'Try it free.' }, brief), 'Try it free.')
+assert.deepEqual(movesIn(cameraClause('The camera pushes in slowly as Ana pans her phone left.')), ['push-in'])
+const shot = { id: 'x', duration: 3, action: 'Ana taps.', move: 'push-in, slow', still: 'generate', start: 'A cafe counter in 16:9', motion: 'The camera pushes in and pans left as Ana taps for 3 seconds.', super: 'One tap' }
+const checked = checkShot({ ...timeShots([shot])[0] }, { stage: 'round', drawn: true, regions: [{ id: 'super' }], brief, models: Object.values(passModels(shot, brief)) })
+assert.ok(checked.problems.some(line => /start prompt says "16:9"/.test(line)), checked.problems.join('\n'))
+assert.ok(checked.problems.some(line => /motion prompt names 2 camera moves/.test(line)), checked.problems.join('\n'))
+assert.ok(checked.problems.some(line => /motion prompt says "3 seconds"/.test(line)), checked.problems.join('\n'))
+ok('board.mjs: VO estimate and measured length, the spoken line, one camera move, no sizes or durations in prompts')
+
+// ---- Passes and models: Kling for drafts (the brief's here), Seedance for finals, each in its own fields.
+const passes = passModels({}, brief)
+assert.equal(passes.draft.id, 'kwaivgi/kling-v3.0-pro/image-to-video')
+assert.equal(passes.final.id, 'bytedance/seedance-2.0/image-to-video')
+assert.equal(passModels({}, { ...brief, draft: null }).draft.id, 'kwaivgi/kling-v3.0-std/image-to-video')
+assert.equal(passModels({ model: 'google/veo3.1/image-to-video' }, brief).final.name, 'Veo 3.1')
+assert.equal(clipSeconds(passes.final, 3), 4, 'Seedance makes 4 s at least')
+assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 7), 8)
+assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 9), null)
+const kling = videoRequest(passes.draft, { prompt: 'p', image: 'i', seconds: 3, sound: true, endImage: 'e', negative: 'n', lastFrame: true })
+assert.deepEqual(kling, { model: passes.draft.id, image: 'i', prompt: 'p', duration: 3, sound: true, end_image: 'e' })
+const seedance = videoRequest(passes.final, { prompt: 'p', image: 'i', seconds: 4, sound: false, endImage: 'e', lastFrame: true })
+assert.deepEqual(seedance, { model: passes.final.id, image: 'i', prompt: 'p', duration: 4, generate_audio: false, last_image: 'e', return_last_frame: true, resolution: '1080p', ratio: 'adaptive' })
+assert.equal(voiceText('Say it warmly.', 'Hi.'), 'Say it warmly. Say only the words after the colon, nothing else: Hi.')
+assert.equal(voiceText('Say it warmly. Say only the words after the colon, nothing else:', 'Hi.'), 'Say it warmly. Say only the words after the colon, nothing else: Hi.')
+// Kling with sound on bills 1.5 times its listed rate: a real 3 s draft came to $0.3213.
+assert.equal(Math.round(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), true) * 3 * 10000) / 10000, 0.3213)
+assert.equal(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), false), 0.0714)
+assert.equal(clipRate(findVideoModel('bytedance/seedance-2.0/image-to-video'), true), 0.09)
+assert.equal(reportedCost({ cost: '0.3213' }), 0.3213, 'Atlas sends the cost as text')
+assert.equal(reportedCost({ cost: null }), undefined)
+ok('passes: draft on the brief\'s Kling, final on Seedance 2.0 or the shot\'s model; each request in the model\'s own fields; Kling\'s price with sound; the voice direction ends at the colon')
+
+// ---- Build and check the fixture rounds.
+for (const round of ['concepts', 'round-1', 'round-2']) {
+  const built = await run('round.mjs', [`.storyboard/video/${round}`])
+  assert.equal(built.code, 0, built.out)
+}
+assert.equal(boardOf('concepts').stage, 'concepts')
+assert.equal(boardOf('round-1').stage, 'script')
+const verified1 = await run('verify.mjs', ['.storyboard/video/round-1.html'])
+assert.equal(verified1.code, 0, verified1.out)
+assert.match(verified1.out, /timing: the VO runs past the shot: 17 words · 6\.8 s · shot is 3 s · 3\.8 s over/)
+const verified2 = await run('verify.mjs', ['.storyboard/video/round-2.html'])
+assert.equal(verified2.code, 0, verified2.out)
+assert.match(verified2.out, /shots: 4 {2}runtime: A-tour 12 s {2}stage: board {2}pins: \d+ {2}problems: 0/)
+assert.match(verified2.out, /changes since round-1: /)
+assert.ok(existsSync(join(videoDir, 'round-2-shots/A-tour--tap-in.clean.png')))
+const board2 = boardOf('round-2')
+assert.equal(board2.shots['A-tour--live'].still, 'frame', 'a real screen with no start prompt is its own start image')
+assert.equal(board2.shots['A-tour--tap-in'].still, 'generate', 'a start prompt asks for a drawn still')
+assert.equal(board2.shots['A-tour--end'].spoken, 'Try Clock Tap free.')
+ok('rounds: concepts, a script round that flags the overrun, a board round that verifies with its changes since round-1')
+
+// ---- An approved shot is locked: a later round that changes it fails verify.
+cpSync(join(videoDir, 'round-2'), join(videoDir, 'round-3'), { recursive: true, filter: source => !source.endsWith('changes.json') })
+const board3File = join(videoDir, 'round-3/A-tour.board.json')
+writeFileSync(board3File, readFileSync(board3File, 'utf8').replace('"id": "hook",', '"id": "hook", "approved": true,'))
+assert.equal((await run('round.mjs', ['.storyboard/video/round-3'])).code, 0)
+assert.equal((await run('verify.mjs', ['.storyboard/video/round-3.html'])).code, 0)
+cpSync(join(videoDir, 'round-3'), join(videoDir, 'round-4'), { recursive: true, filter: source => !source.endsWith('changes.json') })
+const board4File = join(videoDir, 'round-4/A-tour.board.json')
+writeFileSync(board4File, readFileSync(board4File, 'utf8').replace('Seven a.m. The cafe opens.', 'Seven a.m. Doors open.'))
+assert.equal((await run('round.mjs', ['.storyboard/video/round-4'])).code, 0)
+const locked = await run('verify.mjs', ['.storyboard/video/round-4.html'])
+assert.equal(locked.code, 1)
+assert.match(locked.out, /A-tour--hook: is approved and locked, but changed since round-3: VO/)
+ok('lock: an approved shot copies forward; a change to it fails verify and names the field')
+
+// ---- The studio: the timeline, approve, a note at a moment, the animatic, the script view.
+const browser = await launchChromium()
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
+const errors = []
+page.on('pageerror', error => errors.push(error.message))
+page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
+await page.waitForSelector('body[data-ready="true"]')
+assert.equal(await page.locator('.board-block').count(), 4)
+assert.equal(await page.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved'), 'locked')
+await page.click('.board-block[data-shot="A-tour--tap-in"]')
+await page.keyboard.press('a')
+assert.equal(await page.locator('.board-block[data-shot="A-tour--tap-in"]').getAttribute('data-approved'), 'asked')
+assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
+await page.click('.board-block[data-shot="A-tour--live"]')
+await page.keyboard.press('n')
+await page.fill('#note-text', 'Hold the board a beat longer.')
+await page.keyboard.press('Enter')
+assert.equal(await page.locator('.board-moment').count(), 1)
+const pins = await page.evaluate(() => notes.pins.map(pin => ({ label: pin.label, approve: Boolean(pin.approve), at: pin.at ?? null })))
+assert.deepEqual(pins.map(pin => pin.label), ['A-tour--tap-in', 'A-tour--live'])
+assert.ok(pins[0].approve && pins[1].at >= 6 && pins[1].at < 10, JSON.stringify(pins))
+const message = await page.evaluate(() => noteLines({ pins: notes.pins, general: '' }).join('\n'))
+assert.match(message, /### Shot 2, id tap-in/)
+assert.match(message, /At: 00:0\d(\.\d)? into the video/)
+await page.click('.board-block[data-shot="A-tour--hook"]')
+await page.keyboard.press('Space')
+await page.waitForTimeout(800)
+assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
+assert.match(await page.locator('.board-slate').textContent(), /^SH 01 · 00:0\d.* · FRAME$/)
+await page.keyboard.press('Escape')
+await page.keyboard.press('v')
+assert.equal(await page.locator('.board-av tbody tr').count(), 4)
+await page.keyboard.press('v')
+ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames, the A/V script')
+
+// ---- Clips and VO, against the mock: no key is sent anywhere but the API, and nothing is spent.
+const media = join(repo, 'media')
+mkdirSync(media)
+await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24', '-t', '4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(media, 'clip.mp4')])
+await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000', '-filter_complex', '[0]atrim=0:0.3[a];[1]atrim=0:1.5[b];[0]atrim=0:0.4[c];[a][b][c]concat=n=3:v=0:a=1', join(media, 'line.wav')])
+const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: readFileSync(join(media, 'line.wav')), lastFrame: readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png')) })
+const env = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
+const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'draft'])
+assert.equal(noKey.code, 1)
+assert.match(noKey.out, /No Atlas Cloud API key/)
+const noStill = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--tap-in', '--pass', 'draft'], env)
+assert.match(noStill.out, /has no still yet. Make one with Generate still/)
+const final = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'final', '--json'], env)
+assert.equal(final.code, 0, final.out)
+const generateVideo = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body))
+assert.equal(generateVideo.length, 1)
+assert.equal(generateVideo[0].model, 'bytedance/seedance-2.0/image-to-video')
+assert.equal(generateVideo[0].duration, 4)
+assert.equal(generateVideo[0].return_last_frame, true)
+assert.equal(generateVideo[0].prompt, board2.shots['A-tour--live'].prompts.motion)
+const voice = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
+assert.equal(voice.code, 0, voice.out)
+const audio = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body))
+assert.equal(audio.length, 4, 'every line with no clip yet')
+assert.ok(audio.every(body => body.model === 'google/gemini-2.5-pro-tts' && body.voice === 'Leda'))
+assert.ok(audio.some(body => body.text === `${brief.voice.direction} Say only the words after the colon, nothing else: Try Clock Tap free.`), JSON.stringify(audio))
+const again = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
+assert.match(again.out, /already has a clip of its words/)
+const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-final-1.json'), 'utf8'))
+assert.equal(record.estimate, 0.36)
+assert.equal(record.start.kind, 'frame')
+assert.ok(existsSync(join(videoDir, 'clips', record.lastFrame)))
+for (const dir of ['clips', 'voice']) {
+  for (const file of readdirSync(join(videoDir, dir)).filter(name => name.endsWith('.json'))) assert.ok(!readFileSync(join(videoDir, dir, file), 'utf8').includes(MOCK_KEY), `${file} holds no key`)
+}
+assert.ok(mock.requests.filter(request => request.path.startsWith('/outputs/')).every(request => !request.headers.authorization), 'downloads go without the key')
+const board3 = boardOf('round-3')
+assert.equal(board3.shots['A-tour--live'].clips[0].pass, 'final')
+assert.ok(board3.shots['A-tour--end'].voice.seconds > 1.4 && board3.shots['A-tour--end'].voice.seconds < 1.8)
+assert.match(board3.shots['A-tour--end'].meter, /read in 1\.\d s/)
+const verified3 = await run('verify.mjs', ['.storyboard/video/round-3.html'])
+assert.equal(verified3.code, 0, verified3.out)
+ok('clips and VO: the final clip on Seedance from the real screen with its last frame, VO for every line with the brief\'s voice and the spoken URL, measured lengths in the timing, no key in any file, and verify lets the studio load them')
+
+// The rebuilt round plays the clip in the animatic and marks its pass. The tab is on the same URL,
+// so it leaves first to load the file again.
+await page.goto('about:blank')
+await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
+await page.waitForSelector('body[data-ready="true"]')
+assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
+await page.click('.board-block[data-shot="A-tour--live"]')
+assert.match(await page.locator('.board-clip-row').first().textContent(), /Final.*Seedance 2\.0 · 4 s · ≈ \$0\.36.*in the animatic/)
+await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
+await page.keyboard.press('Space')
+await page.waitForTimeout(800)
+const playingClip = await page.evaluate(() => ({ hidden: document.querySelector('.board-clip').hidden, src: document.querySelector('.board-clip').getAttribute('src'), slate: document.querySelector('.board-slate').textContent }))
+assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-final-1.mp4'])
+assert.match(playingClip.slate, /FINAL · Seedance 2\.0$/)
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
+await page.keyboard.press('Escape')
+assert.equal(await page.evaluate(() => document.querySelector('.board-clip').hidden), true)
+ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and FINAL on the slate')
+
+// ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
+const exported = await run('export.mjs', ['.storyboard/video/round-3'])
+assert.equal(exported.code, 0, exported.out)
+const finalDir = join(videoDir, 'final')
+assert.deepEqual(readdirSync(finalDir).sort(), ['01-hook.board.png', '01-hook.start.png', '02-tap-in.board.png', '02-tap-in.start.png', '03-live.board.png', '03-live.start.png', '04-end.board.png', '04-end.start.png', 'script.md', 'shots.md'])
+const shotsMd = readFileSync(join(finalDir, 'shots.md'), 'utf8')
+assert.match(shotsMd, /> Set in your image tool: 16:9, 1920 x 1080/)
+assert.ok(!/\b16:9\b/.test(shotsMd.split('> Set in your image tool')[0].split('## 1.')[1] ?? ''), 'no ratio in the prompt text')
+ok('export: start and board PNGs per shot, shots.md with each tool\'s settings outside the prompts, script.md')
+
+await browser.close()
+await mock.close()
+assert.deepEqual(errors, [], 'no page errors')
+console.log('all checks passed')
