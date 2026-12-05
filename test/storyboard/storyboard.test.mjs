@@ -239,8 +239,17 @@ await page.waitForFunction(() => document.querySelector('.board-av-row[data-play
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'script', 'the script stays up while the board plays')
 await page.keyboard.press('Space')
 assert.equal(await page.locator('.board-av-row[data-playing="true"]').count(), 0)
+assert.equal(await hookRow.locator('.board-av-thumb').getAttribute('src'), await page.evaluate(() => BOARD.shots['A-tour--hook'].thumb), 'the script shows the frame the timeline shows')
+// The view switch keeps its words in a narrow window; the bar drops its key hints and stays one row at 900 px.
+for (const width of [900, 600]) {
+  await page.setViewportSize({ width, height: 1000 })
+  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.innerText.trim())), ['Board', 'Script'], `the view switch at ${width} px`)
+}
+await page.setViewportSize({ width: 900, height: 1000 })
+assert.ok(await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height < 60), 'the top bar is one row at 900 px')
+await page.setViewportSize({ width: 1600, height: 1000 })
 await page.keyboard.press('v')
-ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, the Picture step\'s old picture, a shot\'s camera move, the script in plain words with the playing row marked')
+ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, the Picture step\'s old picture, a shot\'s camera move, the script in plain words with the playing row marked, the view switch\'s words in a narrow window')
 
 // ---- Clips and VO, against the mock: no key is sent anywhere but the API, and nothing is spent.
 const media = join(repo, 'media')
