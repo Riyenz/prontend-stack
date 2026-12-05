@@ -168,6 +168,20 @@ let generateLine = null;
 let pickedModel = null;
 let activeModel = null;
 let typed = { text: '', at: 0 };
+// The Atlas Cloud key, as the helper last told it: null until a helper tells, and so with no helper;
+// else { key: 'none' }, { key: 'saved' or 'env', ending, balance } or { key: 'refused', ending }, as
+// inbox.mjs's atlasRoute answers. The key itself never comes back: ending is its last 4 characters.
+// atlasChanging is true while Change key holds the card open over a saved key, atlasConfirm while
+// Remove asks; atlasBusy is 'checking' or 'removing' while the helper works; atlasMessage is the line
+// under the key field.
+let atlasKey = null;
+let atlasChanging = false;
+let atlasConfirm = false;
+let atlasBusy = '';
+let atlasMessage = '';
+const atlasBox = document.getElementById('atlas');
+const atlasField = document.getElementById('atlas-key');
+const atlasEye = document.getElementById('atlas-eye');
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
@@ -776,6 +790,7 @@ function setupGenerate() {
   modelList.replaceChildren(...GENERATED.models.map(makeModelRow));
   renderModelPicker();
   renderGenerate();
+  renderAtlas();
 }
 
 // A row of the model list: a check on the model picked, its name with Default and Newest tags, its
@@ -1120,6 +1135,10 @@ async function generateImage() {
   if (!GENERATED || generating) return;
   const label = currentLabel();
   if (!label) return;
+  if (atlasCardShown()) {
+    focusAtlasCard();
+    return;
+  }
   const model = modelChoice(pickedModel);
   const count = imageCount();
   if (!inbox) {
@@ -1134,9 +1153,11 @@ async function generateImage() {
   const added = [];
   let failure = null;
   let reached = false;
+  let noKey = false;
   const onEvent = function onGenerateEvent(event) {
     if (event.type === 'status') generating.text = event.text;
     if (event.type === 'error') failure = event.text;
+    if (event.noKey) noKey = true;
     if (event.type !== 'result') return;
     results.unshift(event.result);
     added.push(event.result);
@@ -1165,7 +1186,12 @@ async function generateImage() {
   }
   clearInterval(generating.timer);
   generating = null;
-  if (failure === 'unreachable') {
+  if (noKey) {
+    renderGenerate();
+    setAtlasKey({ key: 'none' });
+    focusAtlasCard();
+  }
+  else if (failure === 'unreachable') {
     spentToken = token;
     inbox = null;
     renderSendButtons();
@@ -1180,6 +1206,178 @@ async function generateImage() {
     showToast(generateLine.error ? 'Generate: ' + generateLine.text : generateLine.text + ' It shows in the blockout\'s place; B switches back.');
   }
   followPendingRound();
+}
+
+// Connect Atlas Cloud, in a blockout round's Generate and a storyboard's Make tab. When a helper
+// appears, the studio asks it whether there is a key: with none, the card stands in for the Generate
+// row; with one, a quiet line above the model picker says so, with Change key and Remove. A key pasted
+// into the card goes to the helper alone, in a POST body, which checks it with Atlas Cloud and saves it
+// in the Keychain; then the field is emptied. With no helper the card says how to start one.
+
+function atlasConnected() {
+  return atlasKey?.key === 'saved' || atlasKey?.key === 'env';
+}
+
+function atlasCardShown() {
+  return Boolean(atlasKey) && (!atlasConnected() || atlasChanging);
+}
+
+function setAtlasKey(answer) {
+  atlasKey = answer;
+  atlasChanging = false;
+  atlasConfirm = false;
+  atlasMessage = '';
+  renderAtlas();
+}
+
+// A balance as Atlas Cloud gives it, in its currency: $22.83 for US dollars.
+function balanceText(balance) {
+  return balance.currency.toLowerCase() === 'usd' ? '$' + balance.amount.toFixed(2) : balance.amount.toFixed(2) + ' ' + balance.currency.toUpperCase();
+}
+
+function renderAtlas() {
+  if (!GENERATED) return;
+  const connected = atlasConnected();
+  const card = atlasCardShown();
+  atlasBox.hidden = !atlasKey;
+  document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
+  document.getElementById('atlas-card').hidden = !card;
+  document.getElementById('atlas-form').hidden = !inbox;
+  document.getElementById('atlas-offline').hidden = Boolean(inbox);
+  document.getElementById('atlas-cancel').hidden = !atlasChanging;
+  document.getElementById('atlas-save').disabled = Boolean(atlasBusy);
+  const refused = atlasKey?.key === 'refused' && !atlasChanging ? 'Atlas Cloud didn\'t accept the saved key …' + atlasKey.ending + '. Paste a new one.' : '';
+  const message = atlasBusy === 'checking' ? 'Checking the key…' : atlasMessage || refused;
+  const line = document.getElementById('atlas-message');
+  line.hidden = !message;
+  line.textContent = message;
+  line.dataset.state = atlasBusy === 'checking' ? 'checking' : 'problem';
+  atlasField.setAttribute('aria-invalid', String(Boolean(atlasMessage) && !atlasBusy));
+  document.getElementById('atlas-line').hidden = !connected || atlasChanging || atlasConfirm;
+  document.getElementById('atlas-confirm').hidden = !connected || !atlasConfirm;
+  if (!connected) return;
+  const fromEnv = atlasKey.key === 'env';
+  document.getElementById('atlas-status').textContent = 'Atlas Cloud connected' + (atlasKey.balance ? ' · balance ' + balanceText(atlasKey.balance) : '');
+  document.getElementById('atlas-line').title = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
+  document.getElementById('atlas-links').hidden = fromEnv;
+  document.getElementById('atlas-env').hidden = !fromEnv;
+  document.getElementById('atlas-remove').disabled = Boolean(atlasBusy);
+  document.getElementById('atlas-confirm-text').textContent = 'Remove the key …' + atlasKey.ending + ' from your Keychain? Generate stops until you connect again.';
+  document.getElementById('atlas-confirm-remove').disabled = Boolean(atlasBusy);
+}
+
+// Key I, or a Generate that found no key: the card, with focus in its field when a helper can save.
+function focusAtlasCard() {
+  if (document.body.dataset.imagePanel !== 'shown') setImagePanel(true, true);
+  if (inbox) atlasField.focus();
+  showToast(inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
+}
+
+// A POST to the helper with a JSON body; its JSON answer, or null when no helper answers, which also
+// lets the helper go, as Generate does. A key goes in the body, never in the URL.
+async function askHelper(path, body) {
+  if (!inbox) return null;
+  const { port, token } = inbox;
+  let response;
+  try {
+    response = await fetch('http://127.0.0.1:' + port + path + '?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body ?? {}) });
+  }
+  catch {
+    if (inbox?.token === token) {
+      spentToken = token;
+      inbox = null;
+      renderSendButtons();
+      renderGenerate();
+    }
+    return null;
+  }
+  const text = await response.text().catch(function noText() { return ''; });
+  try { return JSON.parse(text); }
+  catch { return { error: 'The helper answered ' + response.status + ' ' + text }; }
+}
+
+async function checkAtlas() {
+  const answer = await askHelper('/atlas/status');
+  if (answer?.key) setAtlasKey(answer);
+  else renderAtlas();
+}
+
+// The page lets go of a typed key: the field is emptied and hidden again.
+function forgetTypedKey() {
+  atlasField.value = '';
+  setKeyShown(false);
+}
+
+function setKeyShown(shown) {
+  atlasField.type = shown ? 'text' : 'password';
+  atlasEye.setAttribute('aria-pressed', String(shown));
+  atlasEye.setAttribute('aria-label', shown ? 'Hide the key' : 'Show the key');
+  atlasEye.title = shown ? 'Hide the key' : 'Show the key';
+}
+
+// Save key or Enter: the helper checks the key with Atlas Cloud and saves it in the Keychain. A key
+// Atlas Cloud refuses stays in the field to fix, and nothing is saved.
+async function saveAtlasKey() {
+  if (atlasBusy || !inbox) return;
+  if (!atlasField.value.trim()) {
+    atlasMessage = 'Paste your Atlas Cloud API key first.';
+    renderAtlas();
+    atlasField.focus();
+    return;
+  }
+  atlasBusy = 'checking';
+  atlasMessage = '';
+  renderAtlas();
+  const answer = await askHelper('/atlas/key', { key: atlasField.value });
+  atlasBusy = '';
+  if (answer?.key) {
+    forgetTypedKey();
+    setAtlasKey(answer);
+    showToast('Atlas Cloud connected. The key is in your Mac\'s Keychain.');
+    return;
+  }
+  atlasMessage = !answer ? '' : answer.refused ? 'Atlas Cloud didn\'t accept this key. Check it and try again.' : answer.error;
+  renderAtlas();
+  if (inbox) atlasField.focus();
+}
+
+function changeAtlasKey() {
+  atlasChanging = true;
+  atlasMessage = '';
+  renderAtlas();
+  atlasField.focus();
+}
+
+function cancelAtlasChange() {
+  forgetTypedKey();
+  atlasChanging = false;
+  atlasMessage = '';
+  renderAtlas();
+  document.getElementById('atlas-change').focus();
+}
+
+// Remove asks first, in the panel, then deletes the Keychain item, and the card comes back.
+function setAtlasConfirm(open) {
+  atlasConfirm = open;
+  renderAtlas();
+  document.getElementById(open ? 'atlas-confirm-cancel' : 'atlas-remove').focus();
+}
+
+async function removeAtlasKey() {
+  if (atlasBusy) return;
+  atlasBusy = 'removing';
+  renderAtlas();
+  const answer = await askHelper('/atlas/remove');
+  atlasBusy = '';
+  if (answer?.key) {
+    setAtlasKey(answer);
+    showToast(atlasKey.key === 'none' ? 'Removed the Atlas Cloud key from your Keychain.' : 'Removed the Keychain item. ATLASCLOUD_API_KEY still holds a key.');
+    if (atlasCardShown() && inbox) atlasField.focus();
+    return;
+  }
+  atlasConfirm = false;
+  renderAtlas();
+  showToast(answer ? 'Could not remove the key: ' + answer.error : 'No helper is running, so the key stays. Ask your agent to wait for studio notes.');
 }
 
 function loadNotes(key) {
@@ -2022,6 +2220,7 @@ function closeTopLayer() {
   else if (!copyDialog.hidden) closeCopyDialog();
   else if (!finalDialog.hidden) cancelFinal();
   else if (!help.hidden) toggleHelp(false);
+  else if (atlasConfirm) setAtlasConfirm(false);
   else if (editor) closeNote(false);
   else if (reframeShown()) clearReframe();
   else if (focusedChange) focusChange(null);
@@ -2140,6 +2339,8 @@ window.designLabInbox = function onInbox(info) {
   inbox = waiting;
   renderSendButtons();
   renderGenerate();
+  renderAtlas();
+  if (inbox && GENERATED) checkAtlas();
   fit();
 };
 
@@ -2268,6 +2469,29 @@ document.getElementById('download-labels').addEventListener('click', function on
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
 document.getElementById('generate-cancel').addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
+document.getElementById('atlas-save').addEventListener('click', saveAtlasKey);
+atlasEye.addEventListener('click', function onAtlasEye() { setKeyShown(atlasField.type === 'password'); });
+atlasField.addEventListener('keydown', function onAtlasKey(event) {
+  if (event.key === 'Enter' && !event.isComposing && !event.metaKey && !event.ctrlKey) {
+    event.preventDefault();
+    saveAtlasKey();
+  }
+  else if (event.key === 'Escape' && atlasChanging) {
+    event.preventDefault();
+    cancelAtlasChange();
+  }
+});
+// The line under the field is about what was there: it goes once the key is edited.
+atlasField.addEventListener('input', function onAtlasInput() {
+  if (!atlasMessage) return;
+  atlasMessage = '';
+  renderAtlas();
+});
+document.getElementById('atlas-cancel').addEventListener('click', cancelAtlasChange);
+document.getElementById('atlas-change').addEventListener('click', changeAtlasKey);
+document.getElementById('atlas-remove').addEventListener('click', function onAtlasRemove() { setAtlasConfirm(true); });
+document.getElementById('atlas-confirm-cancel').addEventListener('click', function onAtlasKeep() { setAtlasConfirm(false); });
+document.getElementById('atlas-confirm-remove').addEventListener('click', removeAtlasKey);
 modelTrigger.addEventListener('click', function onModelTrigger() { setModelMenu(modelMenu.hidden, true); });
 modelList.addEventListener('pointermove', function onModelHover(event) {
   const row = event.target.closest('[role="option"]');
