@@ -2,8 +2,9 @@
 // repo, then checks: the studio follows the system both ways, live, from the first paint; the toggle
 // (key L or its button) wins over the system, is kept for the next round file, and still toggles when
 // the page may not use storage; a switch keeps notes, pins, the variant, the zoom and an open menu;
-// the design in the frame keeps every pixel; text contrast in both modes; and no colour is written
-// outside viewer.css's light and dark sets. studio.test.mjs runs it last.
+// the design in the frame keeps every pixel; text contrast in both modes, with each text and tag
+// colour on every surface it sits on; and no colour is written outside viewer.css's light and dark
+// sets. studio.test.mjs runs it last.
 // Run: node test/design-loop/theme.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -230,6 +231,102 @@ for (const theme of ['light', 'dark']) {
     await contrast.keyboard.press('Escape')
   }
 }
+
+// Every text and tag colour against each surface it can sit on, in both modes: 4.5:1 for text under
+// 18px, which is all the studio's text, 3:1 for larger text and icons. A surface is the token that
+// paints it; a tag adds its own background over the row it is in. A token viewer.css uses as a text
+// colour and missing here fails the test, so a new one has to name its surfaces.
+const SURFACES = {
+  panel: '--chrome',
+  bar: '--chrome',
+  menu: '--chrome', // the round and ratio lists, the note box, the dialogs, the toast
+  canvas: '--canvas',
+  hover: '--chrome-2', // a row under the pointer
+  'button hover': '--chrome-3', // a button or a segment under the pointer
+  selected: '--chrome-3', // the picked row, a pressed tool
+  'selected segment': '--selected', // the picked device, a picked crumb, the primary button
+  tooltip: '--accent', // the label over what a click would note; button titles are the browser's
+  'ratio label': '--text', // the label on a ratio frame
+  Send: '--accent',
+  'Send hover': '--accent-hover',
+  'Send count': '--on-accent',
+}
+const GREY = ['panel', 'bar', 'menu', 'canvas', 'hover', 'button hover', 'selected']
+const ROW = ['menu', 'hover', 'selected']
+const ON_SURFACES = [
+  ['--text', GREY, 4.5],
+  ['--text-2', GREY, 4.5],
+  ['--text-3', GREY, 4.5],
+  ['--accent-text', GREY, 4.5],
+  ['--selected-text', ['selected segment'], 4.5],
+  ['--on-accent', ['Send', 'Send hover', 'tooltip'], 4.5],
+  ['--accent', ['Send count'], 4.5],
+  ['--chrome', ['ratio label'], 4.5],
+  ['.round-tag', ROW, 4.5],
+  ['.round-final', ROW, 4.5],
+]
+const textTokens = new Set([...viewerFile('viewer.css').matchAll(/[{;\s]color: var\((--[\w-]+)\)/g)].map(([, token]) => token))
+assert.deepEqual([...textTokens].filter(token => !ON_SURFACES.some(([on]) => on === token)), [], 'every text colour in viewer.css names the surfaces it sits on')
+const surfaces = await openStudio(designRound('round-2.html'), { live: true })
+await surfaces.waitForSelector('body[data-live="true"]')
+for (const theme of ['light', 'dark']) {
+  if (await surfaces.evaluate(() => document.documentElement.dataset.theme) !== theme) await surfaces.keyboard.press('l')
+  const ratios = await surfaces.evaluate(({ named, checks }) => {
+    const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    // The colour layers paint, the first at the bottom, as the browser composes them.
+    const paint = (...layers) => {
+      probe.clearRect(0, 0, 1, 1)
+      for (const layer of layers) {
+        if (!CSS.supports('color', layer)) throw new Error(`not a colour: ${layer}`)
+        probe.fillStyle = layer
+        probe.fillRect(0, 0, 1, 1)
+      }
+      return [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    }
+    const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    const channel = (value) => {
+      const c = value / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }
+    const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    return checks.flatMap(([on, surfaceNames, least]) => {
+      let [fore, tagBack] = [token(on), 'transparent']
+      if (on.startsWith('.')) {
+        const tag = document.body.appendChild(document.createElement('span'))
+        tag.className = on.slice(1)
+        ;[fore, tagBack] = [getComputedStyle(tag).color, getComputedStyle(tag).backgroundColor]
+        tag.remove()
+      }
+      return surfaceNames.map((surface) => {
+        const back = paint(token(named[surface]), tagBack)
+        const [high, low] = [luminance(paint(`rgb(${back})`, fore)), luminance(back)].sort((a, b) => b - a)
+        return { on, surface, least, ratio: Math.round((high + 0.05) / (low + 0.05) * 100) / 100 }
+      })
+    })
+  }, { named: SURFACES, checks: ON_SURFACES })
+  const failed = ratios.filter(({ ratio, least }) => ratio < least)
+  assert.deepEqual(failed, [], `${theme}: text below its least contrast`)
+  const lowest = ON_SURFACES.map(([on]) => {
+    const { surface, ratio } = ratios.filter(row => row.on === on).sort((a, b) => a.ratio - b.ratio)[0]
+    return `${on} ${ratio} on ${surface}`
+  })
+  console.log(`ok  ${theme}, every text and tag colour on every surface it sits on, lowest: ${lowest.join(', ')}`)
+  if (theme === 'light' && shotsDir) {
+    // For the report: the round list open on the latest round, and a panel row under the pointer.
+    await surfaces.keyboard.press('r')
+    const near = async (...selectors) => {
+      const boxes = await Promise.all(selectors.map(selector => surfaces.locator(selector).boundingBox()))
+      const [x, y] = [Math.min(...boxes.map(box => box.x)) - 16, Math.min(...boxes.map(box => box.y)) - 16]
+      return { x: Math.max(0, x), y: Math.max(0, y), width: Math.max(...boxes.map(box => box.x + box.width)) - x + 16, height: Math.max(...boxes.map(box => box.y + box.height)) - y + 16 }
+    }
+    await surfaces.screenshot({ path: join(shotsDir, 'round-list-light.png'), clip: await near('#round-trigger', '#round-menu') })
+    await surfaces.keyboard.press('Escape')
+    await surfaces.hover('#variants button[aria-pressed="false"]')
+    await surfaces.screenshot({ path: join(shotsDir, 'panel-row-hover-light.png'), clip: await near('.panel-section:has(#variants)') })
+    await surfaces.mouse.move(0, 0)
+  }
+}
+await surfaces.context().close()
 
 // No colour written outside viewer.css's two sets: no hex, no colour function and no colour name in
 // a rule, in the markup or in the script. The favicon is a file, drawn once in fixed colours.
