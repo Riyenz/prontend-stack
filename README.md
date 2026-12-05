@@ -66,8 +66,7 @@ no lab.
 
 **blockout** agrees on the layout of an image with you before an image model draws it: a
 social post, a poster, a hero image, an ad, an app screen in a scene. Each blockout is a grey-box
-wireframe at the image's exact size, one SVG per variant, where each part of the image is a named
-box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
+wireframe at the image's exact size, where each part of the image is a named box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
 tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rounds of feedback in
 Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
 that part of the image; a pin on empty space names the whole image. To try another ratio, click the
@@ -88,12 +87,14 @@ the size as that model's own setting, and shows what comes back as results under
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
 `generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
-`ATLASCLOUD_API_KEY` environment variable or in the macOS Keychain item `atlascloud`. For a product shot or a room, where camera and depth matter, a variant can be a
-3D scene drawn with Three.js instead: a game-style greybox with a grey checker on every surface,
+`ATLASCLOUD_API_KEY` environment variable or in the macOS Keychain item `atlascloud`. The brief's
+`Medium` line picks how each variant is drawn. A photo or render of people or things in a real
+space, such as a room, a table or a product on a surface, is a 3D scene drawn with Three.js: a
+game-style greybox with a grey checker on every surface,
 white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
 windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
-seen through a camera with a lens in mm.
-Files live in `.blockout/<image>/`, kept out of git.
+seen through a camera with a lens in mm. A flat layout, such as a poster or an infographic, is one
+SVG per variant. Files live in `.blockout/<image>/`, kept out of git.
 
 ```
 1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
@@ -149,7 +150,9 @@ the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,
-its frame and notes), makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
+its frame and notes), makes `verify.mjs` fail on each fault it guards, checks that `round.mjs` and
+`verify.mjs` warn, and pass, when a round's files are not the brief's `Medium` or the brief has
+none, and exports the final PNGs. It then runs
 `test/blockout/scene.test.mjs`, which can also run on its own: 3D scenes, measured in their
 renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
 bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, a
