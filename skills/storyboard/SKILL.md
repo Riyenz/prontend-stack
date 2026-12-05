@@ -1,0 +1,271 @@
+---
+name: storyboard
+description: Plan a short video shot by shot with the user before a video model makes it - a brief, 3 concepts, an A/V script with a VO budget, then storyboard rounds with a grey-box frame and prompts per shot in Prontend Studio, played as an animatic, with notes at a moment, approve and lock, and what changed since the last round, until final; then exported as start frames, shots.md and script.md, or made on Atlas Cloud from the studio - VO with Gemini TTS, draft clips on Kling 3.0, final clips on Seedance 2.0. For app demos, product ads, explainers and social reels, with real app screens as locked start frames. Use when asked to storyboard, plan a video or reel, write a shot list or an A/V script, or make an animatic.
+---
+
+# Storyboard
+
+Before a video model makes a clip, the user and you agree on every shot: what it shows, how long
+it runs, how the camera moves, what the voice says over it and what text sits on it. A storyboard
+is that agreement. It ends at one start frame and one motion prompt per shot, ready for an
+image-to-video model, and an A/V script for the edit. At any round the studio can read the VO
+aloud, draw a shot's still and make its clip on Atlas Cloud, and the animatic plays what comes
+back in the shot's place; see [Clips and VO](#clips-and-vo).
+
+Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
+own views: the shots on a timeline under the frame, a shot panel with its fields and prompts, the
+A/V script (key V), and the animatic (Space), which plays the frames, or the clips, with their
+camera moves, the VO and the supers, in time. Notes go on a region of a frame as in a blockout,
+or on a moment of the video (key N). The user keeps one tab open for the whole loop: it moves to
+each new round by itself.
+
+```
+1 Understand → brief.md
+→ 2 Concepts (three ways in, a card per beat) → user picks
+→ 3 Script round: the A/V script, timed, no frames → feedback
+→ 4 Board rounds: a frame and prompts per shot → feedback, approve shots … → user says "final"
+→ 5 Final: start frames + shots.md + script.md → hand on, or make the clips
+```
+
+The user decides at 4 points: the concept, the script, the feedback on each round, and "final".
+Do not start the next stage before that decision.
+
+## Files
+
+One folder per video under `.storyboard/` at the repo root (`round.mjs` writes a `.gitignore`
+there that ignores it all):
+
+```
+.storyboard/<video>/
+  brief.md          what the video is for, the Look and Voice paragraphs, Facts, Left out, one line per round
+  screens/          real app screenshots the shots use, copied in at stage 1
+  concepts/         one <variant>.board.json per concept              → concepts.html
+  round-1/          <variant>.board.json, the script                  → round-1.html
+  round-2/          copy of the round it builds on, then edited, with a frame per shot → round-2.html
+  round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
+  generated/        stills from Generate still: <round>-<label>-<n>.png and .json
+  clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
+  voice/            <shot id>-<n>.mp3 and .json, from voice.mjs
+  final/            from export.mjs
+  rounds.js, inbox.js, notes/   as in design-loop
+```
+
+A board is one variant: `A-shift.board.json` shows as « A Shift ». Its shots are in play order.
+A shot's frame is `<variant>--<shot id>.svg` next to the board, drawn as a blockout (or
+`.scene.json`, a blockout 3D scene), at the Output size. Never edit an old round; copy it
+forward so the user can go back. Clips and VO are kept by shot id, not by round, so a shot keeps
+them while it stays the same.
+
+## 1. Understand
+
+Ask what you cannot read from the repo, a few questions at a time, and write the answers to
+`brief.md`:
+
+```
+# ClockTap app demo, 30 s
+
+Type: app demo
+Output: 1920x1080
+Length: 30 s
+Audience: owners of small shops and cafes in the Philippines, watching on Facebook with the sound off at first
+Message: Staff clock in with one tap at work, and the owner sees who is in, live.
+CTA: Start free at clocktap.app
+Voiceover: yes, English, warm and unhurried
+
+Look: A bright, natural documentary photo of everyday work in Manila: soft morning window light, …
+
+Voice: Say this warmly and clearly, like a friendly young Filipina barista telling a friend about an app she likes, at a calm, unhurried pace.
+
+Say clocktap.app: clocktap dot app
+
+Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald green apron over a white tee.
+
+## Facts (every super and VO claim traces here)
+- One tap on Clock in starts the shift (screens/clock-in.png).
+
+## Left out
+- Payroll: it is in beta.
+```
+
+- **Output** is the video's size, `1920x1080`, `1080x1920` or `1080x1080`. Every frame is drawn
+  at it. **Length** is the target runtime; verify says when a board runs long or short.
+- **Look** is one paragraph every start-frame prompt opens with: light, palette, lens, texture.
+  Write it once; never restyle a shot in its own prompt.
+- **Subject `<Label>`:** fixes how a person or product looks. Every prompt that names the label
+  carries the description, so Ana looks the same in every shot. Use the label, never "she" or
+  "the girl", in shot fields.
+- **Voice** is the direction the voice model reads before each line: who speaks, how, at what
+  pace. **Voice name:** picks another Gemini voice than Leda. **Say `<word>`: `<spoken>`** spells a
+  word the way the voice must say it, such as a URL or a brand; the script keeps the written word.
+- **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
+  user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
+  say, and why.
+- **Draft model:** and **Final model:** change the clip models for the whole video; see
+  [Clips and VO](#clips-and-vo).
+
+For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
+the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
+redrawn by a model.
+
+## 2. Concepts
+
+Three concepts in `concepts/`, each a board with 4 to 6 shots of `id`, `beat`, `duration` and a
+one-line `action`, and nothing else: three ways into the same message, such as the problem, the
+outcome and a straight tour. The studio shows each as cards on a timeline. The user picks one.
+
+## 3. Script round
+
+`round-1/` holds one board, the picked concept as an A/V script: every shot with its `size`,
+`angle`, `move`, `action`, `vo`, `super`, `sfx` and `duration`, no frames yet. The studio shows
+it as the A/V script and plays it as cards. Here the timing is settled: verify says per shot how
+long the VO takes to say at 2.5 words a second and how far it runs past the shot. Cut words or
+lengthen the shot; never ask the voice to read faster.
+
+## 4. Board rounds
+
+From round 2, every shot gets a frame and its prompts. Draw each frame as a blockout at the
+Output size, with the blockout skill's rules for regions and labels
+([Writing a blockout](../blockout/SKILL.md#writing-a-blockout)), plus two regions the storyboard
+reads:
+
+- `#screen`: where a real screen goes. A shot with `realUI` must have one; the studio and the
+  clean PNG fill it with the screenshot.
+- `#super`: the clear band where the super will sit in the edit. A shot with a `super` must have
+  one; the prompts ask for that part of the image to stay calm and empty.
+
+The studio draws the camera move as arrows on the frame, and the shot's number and time on it.
+
+Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
+A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
+round, add a line to `brief.md` that says what it changed.
+
+**Approve and lock.** Approve shot (key A) sends a note that asks for the shot to be locked as it
+is. Apply it by adding `"approved": true` to the shot and copying it, frame and all, to every
+later round unchanged. verify fails a round where an approved shot differs from the round before
+in any field or in its frame, and names what changed. To change a locked shot, the user asks to
+unlock it; take `approved` out first.
+
+**What changed.** verify compares each frame with the round before and stores the changed areas,
+and every shot lists what changed since then, field by field. The studio shows them under
+« Changes from round N » and with Show changes (key H).
+
+## Writing a shot
+
+```json
+{ "id": "tap-in", "beat": "One tap", "duration": 3, "size": "ECU", "angle": "high", "move": "static",
+  "realUI": "screens/clock-in.png", "action": "Ana's thumb taps Clock in.",
+  "vo": "One tap. She's in.", "super": "One tap", "sfx": "Soft tap",
+  "start": "Extreme close-up from above of the phone on Ana's palm, her thumb raised just above the screen",
+  "motion": "The camera holds still as Ana's thumb taps the screen once.",
+  "audio": "SFX: a soft tap." }
+```
+
+- `id`: kebab-case, kept for the shot's life; clips and VO hang on it. `duration` in seconds.
+- `size` (ECU, CU, MCU, MS, MWS, WS, EWS), `angle`, `move`: one camera move and its speed, such as
+  `push-in, slow` or `static`. verify knows the moves and fails a shot that names two.
+- `action`: one line, what happens. `beat`: the shot's job in the story.
+- `vo`: the line as written. `say`: how the voice says it, when that differs and no Say line
+  covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`, `transition`.
+- `start`: the start frame for the image model, without the Look or subjects (they are added).
+  `end`: an end frame, only for a model that takes one. `motion`: the motion prompt. `audio`: the
+  sound cues the video model gets. `negative`: only for a model with a negative prompt.
+- `realUI`: a screenshot in the video folder. The shot then starts from the clean frame with the
+  real screen in it, and no image model redraws it, unless it has a `start` prompt.
+- `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
+- `continues`: the clip starts from the last frame of the shot before's clip.
+- `model`: the shot's final video model, when it must differ from the video's.
+- `approved`: locked; see above.
+
+Prompt rules, which verify checks:
+
+- No size, ratio, resolution or duration in any prompt: the tool sets those.
+- The motion prompt takes the shape "The camera [one move, speed] as [subject] [one action]." It
+  says only what moves; the start image shows the rest. One camera move, matching `move`.
+- No quoted words and no super text in a prompt: models draw them badly. Supers go on in the edit.
+- Say what to show, not what to avoid, unless the model takes a negative prompt.
+- Real UI: the screenshot is the start frame. The motion prompt keeps the screen still and
+  readable and moves the camera or the hand, never the screen's content.
+
+[references/video-planning.md](references/video-planning.md) has the planning rules (hook,
+pacing, shot sizes, supers); [references/video-prompts.md](references/video-prompts.md) has how
+each model reads its prompt.
+
+## Clips and VO
+
+These cost money. Run them only when the user presses the button or asks.
+
+**Generate still** (key I) draws a shot's start frame from its clean frame and start prompt with an
+image model, as blockout's [Generate](../blockout/SKILL.md#generate) does. The user picks the
+still to start from by clicking it, so it shows on the canvas. A shot whose real screen is its
+start image needs no still.
+
+**Draft clip** and **Final clip**, under the motion prompt, send the start image and the motion
+prompt to an image-to-video model. A draft is cheap, to judge timing and motion in the animatic;
+a final is the clip the edit uses. Both take the same prompt; each model gets its own fields, and
+the shortest length it takes that covers the shot, to trim in the edit.
+
+| Pass | Model | Price a second | Lengths | Notes |
+|---|---|---|---|---|
+| Draft | `kwaivgi/kling-v3.0-std/image-to-video` | $0.0714, $0.1071 with sound | 3–15 s | `end_image` |
+| Final | `bytedance/seedance-2.0/image-to-video` | $0.09 | 4–15 s | `last_image`; returns its last frame |
+
+Others the studio offers for a final: Kling 3.0 Pro, Veo 3.1, Wan 3.0 Prime, MiniMax H3 Max, with
+their limits in `scripts/video-models.mjs`. A shot has sound when it has `audio` cues. The clip
+starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
+still picked on the canvas; the clean frame for a real screen. It is saved as
+`clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
+the cost Atlas billed, and its last frame. The round is built again and the animatic plays the
+newest final, else the newest draft, marked F or D on the timeline and on the slate. A clip made
+from an older motion prompt stays listed but no longer plays.
+
+**Generate VO**, under a shot's VO line, or **VO for N lines** on the timeline, reads lines with
+Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
+Voice paragraph, then "Say only the words after the colon, nothing else:" and the spoken line. Each
+clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<shot id>-<n>.mp3`,
+and measured: the measured length replaces the 2.5 words a second estimate in the timing, and the
+animatic plays it (Sound: on). A line whose words change needs a new take.
+
+The studio runs these through `inbox.mjs` and shows the progress, a Cancel, and Atlas's error as it
+came. When no inbox runs, the button copies a message with the command instead. Run it:
+
+```bash
+node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>]
+node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--door]...
+```
+
+Both build the round again when they finish. The API key comes from the `ATLASCLOUD_API_KEY`
+environment variable, or else the macOS Keychain item `atlascloud`. Never ask the user for the
+key, never print it and never write it to a file. Without a key, the script says where it goes and
+sends nothing: pass that on.
+
+## 5. Final
+
+On "final", or Final (key F) in the studio:
+
+```bash
+node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
+```
+
+It writes `final/`: per shot, the start frame as a clean PNG at the Output size and as a board PNG
+with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and the settings
+for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far;
+and `script.md`, the A/V script with timecodes. It stops when verify would fail.
+
+## Build, check, open
+
+`<skill>` is this skill's folder. `<design-loop>` is the design-loop skill's folder next to it.
+
+```bash
+node <skill>/scripts/round.mjs .storyboard/<video>/round-2
+node <skill>/scripts/verify.mjs .storyboard/<video>/round-2.html
+open .storyboard/<video>/concepts.html     # first build of the video only
+node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # in the background, after each build
+```
+
+`round.mjs` packs every board, frame, real screen and still into the round file and prints one
+line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
+`round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
+on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
+and stops. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
+`prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
+([Build, check, open](../design-loop/SKILL.md#build-check-open)).
