@@ -5,7 +5,8 @@ import { createServer } from 'node:http'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Waits for the studio's Send to agent, saves and prints the notes, then exits. Run it in the
+// Waits for the studio's Send to agent, saves and prints its message, then exits. The message is the
+// notes, the pick (a Pick: line after the Round: line) or both, as it came, for the skill to act on. Run it in the
 // background: a harness that wakes the agent when a background command ends hands it the notes.
 // Meanwhile, in a blockout or storyboard round, the studio's Generate runs the blockout skill's
 // generate.mjs here, and in a storyboard round its Make a preview, Make the final and Make the voice

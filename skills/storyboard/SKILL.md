@@ -28,8 +28,9 @@ action, the text on screen and the real app screen) and what you hear (the narra
 whether it fits, and the sound); a row click picks the shot, and while the board plays the row on
 screen is marked. The studio uses plain words for people who do not work in video; script.md,
 verify and this skill keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
-or on a moment of the video (key N). The user keeps one tab open for the whole loop: it moves to
-each new round by itself.
+or on a moment of the video (key N). On the concepts page each concept's tab has a Pick check at
+its right end, and the shot panel a Pick button; key K picks the concept on screen. The user keeps one tab open for the
+whole loop: it moves to each new round by itself.
 
 ```
 1 Understand → brief.md
@@ -123,7 +124,11 @@ redrawn by a model.
 
 Three concepts in `concepts/`, each a board with 4 to 6 shots of `id`, `beat`, `duration` and a
 one-line `action`, and nothing else: three ways into the same message, such as the problem, the
-outcome and a straight tour. The studio shows each as cards on a timeline. The user picks one.
+outcome and a straight tour. The studio shows each as cards on a timeline. The user picks one, in
+chat or from the studio as a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Next: build
+round-1 as the A/V script of the picked concept` ([The pick](../design-loop/SKILL.md#the-pick)). Act
+on it without asking again. A note on another concept, such as « take the hook from A », means mix
+them: write the script from the picked concept and take that part from the other.
 
 ## 3. Script round
 
