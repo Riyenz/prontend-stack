@@ -232,10 +232,11 @@ for (const theme of ['light', 'dark']) {
   }
 }
 
-// Every text and tag colour against each surface it can sit on, in both modes: 4.5:1 for text under
-// 18px, which is all the studio's text, 3:1 for larger text and icons. A surface is the token that
-// paints it; a tag adds its own background over the row it is in. A token viewer.css uses as a text
-// colour and missing here fails the test, so a new one has to name its surfaces.
+// Every text, tag and pin colour against each surface it can sit on, in both modes: 4.5:1 for text
+// under 18px, which is all the studio's text, 3:1 for larger text and icons. A surface is the token
+// that paints it; a tag or a pin, new, sent or selected, adds its own fill over what it sits on. A
+// token viewer.css uses as a text colour and missing here fails the test, so a new one has to name
+// its surfaces. A sent pin stays grey beside a new red one.
 const SURFACES = {
   panel: '--chrome',
   bar: '--chrome',
@@ -250,9 +251,11 @@ const SURFACES = {
   Send: '--accent',
   'Send hover': '--accent-hover',
   'Send count': '--on-accent',
+  paper: '--paper', // the design, under its pins
 }
 const GREY = ['panel', 'bar', 'menu', 'canvas', 'hover', 'button hover', 'selected']
 const ROW = ['menu', 'hover', 'selected']
+const BADGE = ['panel', 'hover'] // a pin's number again, on its row in the notes list
 const ON_SURFACES = [
   ['--text', GREY, 4.5],
   ['--text-2', GREY, 4.5],
@@ -264,11 +267,29 @@ const ON_SURFACES = [
   ['--chrome', ['ratio label'], 4.5],
   ['.round-tag', ROW, 4.5],
   ['.round-final', ROW, 4.5],
+  ['.pin', ['paper'], 4.5],
+  ['.pin[data-sent="true"]', ['paper'], 4.5],
+  ['.pin[data-active="true"]', ['paper'], 4.5],
+  ['.pin[data-sent="true"][data-active="true"]', ['paper'], 4.5],
+  ['.badge', BADGE, 4.5],
+  ['.badge[data-sent="true"]', BADGE, 4.5],
 ]
 const textTokens = new Set([...viewerFile('viewer.css').matchAll(/[{;\s]color: var\((--[\w-]+)\)/g)].map(([, token]) => token))
 assert.deepEqual([...textTokens].filter(token => !ON_SURFACES.some(([on]) => on === token)), [], 'every text colour in viewer.css names the surfaces it sits on')
 const surfaces = await openStudio(designRound('round-2.html'), { live: true })
 await surfaces.waitForSelector('body[data-live="true"]')
+if (shotsDir) {
+  for (const text of ['Tighten the header.', 'Lighter dividers.', 'Make the total stand out.']) {
+    if (text.startsWith('Make')) {
+      await surfaces.keyboard.press('ControlOrMeta+Enter')
+      await surfaces.waitForFunction(() => !document.getElementById('toast').hidden || !document.getElementById('copy-dialog').hidden)
+      if (await surfaces.locator('#copy-dialog').isVisible()) await surfaces.click('#copy-close')
+    }
+    await surfaces.click('#screen-button')
+    await surfaces.locator('#note-text').fill(text)
+    await surfaces.keyboard.press('Enter')
+  }
+}
 for (const theme of ['light', 'dark']) {
   if (await surfaces.evaluate(() => document.documentElement.dataset.theme) !== theme) await surfaces.keyboard.press('l')
   const ratios = await surfaces.evaluate(({ named, checks }) => {
@@ -293,24 +314,34 @@ for (const theme of ['light', 'dark']) {
       let [fore, tagBack] = [token(on), 'transparent']
       if (on.startsWith('.')) {
         const tag = document.body.appendChild(document.createElement('span'))
-        tag.className = on.slice(1)
+        tag.className = on.match(/^\.([\w-]+)/)[1]
+        for (const [, name, value] of on.matchAll(/\[([\w-]+)="([^"]*)"\]/g)) tag.setAttribute(name, value)
         ;[fore, tagBack] = [getComputedStyle(tag).color, getComputedStyle(tag).backgroundColor]
         tag.remove()
       }
       return surfaceNames.map((surface) => {
         const back = paint(token(named[surface]), tagBack)
         const [high, low] = [luminance(paint(`rgb(${back})`, fore)), luminance(back)].sort((a, b) => b - a)
-        return { on, surface, least, ratio: Math.round((high + 0.05) / (low + 0.05) * 100) / 100 }
+        return { on, surface, least, back, ratio: Math.round((high + 0.05) / (low + 0.05) * 100) / 100 }
       })
     })
   }, { named: SURFACES, checks: ON_SURFACES })
   const failed = ratios.filter(({ ratio, least }) => ratio < least)
   assert.deepEqual(failed, [], `${theme}: text below its least contrast`)
+  const colour = on => ((fill) => Math.max(...fill) - Math.min(...fill))(ratios.find(row => row.on === on).back)
+  assert.ok(colour('.pin[data-sent="true"]') * 4 < colour('.pin'), `${theme}: a sent pin is grey beside a new red one`)
   const lowest = ON_SURFACES.map(([on]) => {
     const { surface, ratio } = ratios.filter(row => row.on === on).sort((a, b) => a.ratio - b.ratio)[0]
     return `${on} ${ratio} on ${surface}`
   })
-  console.log(`ok  ${theme}, every text and tag colour on every surface it sits on, lowest: ${lowest.join(', ')}`)
+  console.log(`ok  ${theme}, every text, tag and pin colour on every surface it sits on, lowest: ${lowest.join(', ')}`)
+  if (shotsDir) {
+    // For the report: sent pins 1 and 2, grey, beside new pin 3, red; then pin 1 selected, its note open.
+    await surfaces.screenshot({ path: join(shotsDir, `pins-${theme}.png`) })
+    await surfaces.locator('#pins .pin').first().click()
+    await surfaces.screenshot({ path: join(shotsDir, `pin-selected-${theme}.png`), clip: { x: 0, y: 52, width: 640, height: 520 } })
+    await surfaces.keyboard.press('Escape')
+  }
   if (theme === 'light' && shotsDir) {
     // For the report: the round list open on the latest round, and a panel row under the pointer.
     await surfaces.keyboard.press('r')

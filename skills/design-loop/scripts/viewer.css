@@ -22,7 +22,8 @@
   --accent-text: #bc301a;
   --on-accent: #ffffff;
   --pin-ring: #ffffff;
-  --sent: #8a847a;
+  /* A sent pin: grey, so it is quieter than a new red one, and dark enough for its white number. */
+  --sent: #7b756c;
   --shadow: #1c1a17;
   --scrim: rgb(28 26 23 / 0.35);
   --reframe-halo: rgb(255 255 255 / 0.7);
