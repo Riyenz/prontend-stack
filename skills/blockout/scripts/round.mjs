@@ -51,7 +51,7 @@ for (const screen of screens) {
   prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size) }
 }
 await browser.close()
-const { htmlFile, bytes } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts })
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, round, folder, screen: screenPage(screens), canvas, prompts })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)
@@ -59,3 +59,4 @@ for (const screen of screens.filter(screen => screen.ms)) console.log(`  ${basen
 for (const screen of screens) {
   for (const line of screen.warnings) console.log(`  ${basename(screen.source)}: ${line}`)
 }
+for (const line of warnings) console.log(`  ${line}`)

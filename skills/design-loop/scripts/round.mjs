@@ -78,8 +78,9 @@ if (leftovers.length) {
 }
 
 const folder = relative(repoDir, designDir).split(sep).join('/')
-const { htmlFile, bytes } = writeStudioRound({ designDir, round, folder, screen })
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, round, folder, screen })
 
 const megabytes = (bytes / 1024 / 1024).toFixed(2)
 const images = inlinedAssets.length ? `, ${inlinedAssets.length} files inlined` : ''
 console.log(`${relative(process.cwd(), htmlFile)}  ${megabytes} MB  built in ${((Date.now() - started) / 1000).toFixed(1)} s (lab ${((built - started) / 1000).toFixed(1)} s)${images}`)
+for (const line of warnings) console.log(`  ${line}`)

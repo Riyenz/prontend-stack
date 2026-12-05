@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { findChangedAreas, parentRound, saveAreas } from '../../design-loop/scripts/changes.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { readStyle, toolSettingIn } from './prompt.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
 import { hasRatio, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
@@ -72,6 +74,21 @@ for (const screen of screens) {
   for (const request of result.requests) say(`network: ${request}`)
   for (const line of result.warnings) warnings.push(`${line}  (${screen.label})`)
   if (!result.regions.length && !result.problems.length) say('no regions; each part of the image is a <g id> with a grey box and a label')
+}
+
+// Each image against the same one in the round this one came from, before the studio opens, so the
+// boxes are in the built file it checks. A ratio change makes all of the image changed.
+let changesLine = null
+const from = parentRound(roundDir)
+if (from && !existsSync(join(imageDir, `${from}-shots`))) changesLine = `changes: no ${from}-shots to compare with; run verify.mjs on ${from} first`
+else if (from) {
+  const shotName = ({ label }) => `${label}.png`
+  const taken = [...found.keys()].map(label => ({ label, device: 'image', file: join(shotsDir, shotName({ label })) }))
+  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir: join(imageDir, `${from}-shots`), shotName })
+  saveAreas(roundDir, from, areas)
+  const packed = repackChanges(imageDir, basename(roundDir))
+  const changed = Object.entries(areas).filter(([, { image }]) => image.length).map(([label, { image }]) => `${label} (${image[0].why ?? `${image.length} ${image.length === 1 ? 'area' : 'areas'}`})`)
+  changesLine = `changes since ${from}: ${changed.join(', ') || 'none'}${packed ? '' : `. ${basename(htmlFile)} is older than Show changes; build it again with round.mjs`}`
 }
 
 // The studio: every screen at its own size, and a pin on every region names that region.
@@ -155,6 +172,7 @@ await browser.close()
 console.log(shots.join('\n'))
 const regionCount = [...found.values()].reduce((sum, result) => sum + result.regions.length, 0)
 console.log(`screens: ${screens.length}  regions: ${regionCount}  problems: ${problems.length}  warnings: ${warnings.length}`)
+if (changesLine) console.log(changesLine)
 for (const line of problems) console.log(`  ${line}`)
 for (const line of warnings) console.log(`  ${line}`)
 process.exit(problems.length || !screens.length ? 1 : 0)

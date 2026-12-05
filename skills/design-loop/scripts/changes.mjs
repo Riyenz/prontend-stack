@@ -1,0 +1,207 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+
+// What changed in a round since the round it came from, kept in <round>/changes.json:
+//
+// {
+//   "round": "round-3",     the round it is for; a copy that came along from another round is ignored
+//   "from": "round-2",      the round it was built from
+//   "notes": [...],         the agent's word on each note, written with the brief line
+//   "areas": {...}          the changed boxes verify.mjs finds, by label, then device
+// }
+//
+// A note is { pin, variant, screen, device, note, status, change, reason, box }: pin is the pin's
+// number, "general" for the general note, "go back" for a Go back, or null for a note from chat.
+// variant is null for a note on every variant. status is one of STATUSES. box is the pin's Box line
+// as [across, down, wide, high] in percent, or null. An area is { x, y, w, h } in percent of the
+// frame, with why "new" or "size" when the whole screen is new or changed size.
+export const STATUSES = ['applied', 'partly', 'not applied']
+const FILE = 'changes.json'
+
+// This round's changes.json as written, or null when there is none or it belongs to another round.
+function readOwn(roundDir) {
+  const file = join(roundDir, FILE)
+  if (!existsSync(file)) return { data: null, problems: [] }
+  let data
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'))
+  }
+  catch (error) {
+    return { data: null, problems: [`${FILE} is not valid JSON: ${error.message}`] }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { data: null, problems: [`${FILE} holds no object`] }
+  const round = basename(roundDir)
+  if (data.round && data.round !== round) return { data: null, problems: [`${FILE} is for ${data.round}, not ${round}: it came with the copy. Write this round's`] }
+  return { data, problems: [] }
+}
+
+const text = value => typeof value === 'string' ? value.trim() : ''
+const isBox = box => box && ['x', 'y', 'w', 'h'].every(side => Number.isFinite(box[side]))
+
+function readNote(entry, index, problems) {
+  const say = line => problems.push(`${FILE}: note ${index + 1}: ${line}`)
+  const pin = Number.isInteger(entry?.pin) || entry?.pin === 'general' || entry?.pin === 'go back' ? entry.pin : null
+  const status = text(entry?.status).toLowerCase()
+  if (!STATUSES.includes(status)) say(`status is "${entry?.status ?? ''}"; write ${STATUSES.map(name => `"${name}"`).join(', ')}`)
+  if (!text(entry?.note)) say('no note text')
+  const box = Array.isArray(entry?.box) && entry.box.length === 4 && entry.box.every(Number.isFinite) ? entry.box : null
+  return {
+    pin,
+    variant: text(entry?.variant) || null,
+    screen: text(entry?.screen) || 'Default',
+    device: text(entry?.device).toLowerCase() || null,
+    note: text(entry?.note),
+    status: STATUSES.includes(status) ? status : 'applied',
+    change: text(entry?.change),
+    reason: text(entry?.reason),
+    box,
+  }
+}
+
+// The round's changes as the studio takes them, { from, notes, areas }, or null when the round has
+// no changes.json of its own. problems are lines for round.mjs to print.
+export function readChanges(roundDir) {
+  const { data, problems } = readOwn(roundDir)
+  if (!data) return { changes: null, problems }
+  const notes = Array.isArray(data.notes) ? data.notes.map((entry, index) => readNote(entry, index, problems)) : []
+  if (data.notes !== undefined && !Array.isArray(data.notes)) problems.push(`${FILE}: notes is not a list`)
+  const areas = {}
+  for (const [label, devices] of Object.entries(data.areas ?? {})) {
+    for (const [device, boxes] of Object.entries(devices ?? {})) {
+      if (Array.isArray(boxes)) (areas[label] ??= {})[device] = boxes.filter(isBox)
+    }
+  }
+  if (!text(data.from)) problems.push(`${FILE} names no "from" round`)
+  return { changes: { from: text(data.from) || null, notes, areas }, problems }
+}
+
+// The round this one was built from: the one changes.json names, else the round before it by number.
+// Round 1 and the concepts come from none.
+export function parentRound(roundDir) {
+  const named = text(readOwn(roundDir).data?.from)
+  if (named) return named
+  const number = Number(/^round-(\d+)$/.exec(basename(roundDir))?.[1])
+  const before = number > 1 ? `round-${number - 1}` : null
+  return before && existsSync(join(dirname(roundDir), before)) ? before : null
+}
+
+// Keeps what the agent wrote and puts verify.mjs's areas beside it.
+export function saveAreas(roundDir, from, areas) {
+  const data = readOwn(roundDir).data ?? {}
+  const saved = { ...data, round: basename(roundDir), from: text(data.from) || from, areas }
+  writeFileSync(join(roundDir, FILE), `${JSON.stringify(saved, null, 2)}\n`)
+}
+
+const WHOLE = { x: 0, y: 0, w: 100, h: 100 }
+
+// Each screen's changed areas against the same label and device in the parent round's shots.
+// shots is [{ label, device, file }] for this round; shotName({ label, device }) names a shot file.
+// A label with no shot in the parent at any device is new, so all of it is changed; a label the
+// parent has but not at this device is left out, as there is nothing to compare it with.
+export async function findChangedAreas(browser, { shots, parentShotsDir, shotName }) {
+  const areas = {}
+  if (!existsSync(parentShotsDir)) return areas
+  const devices = [...new Set(shots.map(shot => shot.device))]
+  const parentFiles = new Set(readdirSync(parentShotsDir))
+  const inParent = label => devices.some(device => parentFiles.has(shotName({ label, device })))
+  const page = await browser.newPage()
+  try {
+    for (const { label, device, file } of shots) {
+      const before = join(parentShotsDir, shotName({ label, device }))
+      let boxes = null
+      if (!inParent(label)) boxes = [{ ...WHOLE, why: 'new' }]
+      else if (parentFiles.has(basename(before))) {
+        const found = await page.evaluate(diffImages, [dataUrl(before), dataUrl(file)])
+        boxes = found.size ? [{ ...WHOLE, why: 'size' }] : found.boxes
+      }
+      if (boxes) (areas[label] ??= {})[device] = boxes
+    }
+  }
+  finally {
+    await page.close()
+  }
+  return areas
+}
+
+const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('base64')}`
+
+// Runs in the browser. Marks each cell of a grid where pixels differ, joins marked cells less than
+// two cells apart into one area, and returns each area's box in percent of the image. A different
+// size returns { size: true }.
+async function diffImages([beforeUrl, afterUrl]) {
+  const load = async (url) => {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return image
+  }
+  const [before, after] = await Promise.all([load(beforeUrl), load(afterUrl)])
+  const [width, height] = [after.naturalWidth, after.naturalHeight]
+  if (before.naturalWidth !== width || before.naturalHeight !== height) return { size: true }
+  const pixels = (image) => {
+    const canvas = new OffscreenCanvas(width, height)
+    const draw = canvas.getContext('2d', { willReadFrequently: true })
+    draw.drawImage(image, 0, 0)
+    return draw.getImageData(0, 0, width, height).data
+  }
+  const [a, b] = [pixels(before), pixels(after)]
+  const cell = Math.max(4, Math.round(Math.max(width, height) / 160))
+  const [columns, rows] = [Math.ceil(width / cell), Math.ceil(height / cell)]
+  const counts = new Uint32Array(columns * rows)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4
+      if (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2]) > 24) counts[Math.floor(y / cell) * columns + Math.floor(x / cell)]++
+    }
+  }
+  // Two changed pixels make a changed cell, so a stray anti-aliased pixel does not.
+  const marked = cellIndex => counts[cellIndex] >= 2
+  const seen = new Uint8Array(columns * rows)
+  let boxes = []
+  for (let first = 0; first < counts.length; first++) {
+    if (!marked(first) || seen[first]) continue
+    seen[first] = 1
+    const queue = [first]
+    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    while (queue.length) {
+      const current = queue.pop()
+      const [column, row] = [current % columns, Math.floor(current / columns)]
+      Object.assign(box, { left: Math.min(box.left, column), top: Math.min(box.top, row), right: Math.max(box.right, column), bottom: Math.max(box.bottom, row) })
+      for (let down = -2; down <= 2; down++) {
+        for (let across = -2; across <= 2; across++) {
+          const [nextColumn, nextRow] = [column + across, row + down]
+          if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue
+          const next = nextRow * columns + nextColumn
+          if (marked(next) && !seen[next]) {
+            seen[next] = 1
+            queue.push(next)
+          }
+        }
+      }
+    }
+    boxes.push(box)
+  }
+  // Boxes that overlap become one.
+  const overlap = (one, two) => one.left <= two.right && two.left <= one.right && one.top <= two.bottom && two.top <= one.bottom
+  for (let merged = true; merged;) {
+    merged = false
+    for (let i = 0; i < boxes.length && !merged; i++) {
+      for (let j = i + 1; j < boxes.length && !merged; j++) {
+        if (!overlap(boxes[i], boxes[j])) continue
+        const [one, two] = [boxes[i], boxes[j]]
+        boxes[i] = { left: Math.min(one.left, two.left), top: Math.min(one.top, two.top), right: Math.max(one.right, two.right), bottom: Math.max(one.bottom, two.bottom) }
+        boxes.splice(j, 1)
+        merged = true
+      }
+    }
+  }
+  // Changes all over, such as new light in a 3D scene, read better as one area than as dozens.
+  if (boxes.length > 24) boxes = [boxes.reduce((all, box) => ({ left: Math.min(all.left, box.left), top: Math.min(all.top, box.top), right: Math.max(all.right, box.right), bottom: Math.max(all.bottom, box.bottom) }))]
+  const percent = (value, total) => Math.round(Math.min(value, total) / total * 1000) / 10
+  return {
+    boxes: boxes
+      .sort((one, two) => one.top - two.top || one.left - two.left)
+      .map(({ left, top, right, bottom }) => ({ x: percent(left * cell, width), y: percent(top * cell, height), w: percent((right + 1) * cell, width) - percent(left * cell, width), h: percent((bottom + 1) * cell, height) - percent(top * cell, height) }))
+      .map(box => ({ ...box, w: Math.round(box.w * 10) / 10, h: Math.round(box.h * 10) / 10 })),
+  }
+}

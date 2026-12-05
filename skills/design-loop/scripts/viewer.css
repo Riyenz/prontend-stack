@@ -27,6 +27,9 @@
   --reframe-halo: rgb(255 255 255 / 0.7);
   --reframe-hatch: rgb(28 26 23 / 0.14);
   --reframe-add: rgb(255 255 255 / 0.55);
+  /* Show changes outlines areas of the design, so like the design it keeps its colours in dark. */
+  --change-line: #1c1a17;
+  --change-halo: rgb(255 255 255 / 0.85);
   /* The sheet under the design: part of the design, so the dark set keeps it. */
   --paper: #ffffff;
   --radius: 8px;
@@ -243,6 +246,31 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .reframe-actions { position: absolute; left: 50%; margin-top: 12px; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); white-space: nowrap; pointer-events: auto; }
 .reframe-actions .button:disabled { opacity: 0.5; cursor: default; }
 .reframe-keys { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 12px; }
+
+/* What changed since the round this one came from: the agent's word on each note, in the panel, and
+   the changed areas as thin dashed outlines above the design, like pins, so the design never changes. */
+.changes-panel[hidden], .changes-panel[data-folded="true"] .changes-body { display: none; }
+.section-toggle { display: inline-flex; align-items: center; gap: 4px; min-width: 0; margin-left: -4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.section-toggle:hover { color: var(--text); }
+.section-toggle .caret { width: 14px; height: 14px; transition: transform 120ms ease; }
+.changes-panel[data-folded="true"] .section-toggle .caret { transform: rotate(-90deg); }
+.changes-body { display: flex; flex-direction: column; gap: 8px; }
+.show-changes { justify-content: flex-start; width: 100%; height: 36px; }
+.show-changes kbd { margin-left: auto; }
+.changes-list { display: flex; flex-direction: column; gap: 1px; }
+.changes-list:empty { display: none; }
+.change-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; border: 0; border-radius: 6px; padding: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.change-row:hover { background: var(--chrome-2); }
+.change-row[aria-pressed="true"] { background: var(--chrome-3); }
+.change-pin { border: 1px solid var(--line); background: transparent; color: var(--text-2); }
+.change-body { grid-column: 2; min-width: 0; }
+.change-note, .change-result { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-note { line-height: 1.4; }
+.change-result { margin-top: 3px; color: var(--text-2); font-size: 11px; line-height: 1.35; }
+.change-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; vertical-align: top; }
+.change-status .icon { width: 12px; height: 12px; }
+.mark-fill { fill: currentColor; stroke: none; }
+.change-box { position: absolute; border: 1.5px dashed var(--change-line); border-radius: 2px; box-shadow: 0 0 0 1px var(--change-halo), inset 0 0 0 1px var(--change-halo); }
 
 /* Notes list, in the panel. */
 .notes-hint { margin: 0; padding: 0 8px; color: var(--text-3); font-size: 12px; line-height: 1.45; }

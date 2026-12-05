@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { readChanges } from './changes.mjs'
 
 const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -10,9 +11,11 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // new builds, and an empty inbox.js. canvas is null for app screens shown at device sizes; for a
 // blockout, the size of each image by label, as [width, height]. prompts is null, or for a blockout,
 // by label, { text, size }: the prompt for the image model, and the size, such as "16:9, 1600 x 900",
-// that the studio shows above it for the image tool's own settings.
+// that the studio shows above it for the image tool's own settings. The round's changes.json goes in
+// too; warnings are its problems, for round.mjs to print.
 export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null }) {
   const name = basename(designDir)
+  const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => studioFile('viewer.css'))
     .replace('__SCRIPT__', () => studioFile('viewer.js'))
@@ -21,6 +24,7 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
     .replace('__CANVAS__', () => json(canvas))
     .replace('__PROMPTS__', () => json(prompts))
     .replace('__FOLDER__', () => json(folder))
+    .replace('__CHANGES__', () => json(changes))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
   writeFileSync(htmlFile, viewer)
@@ -28,7 +32,33 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
   // Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
-  return { htmlFile, bytes: Buffer.byteLength(viewer) }
+  return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: problems }
+}
+
+// The CHANGES line of viewer.js in a built round: one line, as JSON has no line breaks.
+const CHANGES_LINE = /^const CHANGES = .*;$/m
+
+// verify.mjs finds the changed areas after round.mjs built the round, so it puts them in the built
+// file here. When that is the newest round, rounds.js changes too and an open tab reloads to show them.
+export function repackChanges(designDir, round) {
+  const htmlFile = join(designDir, `${round}.html`)
+  const html = readFileSync(htmlFile, 'utf8')
+  if (!CHANGES_LINE.test(html)) return false
+  const { changes } = readChanges(join(designDir, round))
+  const packed = html.replace(CHANGES_LINE, () => `const CHANGES = ${json(changes)};`)
+  if (packed === html) return true
+  writeFileSync(htmlFile, packed)
+  if (newestRound(designDir) === basename(htmlFile)) writeRounds(designDir, basename(htmlFile))
+  return true
+}
+
+function newestRound(dir) {
+  try {
+    return JSON.parse(/^designLabRounds\((.*)\)\s*$/s.exec(readFileSync(join(dir, 'rounds.js'), 'utf8'))[1]).latest
+  }
+  catch {
+    return null
+  }
 }
 
 // What changed in each round, from the "- round-2: ..." lines of brief.md, for the studio's Rounds list.
