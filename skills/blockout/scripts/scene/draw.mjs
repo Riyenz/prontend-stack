@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js'
 import { nearestOnBox, placeLabels } from './labels.mjs'
 import { build } from './parts.mjs'
 import { framing } from './camera.mjs'
-import { ARCHITECTURE, PLAIN, SUBJECTS } from './spec.mjs'
+import { ARCHITECTURE, FURNITURE, PLAIN, SUBJECTS } from './spec.mjs'
 
 const radians = THREE.MathUtils.degToRad
 
@@ -30,7 +30,7 @@ function seeded(make) {
 // device's screen named in screens ({ object id: image URL }), the camera, and white lights. Shared by
 // drawScene, the one render a build makes, and live.mjs, the studio's camera that moves.
 // regions: [{ id, label, object, copies: [{ offset, mirror }] }] or { flat } for a band laid on the
-// image, from scene.mjs. Returns { world, camera, view, groups, radius, bulbs }: view is the camera as
+// image, from scene.mjs. Returns { world, camera, view, groups, reach, bulbs }: view is the camera as
 // { position, lookAt, lens or fov }, with a framing camera worked out.
 export async function buildWorld({ scene, regions, screens = {} }) {
   const [width, height] = scene.size
@@ -44,10 +44,10 @@ export async function buildWorld({ scene, regions, screens = {} }) {
 
   const checker = checkerOf(scene.checker)
   const held = new Set(regions.map(region => region.object?.hand).filter(Boolean))
-  const groups = regions.map((region) => {
+  const groups = regions.map((region, index) => {
     const { object } = region
     if (region.flat) return null
-    const material = materialFor(object, checker)
+    const material = materialFor(object, checker, index)
     const group = new THREE.Group()
     for (const copy of region.copies) {
       const mirror = new THREE.Group()
@@ -94,29 +94,32 @@ export async function buildWorld({ scene, regions, screens = {} }) {
     })
   }))
 
-  // The room's size sets the reach of the sun's shadow and of the ambient occlusion.
+  // The room's size bounds the reach of the sun's shadow and of the ambient occlusion.
   const solid = groups.map((group, index) => group && regions[index].object.shape !== 'plane' ? group : null).filter(Boolean)
   const bounds = new THREE.Box3()
   for (const group of solid.length ? solid : groups.filter(Boolean)) bounds.expandByObject(group)
-  const centre = bounds.getCenter(new THREE.Vector3())
   const radius = Math.max(0.5, bounds.getBoundingSphere(new THREE.Sphere()).radius)
 
   const view = scene.camera.frame ? framed(scene, regions, groups) : scene.camera
   const camera = new THREE.PerspectiveCamera(50, width / height, 0.02, 500)
   aim(camera, view)
+  // They reach as far round what the camera looks at as the shot needs, a whole room in a wide shot
+  // and a few metres in a close one, so a long street behind a close shot keeps its shadows sharp.
+  const target = new THREE.Vector3(...view.lookAt)
+  const reach = Math.min(radius, Math.max(2, camera.position.distanceTo(target) * 4))
 
   // White light only: a hemisphere fill, a sun, invisible point lights and the bulbs.
   world.add(new THREE.HemisphereLight(0xffffff, 0x808080, light.fill ?? (scene.light ? 0.5 : 1.2)))
   if (sun) {
-    const toCamera = camera.position.clone().sub(centre).setY(0).normalize()
+    const toCamera = camera.position.clone().sub(target).setY(0).normalize()
     const side = new THREE.Vector3().crossVectors(toCamera, new THREE.Vector3(0, 1, 0))
     const from = sun.from ? new THREE.Vector3(...sun.from).normalize() : toCamera.add(side).add(new THREE.Vector3(0, 2, 0)).normalize()
     const key = new THREE.DirectionalLight(0xffffff, sun.power ?? 2.2)
-    key.position.copy(centre).addScaledVector(from, radius * 3)
-    key.target.position.copy(centre)
+    key.position.copy(target).addScaledVector(from, reach * 3)
+    key.target.position.copy(target)
     key.castShadow = true
     key.shadow.mapSize.set(4096, 4096)
-    Object.assign(key.shadow.camera, { left: -radius * 1.4, right: radius * 1.4, top: radius * 1.4, bottom: -radius * 1.4, near: 0.01, far: radius * 8 })
+    Object.assign(key.shadow.camera, { left: -reach * 1.4, right: reach * 1.4, top: reach * 1.4, bottom: -reach * 1.4, near: 0.01, far: reach * 8 })
     key.shadow.camera.updateProjectionMatrix()
     key.shadow.normalBias = 0.02
     key.shadow.radius = 2
@@ -139,7 +142,7 @@ export async function buildWorld({ scene, regions, screens = {} }) {
     lamp.shadow.normalBias = 0.02
     lamp.shadow.radius = 3
   }
-  return { world, camera, view, groups, radius, bulbs }
+  return { world, camera, view, groups, reach, bulbs }
 }
 
 // Points a camera as a view { position, lookAt, lens or fov } says, on a full-frame camera.
@@ -165,12 +168,12 @@ export function makeRenderer(canvas, scene, options = {}) {
 
 // The passes over a built world at a size: the render, ambient occlusion unless the light turns it
 // off, a glow round bulbs, and the output.
-export function makeComposer(renderer, { world, camera, radius, bulbs }, [width, height], light = {}) {
+export function makeComposer(renderer, { world, camera, reach, bulbs }, [width, height], light = {}) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 }))
   composer.addPass(new RenderPass(world, camera))
   if (light.ao !== false) {
     const occlusion = seeded(() => new GTAOPass(world, camera, width, height))
-    occlusion.updateGtaoMaterial({ radius: Math.min(1.5, Math.max(0.06, radius * 0.12)), distanceExponent: 1, thickness: 1, scale: 1.8, samples: 16 })
+    occlusion.updateGtaoMaterial({ radius: Math.min(1.5, Math.max(0.06, reach * 0.12)), distanceExponent: 1, thickness: 1, scale: 1.8, samples: 16 })
     occlusion.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
     composer.addPass(occlusion)
   }
@@ -210,6 +213,14 @@ function loadImage(src) {
     image.onerror = () => fail(new Error(`a screen image did not load: ${String(src).slice(0, 60)}`))
     image.src = src
   })
+}
+
+// The plain look's greys: the floor mid grey, walls and ceilings light, a person lightest and a device
+// dark, so each reads against the room; the rest a step darker than the walls, in three greys that
+// take turns down the object list, so neighbours differ.
+function plainShade(shape, index) {
+  const shades = { plane: 0.72, wall: index % 2 ? 0.84 : 0.9, ceiling: 0.92, mannequin: 0.96, phone: 0.28, laptop: 0.4, bulb: 0.95 }
+  return shades[shape] ?? [0.62, 0.7, 0.54][index % 3]
 }
 
 // A real screenshot on a screen face, unlit and untouched by tone mapping, so it reads as it is:
@@ -352,15 +363,78 @@ export async function drawScene({ scene, regions, block, label, screens = {}, cl
   })
   // A camera inside an object sees its inside or nothing of it.
   const inside = regions.filter((region, index) => groups[index] && !ARCHITECTURE.has(region.object.shape) && new THREE.Box3().setFromObject(groups[index]).containsPoint(camera.position)).map(region => region.id)
+  const hidden = hiddenShares(renderer, world, camera, groups, regions, [width, height])
   renderer.dispose()
   return {
     image,
     coloured,
     camera: built.view,
     inside,
+    hidden,
+    turned: screensTurned(camera, groups, regions),
     ms: { render: Math.round(drawn - started), regions: Math.round(performance.now() - drawn) },
     regions: found,
   }
+}
+
+// How much of each object, room parts and furniture aside, is hidden behind others: the ID pass drawn
+// small with every object, then with each object alone. [{ id, share, by }]: share from 0 to 1 of the
+// object in frame that does not show, by the object in front of most of it. A part on the object,
+// inside its box grown by a tenth of its size (10 cm at most), shows as the object: a door on a
+// shopfront, a phone in a hand.
+function hiddenShares(renderer, world, camera, groups, regions, [width, height]) {
+  const [w, h] = [Math.ceil(width / 4), Math.ceil(height / 4)]
+  const target = new THREE.WebGLRenderTarget(w, h)
+  const pixels = new Uint8Array(w * h * 4)
+  const read = () => {
+    renderer.setRenderTarget(target)
+    renderer.render(world, camera)
+    renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels)
+    return Uint16Array.from({ length: w * h }, (_, at) => pixels[at * 4] + pixels[at * 4 + 1] * 256)
+  }
+  const all = read()
+  const boxes = groups.map(group => group && new THREE.Box3().setFromObject(group))
+  const shares = []
+  groups.forEach((group, index) => {
+    const shape = regions[index].object?.shape
+    if (!group || ARCHITECTURE.has(shape) || FURNITURE.has(shape)) return
+    for (const other of groups) if (other) other.visible = other === group
+    const alone = read()
+    for (const other of groups) if (other) other.visible = true
+    const number = index + 1
+    const reach = boxes[index].clone().expandByScalar(Math.min(0.1, Math.max(...boxes[index].getSize(new THREE.Vector3()).toArray()) / 10))
+    const parts = new Set(groups.map((other, at) => other && at !== index && reach.containsBox(boxes[at]) ? at + 1 : 0).filter(Boolean))
+    let own = 0
+    let seen = 0
+    const over = new Map()
+    alone.forEach((id, at) => {
+      if (id !== number) return
+      own++
+      if (all[at] === number || parts.has(all[at])) seen++
+      else if (all[at]) over.set(all[at], (over.get(all[at]) ?? 0) + 1)
+    })
+    if (!own) return
+    const front = [...over].sort((a, b) => b[1] - a[1])[0]
+    shares.push({ id: regions[index].id, share: Math.round((1 - seen / own) * 100) / 100, by: front ? regions[front[0] - 1].id : null })
+  })
+  target.dispose()
+  renderer.setRenderTarget(null)
+  return shares
+}
+
+// How far each device's screen turns from the camera, in degrees: 0 faces it, 90 is edge-on, more
+// faces away. [{ id, degrees }].
+function screensTurned(camera, groups, regions) {
+  const turned = []
+  groups.forEach((group, index) => {
+    group?.traverse((child) => {
+      if (!child.userData.screen) return
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(child.matrixWorld)
+      const towards = camera.position.clone().sub(child.getWorldPosition(new THREE.Vector3())).normalize()
+      turned.push({ id: regions[index].id, degrees: Math.round(THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(facing.dot(towards), -1, 1)))) })
+    })
+  })
+  return turned
 }
 
 // The box of each label as an SVG text centred on 0, 0 draws it: { x, y, width, height }.
@@ -382,9 +456,11 @@ function measureLabels(texts, { size, family }) {
   return boxes
 }
 
-// The scene's checker: squares of "size" metres in two greys, or none.
+// The scene's checker: squares of "size" metres in two greys, or none. "floor" is the plain look: a
+// faint checker on the floor only, for depth, and every other surface plain, each in its own grey.
 function checkerOf(setting) {
   if (setting === false) return null
+  if (setting === 'floor') return { size: 1, dark: 0.66, light: 0.74, floor: true }
   const size = typeof setting === 'number' ? setting : setting?.size ?? 0.5
   const [dark, light] = setting?.greys ?? [0.32, 0.5]
   return { size, dark, light }
@@ -392,10 +468,11 @@ function checkerOf(setting) {
 
 // A rough grey surface. With a checker it carries squares fixed in the world, laid on whichever
 // world plane the surface faces most, so the squares keep their size on every object and show the
-// surface's angle. "shade" sets a plain object's grey, and scales a checkered one's two greys.
-function materialFor(object, checker) {
-  const shade = object.shade ?? 0.75
-  const checkered = checker && (object.checker ?? !PLAIN.has(object.shape))
+// surface's angle. "shade" sets a plain object's grey, and scales a checkered one's two greys. In
+// the plain look an object with no shade takes its shape's, so each surface stands apart.
+function materialFor(object, checker, index) {
+  const shade = object.shade ?? (checker?.floor ? plainShade(object.shape, index) : 0.75)
+  const checkered = checker && (object.checker ?? (checker.floor ? object.shape === 'plane' : !PLAIN.has(object.shape)))
   if (!checkered) return new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade, shade), roughness: 0.85 })
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 })
   const tone = shade / 0.75

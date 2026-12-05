@@ -85,9 +85,9 @@ export function checkScene(scene) {
   if (!numbers(scene?.size, 2) || !scene.size.every(side => Number.isInteger(side) && side > 0)) problems.push('"size" must be [width, height] in whole pixels')
   problems.push(...checkCameras(scene))
   const checker = scene?.checker
-  if (checker !== undefined && checker !== false && !TYPES.length[0](checker)
+  if (checker !== undefined && checker !== false && checker !== 'floor' && !TYPES.length[0](checker)
     && !(isObject(checker) && (checker.size === undefined || TYPES.length[0](checker.size)) && (checker.greys === undefined || (Array.isArray(checker.greys) && checker.greys.length === 2 && checker.greys.every(TYPES.grey[0]))) && !unknown(checker, ['size', 'greys']).length)) {
-    problems.push('"checker" is the square size in metres, { "size": 0.5, "greys": [0.32, 0.5] } with greys from 0 to 1, or false')
+    problems.push('"checker" is the square size in metres, { "size": 0.5, "greys": [0.32, 0.5] } with greys from 0 to 1, "floor" for the plain look, or false')
   }
   problems.push(...checkLight(scene?.light))
   if (!Array.isArray(scene?.objects) || !scene.objects.length) {
@@ -311,7 +311,21 @@ export async function sceneToSvg(browser, scene, { screens = {}, clear = null, k
   const problems = requests.map(url => `network: ${url}`)
   if (drawn.coloured) problems.push(`the render has ${drawn.coloured} pixels in colour; a blockout is grey`)
   const seen = new Set(regions.filter((region, index) => drawn.regions[index].d).map(region => region.of ?? region.id))
-  const warnings = [...scene.objects, ...(scene.flat ?? [])].filter(object => !seen.has(object.id)).map(object => `#${object.id}: the camera does not see it, so it has no region in this shot`)
+  // An object out of frame, or in frame but mostly behind another; a screen seen edge-on. Copies of
+  // one object, each a region, may hide each other.
+  const behind = new Map(drawn.hidden.filter(entry => entry.by && regions.find(region => region.id === entry.id && !region.of)).map(entry => [entry.id, entry]))
+  const warnings = [...scene.objects, ...(scene.flat ?? [])].filter(object => !seen.has(object.id)).map(object => behind.has(object.id)
+    ? `#${object.id}: it is in frame but hidden behind #${behind.get(object.id).by}; move one of them, or turn the camera with "turn"`
+    : `#${object.id}: the camera does not see it, so it has no region in this shot`)
+  for (const { id, share, by } of behind.values()) {
+    if (seen.has(id) && share >= 0.5) warnings.push(`#${id}: ${Math.round(share * 100)}% of it is hidden behind #${by}; move one of them, or turn the camera with "turn"`)
+  }
+  // A device seen edge-on shows as a sliver; one with a real screenshot must also face the camera.
+  for (const { id, degrees } of drawn.turned) {
+    if (!seen.has(id)) continue
+    if (degrees >= 65 && degrees <= 115) warnings.push(`#${id}: it is turned ${degrees}° from the camera, so it shows as a sliver; turn its screen towards the camera`)
+    else if (degrees > 115 && screens[id]) warnings.push(`#${id}: its real screen faces away from the camera; turn it towards the camera`)
+  }
   for (const id of drawn.inside) warnings.push(`the camera stands inside #${id}, so it sees through it; move the camera, or turn it round its subject with "turn"`)
   if (!seen.size) problems.push('the camera sees none of the objects; turn it towards them')
   const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')

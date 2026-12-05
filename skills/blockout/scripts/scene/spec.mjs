@@ -34,6 +34,8 @@ export const SHAPES = {
 export const PLAIN = new Set(['mannequin', 'bulb'])
 // Shapes that are the room itself; the SVG layers them first.
 export const ARCHITECTURE = new Set(['plane', 'wall', 'ceiling'])
+// Shapes that people stand at, sit on or fill: like the room, they read when someone is in front.
+export const FURNITURE = new Set(['counter', 'table', 'chair', 'shelves', 'stairs'])
 // Shapes that are the image's subject: every label keeps off them where it can, their own included.
 export const SUBJECTS = new Set(['mannequin'])
 // Shapes with a screen face, by the size of that face in metres from the shape's size: [width, height].
