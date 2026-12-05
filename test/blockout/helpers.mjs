@@ -191,10 +191,13 @@ export function project({ position, lookAt, lens }, point, [width, height]) {
 // rules, with the 3D rules only for a scene. The size, such as '16:9, 1600 x 900', is on a line of
 // its own above the prompt, for the image tool's settings, and nowhere in the prompt. Returns the
 // prompt.
+// The size line above the prompt as it reads, its sizes shown as chips: 'Set in your image tool: 16:9, 1600 x 900'.
+export const sizeLine = page => page.locator('#prompt-settings').evaluate(line => `${line.firstChild.textContent.trim()} ${[...line.querySelectorAll('#prompt-size .chip')].map(chip => chip.textContent).join(', ')}`)
+
 export async function checkPrompt(page, { style, layout, label, scene, size }) {
   assert.equal(await page.locator('#prompt-panel').isVisible(), true, 'a blockout round has a Prompt section')
   assert.equal(await page.evaluate(() => document.body.dataset.variant), label)
-  assert.equal(await page.locator('#prompt-settings').textContent(), `Set in your image tool: ${size}`, `the studio shows the size of ${label} for the image tool`)
+  assert.equal(await sizeLine(page), `Set in your image tool: ${size}`, `the studio shows the size of ${label} for the image tool`)
   assert.equal(await page.locator('#prompt-settings').isVisible(), true, 'the size line is on screen')
   const prompt = await page.locator('#prompt-text').inputValue()
   for (const [name, pattern] of Object.entries({

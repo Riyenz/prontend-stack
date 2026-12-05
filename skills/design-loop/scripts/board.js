@@ -205,7 +205,7 @@ async function copyToClipboard(text, what) {
   else showToast('The browser blocked the clipboard.');
 }
 
-// ---- Layout: the timeline under the stage, the shot panel on the right, the view switch on top.
+// ---- Layout: the timeline under the stage, the shot in the studio's right panel, the view switch on top.
 
 const centre = element('div', 'board-centre');
 stage.replaceWith(centre);
@@ -215,13 +215,17 @@ const timeline = element('section', 'board-timeline');
 timeline.id = 'board-timeline';
 timeline.setAttribute('aria-label', 'Timeline');
 centre.append(stage, scriptView, timeline);
-const inspector = element('aside', 'panel board-inspector');
-inspector.id = 'board-inspector';
-inspector.setAttribute('aria-label', 'Shot');
-centre.after(inspector);
-
-// The Prompt section of the studio, for the start frame: it moves into the shot panel.
+// The studio's right panel holds the shot: its head, fields, VO and changes, then the Prompt, Generate
+// and Results sections for the start frame, then the other prompts. ] hides it as in a blockout.
+const inspector = document.getElementById('image-scroll');
+inspector.classList.add('board-inspector');
 const promptPanel = document.getElementById('prompt-panel');
+const stillSections = [promptPanel, document.getElementById('generate'), document.getElementById('results-panel')];
+// A shot with no frame has no start frame to make: the sections wait here, hidden, still in the page
+// for viewer.js.
+const parked = element('div');
+parked.hidden = true;
+document.getElementById('image-panel').append(parked);
 const generateLabel = promptPanel.querySelector('#generate-button .label');
 if (generateLabel) generateLabel.textContent = 'Generate still';
 const marks = element('div', 'board-marks');
@@ -257,7 +261,7 @@ document.querySelector('.topbar-center').prepend(viewSwitch);
 document.body.dataset.board = 'true';
 document.body.dataset.boardStage = BOARD.stage;
 document.querySelector('.screens-control .section-title').firstChild.textContent = BOARD.stage === 'concepts' ? 'Panels ' : 'Shots ';
-document.querySelector('#variants').previousElementSibling.textContent = BOARD.stage === 'concepts' ? 'Concepts' : 'Board';
+variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 'Board');
 
 const helpList = help.querySelector('dl');
 for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], [['A'], 'Approve the shot on screen, which locks it in the next rounds'], [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy the motion prompt for the video model']]) {
@@ -301,7 +305,9 @@ function promptBlock(title, text, settings, copyLabel, copyKey) {
 
 function renderInspector() {
   const shot = currentShot();
+  parked.append(...stillSections);
   inspector.replaceChildren();
+  document.getElementById('image-for').textContent = shot ? shot.n + ' ' + (shot.beat || pretty(shot.id)) : '';
   if (!shot) return;
   const head = element('section', 'panel-section board-head');
   const title = element('h2', 'board-title');
@@ -357,7 +363,8 @@ function renderInspector() {
   const frameNote = promptPanel.querySelector('.board-frame-note') ?? element('p', 'prompt-settings board-frame-note');
   frameNote.textContent = shot.still === 'frame' ? 'No image model: the clean frame is the start image, with the real screenshot in it. Download it with S.' : '';
   promptPanel.append(frameNote);
-  inspector.append(promptPanel);
+  for (const section of stillSections.slice(1)) section.hidden = !shot.prompts.start;
+  inspector.append(...stillSections);
   if (shot.prompts.end) inspector.append(promptBlock('End frame · image', shot.prompts.end, null, 'end-frame prompt', ''));
   inspector.append(promptBlock('Motion · video', shot.prompts.motion, clipSection(shot), 'motion prompt', 'M'));
   if (shot.prompts.negative) inspector.append(promptBlock('Negative prompt', shot.prompts.negative, null, 'negative prompt', ''));

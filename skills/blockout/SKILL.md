@@ -13,12 +13,16 @@ sends that PNG and prompt to an image model on Atlas Cloud and shows what comes 
 blockout; see [Generate](#generate).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
-shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. In
+shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. The
+variants are tabs above the image; the left panel holds the changes since the last round and the
+notes, and the **Image** panel on the right holds the prompt, Generate and the results. `]` folds
+the Image panel to a thin rail for the whole canvas and opens it again; the studio remembers the
+choice, and in a window under 1280 px wide it starts folded. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
 actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s`
-download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout or result, `l` light or
-dark studio, `?` all keys. Final, above
+download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout or result, `]` fold or open
+the Image panel, `l` light or dark studio, `?` all keys. Final, above
 Send to agent, names the variant on screen, such as « Final: export B Counter »; see
 [Final message](#final-message). The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
@@ -116,7 +120,7 @@ same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. 
 `<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png` for the labelled one. It
 needs no server or network and leaves notes and pins as they are.
 
-The **Prompt** section of the left panel shows the prompt for the image on screen, the one to send
+The **Prompt** section of the Image panel shows the prompt for the image on screen, the one to send
 with its clean PNG. **Copy** (key G) puts it on the clipboard. It has three plain paragraphs: the
 Style paragraph of the brief; the layout, from the regions back to front, each by its label with its
 place and size in words, and for a 3D scene the camera's lens, height and tilt and where the lights
@@ -206,10 +210,10 @@ and `prompt.md`.
 
 ## Generate
 
-**Generate** (key I), in the studio's Prompt section, sends the clean PNG of the image on screen
-and its prompt to an image model on Atlas Cloud (atlascloud.ai), with the model and the count (1 to
-4) picked above it. What comes back shows as a row of results under the prompt, newest first, each
-with its model and time. A click on one shows it on the canvas in the blockout's place, at the
+**Generate** (key I), in the Image panel under the prompt, sends the clean PNG of the image on
+screen and its prompt to an image model on Atlas Cloud (atlascloud.ai), with the model and the count
+(1 to 4) picked above it. What comes back shows in Results, two to a row, newest first, each with
+its model and time. A click on one shows it on the canvas in the blockout's place, at the
 image's size; **Blockout | Result** beside Fit (key B) switches between the two, so they line up.
 Download, or key S, saves the result as it came back. Pins and image notes work on a result as on
 the blockout: a pin names the blockout's region under it.
@@ -224,14 +228,14 @@ studio shows the progress and a Cancel, and an error from Atlas Cloud as it came
 kept. When no inbox runs, Generate copies a message instead:
 
 ```
-Generate B Counter in round 4 with Nano Banana Pro
+Generate B Counter in round 4 with Nano Banana 2.1
 
 Image folder: .blockout/greybox-hall
 Round: round-4 (.blockout/greybox-hall/round-4.html)
 Image: B-counter, 16:9, 1600 × 900
-Model: google/nano-banana-pro/edit, 1 image
+Model: google/nano-banana-2.1/edit, 1 image
 
-Next: use the blockout skill. Run generate.mjs .blockout/greybox-hall --round round-4 --variant B-counter --model google/nano-banana-pro/edit --count 1, then build round-4 again so the studio shows the images.
+Next: use the blockout skill. Run generate.mjs .blockout/greybox-hall --round round-4 --variant B-counter --model google/nano-banana-2.1/edit --count 1, then build round-4 again so the studio shows the images.
 ```
 
 Run what it says, then build that round again so the open tab reloads with the images:
@@ -251,18 +255,22 @@ packs the round's images into the round file, and `round.mjs` packs them on ever
 show with no server. It uploads the image and prompt and costs money: run it only when the user
 presses Generate or asks for it, never on a build.
 
-| Model | Price an image | Reference image | Size parameter |
-|---|---|---|---|
-| `google/nano-banana-pro/edit` (default) | $0.14 | `images` | `aspect_ratio` and `resolution` 1k, 2k or 4k |
-| `google/nano-banana-2/edit` | $0.08 | `images` | `aspect_ratio` and `resolution` |
-| `openai/gpt-image-2/edit` | by size | `images` | `size`, the nearest of its sizes |
-| `bytedance/seedream-v5.0-pro/edit` | $0.036 | `images` | `size`, the nearest of its sizes |
-| `qwen-image-3.0/edit` | $0.03 | `reference_image_urls` | `size`, 512 to 1440 a side |
+| Model | Price an image | Reference image | Size parameter | Seed |
+|---|---|---|---|---|
+| `google/nano-banana-2.1/edit` (default) | $0.04 | `reference_images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
+| `google/nano-banana-pro/edit` | $0.14 | `images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
+| `openai/gpt-image-2.6-flare/edit` | $0.0934 | `images` | `size` in pixels, steps of 16, up to 2560 a side | no |
+| `bytedance/seedream-v5.5/edit` | $0.0344 | `reference_images` | `size`, the nearest of its sizes | no |
+| `black-forest-labs/flux-3/edit` | $0.0226 | `reference_images` | `aspect_ratio`, `resolution` kept at 1k | no |
+| `qwen-image-3.0/edit` | $0.03 | `reference_image_urls` | `size`, 512 to 1440 a side | yes |
 
 The image's model is the one a `Model: <id>` line in `brief.md` names, else the default; the
 studio's picker and `--model` choose another for one call. The models and how each maps its fields
-are in `scripts/models.mjs`; to add one, read its `llms.txt` at
-`https://www.atlascloud.ai/models/<id>/llms.txt` and add a row.
+are in `scripts/models.mjs`, with the edit models left out on purpose and why. When the user asks
+for the newest models, run `node <skill>/scripts/models.mjs --refresh`: it reads Atlas Cloud's
+public catalog, needs no key, and prints the edit models not in the list, each with its price and
+reference image field. To add one, read its `llms.txt` at
+`https://www.atlascloud.ai/models/<id>/llms.txt` and add a row; never run it on a build.
 
 The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
 item `atlascloud`, which the user adds with `security add-generic-password -s atlascloud -a "$USER"
