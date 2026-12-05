@@ -21,6 +21,11 @@ export const SHAPES = {
   chair: { size: 3, default: [0.45, 0.9, 0.5] },
   shelves: { size: 3, default: [1, 2, 0.4], fields: { boards: 'count' } },
   mannequin: { fields: { height: 'length', pose: 'pose', joints: 'joints' } },
+  // Devices with a screen on their front (+z): a real app screen can be laid on it. A phone held in
+  // a mannequin's right hand names it in "hand" and sits in the hand, its position and rotation then
+  // an offset from there. A laptop stands on its base middle, open "open" degrees, facing +z.
+  phone: { size: 3, default: [0.072, 0.152, 0.008], fields: { hand: 'id' } },
+  laptop: { size: 3, default: [0.31, 0.21, 0.22], fields: { open: 'angle' } },
   // A bulb hangs on its cord: its position is the bulb itself. It lights the scene.
   bulb: { fields: { cord: 'length', power: 'positive', radius: 'length' } },
 }
@@ -31,6 +36,11 @@ export const PLAIN = new Set(['mannequin', 'bulb'])
 export const ARCHITECTURE = new Set(['plane', 'wall', 'ceiling'])
 // Shapes that are the image's subject: every label keeps off them where it can, their own included.
 export const SUBJECTS = new Set(['mannequin'])
+// Shapes with a screen face, by the size of that face in metres from the shape's size: [width, height].
+export const SCREENS = {
+  phone: ([width, height]) => [width - 0.006, height - 0.014],
+  laptop: ([width, lid]) => [width - 0.02, lid - 0.022],
+}
 
 // Each joint and how many angles it takes, in degrees. waist and neck: [bend forward, turn left,
 // lean left]. Shoulders and hips: [forward, out, twist inward]. Elbows, knees, wrists and ankles:

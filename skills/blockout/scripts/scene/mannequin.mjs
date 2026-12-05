@@ -54,9 +54,11 @@ export function mannequin(object, material) {
     const wrist = joint(elbow, [0, -0.26, 0], [-angle(`${name}-wrist`), 0, 0])
     ball(wrist, 0.03)
     egg(wrist, [0.028, 0.08, 0.045], [0, -0.08, 0])
-    if (pose.phone && side === -1) {
-      const phone = add(wrist, new THREE.BoxGeometry(0.075, 0.15, 0.009), [0, -0.1, 0.04])
-      phone.rotation.x = radians(-10)
+    if (side === -1) {
+      // Where a phone sits in the right hand: the pose's own, or a phone object that names this hand.
+      const hand = joint(wrist, [0, -0.1, 0.04], [radians(-10), 0, 0])
+      hand.name = 'right-hand'
+      if (pose.phone && !object.holds) add(hand, new THREE.BoxGeometry(0.075, 0.15, 0.009))
     }
     const hip = joint(hips, [side * 0.09, 0, 0], swing(`${name}-hip`, side))
     ball(hip, 0.068)

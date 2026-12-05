@@ -38,7 +38,7 @@ export async function renderSvg(browser, screen, { png, clean } = {}) {
   if (clean) {
     await page.evaluate(() => {
       const hide = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-      hide.textContent = 'text, .leader { display: none !important; }'
+      hide.textContent = 'text, .leader, .band { display: none !important; }'
       document.documentElement.append(hide)
     })
     await page.screenshot({ path: clean })
@@ -136,7 +136,9 @@ function inspectSvg({ scene }) {
       if (cover) warnings.push(`layout: #${cover.id} covers the label of #${group.id}`)
     }
     const parent = group.parentElement?.closest('g[id]')?.id ?? null
-    regions.push({ id: group.id, label, parent, point, box: { x: rect.left, y: rect.top, w: rect.right - rect.left, h: rect.bottom - rect.top } })
+    // Where its label's words are drawn, so marks drawn over the image can keep off them.
+    const texts = [...group.children].filter(child => child.localName === 'text').map(text => text.getBoundingClientRect()).map(box => ({ x: box.left, y: box.top, w: box.width, h: box.height }))
+    regions.push({ id: group.id, label, parent, point, box: { x: rect.left, y: rect.top, w: rect.right - rect.left, h: rect.bottom - rect.top }, texts })
   }
   const emptyPoint = grid({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, 24).find(spot => !regionAt(spot)) ?? null
   return { problems, warnings, regions, emptyPoint }

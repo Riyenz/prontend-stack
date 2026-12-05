@@ -6,6 +6,7 @@ import { RenderPass } from 'three-addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js'
 import { nearestOnBox, placeLabels } from './labels.mjs'
 import { build } from './parts.mjs'
+import { framing } from './camera.mjs'
 import { ARCHITECTURE, PLAIN, SUBJECTS } from './spec.mjs'
 
 const radians = THREE.MathUtils.degToRad
@@ -24,48 +25,34 @@ function seeded(make) {
   }
 }
 
-// Runs in the page. Draws a checked scene: every surface in a world-space checker of two greys, lit
-// by white lights with soft shadows, ambient occlusion and tone mapping. Then draws it once more with
-// each region in a flat colour that is its number, and reads which region owns each block of pixels.
-// regions: [{ id, label, object, copies: [{ offset, mirror }] }], from scene.mjs. label: the labels'
-// { size, family, halo }, as the SVG draws them: font size, font family and halo width in pixels.
-export function drawScene({ scene, regions, block, label }) {
-  const started = performance.now()
+// Runs in the page. Builds a checked scene into a Three.js world: each region's object in its grey,
+// placed and copied, a phone moved into the hand that holds it, a real screenshot laid on each
+// device's screen named in screens ({ object id: image URL }), the camera, and white lights. Shared by
+// drawScene, the one render a build makes, and live.mjs, the studio's camera that moves.
+// regions: [{ id, label, object, copies: [{ offset, mirror }] }] or { flat } for a band laid on the
+// image, from scene.mjs. Returns { world, camera, view, groups, radius, bulbs }: view is the camera as
+// { position, lookAt, lens or fov }, with a framing camera worked out.
+export async function buildWorld({ scene, regions, screens = {} }) {
   const [width, height] = scene.size
-  const canvas = document.createElement('canvas')
-  document.body.append(canvas)
-  const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(1)
-  renderer.setSize(width, height)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
   const light = scene.light ?? {}
-  renderer.toneMappingExposure = light.exposure ?? 1
   const world = new THREE.Scene()
   // What shows through openings and past the edges: a light sky outdoors, a dark one in a room lit
   // without a sun.
   const sun = light.sun ?? !scene.light
   const sky = light.sky ?? (sun ? 0.85 : 0.08)
   world.background = new THREE.Color(sky, sky, sky)
-  const camera = new THREE.PerspectiveCamera(50, width / height, 0.02, 500)
-  camera.filmGauge = 36
-  if (scene.camera.lens) camera.setFocalLength(scene.camera.lens)
-  else camera.fov = scene.camera.fov ?? 35
-  camera.position.set(...scene.camera.position)
-  camera.lookAt(...scene.camera.lookAt)
-  camera.updateProjectionMatrix()
-  camera.updateMatrixWorld()
 
   const checker = checkerOf(scene.checker)
+  const held = new Set(regions.map(region => region.object?.hand).filter(Boolean))
   const groups = regions.map((region) => {
     const { object } = region
+    if (region.flat) return null
     const material = materialFor(object, checker)
     const group = new THREE.Group()
     for (const copy of region.copies) {
       const mirror = new THREE.Group()
       mirror.scale.set(...copy.mirror)
-      const placed = build(object, material)
+      const placed = build(held.has(object.id) ? { ...object, holds: true } : object, material)
       const [x, y, z] = object.position ?? [0, 0, 0]
       placed.position.set(x + copy.offset[0], y + copy.offset[1], z + copy.offset[2])
       placed.rotation.set(...(object.rotation ?? [0, 0, 0]).map(radians))
@@ -81,15 +68,42 @@ export function drawScene({ scene, regions, block, label }) {
     return group
   })
   world.updateMatrixWorld(true)
+  // A phone held in a hand sits where the hand holds it; its own position and rotation turn it there.
+  regions.forEach((region, index) => {
+    const hand = region.object?.hand
+    if (!hand) return
+    const holder = groups[regions.findIndex(other => other.object?.id === hand)]
+    let anchor = null
+    holder?.traverse((child) => {
+      if (child.name === 'right-hand') anchor = child
+    })
+    if (!anchor) return
+    const { object } = region
+    const local = new THREE.Matrix4().compose(new THREE.Vector3(...(object.position ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(object.rotation ?? [0, 0, 0]).map(radians))), new THREE.Vector3(1, 1, 1))
+    const placed = groups[index].children[0].children[0]
+    anchor.matrixWorld.clone().multiply(local).decompose(placed.position, placed.quaternion, placed.scale)
+  })
+  world.updateMatrixWorld(true)
+  await Promise.all(Object.entries(screens).map(async ([id, src]) => {
+    const image = await loadImage(src)
+    regions.forEach((region, index) => {
+      if (region.object?.id !== id || !groups[index]) return
+      groups[index].traverse((child) => {
+        if (child.userData.screen) child.material = screenMaterial(image, child.userData.screen)
+      })
+    })
+  }))
 
   // The room's size sets the reach of the sun's shadow and of the ambient occlusion.
+  const solid = groups.map((group, index) => group && regions[index].object.shape !== 'plane' ? group : null).filter(Boolean)
   const bounds = new THREE.Box3()
-  groups.forEach((group, index) => {
-    if (regions[index].object.shape !== 'plane') bounds.expandByObject(group)
-  })
-  if (bounds.isEmpty()) groups.forEach(group => bounds.expandByObject(group))
+  for (const group of solid.length ? solid : groups.filter(Boolean)) bounds.expandByObject(group)
   const centre = bounds.getCenter(new THREE.Vector3())
   const radius = Math.max(0.5, bounds.getBoundingSphere(new THREE.Sphere()).radius)
+
+  const view = scene.camera.frame ? framed(scene, regions, groups) : scene.camera
+  const camera = new THREE.PerspectiveCamera(50, width / height, 0.02, 500)
+  aim(camera, view)
 
   // White light only: a hemisphere fill, a sun, invisible point lights and the bulbs.
   world.add(new THREE.HemisphereLight(0xffffff, 0x808080, light.fill ?? (scene.light ? 0.5 : 1.2)))
@@ -115,7 +129,7 @@ export function drawScene({ scene, regions, block, label }) {
     return lamp
   })
   const bulbs = []
-  for (const group of groups) group.traverse(child => bulbs.push(...(child.userData.lights ?? [])))
+  for (const group of groups.filter(Boolean)) group.traverse(child => bulbs.push(...(child.userData.lights ?? [])))
   for (const lamp of [...points, ...bulbs]) {
     lamp.castShadow = true
     lamp.shadow.mapSize.set(1024, 1024)
@@ -125,7 +139,33 @@ export function drawScene({ scene, regions, block, label }) {
     lamp.shadow.normalBias = 0.02
     lamp.shadow.radius = 3
   }
+  return { world, camera, view, groups, radius, bulbs }
+}
 
+// Points a camera as a view { position, lookAt, lens or fov } says, on a full-frame camera.
+export function aim(camera, view) {
+  camera.filmGauge = 36
+  if (view.lens) camera.setFocalLength(view.lens)
+  else camera.fov = view.fov ?? 35
+  camera.position.set(...view.position)
+  camera.lookAt(...view.lookAt)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
+
+// A renderer as the blockout draws with it: soft shadows and filmic tone mapping at the scene's exposure.
+export function makeRenderer(canvas, scene, options = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, ...options })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = scene.light?.exposure ?? 1
+  return renderer
+}
+
+// The passes over a built world at a size: the render, ambient occlusion unless the light turns it
+// off, a glow round bulbs, and the output.
+export function makeComposer(renderer, { world, camera, radius, bulbs }, [width, height], light = {}) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 }))
   composer.addPass(new RenderPass(world, camera))
   if (light.ao !== false) {
@@ -136,9 +176,82 @@ export function drawScene({ scene, regions, block, label }) {
   }
   if (bulbs.length) composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.35, 0.5, 2))
   composer.addPass(new OutputPass())
-  composer.render()
+  return composer
+}
+
+// The camera of a scene whose camera frames an object: the object measured in the world, then
+// camera.mjs's framing at the camera's size and angle.
+function framed(scene, regions, groups) {
+  const { frame, size, angle, turn, lens } = scene.camera
+  const index = regions.findIndex(region => region.object?.id === frame)
+  const group = groups[index]
+  const placed = group.children[0].children[0]
+  const box = new THREE.Box3().setFromObject(group)
+  const turned = (vector, node) => vector.applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion())).toArray()
+  let subject
+  if (regions[index].object.shape === 'mannequin') {
+    const at = placed.getWorldPosition(new THREE.Vector3())
+    subject = { person: true, box: { min: box.min.toArray(), max: box.max.toArray() }, top: box.max.y, height: regions[index].object.height ?? 1.75, axis: [at.x, at.z], front: turned(new THREE.Vector3(0, 0, 1), placed), up: turned(new THREE.Vector3(0, 1, 0), placed) }
+  }
+  else {
+    let face = placed
+    group.traverse((child) => {
+      if (child.userData.screen && face === placed) face = child
+    })
+    subject = { person: false, box: { min: box.min.toArray(), max: box.max.toArray() }, front: turned(new THREE.Vector3(0, 0, 1), face), up: turned(new THREE.Vector3(0, 1, 0), face) }
+  }
+  return framing({ subject, size, angle, turn, lens, aspect: scene.size[0] / scene.size[1] })
+}
+
+function loadImage(src) {
+  return new Promise((done, fail) => {
+    const image = new Image()
+    image.onload = () => done(image)
+    image.onerror = () => fail(new Error(`a screen image did not load: ${String(src).slice(0, 60)}`))
+    image.src = src
+  })
+}
+
+// A real screenshot on a screen face, unlit and untouched by tone mapping, so it reads as it is:
+// scaled to fill the face, cut at the sides or the bottom, and kept from its top.
+function screenMaterial(image, [width, height]) {
+  const texture = new THREE.Texture(image)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  const imageRatio = image.naturalWidth / image.naturalHeight
+  const faceRatio = width / height
+  if (imageRatio > faceRatio) {
+    texture.repeat.set(faceRatio / imageRatio, 1)
+    texture.offset.set((1 - texture.repeat.x) / 2, 0)
+  }
+  else {
+    texture.repeat.set(1, imageRatio / faceRatio)
+    texture.offset.set(0, 1 - texture.repeat.y)
+  }
+  texture.needsUpdate = true
+  return new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+}
+
+// Runs in the page. Draws a checked scene from its camera: every surface in a world-space checker of
+// two greys, lit by white lights with soft shadows, ambient occlusion and tone mapping, each device
+// named in screens showing its screenshot. Then draws it once more with each region in a flat colour
+// that is its number, and reads which region owns each block of pixels; a flat band owns its box. label:
+// the labels' { size, family, halo }, as the SVG draws them: font size, font family and halo width in
+// pixels. clear: { boxes: [[left, top, right, bottom]], lines: [[[x, y], ...]] } in pixels, marks
+// drawn over the image that the labels keep off. keepOff: region ids that labels keep off, their own
+// included, as they do the person.
+export async function drawScene({ scene, regions, block, label, screens = {}, clear = null, keepOff = [] }) {
+  const started = performance.now()
+  const [width, height] = scene.size
+  const canvas = document.createElement('canvas')
+  document.body.append(canvas)
+  const renderer = makeRenderer(canvas, scene, { preserveDrawingBuffer: true })
+  renderer.setPixelRatio(1)
+  renderer.setSize(width, height)
+  const built = await buildWorld({ scene, regions, screens })
+  const { world, camera, groups } = built
+  makeComposer(renderer, built, [width, height], scene.light ?? {}).render()
   const image = canvas.toDataURL('image/png')
-  const coloured = countColoured(canvas)
   const drawn = performance.now()
 
   // The ID pass: region n draws as n in red and green (red the low byte), unlit and unblended.
@@ -147,6 +260,7 @@ export function drawScene({ scene, regions, block, label }) {
   renderer.toneMapping = THREE.NoToneMapping
   renderer.setClearColor(0x000000, 1)
   groups.forEach((group, index) => {
+    if (!group) return
     const number = index + 1
     const flat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((number % 256) / 255, Math.floor(number / 256) / 255, 0, THREE.LinearSRGBColorSpace) })
     group.traverse((child) => {
@@ -157,13 +271,23 @@ export function drawScene({ scene, regions, block, label }) {
   renderer.render(world, camera)
   const pixels = new Uint8Array(width * height * 4)
   renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
+  // A band laid flat on the image is in front of everything under it; the last band listed is on top.
+  const bands = regions.map((region, index) => region.flat ? { number: index + 1, box: region.flat } : null).filter(Boolean).reverse()
   const owner = (x, y) => {
+    const band = bands.find(({ box: [left, top, w, h] }) => x >= left && x < left + w && y >= top && y < top + h)
+    if (band) return band.number
     const at = ((height - 1 - y) * width + x) * 4
     return pixels[at] + pixels[at + 1] * 256
   }
+  // A real screen is in colour; the rest of a blockout is grey. The render's smoothed edges reach a
+  // pixel or two past the screen's own pixels in the ID pass, so those count as the screen too.
+  const screened = new Set(regions.map((region, index) => screens[region.object?.id] ? index + 1 : 0).filter(Boolean))
+  const near = [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, 2], [-2, 2], [2, -2]]
+  const onScreen = (x, y) => near.some(([dx, dy]) => x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height && screened.has(owner(x + dx, y + dy)))
+  const coloured = screened.size ? countColoured(canvas, onScreen) : countColoured(canvas, () => false)
 
   // Each region's blocks as rectangles: runs along a row, merged down while the next row has the same run.
-  const rects = groups.map(() => [])
+  const rects = regions.map(() => [])
   let open = new Map()
   for (let y = 0; y < height; y += block) {
     const tall = Math.min(block, height - y)
@@ -174,7 +298,7 @@ export function drawScene({ scene, regions, block, label }) {
     for (let x = 0; x <= width; x += block) {
       const id = x < width ? owner(Math.min(width - 1, x + block / 2), row) : 0
       if (id === current) continue
-      if (current && current <= groups.length) {
+      if (current && current <= regions.length) {
         const key = `${current},${start},${Math.min(x, width)}`
         const above = open.get(key)
         if (above) above[3] += tall
@@ -189,7 +313,8 @@ export function drawScene({ scene, regions, block, label }) {
   }
 
   // Each label sits on its own region, or in the nearest free space with a leader to a dot on it
-  // (labels.mjs). Each label is measured as the SVG will draw it, with its halo and room round it.
+  // (labels.mjs), off the marks in clear. Each label is measured as the SVG will draw it, with its
+  // halo and room round it.
   const columns = Math.ceil(width / block)
   const grid = new Uint16Array(columns * Math.ceil(height / block))
   rects.forEach((list, index) => {
@@ -206,13 +331,14 @@ export function drawScene({ scene, regions, block, label }) {
     width,
     height,
     owner: grid,
-    labels: sizes.map(({ width: w, height: h }, index) => ({ size: [w + 2 * halo + label.size * 0.8, h + 2 * halo + label.size * 0.3], subject: SUBJECTS.has(regions[index].object.shape) })),
+    clear,
+    labels: sizes.map(({ width: w, height: h }, index) => ({ size: [w + 2 * halo + label.size * 0.8, h + 2 * halo + label.size * 0.3], subject: SUBJECTS.has(regions[index].object?.shape) || keepOff.includes(regions[index].id) })),
   })
   const found = rects.map((list, index) => {
     const out = {
       d: list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join(''),
-      back: ARCHITECTURE.has(regions[index].object.shape),
-      distance: camera.position.distanceTo(new THREE.Box3().setFromObject(groups[index]).getCenter(new THREE.Vector3())),
+      back: ARCHITECTURE.has(regions[index].object?.shape),
+      distance: groups[index] ? camera.position.distanceTo(new THREE.Box3().setFromObject(groups[index]).getCenter(new THREE.Vector3())) : -1,
     }
     if (!placed[index]) return out
     const { box, dot } = placed[index]
@@ -220,13 +346,18 @@ export function drawScene({ scene, regions, block, label }) {
     const middle = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
     out.anchor = [Math.round(middle[0] - x - w / 2), Math.round(middle[1] - y - h / 2)]
     const textBox = [out.anchor[0] + x - halo, out.anchor[1] + y - halo, out.anchor[0] + x + w + halo, out.anchor[1] + y + h + halo]
+    out.box = textBox.map(Math.round)
     if (dot) out.leader = [nearestOnBox(textBox, dot), dot].map(point => point.map(value => Math.round(value * 10) / 10))
     return out
   })
+  // A camera inside an object sees its inside or nothing of it.
+  const inside = regions.filter((region, index) => groups[index] && !ARCHITECTURE.has(region.object.shape) && new THREE.Box3().setFromObject(groups[index]).containsPoint(camera.position)).map(region => region.id)
   renderer.dispose()
   return {
     image,
     coloured,
+    camera: built.view,
+    inside,
     ms: { render: Math.round(drawn - started), regions: Math.round(performance.now() - drawn) },
     regions: found,
   }
@@ -287,8 +418,8 @@ function materialFor(object, checker) {
   return material
 }
 
-// Pixels whose red, green and blue differ: a grey render has none.
-function countColoured(canvas) {
+// Pixels whose red, green and blue differ, but for those skip(x, y) passes: a grey render has none.
+function countColoured(canvas, skip) {
   const copy = document.createElement('canvas')
   copy.width = canvas.width
   copy.height = canvas.height
@@ -297,7 +428,9 @@ function countColoured(canvas) {
   const { data } = draw.getImageData(0, 0, copy.width, copy.height)
   let coloured = 0
   for (let at = 0; at < data.length; at += 4) {
-    if (Math.abs(data[at] - data[at + 1]) > 2 || Math.abs(data[at + 1] - data[at + 2]) > 2) coloured++
+    if (Math.abs(data[at] - data[at + 1]) <= 2 && Math.abs(data[at + 1] - data[at + 2]) <= 2) continue
+    const pixel = at / 4
+    if (!skip(pixel % copy.width, Math.floor(pixel / copy.width))) coloured++
   }
   return coloured
 }

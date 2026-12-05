@@ -8,13 +8,14 @@
 //
 // owner: the region number (from 1) of each block, row by row, 0 for none. labels: per region,
 // { size: [width, height] in pixels, with room round the text, subject: true for the person }.
-// Returns per region { box: [left, top, right, bottom], dot: [x, y] or null }, or null for a region
-// with no blocks.
+// clear: marks over the image the labels keep off, { boxes: [[left, top, right, bottom]], lines:
+// [[[x, y], ...]] } in pixels. Returns per region { box: [left, top, right, bottom], dot: [x, y] or
+// null }, or null for a region with no blocks.
 
 // What a block holds once labels are placed: part of a label, or of a leader or its dot.
 const [LABEL, LEADER] = [1, 2]
 
-export function placeLabels({ columns, rows, block, width, height, owner, labels }) {
+export function placeLabels({ columns, rows, block, width, height, owner, labels, clear = null }) {
   const cells = columns * rows
   const masks = labels.map(() => new Uint8Array(cells))
   const area = labels.map(() => 0)
@@ -32,9 +33,29 @@ export function placeLabels({ columns, rows, block, width, height, owner, labels
   const keepOff = new Uint8Array(cells)
   for (let cell = 0; cell < cells; cell++) keepOff[cell] = owner[cell] > 0 && shy[owner[cell] - 1] ? 1 : 0
   const keepOffTable = summed(keepOff, columns, rows)
-  // What is placed so far, per block: LABEL, LEADER (a leader or its dot) or 0.
+  // What is placed so far, per block: LABEL, LEADER (a leader or its dot) or 0. Marks drawn over the
+  // image come first: a box such as a slate counts as a label, a line such as a camera arrow as a
+  // leader, with a block of room round it.
   const taken = new Uint8Array(cells)
-  let takenTable = summed(taken, columns, rows)
+  const mark = (x, y, kind) => {
+    const [col, row] = [Math.floor(x / block), Math.floor(y / block)]
+    for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r++) {
+      for (let c = Math.max(0, col - 1); c <= Math.min(columns - 1, col + 1); c++) taken[r * columns + c] ||= kind
+    }
+  }
+  for (const [left, top, right, bottom] of clear?.boxes ?? []) {
+    for (let y = Math.max(0, top); y <= Math.min(height - 1, bottom); y += block / 2) {
+      for (let x = Math.max(0, left); x <= Math.min(width - 1, right); x += block / 2) mark(x, y, LABEL)
+    }
+  }
+  for (const line of clear?.lines ?? []) {
+    for (let at = 1; at < line.length; at++) {
+      for (const [x, y] of segment(line[at - 1], line[at], block)) {
+        if (x >= 0 && y >= 0 && x < width && y < height) mark(x, y, LEADER)
+      }
+    }
+  }
+  let takenTable = summed(taken.map(kind => kind ? 1 : 0), columns, rows)
 
   // The positions of a region's box: its top-left block, keeping the box inside the image.
   const positionsOf = (region) => {
