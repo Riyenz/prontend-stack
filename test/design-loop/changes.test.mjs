@@ -153,6 +153,7 @@ await page.keyboard.press('1')
 console.log('ok  Changes from round 1 above Notes: the entries for the variant on screen, quiet statuses, long text cut with all of it on hover; a variant switch changes them')
 
 // Show changes: every changed area on screen as a dashed outline over the design, which stays as it was.
+await settle(page)
 const designBefore = await page.frameLocator('#screen').locator('body').innerHTML()
 await page.keyboard.press('h')
 assert.equal(await page.evaluate(() => document.body.dataset.changes), 'shown')
