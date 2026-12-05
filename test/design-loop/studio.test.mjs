@@ -1,7 +1,7 @@
 // Drives the design-loop studio in Chromium. Builds rounds with the fixture lab in a temp repo, then
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
-// old keys, and Final. Then runs theme.test.mjs, light and dark, and changes.test.mjs, what changed
-// since the round before.
+// old keys, and Final. Then runs theme.test.mjs, light and dark, changes.test.mjs, what changed
+// since the round before, and pick.test.mjs, the pick of one concept or variant.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -132,17 +132,17 @@ assert.deepEqual(await badge.evaluate(element => [getComputedStyle(element).font
 assert.deepEqual([await page.locator('#size').isVisible(), await page.locator('#ratio-trigger').isVisible()], [true, false])
 console.log('ok  the UI badge after the wordmark; no ratio menu in a design-loop round')
 
-// Variants are tabs in a strip above the canvas: a click or a number key picks one, and the picked tab is filled.
-const tabs = page.locator('.variant-strip #variants button')
+// Variants are tabs in a strip above the canvas: a click or a number key shows one, and its tab is filled.
+const tabs = page.locator('.variant-strip #variants button[data-index]')
 const [strip, stage] = await Promise.all(['.variant-strip', '#stage'].map(selector => page.locator(selector).boundingBox()))
 assert.ok(strip.height === 48 && strip.y + strip.height <= stage.y, `a 48 px strip above the canvas: ${JSON.stringify(strip)}`)
 const tabState = () => tabs.evaluateAll(buttons => buttons.map(button => [['.mark', '.label', 'kbd'].map(part => button.querySelector(part)?.textContent).join(' '), button.getAttribute('aria-pressed'), getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)']))
-assert.deepEqual((await tabState()).map(([, pressed, filled]) => [pressed, filled]), [['true', true], ['false', false]], 'the first tab is picked and filled')
+assert.deepEqual((await tabState()).map(([, pressed, filled]) => [pressed, filled]), [['true', true], ['false', false]], 'the first tab is shown and filled')
 assert.deepEqual((await tabState()).map(([text]) => text), ['A Card 1', 'B List 2'], 'a tab shows its letter, name and number key')
 await tabs.nth(1).click()
-assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['B-list desktop', ['false', 'true']], 'a click on a tab picks it')
+assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['B-list desktop', ['false', 'true']], 'a click on a tab shows it')
 await page.keyboard.press('1')
-assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['A-card desktop', ['true', 'false']], 'key 1 picks the first tab')
+assert.deepEqual([await view(), (await tabState()).map(([, pressed]) => pressed)], ['A-card desktop', ['true', 'false']], 'key 1 shows the first tab')
 assert.equal(await page.locator('#strip-size').textContent(), 'Desktop · 1440 × 900', 'the device and size sit at the right of the strip')
 console.log('ok  variant tabs above the canvas switch by click and by number key')
 
@@ -493,7 +493,7 @@ await compare.goto(pathToFileURL(join(repo, '.design-lab/compare/round-1.html'))
 await compare.waitForSelector('body[data-ready="true"]')
 const compareView = () => compare.evaluate(() => document.body.dataset.variant)
 const tabNames = selector => compare.locator(selector).evaluateAll(tabs => tabs.map(tab => [...tab.querySelectorAll('.mark, .number, .label')].map(part => part.textContent).join(' ')))
-assert.deepEqual(await tabNames('[data-design-variants] button'), ['A Mine', 'B Other'])
+assert.deepEqual(await tabNames('[data-design-variants] button[data-index]'), ['A Mine', 'B Other'])
 await compare.keyboard.press('ArrowDown')
 assert.equal(await compareView(), 'A-mine--9-dossier')
 await compare.keyboard.press('2')
@@ -675,5 +675,6 @@ assert.deepEqual(errors, [], 'no page errors')
 
 await import('./theme.test.mjs')
 await import('./changes.test.mjs')
+await import('./pick.test.mjs')
 
 console.log('all checks passed')

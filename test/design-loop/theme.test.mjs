@@ -183,12 +183,15 @@ const CHECKED = [
   ['main text', '.screen-name', 4.5],
   ['badge', '#mode-badge', 4.5],
   ['panel title', '.section-title', 4.5],
-  ['panel row', '#variants button[aria-pressed="false"]', 4.5],
+  ['panel row', '#variants button[data-index][aria-pressed="false"]', 4.5],
   ['panel hint', '#send-status', 4.5],
   ['Send to agent', '#send-button .label', 4.5],
   ['Final', '#final-label', 4.5],
   ['Final outline', '#final-button', 3, 'borderTopColor'],
   ['Final panel', '#final-agent', 4.5],
+  ['Picked line', '#pick-text', 4.5],
+  ['Clear the pick', '#pick-clear', 4.5],
+  ['Pick check', '.pick[aria-pressed="false"]', 3],
   ['Generate', '#generate-button .label', 4.5],
   ['model picker', '#model-trigger .model-name', 4.5],
   ['model price', '#model-price', 4.5],
@@ -198,6 +201,8 @@ const CHECKED = [
   ['model list footer', '#model-foot', 4.5],
   ['toggle icon', '#theme-button', 3],
 ]
+// K picks the variant on screen, so the line above Send shows.
+await contrast.keyboard.press('k')
 for (const theme of ['light', 'dark']) {
   if (await contrast.evaluate(() => document.documentElement.dataset.theme) !== theme) await contrast.keyboard.press('l')
   await contrast.evaluate(() => { document.getElementById('send-status').textContent ||= 'No agent is waiting.' })
@@ -271,9 +276,12 @@ const ON_SURFACES = [
   ['--selected-text', ['selected segment'], 4.5],
   ['--on-accent', ['Send', 'Send hover', 'tooltip'], 4.5],
   ['--accent', ['Send count'], 4.5],
+  // The filled Pick check, an icon: on the tab on screen, another tab, a hovered tab, or under the pointer.
+  ['--accent', ['panel', 'canvas', 'hover', 'button hover'], 3],
   ['--chrome', ['ratio label'], 4.5],
   ['.round-tag', ROW, 4.5],
   ['.round-final', ROW, 4.5],
+  ['.round-pick', ROW, 4.5],
   ['.pin', ['paper'], 4.5],
   ['.pin[data-sent="true"]', ['paper'], 4.5],
   ['.pin[data-active="true"]', ['paper'], 4.5],
@@ -359,7 +367,7 @@ for (const theme of ['light', 'dark']) {
     }
     await surfaces.screenshot({ path: join(shotsDir, 'round-list-light.png'), clip: await near('#round-trigger', '#round-menu') })
     await surfaces.keyboard.press('Escape')
-    await surfaces.hover('#variants button[aria-pressed="false"]')
+    await surfaces.hover('#variants button[data-index][aria-pressed="false"]')
     await surfaces.screenshot({ path: join(shotsDir, 'panel-row-hover-light.png'), clip: await near('.panel-section:has(#variants)') })
     await surfaces.mouse.move(0, 0)
   }

@@ -152,7 +152,7 @@ async function checkPins(label, result) {
   if (await page.locator('#pins .pin').count()) say('Esc left a pin behind')
 }
 
-const variantButtons = page.locator('[data-design-variants] button')
+const variantButtons = page.locator('[data-design-variants] button[data-index]')
 const screenButtons = page.locator('[data-design-screens] button')
 const studied = new Set()
 for (let variant = 0; ready && variant < await variantButtons.count(); variant++) {

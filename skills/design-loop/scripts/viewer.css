@@ -104,8 +104,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .round-row-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 /* The tint is mixed over the menu colour, so Latest reads the same on a hovered or picked row. */
 .round-tag { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, var(--chrome)); color: var(--accent-text); font-size: 11px; font-weight: 700; }
-/* A round whose Final went to the agent: a quiet outline, like the mode badge. */
-.round-final { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
+/* A round whose Final or pick went to the agent: a quiet outline, like the mode badge. */
+.round-final, .round-pick { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .round-row-summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
 
 /* Segmented controls: round switcher and devices. */
@@ -155,6 +155,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .final .label { min-width: 0; }
 .annotate { justify-content: flex-start; width: 100%; height: 36px; }
 .annotate kbd { margin-left: auto; }
+/* The pick, between Final and Send, as quiet as the line under Send, with a Clear link. */
+.pick-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.pick-line[hidden] { display: none; }
+.pick-line .text-button { align-self: center; padding: 0; }
 .send-status { margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .icon-button { justify-content: center; width: 32px; padding: 0; font-weight: 700; }
 /* Light or dark studio: the icon shows the mode a press gives, a moon in light and a sun in dark. */
@@ -201,10 +205,20 @@ body:not([data-screens="true"]) .screens-control { display: none; }
 .centre { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .variant-strip { display: flex; flex: none; align-items: center; gap: 12px; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .variant-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.variant-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-2); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.variant-tabs button:hover { background: var(--chrome-2); color: var(--text); }
-.variant-tabs button[aria-pressed="true"] { border-color: var(--line); background: var(--chrome); color: var(--text); }
-.variant-tabs button[aria-pressed="true"] .mark { background: var(--selected); color: var(--selected-text); }
+.variant-tabs [data-index] { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-2); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tab:hover [data-index] { background: var(--chrome-2); color: var(--text); }
+.variant-tabs [data-index][aria-pressed="true"] { border-color: var(--line); background: var(--chrome); color: var(--text); }
+.variant-tabs [data-index][aria-pressed="true"] .mark { background: var(--selected); color: var(--selected-text); }
+/* Each tab's Pick check sits over its right end: shown on hover and focus, and always on the picked
+   tab, filled in the red of the user's own marks. A page with one variant shows none. */
+.tab { position: relative; display: flex; flex: none; }
+body[data-pickable="true"] .variant-tabs [data-index] { padding-right: 34px; }
+.pick { position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); opacity: 0; cursor: pointer; }
+body:not([data-pickable="true"]) .pick { display: none; }
+.tab:hover .pick, .pick:focus-visible, .pick[aria-pressed="true"] { opacity: 1; }
+.pick:hover { background: var(--chrome-3); color: var(--text); }
+.pick[aria-pressed="true"] .pick-disc { fill: var(--accent); stroke: var(--accent); }
+.pick[aria-pressed="true"] .pick-tick { stroke: var(--on-accent); }
 .variant-tabs .label { overflow: visible; }
 .strip-size { flex: none; margin-left: auto; }
 .stage { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; padding: 24px; }

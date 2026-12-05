@@ -120,6 +120,7 @@ applyTheme();
     </div>
     <div class="send-panel">
       <button type="button" class="final" id="final-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 14.25V2.25M3.75 2.75h8.5l-2 3.25 2 3.25h-8.5"/></svg><span class="label" id="final-label">Final</span><kbd>F</kbd></button>
+      <p class="pick-line" id="pick-line" hidden><span id="pick-text"></span><button type="button" class="text-button" id="pick-clear" title="Clear the pick, so Send carries no pick">Clear</button></p>
       <button type="button" class="send" id="send-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send to agent</span><span class="count unsent-count"></span><kbd class="send-key">⌘↵</kbd></button>
       <p class="send-status" id="send-status"></p>
     </div>
@@ -243,7 +244,8 @@ applyTheme();
     <dl>
       <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Previous or next round</dd>
       <dt><kbd>R</kbd></dt><dd>List every round with what changed</dd>
-      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a concept or variant, on the same screen</dd>
+      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Show a concept or variant, on the same screen</dd>
+      <dt><kbd>K</kbd></dt><dd>Pick the concept or variant on screen to carry forward, or press again to clear it. Send takes the pick to your agent</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt class="device-only"><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd class="device-only">Desktop, tablet, phone</dd>
       <dt><kbd>Z</kbd></dt><dd>Fit the screen, or show it at actual size</dd>

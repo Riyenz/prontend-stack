@@ -35,12 +35,15 @@ const GENERATED = __GENERATED__;
 // models; board.js draws the timeline, the shot panel, the script and the animatic from it.
 const BOARD = __BOARD__;
 // The words that differ between the two kinds of round. The final* words are for Final: what the
-// agent does with the final variant, and the steps of the skill it runs for it.
+// agent does with the final variant, and the steps of the skill it runs for it. fromConcept is what
+// round 1 holds of a concept picked on the concepts page.
 const WORDS = BOARD
-  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.' }
+  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.', fromConcept: 'as the A/V script of the picked concept' }
   : CANVAS
-  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.' }
-  : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.' };
+  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
+  : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
+// The Pick check at the right end of a variant tab: an outline, filled once picked.
+const PICK_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg>';
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 // A blockout's only device is the image itself.
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
@@ -125,7 +128,8 @@ let listensInScreen = false;
 // Each pin is { label, device, whole, x, y, w, h, selector, target, text, sent }: x, y, w, h the element's
 // box in percent of the frame, selector finds the element again, target describes it for the agent. A
 // whole-screen pin has whole true and no element. A pin's number is its place in the list. general is
-// { text, sent } or null. final is { variant } once Final went out for that variant of the round.
+// { text, sent } or null. final is { variant } once Final went out for that variant of the round. pick
+// is { variant, sent }, the one concept or variant to carry forward, or null.
 let notes = loadNotes(NOTES_KEY);
 // The variant the open Final panel is for, one of groups; null while the panel is closed.
 let finalGroup = null;
@@ -547,7 +551,7 @@ function show(groupIndex, screenIndex) {
   currentScreen = Math.min(Math.max(screenIndex, 0), group.screens.length - 1);
   const label = group.screens[currentScreen].label;
   frame.contentWindow.postMessage({ type: 'design-lab:show', variant: label }, '*');
-  for (const button of variantBar.children) {
+  for (const button of variantBar.querySelectorAll('[data-index]')) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.index) === groupIndex));
   }
   if (document.body.dataset.screens === 'true') renderScreens();
@@ -646,12 +650,19 @@ function makeRoundRow(round, index) {
     tag.textContent = 'Latest';
     title.append(tag);
   }
-  const final = round.file === HERE ? notes.final : loadNotes(notesKey(round.file)).final;
-  if (final) {
+  const saved = round.file === HERE ? notes : loadNotes(notesKey(round.file));
+  if (saved.pick?.sent) {
+    const tag = document.createElement('span');
+    tag.className = 'round-pick';
+    tag.textContent = 'Picked ' + (labelParts(saved.pick.variant, VARIANT_PATTERN).mark || variantName(saved.pick.variant));
+    tag.title = variantName(saved.pick.variant) + ' went to your agent as the pick';
+    title.append(tag);
+  }
+  if (saved.final) {
     const tag = document.createElement('span');
     tag.className = 'round-final';
     tag.textContent = 'Final';
-    tag.title = variantName(final.variant) + ' went to your agent as final';
+    tag.title = variantName(saved.final.variant) + ' went to your agent as final';
     title.append(tag);
   }
   row.append(title);
@@ -1795,6 +1806,7 @@ function renderNotes() {
     rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
   }
   notesList.replaceChildren(...rows);
+  renderPick();
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
   notesHint.textContent = annotating ? WORDS.annotating : 'Press C, then click a ' + WORDS.item + ' to note it.';
@@ -1965,7 +1977,39 @@ function renderSendButtons() {
   document.body.dataset.agent = inbox ? 'waiting' : 'away';
   document.getElementById('send-status').textContent = status;
   for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';
+  const out = outgoing(false);
+  sendButton.querySelector('.label').textContent = out.pick && !countNotes(out) ? 'Send pick' : 'Send to agent';
   sendButton.title = status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+}
+
+// The pick on the variant tabs and in the line above Send. A page with one variant has nothing to
+// pick between, so it shows no Pick check.
+function renderPick() {
+  document.body.dataset.pickable = String(groups.length > 1);
+  for (const button of variantBar.querySelectorAll('.pick')) {
+    const picked = notes.pick?.variant === button.dataset.label;
+    button.setAttribute('aria-pressed', String(picked));
+    button.setAttribute('aria-label', picked ? 'Picked' : 'Pick ' + variantName(button.dataset.label));
+    button.title = picked ? 'Picked' : 'Pick ' + variantName(button.dataset.label) + ', key K';
+  }
+  document.getElementById('pick-line').hidden = !notes.pick;
+  document.getElementById('pick-text').textContent = notes.pick ? 'Picked: ' + variantName(notes.pick.variant) + (notes.pick.sent ? ' · sent' : '') : '';
+}
+
+// One pick per round file, kept with its notes: picking another moves it, the same one again clears it.
+function pickVariant(groupIndex) {
+  const group = groups[groupIndex];
+  if (!group || groups.length < 2) return false;
+  setPick(notes.pick?.variant === group.name ? null : { variant: group.name, sent: false });
+  return true;
+}
+
+function setPick(pick) {
+  notes.pick = pick;
+  saveNotes();
+  renderRounds();
+  document.dispatchEvent(new CustomEvent('studio:pick'));
+  showToast(pick ? 'Picked ' + variantName(pick.variant) + '.' : 'Cleared the pick.');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -1976,9 +2020,17 @@ function byPlace(a, b) {
   return rank(a) - rank(b) || a.label.localeCompare(b.label) || devices.indexOf(a.device) - devices.indexOf(b.device) || notes.pins.indexOf(a) - notes.pins.indexOf(b);
 }
 
-function nextStep(hasNotes) {
+function nextStep(picked) {
   const next = nextRoundName();
+  const hasNotes = countNotes(picked) > 0;
   const tail = hasNotes ? ' In your reply, say what you changed for each note.' : '';
+  const logPick = 'log the pick' + (hasNotes ? ' and each note' : '');
+  if (picked.pick && ROUND === 'concepts') {
+    return 'Next: build ' + next + ' ' + WORDS.fromConcept + ', applying any notes above. Use the ' + WORDS.skill + ' skill: ' + logPick + ' in ' + FOLDER + '/brief.md, then build and check ' + next + '.' + tail;
+  }
+  if (picked.pick) {
+    return 'Next: build the next round from ' + picked.pick.variant + ' only, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + logPick + ' in brief.md, then build and check ' + next + '.' + tail;
+  }
   if (ROUND === 'concepts' && isOlderRound()) {
     return 'Next: use the ' + WORDS.skill + ' skill. The user went back to the concepts. Log this in ' + FOLDER + '/brief.md, settle the concept with the user if the notes do not name one, then update the brief and build ' + next + ' from it.' + tail;
   }
@@ -1994,12 +2046,21 @@ function messageHead(title) {
   return [title, '', WORDS.folder + ': ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + HERE + ')'];
 }
 
-// One prompt any coding agent can take: where the screen is, then each note by variant, screen and device.
+// One prompt any coding agent can take: where the screen is, the pick, then each note by variant,
+// screen and device.
 function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
+  if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), ...generatedNoteLines(picked), '', nextStep(picked.pins.length > 0 || Boolean(picked.general)));
+  lines.push(...noteLines(picked), ...generatedNoteLines(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
+}
+
+// "Pick: B Counter", or on the concepts page "Pick: concept 2 (B Counter)", by its place in the tabs.
+function pickLine(pick) {
+  const name = variantName(pick.variant);
+  if (ROUND !== 'concepts') return 'Pick: ' + name;
+  return 'Pick: concept ' + (groups.findIndex(function isPick(group) { return group.name === pick.variant; }) + 1) + ' (' + name + ')';
 }
 
 // The user's "final" for one variant: its screens or sizes, the notes not sent yet, to apply first,
@@ -2100,6 +2161,15 @@ function countNotes(picked) {
 function markSent(picked) {
   for (const pin of picked.pins) pin.sent = true;
   if (picked.general) picked.general.sent = true;
+  if (picked.pick) picked.pick.sent = true;
+}
+
+// What Send sends: the notes not sent yet, or all of them again when every note went, and the pick,
+// which goes with every send while there is one. goBack sends only new notes, even when there are none.
+function outgoing(goBack) {
+  const fresh = unsentNotes();
+  const isFresh = countNotes(fresh) > 0 || notes.pick?.sent === false;
+  return { ...(isFresh || goBack ? fresh : { general: notes.general, pins: notes.pins }), pick: notes.pick ?? null, isFresh };
 }
 
 // Sends a message to the agent's inbox.mjs, or copies it when none waits. When the browser blocks the
@@ -2117,23 +2187,23 @@ async function deliver(text, amount, after) {
   copyText.select();
 }
 
-// Sends the notes not sent yet, or all of them again when every note was sent.
-// goBack sends even with no notes: it asks the agent to start the next round from this older one.
+// Sends what outgoing() picks. goBack sends even with no notes: it asks the agent to start the next
+// round from this older one.
 async function sendNotes(goBack) {
   closeNote(true);
-  const fresh = unsentNotes();
-  const isFresh = countNotes(fresh) > 0;
-  const picked = isFresh || goBack ? fresh : notes;
+  const picked = outgoing(goBack);
   const count = countNotes(picked);
-  if (!count && !goBack) {
+  if (!count && !picked.pick && !goBack) {
     showToast('No notes yet. Press C, then click a ' + WORDS.item + '.');
     return;
   }
   const text = agentMessage(picked);
   markSent(picked);
   saveNotes();
-  const amount = count ? count + (count === 1 ? ' note' : ' notes') + (isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
-  await deliver(text, amount, count && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '');
+  renderRounds();
+  const parts = [count ? count + (count === 1 ? ' note' : ' notes') : '', picked.pick ? 'your pick of ' + variantName(picked.pick.variant) : ''].filter(Boolean);
+  const amount = parts.length ? parts.join(' and ') + (picked.isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
+  await deliver(text, amount, parts.length && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '');
 }
 
 // "C Unit first" for C-unit-first: the variant as the panel shows it.
@@ -2238,6 +2308,7 @@ function onKey(event) {
   if (!copyDialog.hidden || !finalDialog.hidden) return false;
   if (key === '?') { toggleHelp(); return true; }
   if (key.toLowerCase() === 'f' && !event.shiftKey) { openFinal(); return true; }
+  if (key.toLowerCase() === 'k' && !event.shiftKey) return pickVariant(currentGroup);
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
   if (key.toLowerCase() === 'z') { toggleZoom(); return true; }
@@ -2443,12 +2514,26 @@ window.addEventListener('message', function onMessage(event) {
   if (event.data.type === 'design-lab:ready') {
     groups = groupLabels(event.data.variants);
     document.body.dataset.screens = String(event.data.variants.some(function hasScreen(label) { return label.includes(SCREEN_SEPARATOR); }));
+    // A tab and its Pick check are sibling buttons, as a button may not hold another.
     variantBar.replaceChildren(...groups.map(function makeVariantTab(group, index) {
       const button = makeTab(labelParts(group.name, VARIANT_PATTERN, 'mark'), index < 9 ? String(index + 1) : '', function onClick() { showVariant(index); });
       button.dataset.index = String(index);
       button.dataset.label = group.name;
-      return button;
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'pick';
+      pick.dataset.label = group.name;
+      pick.innerHTML = PICK_ICON;
+      pick.addEventListener('click', function onPick() { pickVariant(index); });
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      tab.append(button, pick);
+      return tab;
     }));
+    // A round built again without the picked variant drops the pick.
+    if (notes.pick && !groups.some(function isPicked(group) { return group.name === notes.pick.variant; })) notes.pick = null;
+    renderPick();
+    renderSendButtons();
     show(Math.min(currentGroup, groups.length - 1), currentScreen);
     if (start.get('r')) setResultOnCanvas(labelResults(currentLabel()).find(function isStart(result) { return String(resultNumber(result.file)) === start.get('r'); }) ?? null);
     fit();
@@ -2519,6 +2604,7 @@ document.getElementById('pins-toggle').addEventListener('click', function onPins
 changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });
 document.getElementById('changes-collapse').addEventListener('click', function onChangesFold() { setChangesFolded(changesPanel.dataset.folded !== 'true', true); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
+document.getElementById('pick-clear').addEventListener('click', function onPickClear() { setPick(null); });
 finalButton.addEventListener('click', openFinal);
 document.getElementById('final-confirm').addEventListener('click', sendFinal);
 document.getElementById('final-cancel').addEventListener('click', cancelFinal);

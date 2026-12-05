@@ -12,9 +12,10 @@ above the screen. A left panel holds the screens of a variant when it has severa
 since the last round, and the round's notes with Annotate above them, with Final and Send to agent
 pinned at its foot. The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
-Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ screen, `d t p` device, `z`
-fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `l` light or
-dark studio, `?` all keys. A variant switch keeps the screen with the same name. The user keeps one tab open for the
+Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
+screen, ↑ ↓ screen, `d t p` device, `z` fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or
+`Ctrl+↵` send notes, `f` final, `l` light or dark studio, `?` all keys. Each variant tab has a Pick check
+at its right end, the same as `k`; see [The pick](#the-pick). A variant switch keeps the screen with the same name. The user keeps one tab open for the
 whole loop: it moves to each new round by itself.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
@@ -92,7 +93,10 @@ scope, and the states that matter (empty, full, error, phone). Keep it short; th
 Build 3 concepts in `concepts/` that differ in structure or flow, not in colour or spacing: a
 table against cards against a step-by-step, one page against a modal. When a concept is a flow,
 show its key screens as `<concept>--<screen>` files. Build, check and open them (see below). In the reply, give each concept one line on what it optimises for, and
-recommend one. Wait for the pick; the user may mix two.
+recommend one. Wait for the pick. It comes in chat, or from the studio as a `Pick:` line, such as
+`Pick: concept 2 (C Timeline)` ([The pick](#the-pick)); act on that without asking again. A note on
+another concept, such as « take the headline from A », means mix them: build from the picked
+concept and take that part from the other.
 
 ## 4. Brief
 
@@ -106,8 +110,33 @@ Build, check, open. For each round, write one line in `brief.md` before you buil
 round-2: <what the user said, what changed>` (`- concepts: ...` for the concepts). The studio
 shows that line when the user points at the round's title, so keep it to one line. Copy the
 chosen round to the next folder, apply the feedback, and repeat until the user says final. When
-the user picks one variant, the next round can hold just that variant and its states. Feedback
-comes as chat, as studio notes, or both.
+the user picks one variant, in chat or as a studio `Pick:` line, build the next round from that
+variant only; it can hold just that variant and its states. Feedback comes as chat, as studio
+notes, or both.
+
+### The pick
+
+The user picks the one concept or variant to carry forward in the studio: the Pick check on its tab,
+or key `k` on the one on screen. There is one pick per page, and Final stays its own action. Send
+carries it as a `Pick:` line right after the `Round:` line: `Pick: B Counter` in a round, `Pick:
+concept 2 (C Timeline)` on the concepts page, by the concept's place in the tabs. It goes with every
+send while it is picked. With no notes the message is the head, the pick and a `Next:` line:
+
+```
+Design notes from the design-loop studio.
+
+Screen folder: .design-lab/billing
+Round: round-2 (.design-lab/billing/round-2.html)
+Pick: B Counter
+
+Next: build the next round from B-counter only, applying any notes above. Use the design-loop skill: in .design-lab/billing, copy round-2/ to round-3/, log the pick in brief.md, then build and check round-3.
+```
+
+On the concepts page the `Next:` line reads `Next: build round-1 as 3 variants of the picked
+concept, applying any notes above.` Act on a `Pick:` line without asking again: it is the user's
+decision for that stage. Notes in the same message apply as [studio notes](#studio-notes); a note
+on another variant or concept, such as « take the headline from A », means mix them, taking that
+part across. Log the pick in `brief.md` with the new round's line.
 
 ### Studio notes
 

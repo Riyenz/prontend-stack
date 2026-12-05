@@ -36,6 +36,15 @@ reload keeps them. When a variant is done, press F, or click Final above Send, a
 studio: your agent takes that variant as final, with any notes you have not sent, and builds it.
 In a blockout round it exports it instead. The round list then tags that round Final.
 
+To choose one concept or variant to carry forward, click the check at the right end of its tab, or
+press K on the one on screen. The check fills, and a line above Send reads « Picked: B Counter »
+with a Clear link. There is one pick per page: another check moves it, the same one again clears
+it. With no notes, Send to agent reads Send pick and sends the pick alone; with notes, the pick goes
+with them. The agent builds the next round from that one, or round 1 from a picked concept, without
+asking again; a note on another concept, such as « take the headline from A », mixes them. The pick
+is kept with the notes, so a reload keeps it, and after it is sent the round list tags the round
+« Picked B ». Final stays its own action.
+
 A small badge after the Prontend Studio name says which kind of round is open: UI for a
 design-loop screen, Blockout for an image. The studio is light or dark as your system is; the sun or
 moon left of `?` (key L) switches it, and every round file then opens that way. Only the studio
@@ -145,9 +154,12 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 `node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
 fixture lab and drives the studio in Chromium: the variant tabs, keys, annotate mode, Final and
 Send in a 1280 x 720 window, no Image panel in a UI round, notes after a reload and a new round,
-and the copied message. It then runs `theme.test.mjs`, light and dark, and
-`changes.test.mjs`, the changed areas `verify.mjs` finds and the studio's Changes section. It uses
-the Playwright that `verify.mjs` installs.
+and the copied message. It then runs `theme.test.mjs`, light and dark,
+`changes.test.mjs`, the changed areas `verify.mjs` finds and the studio's Changes section, and
+`pick.test.mjs`, the pick: by click and key, one per page, the tab's state, the Picked line and
+Send's label, the message's Pick and Next lines on concepts and in rounds, copied and through a
+waiting `inbox.mjs`, after a reload and a new round, and the round list's tag. It uses the
+Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,

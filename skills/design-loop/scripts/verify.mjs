@@ -126,7 +126,7 @@ catch {
 // Every screen of every variant: a variant button, then each of its screen buttons when the round has
 // screens. Tablet is shot only for the changed areas; the layout checks run at desktop and phone.
 const labels = new Set()
-const variantButtons = page.locator('[data-design-variants] button')
+const variantButtons = page.locator('[data-design-variants] button[data-index]')
 const screenButtons = page.locator('[data-design-screens] button')
 for (const device of ['desktop', 'tablet', 'phone']) {
   await page.click(`[data-design-devices] button[data-device="${device}"]`)

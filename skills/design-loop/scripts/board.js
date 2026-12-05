@@ -196,14 +196,6 @@ function noteAtPlayhead() {
   openNote({ pin: { label: shot.label, device: 'image', ...WHOLE_SCREEN, at: Math.round(playhead * 10) / 10, text: '', sent: false }, chain: [] });
 }
 
-// In concepts, the pick goes to the agent as a note on the concept's first panel.
-function pickConcept(variant) {
-  const label = boardOf(variant).labels[0];
-  if (notes.pins.some(function isPick(pin) { return pin.pick && pin.label === label && !pin.sent; })) return;
-  addShotNote(label, { pick: true, text: 'I pick this concept, ' + variantName(variant) + '. Write the A/V script from it, as round-1.' });
-  showToast('Picked ' + variantName(variant) + '. Send to agent when your notes are in.');
-}
-
 async function copyToClipboard(text, what) {
   if (await writeClipboard(text)) showToast('Copied the ' + what + '.');
   else showToast('The browser blocked the clipboard.');
@@ -398,11 +390,15 @@ function renderFoot(shot) {
   shotFoot.replaceChildren();
   shotFoot.hidden = !shot;
   if (!shot) return;
+  // In concepts, the studio's pick, as the Pick check on the concept's tab and key K.
   if (BOARD.stage === 'concepts') {
+    const picked = notes.pick?.variant === shot.variant;
     const pick = element('button', 'tool board-approve');
     pick.type = 'button';
-    pick.append(element('span', 'label', 'Pick ' + variantName(shot.variant)));
-    pick.addEventListener('click', function onPick() { pickConcept(shot.variant); });
+    pick.setAttribute('aria-pressed', String(picked));
+    pick.title = picked ? 'Picked: press again to clear the pick, key K' : 'Pick this concept to carry forward, key K';
+    pick.append(element('span', 'board-check', '✓'), element('span', 'label', (picked ? 'Picked ' : 'Pick ') + variantName(shot.variant)), element('kbd', '', 'K'));
+    pick.addEventListener('click', function onPick() { pickVariant(groups.findIndex(function isShot(group) { return group.name === shot.variant; })); });
     shotFoot.append(pick, element('p', 'board-foot-note', 'The next round writes the script from the concept you pick.'));
     return;
   }
@@ -1546,6 +1542,10 @@ new MutationObserver(function onGenerate() {
 document.addEventListener('board:live', function onLive() {
   prepareLive([currentShot()]);
   renderInspector();
+});
+// A pick or a cleared one changes the concept's Pick button.
+document.addEventListener('studio:pick', function onPick() {
+  if (!playing) renderInspector();
 });
 // Notes change the approve button, the counts on the timeline and the moment marks.
 new MutationObserver(function onNotes() {

@@ -19,10 +19,11 @@ notes, and the **Image** panel on the right holds the prompt, Generate and the r
 the Image panel to a thin rail for the whole canvas and opens it again; the studio remembers the
 choice, and in a window under 1280 px wide it starts folded. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
-selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
-actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s`
-download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout or result, `]` fold or open
-the Image panel, `l` light or dark studio, `?` all keys. Final, above
+selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
+screen (as the Pick check at the right end of its tab does), ↑ ↓ size, `z` fit or actual size, `c`
+annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s` download the clean PNG,
+`g` copy its prompt, `i` generate, `b` blockout or result, `]` fold or open the Image panel, `l`
+light or dark studio, `?` all keys. Final, above
 Send to agent, names the variant on screen, such as « Final: export B Counter »; see
 [Final message](#final-message). The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
@@ -138,7 +139,10 @@ in style: what is where, what is biggest, and where the eye goes first.
   owner, or high over the owner's shoulder, with the family filling the frame.
 
 Build, check and open them (see below). In the reply, give each concept one line on where the eye
-goes first, and recommend one. Wait for the pick; the user may mix two.
+goes first, and recommend one. Wait for the pick. It comes in chat, or from the studio as a `Pick:`
+line, such as `Pick: concept 2 (C Timeline)`, with `Next: build round-1 as 3 variants of the
+picked concept`; act on that without asking again. A note on another concept, such as « take the
+headline from A », means mix them: build from the picked concept and take that part from the other.
 
 ## 3. Variants and rounds
 
@@ -147,7 +151,11 @@ that differ in scale, placement or crop; for 3D, in camera and placement. For ea
 round, write one line in `brief.md` before you build it, as `- round-2: <what the user said, what
 changed>` (`- concepts: ...` for the concepts). The studio shows that line when the user points at
 the round's title. Copy the chosen round to the next folder, apply the feedback, and repeat until
-the user says final. When the user picks one variant, the next round can hold just that variant.
+the user says final. When the user picks one variant, the next round is built from that variant
+only, and can hold just it. The studio's pick works as in design-loop
+([The pick](../design-loop/SKILL.md#the-pick)): a `Pick: B Counter` line after the `Round:` line,
+alone or with notes, and `Next: build the next round from B-counter only, applying any notes
+above.` Act on it without asking again; a note on another variant means take that part across.
 
 Studio notes start with `Design notes from the blockout studio.` Each pin names its region as
 `Region: #headline, labelled "headline, 6 words"`, with a `Path:` line when the region sits inside
