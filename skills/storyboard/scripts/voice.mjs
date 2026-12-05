@@ -12,7 +12,7 @@ import { VOICE_MODEL, voiceCost, voiceText } from './video-models.mjs'
 // clip is trimmed of silence at both ends and evened to -16 LUFS with ffmpeg, kept as
 // voice/<shot id>-<n>.mp3 with a .json of how it was made and its length in seconds, and the round is
 // built again: the measured length replaces the estimate in the timing, and the animatic plays it.
-// It costs money each run: run it only when the user presses Generate VO or asks.
+// It costs money each run: run it only when the user presses Make the voice or asks.
 
 const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--shot <label>]... [--json]
   Without --shot, every VO line of the round that has no clip of its words yet.

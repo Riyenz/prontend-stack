@@ -1,0 +1,11 @@
+{
+  "size": [1920, 1080],
+  "light": { "sun": { "from": [-4, 4, 3], "power": 1.8 }, "fill": 0.6 },
+  "camera": { "frame": "screen" },
+  "flat": [{ "id": "super", "label": "super, 2 words", "box": [140, 760, 520, 170] }],
+  "objects": [
+    { "id": "counter", "label": "wooden counter, seen from above", "shape": "counter", "size": [2.4, 0.95, 0.7], "position": [0, 0, 0] },
+    { "id": "hand", "label": "Ana's hand", "shape": "box", "size": [0.09, 0.03, 0.12], "position": [0, 1.02, 0.1], "rotation": [-40, 0, 0], "shade": 0.6 },
+    { "id": "screen", "label": "real UI: clock-in screen", "shape": "phone", "position": [0, 1.1, 0.12], "rotation": [-50, 0, 0] }
+  ]
+}

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="system-ui, sans-serif" font-size="34" fill="#4d4d4d">
-  <rect width="1920" height="1080" fill="#f2f2f2"/>
-  <g id="counter"><rect width="1920" height="1080" fill="#d9d9d9"/><text x="40" y="60">wooden counter, seen from above</text></g>
-  <g id="hand"><ellipse cx="1080" cy="860" rx="260" ry="200" fill="#a8a8a8"/><text x="960" y="1000">Ana's hand</text></g>
-  <g id="phone"><rect x="830" y="90" width="420" height="860" rx="48" fill="#8a8a8a"/><text x="850" y="140">phone</text>
-    <g id="screen"><rect x="852" y="112" width="376" height="816" rx="32" fill="#e6e6e6"/><text x="872" y="160">real UI: clock-in screen</text></g>
-  </g>
-  <g id="super"><rect x="120" y="760" width="560" height="200" fill="#ececec"/><text x="140" y="810">super, 2 words</text></g>
-</svg>

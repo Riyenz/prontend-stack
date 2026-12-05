@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { generatedFor } from '../../blockout/scripts/generated.mjs'
+import { importMap } from '../../blockout/scripts/scene.mjs'
 import { screenPage } from '../../blockout/scripts/screens.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
@@ -34,10 +35,20 @@ export async function buildRound(roundDir, { browser } = {}) {
   const round = basename(roundDir)
   const canvas = Object.fromEntries(result.screens.map(screen => [screen.label, result.size]))
   const prompts = Object.fromEntries(result.screens.map(screen => [screen.label, { text: result.shots[screen.label].prompts.start ?? '', size: result.board.size }]))
-  // Generate still is blockout's Generate: the clean frame and its start-frame prompt to an image model.
+  // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model.
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
-  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board })
+  const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
+  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board, modules })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
+}
+
+// What draws the 3D sets live in the studio: Three.js and blockout's scene modules in an import map,
+// as data: URLs so the round stays one file, and a module that hands board.js the live view.
+function liveModules() {
+  const map = JSON.stringify(importMap(['live.mjs'], { minified: true })).replace(/</g, '\\u003c')
+  return `<script type="importmap">${map}</script>
+<script type="module">import { liveView } from 'blockout/live.mjs'; window.boardLive = liveView; document.dispatchEvent(new CustomEvent('board:live'));</script>
+`
 }
 
 // The board a built round shows, read from its round file: clip.mjs and voice.mjs send what the user

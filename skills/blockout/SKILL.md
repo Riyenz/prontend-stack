@@ -381,12 +381,22 @@ from everywhere), `points` (lights with no bulb drawn: `{ "position", "power" }`
 seen through openings), `ao` (false turns ambient occlusion off) and `exposure`. Lights are white;
 there is no colour field. `from` names another `.json` in the same folder whose fields this file
 starts from, one level deep: put the room in `room.json`, then each variant is
-`{ "from": "room.json", "camera": "wide" }`.
+`{ "from": "room.json", "camera": "wide" }`. `flat` lists bands laid on the image over the render,
+such as where a headline or a super goes: `{ "id": "super", "label": "super, 2 words", "box": [x,
+y, width, height] }` in pixels. Each is a region with a dashed outline; the clean PNG has none.
 
 **Camera.** `at` [x, z] on the floor plan with `eye` the height (default 1.6), or `position`
 [x, y, z]; `lookAt` [x, y, z]; `lens` in mm on a full-frame camera (default 28: 18 is wide, 50 is
 normal, 85 is close), or `fov` in degrees. `camera` is one camera, or the name of a preset in
 `cameras`.
+
+A framing camera places itself: `{ "frame": "ana", "size": "MS", "angle": "eye level", "turn": -8 }`
+frames the object `ana` at a shot size (ECU, CU, MCU, MS, MWS, WS, EWS) and angle (`eye level`,
+`high`, `low`, `overhead`, with `slightly`), from its front, turned `turn` degrees round it towards
+its left. A person's size is measured from its head down, so MS shows it from the waist up; a
+thing fills the frame by its size. `lens` defaults to the size's: 24 mm for EWS up to 85 mm for
+ECU. `round.mjs` measures the object and puts the camera there; a camera that stands inside an
+object gives a warning, and `turn` moves it out.
 
 **Every object** has `id`, `label`, `shape`, and may have `position` [x, y, z], `rotation` [x, y, z]
 in degrees, `shade` (0 dark to 1 light, default 0.75), `checker` (false for plain grey; true puts
@@ -406,6 +416,8 @@ the checker on a mannequin), `repeat` `{ "count", "step": [x, y, z] }`, `mirror`
 | `extrude` | `points` [[x, z], ...] outline, `height` | the outline's 0 point on the floor |
 | `counter`, `table`, `chair`, `shelves` | `size` [width, height, depth]; `shelves` takes `boards`. The counter's front and the chair's seat face +z | its floor middle |
 | `mannequin` | `pose`, `joints`, `height` (1.75), faces +z | its feet |
+| `phone` | `size` [width, height, thickness] (0.072 × 0.152 × 0.008), screen facing +z; `hand` names a mannequin whose right hand holds it, and `position` and `rotation` are then an offset from the hand | its centre |
+| `laptop` | `size` [width, lid height, depth] (0.31 × 0.21 × 0.22), `open` the lid's angle in degrees (110), screen facing +z | its base middle |
 | `bulb` | `cord` (0.6), `power` (1), `radius` (0.06): a glowing bulb that lights the room | the bulb |
 
 **Mannequin.** A figure of capsules and spheres, 1.75 m tall unless `height` says otherwise, plain
@@ -416,6 +428,10 @@ joints over the pose, in degrees: `waist` and `neck` [bend forward, turn left, l
 `left-elbow`, `right-elbow`, `left-wrist`, `right-wrist`, `left-knee`, `right-knee`,
 `left-ankle`, `right-ankle` a bend. For example `"joints": { "right-shoulder": [0, 90] }` raises
 the right arm out to the side.
+
+**Screens.** A `phone` or `laptop` draws its screen plain light grey. The storyboard skill lays a
+real app screenshot on the one whose id is `screen`, unlit so it reads as it is, filling the screen
+from its top; the render stays grey everywhere else.
 
 ## Build, check, open
 

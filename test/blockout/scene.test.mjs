@@ -1,12 +1,15 @@
 // 3D scenes: drawn grey with Three.js at their exact size, with a world-space checker, soft shadows,
 // ambient occlusion and bulbs; walls with openings, the other building parts and the mannequin's
-// poses; a pin names an object; a scene that asks for colour does not build.
+// poses; a pin names an object; a scene that asks for colour does not build; the camera from a shot's
+// size and angle and its moves; labels that keep off a storyboard's marks.
 // Run on its own: node test/blockout/scene.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { sceneToSvg } from '../../skills/blockout/scripts/scene.mjs'
+import { cameraAt, framing, moveEnd, reach, shotAngle, shotSize } from '../../skills/blockout/scripts/scene/camera.mjs'
 import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, here, pngSize, project, promptsOf, readRender, regionBoxes, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
 
 const errors = []
@@ -114,7 +117,7 @@ const faults = {
   'sun-colour': [{ ...scene, light: { sun: { from: [1, 2, 1], color: 'orange' } } }, '"light.sun.color" is not a sun field; lights are white'],
   'checker-colour': [{ ...scene, checker: { size: 0.5, greys: ['#ff0000', '#00ff00'] } }, '"checker" is the square size in metres'],
   'background': [{ ...scene, background: '#87ceeb' }, '"background" is not a scene field'],
-  'shape': [add({ id: 'sofa', label: 'sofa', shape: 'sofa' }), '"shape" is one of box, plane, sphere, cylinder, cone, wall, stairs, ceiling, extrude, counter, table, chair, shelves, mannequin, bulb'],
+  'shape': [add({ id: 'sofa', label: 'sofa', shape: 'sofa' }), '"shape" is one of box, plane, sphere, cylinder, cone, wall, stairs, ceiling, extrude, counter, table, chair, shelves, mannequin, phone, laptop, bulb'],
   'pose': [add({ id: 'dancer', label: 'dancer', shape: 'mannequin', pose: 'dancing' }), '"pose" is one of standing, arms-out, walking, sitting, leaning, phone'],
   'joint': [add({ id: 'dancer', label: 'dancer', shape: 'mannequin', joints: { tail: 20 } }), '"joints" is angles in degrees by joint: waist, neck'],
   'opening': [add({ id: 'wall', label: 'wall', shape: 'wall', from: [-1, -1], to: [1, -1], height: 2.5, openings: [{ at: 1.8, width: 0.9, height: 2 }] }), '#wall: opening 1 runs past the end of the wall, which is 2.00 m long'],
@@ -393,6 +396,48 @@ const layoutOf = svg => svg.replace(/href="data:[^"]*"/, '')
 for (const label of Object.keys(shots)) assert.equal(layoutOf(readFileSync(built('labels', label), 'utf8')), layoutOf(firstRun[label]), `${label}: a second render lays the labels out the same`)
 if (shotsDir) for (const label of Object.keys(shots)) cpSync(join(repo, '.blockout/labels/round-1-shots', `${label}.png`), join(shotsDir, `labels-${label}.png`))
 console.log(`ok  3D labels: none overlaps, crosses the edge, loses words or covers the person, in the hall's two shots and a crowded shelf, the same on a second render; leaders only for labels off their objects (${Object.entries(moved).map(([label, ids]) => `${label}: ${ids.length}`).join(', ')})`)
+
+// The camera from a shot's size and angle, and its moves: plain math the build, the render page and
+// the studio share.
+assert.deepEqual(['extreme close-up', 'medium close-up', 'Wide', 'MS', 'close up', 'banana'].map(shotSize), ['ECU', 'MCU', 'WS', 'MS', 'CU', null])
+assert.deepEqual(['eye level', 'high', 'slightly low', 'overhead', 'worm\'s eye'].map(shotAngle), ['eye', 30, -8, 78, -50])
+const standingPerson = { person: true, box: { min: [-0.3, 0, -0.2], max: [0.3, 1.75, 0.2] }, top: 1.75, height: 1.75, axis: [0, 0], front: [0, 0, 1] }
+const across = 16 / 9
+const ms = framing({ subject: standingPerson, size: 'MS', angle: 'eye level', aspect: across })
+const [, down] = reach(35, across)
+const distanceOf = view => Math.hypot(...view.position.map((value, index) => value - view.lookAt[index]))
+assert.equal(ms.lens, 35)
+assert.ok(Math.abs(ms.lookAt[1] - (1.75 - 0.215 * 1.75)) < 1e-3 && ms.position[2] > 0, `MS at eye level looks at the chest from in front: ${JSON.stringify(ms)}`)
+assert.ok(Math.abs(distanceOf(ms) * down * 2 - 0.55 * 1.75) < 1e-3, 'MS shows 0.55 of the standing height')
+assert.ok(framing({ subject: standingPerson, size: 'MS', angle: 'eye level', turn: 90, aspect: across }).position[0] > 1, 'turn 90 goes round to the person\'s left')
+const high = framing({ subject: standingPerson, size: 'CU', angle: 'high', aspect: across })
+assert.ok(Math.abs(Math.asin((high.position[1] - high.lookAt[1]) / distanceOf(high)) * 180 / Math.PI - 30) < 0.1, 'a high angle is 30 degrees above')
+assert.deepEqual(cameraAt(ms, 'push-in', 'slow', 0), ms, 'a move starts at the framing')
+assert.ok(Math.abs(distanceOf(cameraAt(ms, 'push-in', 'slow', 1)) / distanceOf(ms) - (1 - 0.4 * 0.6)) < 1e-6, 'a slow push-in ends 0.24 closer')
+const panned = cameraAt(ms, 'pan-right', '', 1)
+assert.deepEqual(panned.position, ms.position, 'a pan turns the camera where it stands')
+assert.ok(panned.lookAt[0] > ms.lookAt[0], 'a pan right looks to the camera\'s right, +x for a camera facing -z')
+assert.deepEqual(moveEnd('push-in', 'slow', 35, across).map(value => Math.round(value * 100) / 100), [0.12, 0.12, 0.88, 0.88])
+assert.equal(moveEnd('static', '', 35, across), null)
+console.log('ok  3D camera: shot sizes and angles in words, the framing at a size and angle, turned round the subject, and the moves from it')
+
+// A frame camera puts itself from the size and angle; labels keep off the marks a storyboard draws.
+const framed = { size, camera: { frame: 'person', size: 'MS', angle: 'eye level' }, objects: [
+  { id: 'floor', label: 'floor, worn concrete', shape: 'plane', size: [8, 8] },
+  { id: 'wall', label: 'back wall, plain plaster', shape: 'wall', from: [-4, -1.5], to: [4, -1.5], height: 3 },
+  { id: 'person', label: 'person, arms at her sides', shape: 'mannequin', position: [0, 0, 0] },
+] }
+const unmarked = await sceneToSvg(browser, framed)
+assert.deepEqual(unmarked.problems, [])
+assert.ok(Math.abs(unmarked.camera.lookAt[1] - (1.75 - 0.215 * 1.75)) < 0.05 && unmarked.camera.lens === 35, `the frame camera is MS at eye level: ${JSON.stringify(unmarked.camera)}`)
+const marked = unmarked.labels.person
+const clear = { boxes: [[marked[0] - 40, marked[1] - 40, marked[2] + 40, marked[3] + 40]], lines: [[[0, size[1] * 0.86], [size[0], size[1] * 0.86]]] }
+const kept = await sceneToSvg(browser, framed, { clear })
+for (const [id, box] of Object.entries(kept.labels)) {
+  assert.ok(!overlaps(box, clear.boxes[0]), `#${id}'s label keeps off the marked box: ${box.map(Math.round)}`)
+  assert.ok(!(box[1] < size[1] * 0.86 && box[3] > size[1] * 0.86), `#${id}'s label keeps off the marked line: ${box.map(Math.round)}`)
+}
+console.log('ok  3D frame camera: placed from the shot\'s size and angle; labels keep off the storyboard\'s marks')
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mannequin } from './mannequin.mjs'
-import { SHAPES } from './spec.mjs'
+import { SCREENS, SHAPES } from './spec.mjs'
 
 // Builds one object of a scene, in its own frame, from boxes, extrusions and primitives that all
 // share its material. Placing it (position, rotation, copies) is the caller's work. A bulb returns
@@ -47,6 +47,15 @@ export function recessOutline(recess) {
     const turn = (index + 0.5) / sides * Math.PI * 2
     return [atX + Math.cos(turn) * recess.radius, atZ + Math.sin(turn) * recess.radius]
   })
+}
+
+// The screen of a device: a flat face a real screenshot can be laid on, a light plain grey until then.
+function screenFace(parent, [width, height], [x, y, z]) {
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.86, 0.86), roughness: 0.4 }))
+  face.position.set(x, y, z)
+  face.userData.screen = [width, height]
+  parent.add(face)
+  return face
 }
 
 const BUILD = {
@@ -153,6 +162,25 @@ const BUILD = {
   },
 
   mannequin: (group, object, size, material) => group.add(mannequin(object, material)),
+
+  // A slab on its centre with its screen on the front, +z.
+  phone: (group, object, [width, height, depth], material) => {
+    box(group, material, [width, height, depth], [0, 0, 0])
+    screenFace(group, SCREENS.phone([width, height]), [0, 0, depth / 2 + 0.0004])
+  },
+
+  // A base on the table and a lid hinged at its back edge, open "open" degrees (90 is upright), with
+  // its screen facing the person at +z.
+  laptop: (group, object, [width, lid, depth], material) => {
+    const base = 0.016
+    box(group, material, [width, base, depth], [0, base / 2, 0])
+    const hinge = new THREE.Group()
+    hinge.position.set(0, base, -depth / 2 + 0.004)
+    hinge.rotation.x = -THREE.MathUtils.degToRad((object.open ?? 110) - 90)
+    box(hinge, material, [width, lid, 0.007], [0, lid / 2, 0.0035])
+    screenFace(hinge, SCREENS.laptop([width, lid]), [0, lid / 2 + 0.002, 0.0074])
+    group.add(hinge)
+  },
 
   // A glowing bulb under a socket and a cord, and the point light it gives. Neither casts a shadow.
   bulb: (group, object) => {

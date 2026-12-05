@@ -10,8 +10,11 @@ const SCENE = '.scene.json'
 // size of several, "A-split--1080x1920". A 3D variant is a .scene.json file instead; it is drawn
 // into an SVG in .build/<round>/, so every screen is an SVG from here on. file is the SVG to draw,
 // size its viewBox's width and height (null without one), problems what keeps it from building, and
-// warnings what a person should know. A scene also has ms, the time its render took.
-export async function readRound(roundDir) {
+// warnings what a person should know. A scene also has ms, the time its render took, camera, the view
+// it was drawn from, which its scene then holds too, and labels, each label's box. prepare(label,
+// scene), when given, says how to draw a scene: { scene, screens, clear, keepOff } for sceneToSvg,
+// with problems and warnings of its own.
+export async function readRound(roundDir, { prepare = null } = {}) {
   const screens = readdirSync(roundDir)
     .filter(file => (file.endsWith('.svg') || file.endsWith(SCENE)) && !file.startsWith('.'))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
@@ -30,10 +33,16 @@ export async function readRound(roundDir) {
     mkdirSync(buildDir, { recursive: true })
     const browser = await launchChromium()
     for (const screen of scenes) {
-      const { svg, problems, warnings, ms } = await sceneToSvg(browser, screen.scene)
+      const prepared = prepare?.(screen.label, screen.scene) ?? {}
+      screen.problems.push(...(prepared.problems ?? []))
+      screen.warnings.push(...(prepared.warnings ?? []))
+      if (prepared.scene) screen.scene = prepared.scene
+      const { svg, problems, warnings, ms, camera, labels } = await sceneToSvg(browser, screen.scene, prepared)
       screen.problems.push(...problems)
       screen.warnings.push(...warnings)
-      screen.ms = ms
+      Object.assign(screen, { ms, camera, labels })
+      // The scene keeps the camera it was drawn from: a framing camera becomes the place it was put.
+      if (camera) screen.scene = { ...screen.scene, camera }
       if (!svg) continue
       screen.svg = svg
       screen.file = join(buildDir, `${screen.label}.svg`)
