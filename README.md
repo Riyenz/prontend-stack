@@ -76,7 +76,13 @@ studio's top bar, clean or with its labels, and take its prompt from the Prompt 
 left, with Copy (key G). The prompt says what the image is and how it looks, where each part sits,
 and how to use the PNG. It leaves out the size and aspect ratio: the line above it gives them, to
 set in the image tool. Send the clean PNG and the prompt together to an image model such as Gemini
-Image or GPT Image. For a product shot or a room, where camera and depth matter, a variant can be a
+Image or GPT Image, or press Generate (key I) under the prompt: it sends them to the image model you
+pick on Atlas Cloud, Nano Banana Pro by default, sets the size as that model's own setting, and
+shows what comes back as a row of results under the prompt. Click one to see it on the canvas in
+the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
+saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
+`generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
+`ATLASCLOUD_API_KEY` environment variable or in the macOS Keychain item `atlascloud`. For a product shot or a room, where camera and depth matter, a variant can be a
 3D scene drawn with Three.js instead: a game-style greybox with a grey checker on every surface,
 white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
 windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
@@ -85,7 +91,7 @@ Files live in `.blockout/<image>/`, kept out of git.
 
 ```
 1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
-→ you say "final" → 4 labelled + clean PNG, prompt.md → image model
+→ you say "final" → 4 labelled + clean PNG, prompt.md → image model, or Generate at any round
 ```
 
 ## Stacks
@@ -115,7 +121,11 @@ its frame and notes), makes `verify.mjs` fail on each fault it guards, and expor
 renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
 bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, and a
 pin on each object. It uses the same Playwright, and installs Three.js once into
-`~/.cache/blockout/three`.
+`~/.cache/blockout/three`. Last it runs `test/blockout/generate.test.mjs`, which can also run on
+its own: Generate against a mock of Atlas Cloud, so it needs no key and spends nothing. It checks
+what is sent (the clean PNG, the prompt, the size setting, never the key), the saved results and
+their packing, the studio's results, switch, Download and notes, the copied message with no
+helper, progress and Cancel through the helper, and an Atlas Cloud error.
 
 ## License
 
