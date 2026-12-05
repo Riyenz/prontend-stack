@@ -5,17 +5,20 @@ import { createServer } from 'node:http'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Waits for the studio's Send to agent, saves and prints its message, then exits. The message is the
-// notes, the pick (a Pick: line after the Round: line) or both, as it came, for the skill to act on. Run it in the
-// background: a harness that wakes the agent when a background command ends hands it the notes.
+// Waits for the studio's Send to agent, saves and prints its message as it came, then exits: the notes,
+// the pick (a Pick: line after the Round: line) or both, for the skill to act on. Run it in the
+// background: a harness that wakes the agent when a background command ends hands it the message.
 // Meanwhile, in a blockout or storyboard round, the studio's Generate runs the blockout skill's
 // generate.mjs here, and in a storyboard round its Make a preview, Make the final and Make the voice
-// run the storyboard skill's clip.mjs and voice.mjs; none of them ends the wait.
+// run the storyboard skill's clip.mjs and voice.mjs; none of them ends the wait. The studio's Connect
+// Atlas Cloud card asks here whether there is an Atlas Cloud key, and saves or removes the one in the
+// Keychain, through the blockout skill's atlas.mjs.
 const WAIT_MINUTES = 110
 const script = name => fileURLToPath(new URL(name, import.meta.url))
 const GENERATE_SCRIPT = script('../../blockout/scripts/generate.mjs')
 const CLIP_SCRIPT = script('../../storyboard/scripts/clip.mjs')
 const VOICE_SCRIPT = script('../../storyboard/scripts/voice.mjs')
+const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 
 const folderArg = process.argv[2]
 if (!folderArg) {
@@ -47,14 +50,19 @@ function finish(message) {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1')
-  const reply = (status, text) => {
-    response.writeHead(status, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain; charset=utf-8' })
+  // A page opened from a file sends Origin: null. Any other origin is a web page, which may never read
+  // a reply: only null is allowed to, never *.
+  const origin = request.headers.origin
+  const headers = { 'Cache-Control': 'no-store', ...(origin === 'null' ? { 'Access-Control-Allow-Origin': 'null' } : {}) }
+  const reply = (status, text, type = 'text/plain') => {
+    response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` })
     response.end(text)
   }
   reply.response = response
-  // A page opened from a file sends Origin: null. Any other origin is a web page.
-  const origin = request.headers.origin
+  reply.headers = headers
   if (url.searchParams.get('token') !== token || (origin && origin !== 'null')) return reply(403, 'forbidden')
+  // The key's routes take POST from the studio alone, which a browser always sends with its Origin.
+  if (url.pathname.startsWith('/atlas/')) return request.method === 'POST' && origin === 'null' ? atlasRoute(request, url.pathname.slice('/atlas/'.length), reply) : reply(403, 'forbidden')
   if (request.method === 'POST' && url.pathname === '/generate') return readJob(request, reply, generateArgs)
   if (request.method === 'POST' && url.pathname === '/clip') return readJob(request, reply, clipArgs)
   if (request.method === 'POST' && url.pathname === '/voice') return readJob(request, reply, voiceArgs)
@@ -106,21 +114,24 @@ function readJob(request, reply, argsFor) {
   request.on('data', (chunk) => {
     body += chunk
   })
-  request.on('end', () => {
+  request.on('end', async () => {
     let job
     try { job = JSON.parse(body) }
     catch { return reply(400, 'not JSON') }
     const args = argsFor(job)
     if (!args) return reply(400, 'bad request')
     if (!existsSync(args[0])) return reply(404, `${args[0].split('/').pop()} is not here`)
-    run(args, reply.response)
+    // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
+    if (existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
+    run(args, reply)
   })
 }
 
-function run(args, response) {
+function run(args, reply) {
+  const { response } = reply
   const child = spawn(process.execPath, [...args, '--json'], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] })
   const name = args[0].split('/').pop()
-  response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' })
+  response.writeHead(200, { ...reply.headers, 'Content-Type': 'application/x-ndjson; charset=utf-8' })
   let lines = ''
   let errors = ''
   let failed = false
@@ -149,6 +160,50 @@ function run(args, response) {
   response.on('close', () => {
     if (child.exitCode === null) child.kill('SIGTERM')
   })
+}
+
+// The Atlas Cloud key, for the studio's Connect Atlas Cloud card. status says whether there is a key,
+// key checks a pasted one with Atlas Cloud and saves it in the Keychain, remove deletes the Keychain
+// item. A reply names the key by its last 4 characters at most: { key: 'none' }; { key: 'saved' or
+// 'env', ending, balance }, balance { amount, currency } or null when Atlas Cloud cannot say; { key:
+// 'refused', ending }, a saved key Atlas Cloud no longer takes. key answers { refused: true } for a key
+// Atlas Cloud does not take, and saves nothing; any failure is { error }, with no key in it. Both come
+// with 200, as the studio's answers, so the browser logs no failed request.
+async function atlasRoute(request, action, reply) {
+  const answer = (status, json) => reply(status, JSON.stringify(json), 'application/json')
+  if (!['status', 'key', 'remove'].includes(action)) return answer(404, { error: 'not found' })
+  if (!existsSync(ATLAS_SCRIPT)) return answer(404, { error: 'The blockout skill\'s atlas.mjs is not here.' })
+  const atlas = await import(ATLAS_SCRIPT)
+  let body = ''
+  request.setEncoding('utf8')
+  for await (const chunk of request) {
+    body += chunk
+    if (body.length > 4096) return answer(413, { error: 'Too long for a key.' })
+  }
+  let pasted = ''
+  try {
+    if (action === 'remove') await atlas.removeApiKey()
+    if (action !== 'key') return answer(200, await atlasStatus(atlas))
+    try { pasted = String(JSON.parse(body).key ?? '').trim() }
+    catch {}
+    if (!atlas.isKeyShaped(pasted)) return answer(200, { refused: true })
+    const checked = await atlas.checkApiKey(pasted)
+    if (checked.refused) return answer(200, { refused: true })
+    await atlas.saveApiKey(pasted)
+    return answer(200, { key: 'saved', ending: atlas.keyEnding(pasted), balance: checked.balance })
+  }
+  catch (error) {
+    return answer(200, { error: atlas.scrubKeys(error?.message || error, pasted) })
+  }
+}
+
+async function atlasStatus(atlas) {
+  const { key, from } = atlas.findApiKey()
+  if (!key) return { key: 'none' }
+  const ending = atlas.keyEnding(key)
+  const checked = await atlas.checkApiKey(key).catch(() => ({ balance: null }))
+  if (checked.refused && from === 'keychain') return { key: 'refused', ending }
+  return { key: from === 'env' ? 'env' : 'saved', ending, balance: checked.balance ?? null }
 }
 
 server.listen(0, '127.0.0.1', () => {

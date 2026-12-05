@@ -86,6 +86,29 @@ export function readOutputSizes(imageDir) {
   return [...line.matchAll(/(\d+)\s*[x×]\s*(\d+)/g)].map(match => [Number(match[1]), Number(match[2])])
 }
 
+// The medium brief.md picks on its "Medium: 3D" or "Medium: SVG" line: '3D', 'SVG', the line's own
+// words when it names neither, or null when there is no line.
+export function readMedium(imageDir) {
+  const brief = join(imageDir, 'brief.md')
+  if (!existsSync(brief)) return null
+  const line = /^[\s>*_-]*medium[*_]*\s*:[*_]*\s*(.+)$/im.exec(readFileSync(brief, 'utf8'))?.[1].trim()
+  if (!line) return null
+  return /\b3d\b/i.test(line) ? '3D' : /\bsvg\b/i.test(line) ? 'SVG' : line
+}
+
+// One line when a round's files are not the medium brief.md picks, or when the brief picks none;
+// null when they agree. It only warns, so a round of the other kind, or an old brief, still builds.
+export function mediumWarning(roundDir, screens) {
+  const medium = readMedium(dirname(roundDir))
+  const folder = `${basename(roundDir)}/`
+  const what = basename(roundDir) === 'concepts' ? 'concepts' : 'variants'
+  if (!medium) return 'medium: brief.md has no Medium line. Add "Medium: 3D" for a photo or render of a real space, or "Medium: SVG" for a flat layout'
+  if (medium !== '3D' && medium !== 'SVG') return `medium: brief.md says "Medium: ${medium}"; write Medium: 3D or Medium: SVG`
+  if (medium === '3D' && screens.some(screen => screen.kind === 'svg')) return `medium: brief.md says Medium: 3D but ${folder} holds SVG files; build .scene.json ${what}`
+  if (medium === 'SVG' && screens.some(screen => screen.kind === 'scene')) return `medium: brief.md says Medium: SVG but ${folder} holds .scene.json files; build SVG ${what}`
+  return null
+}
+
 // The page inside the studio's frame. It holds every screen and draws one SVG at a time straight into
 // the body, so the studio reads its regions as DOM nodes and the svg fills the frame at its own size.
 export function screenPage(screens) {

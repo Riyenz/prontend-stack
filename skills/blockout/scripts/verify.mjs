@@ -6,7 +6,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { readStyle, toolSettingIn } from './prompt.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { hasRatio, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
+import { hasRatio, mediumWarning, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -32,6 +32,8 @@ const outputs = readOutputSizes(imageDir)
 if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so no size to check the viewBoxes against')
 
 const screens = await readRound(roundDir)
+const medium = screens.length && mediumWarning(roundDir, screens)
+if (medium) warnings.push(medium)
 for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
   const style = readStyle(imageDir, variant)
   if (!style) warnings.push(`prompt: brief.md has no Style paragraph, so the prompt for ${variant} opens with a placeholder. Write one: what the image is, its mood, light, medium and brand`)

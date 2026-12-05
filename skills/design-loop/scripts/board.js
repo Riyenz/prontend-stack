@@ -225,8 +225,9 @@ inspector.before(shotHead, shotTabs);
 inspector.after(shotFoot);
 const hideButton = document.getElementById('image-hide');
 for (const id of ['image-title', 'image-rail-label']) document.getElementById(id).textContent = 'Shot';
-// The studio's prompt, image model and results go into the Picture step. Their sections wait here,
-// hidden, still in the page for viewer.js, and so do the parts while another tab shows.
+// The studio's prompt, image model and results go into the Picture step, and its Connect Atlas Cloud
+// card to the top of the Make tab. Their sections wait here, hidden, still in the page for viewer.js,
+// and so do the parts while another tab shows.
 const parked = element('div');
 parked.hidden = true;
 document.getElementById('image-panel').append(parked);
@@ -240,6 +241,7 @@ const pictureParts = {
   status: document.getElementById('generate-status'),
   results: document.getElementById('results'),
   download: document.getElementById('result-download'),
+  atlas: document.getElementById('atlas'),
 };
 let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
@@ -650,7 +652,7 @@ function makePane(shot) {
   pane.dataset.tab = 'make';
   const steps = element('ol', 'board-steps');
   steps.append(voiceCard(shot), pictureCard(shot), clipCard(shot));
-  pane.append(steps);
+  pane.append(pictureParts.atlas, steps);
   return pane;
 }
 
@@ -900,6 +902,7 @@ async function runBoardJob(job, path, body, what, message) {
         const event = JSON.parse(line);
         if (event.type === 'status') boardJob.text = event.text;
         if (event.type === 'error') failure = event.text;
+        if (event.noKey) setAtlasKey({ key: 'none' });
         if (event.type === 'result') made++;
       }
     }

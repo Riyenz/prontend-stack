@@ -75,8 +75,7 @@ no lab.
 
 **blockout** agrees on the layout of an image with you before an image model draws it: a
 social post, a poster, a hero image, an ad, an app screen in a scene. Each blockout is a grey-box
-wireframe at the image's exact size, one SVG per variant, where each part of the image is a named
-box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
+wireframe at the image's exact size, where each part of the image is a named box with a label that says what goes there, such as "headline, 6 words" or "photo: cashier
 tapping phone to clock in". It shows 3 compositions, then A/B/C variants and rounds of feedback in
 Prontend Studio, which shows each image at its own size with no device switch. A pin on a box names
 that part of the image; a pin on empty space names the whole image. To try another ratio, click the
@@ -96,13 +95,16 @@ pick on Atlas Cloud (key E), Nano Banana 2.1 by default, each priced for the ima
 the size as that model's own setting, and shows what comes back as results under it. Key ] folds the Image panel for the whole canvas. Click one to see it on the canvas in
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
-`generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
-`ATLASCLOUD_API_KEY` environment variable or in the macOS Keychain item `atlascloud`. For a product shot or a room, where camera and depth matter, a variant can be a
-3D scene drawn with Three.js instead: a game-style greybox with a grey checker on every surface,
+`generated/` and packed into the round file. Generate needs an Atlas Cloud key: paste it into the
+Connect Atlas Cloud card, which shows in its place until there is one, and the studio's helper checks it
+and saves it in the macOS Keychain item `atlascloud`; the `ATLASCLOUD_API_KEY` environment variable
+also works. The brief's `Medium` line picks how each variant is drawn. A photo or render of people or
+things in a real space, such as a room, a table or a product on a surface, is a 3D scene drawn with
+Three.js: a game-style greybox with a grey checker on every surface,
 white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
 windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
-seen through a camera with a lens in mm.
-Files live in `.blockout/<image>/`, kept out of git.
+seen through a camera with a lens in mm. A flat layout, such as a poster or an infographic, is one
+SVG per variant. Files live in `.blockout/<image>/`, kept out of git.
 
 ```
 1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
@@ -161,7 +163,9 @@ Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,
-its frame and notes), makes `verify.mjs` fail on each fault it guards, and exports the final PNGs. It then runs
+its frame and notes), makes `verify.mjs` fail on each fault it guards, checks that `round.mjs` and
+`verify.mjs` warn, and pass, when a round's files are not the brief's `Medium` or the brief has
+none, and exports the final PNGs. It then runs
 `test/blockout/scene.test.mjs`, which can also run on its own: 3D scenes, measured in their
 renders (the checker, a shadow, ambient occlusion, a doorway cut through a wall, the light under a
 bulb, the mannequin's height and poses), the faults `round.mjs` refuses, such as a colour, a
@@ -175,7 +179,12 @@ and the default, each model's price against what Atlas Cloud billed in `test/blo
 `models.mjs --refresh` on a saved copy of the catalog and readmes in `test/blockout/atlas-catalog`,
 the saved results and their packing, the model picker with its keys and the cost line, the Image
 panel and its `]` rail, the studio's results, switch, Download and notes, the copied message with no
-helper, progress and Cancel through the helper, and an Atlas Cloud error.
+helper, progress and Cancel through the helper, and an Atlas Cloud error. Then
+`test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
+card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
+key, a saved key and its balance, Change key, Remove, no helper, both themes, and that the key is in
+no file, page, storage, log, reply or command line. Last it saves and removes a test-only item in
+the real Keychain.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the

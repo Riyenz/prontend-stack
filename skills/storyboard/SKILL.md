@@ -281,7 +281,8 @@ node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--do
 ```
 
 Both build the round again when they finish. The API key comes from the `ATLASCLOUD_API_KEY`
-environment variable, or else the macOS Keychain item `atlascloud`. Never ask the user for the
+environment variable, or else the macOS Keychain item `atlascloud`, which the studio's Connect
+Atlas Cloud card at the top of the Make tab saves while `inbox.mjs` runs. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 
