@@ -67,8 +67,8 @@ if (from) {
 // The studio.
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
-// The round file, and the clips and VO it plays from beside it: they are too big to pack in.
-const media = Object.values(readBuiltBoard(htmlFile)?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src].filter(Boolean))
+// The round file, and the clips, VO and old stills it shows from beside it: they are too big to pack in.
+const media = Object.values(readBuiltBoard(htmlFile)?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src].filter(Boolean))
 const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href)])
 const page = await context.newPage()
 // A GL driver's performance note is the headless browser reading the live 3D canvas back to show
@@ -162,7 +162,7 @@ if (ready) {
   }
   // The script view lists every shot of the board on screen.
   await page.keyboard.press('v')
-  const rows = await page.locator('.board-av tbody tr').count()
+  const rows = await page.locator('.board-av-row[data-shot]').count()
   const expected = result.board.boards.find(board => board.labels.includes(first)).labels.length
   if (rows !== expected) problems.push(`studio: the script view lists ${rows} shots, not ${expected}`)
   await page.keyboard.press('v')

@@ -109,6 +109,7 @@ const verified2 = await run('verify.mjs', ['.storyboard/video/round-2.html'])
 assert.equal(verified2.code, 0, verified2.out)
 assert.match(verified2.out, /shots: 4 {2}runtime: A-tour 12 s {2}stage: board {2}pins: \d+ {2}problems: 0/)
 assert.match(verified2.out, /changes since round-1: /)
+assert.doesNotMatch(verified2.out, /is long/, 'the fixture labels are short names')
 assert.ok(existsSync(join(videoDir, 'round-2-shots/A-tour--tap-in.clean.png')))
 const board2 = boardOf('round-2')
 assert.equal(board2.shots['A-tour--live'].still, 'frame', 'a real screen with no start prompt is its own start image')
@@ -134,11 +135,19 @@ assert.equal((await run('verify.mjs', ['.storyboard/video/round-3.html'])).code,
 cpSync(join(videoDir, 'round-3'), join(videoDir, 'round-4'), { recursive: true, filter: source => !source.endsWith('changes.json') })
 const board4File = join(videoDir, 'round-4/A-tour.board.json')
 writeFileSync(board4File, readFileSync(board4File, 'utf8').replace('Seven a.m. The cafe opens.', 'Seven a.m. Doors open.'))
+// The same round moves shot 2's super onto the phone's real screen and gives the counter a long label.
+const tapIn4File = join(videoDir, 'round-4/A-tour--tap-in.scene.json')
+const tapIn4 = JSON.parse(readFileSync(tapIn4File, 'utf8'))
+tapIn4.flat[0].box = [700, 300, 520, 400]
+tapIn4.objects[0].label = 'wooden counter, seen from above'
+writeFileSync(tapIn4File, JSON.stringify(tapIn4))
 assert.equal((await run('round.mjs', ['.storyboard/video/round-4'])).code, 0)
 const locked = await run('verify.mjs', ['.storyboard/video/round-4.html'])
 assert.equal(locked.code, 1)
 assert.match(locked.out, /A-tour--hook: is approved and locked, but changed since round-3: VO/)
-ok('lock: an approved shot copies forward; a change to it fails verify and names the field')
+assert.match(locked.out, /A-tour--tap-in: #super covers the real screen\. Move the band to a clear part of the frame/)
+assert.match(locked.out, /the label of #counter, "wooden counter, seen from above", is long\. Name it in one to three words/)
+ok('lock: an approved shot copies forward; a change to it fails verify and names the field; a super over the real screen fails it, a long label warns')
 
 // ---- The studio: the timeline, approve, a note at a moment, the animatic, the script view.
 const browser = await launchChromium()
@@ -185,6 +194,25 @@ assert.equal(await page.locator('#board-tab-make').getAttribute('aria-selected')
 assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3] of 3 done$/)
 assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
 assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
+// The Picture step says what it shows: a picture an earlier round made, marked by whether the
+// sketch has changed since, or that none is made yet.
+const pictureStepCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) })
+for (const [old, state, tag, button] of [
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'From the old sketch', 'Made from the old sketch', 'Make a new one'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Used', 'Made in Round 2 · the clip starts from it', 'Make another'],
+  [null, 'Not made yet', null, 'Make the picture'],
+]) {
+  await page.evaluate((picture) => {
+    if (picture) BOARD.shots['A-tour--tap-in'].oldPicture = picture
+    else delete BOARD.shots['A-tour--tap-in'].oldPicture
+    showShot('A-tour--tap-in')
+  }, old)
+  await page.click('#board-tab-make')
+  assert.equal(await pictureStepCard.locator('.board-step-state').textContent(), state)
+  assert.equal(await pictureStepCard.locator('.board-picture-old').count(), tag ? 1 : 0)
+  if (tag) assert.equal(await pictureStepCard.locator('.board-picture-old .board-picture-pick').textContent(), tag)
+  assert.ok((await page.locator('#board-picture-button').textContent()).startsWith(button), await page.locator('#board-picture-button').textContent())
+}
 await page.click('#board-tab-story')
 await page.click('.board-block[data-shot="A-tour--hook"]')
 await page.click('.board-play-move')
@@ -192,10 +220,27 @@ await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
 assert.deepEqual(await page.evaluate(() => [playing?.until, playing?.sketch]), [3 - 0.02, true], 'the shot plays its own camera move, to its end')
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-camera-move.png') })
 await page.keyboard.press('Escape')
+// The script: a row a shot in plain words, a row click picks the shot, and while the board plays
+// the row on screen is marked.
 await page.keyboard.press('v')
-assert.equal(await page.locator('.board-av tbody tr').count(), 4)
+const scriptRows = page.locator('.board-av-row[data-shot]')
+assert.equal(await scriptRows.count(), 4)
+const hookRow = page.locator('.board-av-row[data-shot="A-tour--hook"]')
+assert.match(await hookRow.locator('.board-av-camera').textContent(), /^From the waist up, at eye level · camera slowly moves closer$/)
+assert.match(await hookRow.locator('.board-av-hear').textContent(), /^“.+”Fits: /)
+assert.doesNotMatch(await page.locator('.board-av').textContent(), /\bVO:|SFX|Super:/, 'no film shorthand in the studio\'s script')
+const tapInRow = page.locator('.board-av-row[data-shot="A-tour--tap-in"]')
+assert.deepEqual(await tapInRow.locator('.board-chip').allTextContents(), ['On screen: One tap', 'Real app screen'])
+await tapInRow.click()
+assert.equal(await tapInRow.getAttribute('aria-current'), 'true')
+assert.equal(await page.locator('.board-count').textContent(), 'Shot 2 of 4')
+await page.keyboard.press('Space')
+await page.waitForFunction(() => document.querySelector('.board-av-row[data-playing="true"]')?.dataset.shot === 'A-tour--tap-in', null, { timeout: 3000 })
+assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'script', 'the script stays up while the board plays')
+await page.keyboard.press('Space')
+assert.equal(await page.locator('.board-av-row[data-playing="true"]').count(), 0)
 await page.keyboard.press('v')
-ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, a shot\'s camera move, the A/V script')
+ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, the Picture step\'s old picture, a shot\'s camera move, the script in plain words with the playing row marked')
 
 // ---- Clips and VO, against the mock: no key is sent anywhere but the API, and nothing is spent.
 const media = join(repo, 'media')

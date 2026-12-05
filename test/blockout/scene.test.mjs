@@ -144,14 +144,16 @@ const checkerScene = {
   camera: wallCamera,
   objects: [{ id: 'wall', label: 'wall', shape: 'box', size: [4, 2, 0.1], position: [0.25, 1, 0] }],
 }
-build('checker', { 'A-checker.scene.json': checkerScene, 'B-plain.scene.json': { from: 'A-checker.scene.json', checker: false } })
+// The "floor" look, a storyboard's: the wall plain, the floor a faint checker of metre squares.
+const floored = { ...checkerScene, checker: 'floor', objects: [...checkerScene.objects, { id: 'floor', label: 'floor', shape: 'plane', size: [10, 10] }] }
+build('checker', { 'A-checker.scene.json': checkerScene, 'B-plain.scene.json': { from: 'A-checker.scene.json', checker: false }, 'C-floor.scene.json': floored })
 const checkerPrompts = promptsOf(join(repo, '.blockout/checker/round-1.html'))
 assert.match(checkerPrompts['A-checker'], /The checker is a scale grid, not a material: draw no checker tiles\./)
 assert.doesNotMatch(checkerPrompts['B-plain'], /checker/i, 'a scene without a checker has no checker rule')
 const edges = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]
 const along = x => project(wallCamera, [x, 1.25, 0.05], size)
 const samples = edges.flatMap(edge => [edge - 0.12, edge + 0.12, edge + 0.38]).map(along)
-for (const [label, checkered] of [['A-checker', true], ['B-plain', false]]) {
+for (const [label, checkered] of [['A-checker', true], ['B-plain', false], ['C-floor', false]]) {
   const { greys, coloured } = await readRender(page, built('checker', label), samples)
   assert.equal(coloured, 0, `${label}: the render is grey`)
   edges.forEach((edge, index) => {
@@ -163,6 +165,8 @@ for (const [label, checkered] of [['A-checker', true], ['B-plain', false]]) {
     else assert.ok(Math.abs(before - after) < 8, `${label}: a wall without a checker is one grey (${before}, ${after} at x = ${edge} m)`)
   })
 }
+const floorGreys = (await readRender(page, built('checker', 'C-floor'), [-0.5, 0.5].map(x => project(wallCamera, [x, 0, 0.5], size)))).greys
+assert.ok(Math.abs(floorGreys[0] - floorGreys[1]) > 3, `C-floor: the floor keeps a faint checker (${floorGreys.join(', ')})`)
 
 // Soft shadows: under a slab lit from straight above, the floor is dark; beside it, lit.
 const shadowCamera = { position: [0, 3.5, 5], lookAt: [0, 0, 0], lens: 35 }
@@ -180,7 +184,7 @@ build('shadow', {
 })
 const [shaded, lit] = (await readRender(page, built('shadow', 'A-shadow'), [[0, 0, 0], [2, 0, 0]].map(point => project(shadowCamera, point, size)))).greys
 assert.ok(shaded < lit * 0.6, `the slab casts a shadow: ${shaded} under it, ${lit} beside it`)
-console.log(`ok  3D look: a world-space checker in two greys, plain where switched off; a shadow at ${Math.round(shaded / lit * 100)}% of the light beside it`)
+console.log(`ok  3D look: a world-space checker in two greys, plain where switched off, on the floor only in the "floor" look; a shadow at ${Math.round(shaded / lit * 100)}% of the light beside it`)
 
 // Walls with openings: a box behind the wall is seen through the door and one through the window,
 // and the solid wall hides both. A preset camera looks through the door; ambient occlusion darkens
@@ -210,7 +214,7 @@ const roomBoxes = regionBoxes(built('room', 'A-room'))
 for (const id of ['through-door', 'through-window', 'post-1', 'post-2', 'post-3', 'post-4']) assert.ok(roomBoxes[id], `A-room has a region #${id}: ${Object.keys(roomBoxes)}`)
 const [doorLeft, doorRight] = [-2, -1].map(x => project({ position: [0, 1.5, 6], lookAt: front.lookAt, lens: 30 }, [x, 0, 0.1], size)[0])
 assert.ok(roomBoxes['through-door'][0] >= doorLeft - 4 && roomBoxes['through-door'][2] <= doorRight + 4, 'the box behind the door shows only in the doorway')
-for (const id of ['through-door', 'through-window']) assert.match(roomOut, new RegExp(`D-solid\\.scene\\.json: #${id}: the camera does not see it`))
+for (const id of ['through-door', 'through-window']) assert.match(roomOut, new RegExp(`D-solid\\.scene\\.json: #${id}: it is in frame but hidden behind #wall`))
 const doorBoxes = regionBoxes(built('room', 'B-door'))
 const width = box => box[2] - box[0]
 assert.ok(width(doorBoxes['through-door']) > width(roomBoxes['through-door']) * 1.8, 'the "door" camera preset frames the box through the door')
@@ -438,6 +442,29 @@ for (const [id, box] of Object.entries(kept.labels)) {
   assert.ok(!(box[1] < size[1] * 0.86 && box[3] > size[1] * 0.86), `#${id}'s label keeps off the marked line: ${box.map(Math.round)}`)
 }
 console.log('ok  3D frame camera: placed from the shot\'s size and angle; labels keep off the storyboard\'s marks')
+
+// What the camera cannot show well warns: a thing wholly or mostly behind another, a phone edge-on, a
+// real screen facing away. A door on a shopfront and a table behind the person at it are how a
+// place looks, so they do not.
+const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const hiding = { size, checker: 'floor', camera: { position: [0, 1.2, 4], lookAt: [0, 1, 0], lens: 35 }, objects: [
+  { id: 'floor', label: 'Floor', shape: 'plane', size: [12, 12] },
+  { id: 'person', label: 'Person', shape: 'box', size: [0.5, 1.7, 0.3], position: [0, 0.85, 0] },
+  { id: 'mug', label: 'Mug', shape: 'cylinder', size: [0.05, 0.1], position: [0, 0.85, -1] },
+  { id: 'cup', label: 'Cup', shape: 'cylinder', size: [0.12, 0.2], position: [0.3, 0.85, -1] },
+  { id: 'table', label: 'Table', shape: 'table', size: [0.7, 0.75, 0.5], position: [0, 0, -0.6] },
+  { id: 'shopfront', label: 'Shopfront', shape: 'box', size: [1.2, 2.2, 0.2], position: [-1.4, 1.1, -2.5] },
+  { id: 'door', label: 'Door', shape: 'box', size: [1, 2, 0.06], position: [-1.4, 1, -2.37] },
+  { id: 'phone', label: 'Phone', shape: 'phone', position: [1.2, 1.2, 0], rotation: [0, 90, 0] },
+  { id: 'shown', label: 'Real screen', shape: 'phone', position: [-0.8, 1.2, 1], rotation: [0, 180, 0] },
+] }
+const { warnings: hidden } = await sceneToSvg(browser, hiding, { screens: { shown: pixel } })
+assert.ok(hidden.includes('#mug: it is in frame but hidden behind #person; move one of them, or turn the camera with "turn"'), hidden.join('\n'))
+assert.ok(hidden.some(line => /^#cup: \d+% of it is hidden behind #person/.test(line)), hidden.join('\n'))
+assert.ok(hidden.some(line => /^#phone: it is turned \d+° from the camera, so it shows as a sliver/.test(line)), hidden.join('\n'))
+assert.ok(hidden.includes('#shown: its real screen faces away from the camera; turn it towards the camera'), hidden.join('\n'))
+for (const id of ['person', 'table', 'shopfront', 'door']) assert.ok(!hidden.some(line => line.startsWith(`#${id}:`)), `#${id} does not warn: ${hidden.join('\n')}`)
+console.log('ok  3D hidden: a mug behind the person and a cup mostly behind, a phone edge-on, a real screen facing away warn; a door on its shopfront and a table behind the person do not')
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

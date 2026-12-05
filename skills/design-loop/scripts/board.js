@@ -577,8 +577,10 @@ function pictureStep(shot) {
     return { needed: true, done: ready, text: ready ? 'Ready' : 'Waiting' };
   }
   if (resultOnCanvas && resultOnCanvas.label === shot.label) return { needed: true, done: true, text: 'Picked' };
-  if (clipToPlay(shot)) return { needed: true, done: true, text: 'Used' };
-  return { needed: true, done: false, text: labelResults(shot.label).length ? 'Pick one' : 'Not started' };
+  if (labelResults(shot.label).length) return { needed: true, done: false, text: 'Pick one' };
+  // A picture an earlier round made, which a clip started from: used while the sketch stays the same.
+  if (shot.oldPicture) return shot.oldPicture.sameSketch ? { needed: true, done: true, text: 'Used' } : { needed: true, done: false, text: 'From the old sketch' };
+  return { needed: true, done: false, text: 'Not made yet' };
 }
 
 function clipStep(shot) {
@@ -711,7 +713,17 @@ function pictureCard(shot) {
     big.addEventListener('click', function onPick() { setResultOnCanvas(picked ? null : shown); });
     item.append(big);
   }
-  const button = mainButton(made.length ? 'Make another' : 'Make the picture', '', !made.length);
+  const old = !shown ? shot.oldPicture : null;
+  if (old) {
+    const figure = element('div', 'board-picture board-picture-old');
+    const image = element('img');
+    image.src = old.src;
+    image.alt = 'The picture ' + roundLabel(old.round + '.html') + ' made, which the clip starts from';
+    figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : 'Made from the old sketch'));
+    item.append(figure);
+  }
+  const fresh = made.length || old?.sameSketch;
+  const button = mainButton(made.length || old?.sameSketch ? 'Make another' : old ? 'Make a new one' : 'Make the picture', '', !fresh);
   button.id = 'board-picture-button';
   button.disabled = Boolean(generating);
   pictureCost(button, shot);
@@ -1298,7 +1310,6 @@ function startPlaying(until, { sketch = false } = {}) {
   const board = currentBoard();
   closeNote(true);
   if (annotating) setAnnotating(false);
-  if (boardView === 'script') setView('board');
   if (looking) setLooking(null);
   if (playhead >= board.total - 0.05) playhead = 0;
   playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null, until: typeof until === 'number' ? until : null, sketch };
@@ -1330,6 +1341,7 @@ function stopPlaying() {
   hideLabels(false);
   renderPlayOverlays(null);
   renderTimeline();
+  markScriptRow();
 }
 
 function tick(now) {
@@ -1349,6 +1361,7 @@ function tick(now) {
     showClip(playedClip(shot), playhead - shot.in);
     soundFor(shot, playhead - shot.in);
     renderTimeline();
+    markScriptRow();
   }
   // A clip carries its own camera move. A 3D set plays the move live; a flat sketch moves as a picture.
   const progress = (playhead - shot.in) / shot.duration;
@@ -1369,74 +1382,90 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-// ---- The script view: the board as a two-column A/V script, picture left, sound right.
+// ---- The script view: the board as a script in plain words, a row a shot: the shot and its time,
+// what you see and what you hear. script.md keeps the film terms; the view shows them small.
 
 function renderScript() {
   const board = currentBoard();
-  const table = element('table', 'board-av');
-  const head = element('thead');
-  const headRow = element('tr');
-  for (const name of ['#', 'Time', 'Video', 'Audio']) headRow.append(element('th', '', name));
-  head.append(headRow);
-  const body = element('tbody');
-  for (const label of board.labels) {
-    const shot = BOARD.shots[label];
-    const row = element('tr');
-    row.dataset.shot = label;
-    row.setAttribute('aria-selected', String(label === currentLabel()));
-    row.dataset.over = String(shot.over > 0);
-    const number = element('td', 'board-av-number', String(shot.n));
-    const time = element('td', 'board-av-time');
-    time.append(element('span', '', videoTime(shot.in) + '–' + videoTime(shot.out)), element('span', 'detail', boardSeconds(shot.duration)));
-    const video = element('td', 'board-av-video');
-    const picture = element('img', 'board-thumb');
+  const list = element('div', 'board-av');
+  const head = element('div', 'board-av-row board-av-head');
+  head.setAttribute('aria-hidden', 'true');
+  head.append(element('span', '', 'Shot'), element('span', '', 'What you see'), element('span', '', 'What you hear'));
+  list.append(head);
+  for (const label of board.labels) list.append(scriptRow(BOARD.shots[label]));
+  const words = board.labels.reduce(function sum(total, label) { return total + BOARD.shots[label].words; }, 0);
+  const total = element('p', 'board-av-total', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : '') + ' · the narrator reads ' + words + ' words in ' + boardSeconds(words / BOARD.pace));
+  scriptView.replaceChildren(element('h2', 'board-av-title', variantName(board.variant) + ' · Script'), list, total);
+  markScriptRow();
+}
+
+function scriptRow(shot) {
+  const row = element('article', 'board-av-row');
+  row.dataset.shot = shot.label;
+  row.dataset.over = String(shot.over > 0);
+  row.setAttribute('aria-current', String(shot.label === currentLabel()));
+  row.setAttribute('aria-label', 'Shot ' + shot.n + ', ' + (shot.beat || pretty(shot.id)));
+  row.tabIndex = 0;
+  const when = element('div', 'board-av-shot');
+  when.append(element('strong', 'board-av-number', String(shot.n)), element('span', 'board-av-time', shotTime(shot.in) + ' – ' + shotTime(shot.out) + ' · ' + boardSeconds(shot.duration)));
+  const see = element('div', 'board-av-see');
+  if (shot.thumb) {
+    const picture = element('img', 'board-av-thumb');
     picture.src = shot.thumb;
     picture.alt = '';
-    const words = element('div', 'board-av-words');
-    words.append(element('strong', '', shot.beat || pretty(shot.id)));
-    const framing = [shot.size, shot.angle, shot.move].filter(Boolean).join(' · ');
-    if (framing) words.append(element('span', 'detail', framing));
-    words.append(element('span', '', shot.action));
-    if (shot.super) words.append(element('span', 'board-av-super', 'Super: ' + shot.super));
-    if (shot.realUI) words.append(element('span', 'board-tag', 'Real UI'));
-    video.append(picture, words);
-    const audio = element('td', 'board-av-audio');
-    audio.append(element('span', 'board-av-vo', shot.vo ? 'VO: ' + shot.vo : 'No VO'));
-    if (shot.meter) audio.append(element('span', 'board-meter', shot.meter));
-    if (shot.sfx) audio.append(element('span', 'detail', 'SFX / music: ' + shot.sfx));
-    const noteButton = element('button', 'text-button', 'Note');
-    noteButton.type = 'button';
-    noteButton.addEventListener('click', function onNote(event) {
-      event.stopPropagation();
-      showShot(label);
-      noteScreen();
-    });
-    audio.append(noteButton);
-    row.append(number, time, video, audio);
-    row.addEventListener('click', function onRow() {
-      showShot(label);
-      playhead = shot.in;
-      renderTimeline();
-    });
-    body.append(row);
+    see.append(picture);
   }
-  const words = board.labels.reduce(function sum(total, label) { return total + BOARD.shots[label].words; }, 0);
-  const foot = element('tfoot');
-  const footRow = element('tr');
-  const total = element('td', '', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : ''));
-  total.colSpan = 2;
-  const summary = element('td', '', words + ' words of VO, ' + boardSeconds(words / BOARD.pace) + ' at ' + BOARD.pace + ' words a second');
-  summary.colSpan = 2;
-  footRow.append(total, summary);
-  foot.append(footRow);
-  table.append(head, body, foot);
-  const heading = element('h2', 'board-av-title', variantName(board.variant) + ' · A/V script');
-  scriptView.replaceChildren(heading, table);
+  see.append(element('strong', 'board-av-name', shot.beat || pretty(shot.id)));
+  if (shot.plain && BOARD.stage !== 'concepts') {
+    see.append(element('span', 'board-av-camera', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera')));
+    if (shot.plain.film) see.append(element('span', 'board-film', shot.plain.film));
+  }
+  if (shot.action) see.append(element('p', 'board-av-action', shot.action));
+  const chips = element('div', 'board-av-chips');
+  if (shot.super) chips.append(element('span', 'board-chip', 'On screen: ' + shot.super));
+  if (shot.realUI) chips.append(element('span', 'board-chip', 'Real app screen'));
+  if (chips.childElementCount) see.append(chips);
+  const hear = element('div', 'board-av-hear');
+  hear.append(shot.vo ? element('p', 'board-av-line', '“' + shot.vo + '”') : element('p', 'board-none', 'No narrator'));
+  if (shot.vo) hear.append(fitBar(shot));
+  if (shot.sfx) hear.append(element('p', 'board-av-sound', 'Sound: ' + shot.sfx.charAt(0).toLowerCase() + shot.sfx.slice(1)));
+  const noteButton = element('button', 'text-button board-av-note', 'Note');
+  noteButton.type = 'button';
+  noteButton.addEventListener('click', function onNote(event) {
+    event.stopPropagation();
+    showShot(shot.label);
+    noteScreen();
+  });
+  row.append(when, see, hear, noteButton);
+  const pick = function pick() {
+    showShot(shot.label);
+    if (!playing) playhead = shot.in;
+    renderTimeline();
+  };
+  row.addEventListener('click', pick);
+  row.addEventListener('keydown', function onKey(event) {
+    if (event.target !== row || event.key !== 'Enter') return;
+    event.preventDefault();
+    pick();
+  });
+  return row;
+}
+
+// The selected shot's row, and while the board plays the row on screen, kept in view.
+function markScriptRow() {
+  if (boardView !== 'script') return;
+  const label = playing ? playing.label : null;
+  for (const row of scriptView.querySelectorAll('.board-av-row[data-shot]')) {
+    row.setAttribute('aria-current', String(row.dataset.shot === currentLabel()));
+    const now = row.dataset.shot === label;
+    if (row.dataset.playing === String(now)) continue;
+    row.dataset.playing = String(now);
+    if (now) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 }
 
 function setView(view) {
   boardView = view;
-  if (view === 'script') stopPlaying();
   document.body.dataset.boardView = view;
   for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   if (view === 'script') renderScript();
@@ -1491,6 +1520,7 @@ document.addEventListener('studio:show', function onShow() {
   }
   renderBoard();
   if (boardView !== 'script') return;
+  markScriptRow();
   try { history.replaceState(null, '', stateHash() + '&b=script'); }
   catch {}
 });

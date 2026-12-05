@@ -13,15 +13,21 @@ aloud, draw a shot's still and make its clip on Atlas Cloud, and the animatic pl
 back in the shot's place; see [Clips and VO](#clips-and-vo).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
-own views: the shots on a timeline under the frame, a shot panel, the A/V script (key V), and the
+own views: the shots on a timeline under the frame, a shot panel, the script (key V), and the
 animatic (Space), which plays the frames, or the clips, with their camera moves, the VO and the
 supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
 the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
 closer », the film terms small under them), what the narrator says and whether it fits, the text on
 screen, the sound and what comes next. Make has the three steps that make it, each with its state
 and price: 1 Voice, 2 Picture (the start frame), 3 Moving clip. Approve sits under both. The
-studio uses plain words for people who do not work in video; the A/V script, verify and this skill
-keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
+Picture step shows only what it has: a picture an earlier round made is shown marked « Made in
+Round 3 » while the sketch is the same, and « Made from the old sketch » with « Make a new one » once
+the sketch is redrawn; with none it says « Not made yet ». The script view is a row a shot: the shot
+and its time, what you see (the frame, the camera in plain words with the film terms small, the
+action, the text on screen and the real app screen) and what you hear (the narrator's line with
+whether it fits, and the sound); a row click picks the shot, and while the board plays the row on
+screen is marked. The studio uses plain words for people who do not work in video; script.md,
+verify and this skill keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
 or on a moment of the video (key N). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
@@ -149,7 +155,16 @@ motion graphics can stay a flat SVG. In a scene:
 - `#screen` is a `phone` or `laptop` object; the build lays the shot's `realUI` screenshot on it.
   A phone in a hand names the mannequin in `hand`.
 - `#super` is a `flat` band: `{ "id": "super", "label": "super, 2 words", "box": [x, y, width,
-  height] }` in pixels.
+  height] }` in pixels, in a clear part of the frame. The super stays still while the camera moves
+  under it, so it keeps off the real screen through the whole move: verify fails when it covers
+  the screen at any point, unless the screen fills the frame.
+- Labels are short names, one to three words: « Ana », « Glass door », « Phone · real screen »,
+  « Counter ». The start prompt carries the description; a longer label gets a warning.
+- The frame has the plain look, `"checker": "floor"`, unless the scene says otherwise.
+- Stage the action so it reads at a glance: each named subject in frame, recognisable and not
+  hidden. Fix every hidden or edge-on warning: move the object, turn the person, or `turn` the
+  camera. A person three-quarter on to the camera reads better than one seen from behind; a phone
+  in a hand turns its face or back to the camera, never its edge.
 
 The image model gets the clean render, with no labels, bands or marks. The animatic, and the
 shot's « Play the camera move », draw the set live and move the camera through the shot's `move`,

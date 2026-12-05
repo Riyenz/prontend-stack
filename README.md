@@ -108,8 +108,8 @@ model and one motion prompt, "The camera [one move, speed] as [subject] [one act
 people or a place is a 3D set whose camera comes from the shot's size and angle, with real app
 screens on its phone or laptop. Real app screens stay real: the screenshot is the start frame and
 the screen stays locked. Prontend Studio shows the shots on a timeline, plays them as an animatic
-with their camera moves drawn live in the 3D sets, VO and supers (Space), and lists the A/V script
-(key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
+with their camera moves drawn live in the 3D sets, VO and supers (Space), and shows the script in
+plain words, a row a shot with what you see and what you hear (key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
 each with its price (Make). Notes go on a region of a frame or on a moment of the
 video (key N); Approve shot (key A) locks a shot, and verify fails a later round that changes it.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini

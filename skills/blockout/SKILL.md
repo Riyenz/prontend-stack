@@ -344,7 +344,13 @@ The same scene always gives the same layout. The clean PNG has no labels or lead
 `round.mjs` stops on a colour, a texture, a coloured light or any other field the format does
 not have, an unknown shape, pose or joint, an opening that runs past its wall or overlaps
 another, and a camera name `cameras` does not have. An object the camera does not see is a
-warning, not an error, so variants can show one room from different shots.
+warning, not an error, so variants can show one room from different shots. So is one the camera
+cannot show well: in frame but hidden behind another object, or half of it or more hidden, and a
+phone or laptop turned 65° to 115° from the camera, which shows as a sliver. Each warning names the
+object in front and says to move one of them or `turn` the camera. A part inside an object's box,
+such as a door on a shopfront or a phone in a hand, counts as that object, and the room (`plane`,
+`wall`, `ceiling`) and furniture (`counter`, `table`, `chair`, `shelves`, `stairs`) may sit behind
+a person, as they do in a real room.
 
 ```json
 {
@@ -375,7 +381,9 @@ Units are metres and degrees; y is up and the camera usually looks towards -z. T
 the file name sizes hold as for an SVG; `size` is the image's.
 
 **Scene fields.** `checker` is the square size in metres (default 0.5), `{ "size", "greys" }` with
-two greys from 0 to 1, or `false` for plain grey. `light` holds `sun` (true, false or
+two greys from 0 to 1, `"floor"` for the plain look (every surface plain, each in its own grey a
+little apart from the next, and a faint metre grid on the floor only, for depth), or `false` for
+plain grey. `light` holds `sun` (true, false or
 `{ "from": [x, y, z], "power" }`; on by default when there is no `light`), `fill` (the soft light
 from everywhere), `points` (lights with no bulb drawn: `{ "position", "power" }`), `sky` (the grey
 seen through openings), `ao` (false turns ambient occlusion off) and `exposure`. Lights are white;
