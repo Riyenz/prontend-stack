@@ -46,10 +46,12 @@ export function readResults(imageDir, round) {
     .map(result => ({ ...result, src: `data:image/png;base64,${readFileSync(join(dir, result.file)).toString('base64')}` }))
 }
 
-// What a blockout round packs for Generate: the models to pick from, the image's model, and the
-// round's results.
-export function generatedFor(imageDir, round) {
-  return { models: modelChoices(), model: briefModel(imageDir), results: readResults(imageDir, round) }
+// What a blockout round packs for Generate: the models to pick from, each with its price for each
+// screen, the image's model, and the round's results. canvas and prompts are the round's, by label:
+// each screen's [width, height] and { text }.
+export function generatedFor(imageDir, round, { canvas, prompts }) {
+  const screens = Object.fromEntries(Object.entries(canvas).map(([label, size]) => [label, { size, prompt: prompts[label]?.text ?? '' }]))
+  return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round) }
 }
 
 // A built round as the studio shows it, read from its round file: each screen's SVG, its size, and

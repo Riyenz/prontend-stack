@@ -104,7 +104,7 @@ say('done', { files: saved })
 async function finish() {
   await browser.close().catch(() => {})
   // The round file shows every saved image, also after a cancel or a failure of the others.
-  if (saved.length) repackGenerated(imageDir, round, generatedFor(imageDir, round))
+  if (saved.length) repackGenerated(imageDir, round, generatedFor(imageDir, round, built))
 }
 
 // The image on screen without its labels: the round file's SVG, drawn at its exact size the way

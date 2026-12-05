@@ -164,9 +164,12 @@ applyTheme();
         </section>
         <section class="panel-section generate" id="generate">
           <h2 class="section-title">Generate</h2>
-          <div class="model-pick">
-            <span class="model-face" aria-hidden="true"><span class="model-name" id="model-name"></span><span class="model-tag" id="model-tag" hidden>Newest</span><span class="model-price" id="model-price"></span><svg class="icon caret" viewBox="0 0 16 16"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></span>
-            <select id="generate-model" aria-label="Image model on Atlas Cloud"></select>
+          <div class="model-picker" id="model-picker">
+            <button type="button" class="model-trigger" id="model-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-menu"><span class="model-name" id="model-name"></span><span class="model-tag" id="model-default" hidden>Default</span><span class="model-price" id="model-price"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+            <div class="model-menu" id="model-menu" hidden>
+              <div class="model-list" id="model-list" role="listbox" tabindex="-1" aria-label="Image model on Atlas Cloud"></div>
+              <p class="model-foot" id="model-foot"></p>
+            </div>
           </div>
           <div class="generate-row">
             <div class="count-switch" id="generate-count" role="group" aria-label="How many images">
@@ -177,6 +180,7 @@ applyTheme();
             </div>
             <button type="button" class="generate-button" id="generate-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.25l1.35 3.4 3.4 1.35-3.4 1.35L7 11.75 5.65 8.35 2.25 7l3.4-1.35zM12.25 10.25l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="label">Generate</span><kbd>I</kbd></button>
           </div>
+          <p class="generate-cost" id="generate-cost"></p>
           <p class="generate-status" id="generate-status" role="status" hidden><span id="generate-text"></span><button type="button" class="text-button" id="generate-cancel">Cancel</button></p>
         </section>
         <section class="panel-section results-panel" id="results-panel">
@@ -219,6 +223,7 @@ applyTheme();
       <dt class="canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="canvas-only">Download it with its labels</dd>
       <dt class="canvas-only"><kbd>G</kbd></dt><dd class="canvas-only">Copy the prompt for the image on screen, to send with the clean PNG</dd>
       <dt class="canvas-only"><kbd>I</kbd></dt><dd class="canvas-only">Generate: send the clean PNG and its prompt to the image model picked under Generate</dd>
+      <dt class="canvas-only"><kbd>E</kbd></dt><dd class="canvas-only" id="model-help">Pick the image model for Generate, with each one's price for the image on screen</dd>
       <dt class="canvas-only"><kbd>B</kbd></dt><dd class="canvas-only">Show the blockout or the generated result on screen, in the same place</dd>
       <dt class="canvas-only"><kbd>]</kbd></dt><dd class="canvas-only" id="image-help">Hide or show the Image panel, for the whole canvas</dd>
       <dt><kbd>L</kbd></dt><dd>Light or dark studio. The design keeps its own colours</dd>

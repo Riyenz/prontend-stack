@@ -249,19 +249,40 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .prompt-size { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome-2); color: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Generate: the model at full width with its price, how many as a 1-4 switch, and the button, dark so
-   Send stays the one red button; then its progress. The images that came back for the image on screen
-   list under Results, newest first. One shows on the canvas in the blockout's place, at the image's
-   size, so the two line up. Clicks pass through it to the blockout's regions. */
-.model-pick { position: relative; }
-.model-face { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font-weight: 600; pointer-events: none; }
-.model-pick:hover .model-face { background: var(--chrome-2); }
-.model-pick:has(select:focus-visible) .model-face { outline: 2px solid var(--accent); outline-offset: 2px; }
-.model-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
-.model-tag { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
+/* Generate: the model at full width with its price for the image on screen, how many as a 1-4 switch,
+   and the button, dark so Send stays the one red button; then what that costs, and its progress. The
+   images that came back for the image on screen list under Results, newest first. One shows on the
+   canvas in the blockout's place, at the image's size, so the two line up. Clicks pass through it to
+   the blockout's regions. */
+.model-picker { position: relative; }
+.model-trigger { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font-weight: 600; text-align: left; cursor: pointer; }
+.model-trigger:hover, .model-trigger[aria-expanded="true"] { background: var(--chrome-2); }
+.model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-tag { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .model-tag[hidden] { display: none; }
-.model-price { margin-left: auto; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.model-face .caret { width: 14px; height: 14px; color: var(--text-3); }
+.model-price { flex: none; margin-left: auto; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.model-trigger .caret { width: 14px; height: 14px; color: var(--text-3); }
+/* The model list: the round and ratio menus' popover in a fixed layer, so the panel's scrolling never
+   cuts it, as wide as the panel or as its widest row. Rows of 52 px: a check on the model picked, the name and its tags,
+   the price for the image on screen at the right, and one line on how it did in our test under them.
+   The active row is the one the arrows move, shown like a hovered row, with the focus ring by key. */
+.model-menu { position: fixed; z-index: 20; display: flex; flex-direction: column; width: max-content; max-width: calc(100vw - 16px); max-height: min(460px, calc(100vh - 16px)); padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
+.model-menu[hidden] { display: none; }
+.model-list { display: flex; flex-direction: column; gap: 2px; }
+.model-list:focus-visible { outline: none; }
+.model-option { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 8px; row-gap: 3px; min-height: 52px; padding: 7px 10px; border-radius: 6px; color: var(--text); cursor: pointer; }
+.model-option[data-active="true"] { background: var(--chrome-2); }
+.model-option[aria-selected="true"] { background: var(--chrome-3); }
+.model-list:focus-visible .model-option[data-active="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.model-check { display: flex; grid-row: 1; color: var(--text); visibility: hidden; }
+.model-check .icon { width: 14px; height: 14px; stroke-width: 2; }
+.model-option[aria-selected="true"] .model-check { visibility: visible; }
+.model-option-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.model-option-name { font-weight: 600; }
+.model-option[aria-selected="true"] .model-option-name { font-weight: 650; }
+.model-option-price { grid-row: 1; grid-column: 3; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.model-option-hint { grid-row: 2; grid-column: 2 / 4; color: var(--text-2); font-size: 12px; line-height: 1.3; white-space: nowrap; }
+.model-foot { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
 .generate-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
 .count-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
 .count-switch button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -271,6 +292,8 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .generate-button:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
 .generate-button kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
 .generate-button:disabled { opacity: 0.6; cursor: progress; }
+.generate-cost { margin: -4px 0 0; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.generate-cost[hidden] { display: none; }
 .generate-status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .generate-status[hidden] { display: none; }
 .generate-status[data-state="error"] { color: var(--accent-text); }

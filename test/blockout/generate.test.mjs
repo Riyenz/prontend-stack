@@ -1,16 +1,18 @@
 // Generate, with Atlas Cloud's API mocked: generate.mjs sends the clean PNG of the image on screen, its
 // prompt and the model's size parameter, never the key; keeps each image with a record and packs them
-// into the round file; reports a clear message when the API refuses. Then the studio: results under
-// the prompt, one on the canvas in the blockout's place, the toggle, Download, notes on a result, the
-// message Generate copies with no helper, and Generate through inbox.mjs with progress, an error and
-// a cancel. blockout.test.mjs runs it after the 3D scenes; it also runs on its own.
+// into the round file; reports a clear message when the API refuses. Each model's price for the size it
+// is sent matches what Atlas Cloud billed. Then the studio: the model picker with its prices and the
+// cost line, results under the prompt with what they cost, one on the canvas in the blockout's place,
+// the toggle, Download, notes on a result, the message Generate copies with no helper, and Generate
+// through inbox.mjs with progress, an error and a cancel. blockout.test.mjs runs it after the 3D
+// scenes; it also runs on its own.
 // Run: node test/blockout/generate.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DEFAULT_MODEL, LEFT_OUT, MODELS, modelChoices, parseCatalog, refresh } from '../../skills/blockout/scripts/models.mjs'
+import { DEFAULT_MODEL, estimatePrice, findModel, LEFT_OUT, MODELS, modelChoices, parseCatalog, refresh } from '../../skills/blockout/scripts/models.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MOCK_KEY, startAtlasMock } from './atlas-mock.mjs'
 import { checkClean, download, here, pngSize, promptsOf, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
@@ -42,6 +44,8 @@ const modelImage = Buffer.from(await painter.evaluate(() => {
 }), 'base64')
 await painter.close()
 const mock = await startAtlasMock({ output: modelImage })
+// Nano Banana 2.1 reports what it cost, as Atlas Cloud did in round 4; Qwen Image 3.0 reports nothing.
+mock.state.costs['google/nano-banana-2.1/edit'] = 0.061344
 const env = { ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'blockout-test-no-such-item' }
 
 // generate.mjs runs as a child while the mock answers in this process, so it runs async.
@@ -92,7 +96,7 @@ for (const sent of mock.requests) {
 assert.deepEqual(files(), [FILE(1).replace('.png', '.json'), FILE(1)])
 assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage), 'the PNG is kept as it came back')
 const record = JSON.parse(readFileSync(join(generatedDir, FILE(1).replace('.png', '.json')), 'utf8'))
-assert.deepEqual({ ...record, created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], prediction: 'prediction-1', created: 'string', seconds: 'number' })
+assert.deepEqual({ ...record, created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], cost: 0.061344, prediction: 'prediction-1', created: 'string', seconds: 'number' })
 console.log(`ok  generate.mjs uploads the clean PNG (the blockout without its labels), sends the studio's prompt with aspect_ratio 4:5 and resolution 2k, keeps the image as it came back with its record, and sends the key to the API only\n    request: ${JSON.stringify({ ...bodyOf(request), prompt: `${shownPrompt.slice(0, 60)}…` })}`)
 
 // Two more with another model, which takes its image as reference_image_urls and its size in pixels.
@@ -108,21 +112,61 @@ assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage))
 assert.equal(JSON.parse(readFileSync(join(generatedDir, FILE(3).replace('.png', '.json')), 'utf8')).seed, 7, 'the record has the seed when one is given')
 console.log('ok  --count 2 with Qwen Image 3.0: one upload, two requests with reference_image_urls and size 1088*1344, saved as 2 and 3; image 1 is kept')
 
-// The models, each with its own image field, seed and price as Atlas Cloud's reference gives them, and
-// Nano Banana 2.1 first as the default.
-const fields = MODELS.map(model => [model.id, model.name, model.price, model.image, model.seed])
+// The models, each with its own image field, seed, pricing rule and a hint from our test, and Nano
+// Banana 2.1 first as the default and the newest.
+const fields = MODELS.map(model => [model.id, model.name, model.image, model.seed, model.pricing.per])
 assert.deepEqual(fields, [
-  ['google/nano-banana-2.1/edit', 'Nano Banana 2.1', '$0.04', 'reference_images', true],
-  ['google/nano-banana-pro/edit', 'Nano Banana Pro', '$0.14', 'images', true],
-  ['openai/gpt-image-2.6-flare/edit', 'GPT Image 2.6', '$0.0934', 'images', false],
-  ['bytedance/seedream-v5.5/edit', 'Seedream 5.5', '$0.0344', 'reference_images', false],
-  ['black-forest-labs/flux-3/edit', 'FLUX 3', '$0.0226', 'reference_images', false],
-  ['qwen-image-3.0/edit', 'Qwen Image 3.0', '$0.03', 'reference_image_urls', true],
+  ['google/nano-banana-2.1/edit', 'Nano Banana 2.1', 'reference_images', true, 'tier'],
+  ['google/nano-banana-pro/edit', 'Nano Banana Pro', 'images', true, 'image'],
+  ['openai/gpt-image-2.6-flare/edit', 'GPT Image 2.6', 'images', false, 'token'],
+  ['bytedance/seedream-v5.5/edit', 'Seedream 5.5', 'reference_images', false, 'megapixels'],
+  ['black-forest-labs/flux-3/edit', 'FLUX 3', 'reference_images', false, 'tier'],
+  ['qwen-image-3.0/edit', 'Qwen Image 3.0', 'reference_image_urls', true, 'image'],
 ])
+assert.deepEqual(Object.fromEntries(MODELS.map(model => [model.name, model.hint])), {
+  'Nano Banana 2.1': 'Kept the layout, pose and windows in our test',
+  'Nano Banana Pro': 'Costly; moved the camera in our test',
+  'GPT Image 2.6': 'Restyles freely; changed the windows in our test',
+  'Seedream 5.5': 'Cheapest; changed the ratio in our test',
+  'FLUX 3': 'Keeps the room; moved the car indoors in our test',
+  'Qwen Image 3.0': 'Not tested yet',
+})
 assert.equal(DEFAULT_MODEL, 'google/nano-banana-2.1/edit')
 assert.deepEqual(modelChoices().filter(model => model.newest).map(model => model.id), [DEFAULT_MODEL], 'the default is tagged Newest')
+assert.deepEqual(MODELS.filter(model => model.pricing.about).map(model => model.name), ['GPT Image 2.6', 'FLUX 3'], 'the models whose docs cannot explain their bills say why')
 assert.ok(MODELS.every(model => !(model.id in LEFT_OUT)), 'no model is both listed and left out')
-console.log(`ok  the models with their image fields and prices; Nano Banana 2.1 is the default:\n    ${fields.map(([id, , price, image]) => `${id} ${price} ${image}`).join('\n    ')}`)
+console.log(`ok  the models with their image fields, pricing rules and hints; Nano Banana 2.1 is the default:\n    ${fields.map(([id, , image, , per]) => `${id} ${image}, priced by ${per}`).join('\n    ')}`)
+
+// Each model's price for the size it is sent matches what Atlas Cloud billed for round 4 of
+// greybox-hall, B Counter at 1280 x 1600, to within half a cent: the size parameters generate.mjs sent,
+// not the blockout's pixels, set it.
+const bills = JSON.parse(readFileSync(join(here, 'bills/round-4-B-counter.json'), 'utf8'))
+const checked = bills.images.map((bill) => {
+  const model = findModel(bill.model)
+  assert.deepEqual(model.size(bills.size), bill.parameters, `${model.name} is priced for the parameters it was sent`)
+  const estimate = estimatePrice(model, bills.size, bills.prompt)
+  assert.ok(Math.abs(estimate - bill.cost) <= 0.005, `${model.name}: estimate $${estimate}, billed $${bill.cost}`)
+  return `${model.name} $${estimate}, billed $${bill.cost}${bill.from ? ` (from the ${bill.from})` : ''}`
+})
+assert.equal(checked.length, 5)
+console.log(`ok  each estimate at 1280 x 1600 is within half a cent of round 4's bill:\n    ${checked.join('\n    ')}`)
+
+// The price follows the size each model is asked for: Nano Banana 2.1 by its resolution tier, Seedream
+// 5.5 by the megapixels of its preset, GPT Image 2.6 by its tokens. Every model has a price for every
+// shape from 1:4 to 4:1, small to large.
+const at = (id, size) => estimatePrice(findModel(id), size, bills.prompt)
+assert.deepEqual([[1024, 1024], [1280, 1600], [3000, 2000]].map(size => at('google/nano-banana-2.1/edit', size)), [0.041344, 0.061344, 0.113344], 'Nano Banana 2.1: 1k, 2k and 4k')
+assert.deepEqual([[1280, 1600], [2048, 2048], [2880, 2880]].map(size => at('bytedance/seedream-v5.5/edit', size)), [0.0224, 0.0344, 0.0696], 'Seedream 5.5: its 1.5K, 2K and 3K tiers')
+assert.ok(at('openai/gpt-image-2.6-flare/edit', [1080, 1920]) > at('openai/gpt-image-2.6-flare/edit', [1080, 1350]), 'GPT Image 2.6 costs more for more pixels')
+for (const model of MODELS) {
+  for (const [across, down] of [[1, 4], [9, 16], [4, 5], [1, 1], [16, 9], [21, 9], [4, 1]]) {
+    for (const long of [800, 1600, 3200]) {
+      const price = estimatePrice(model, across >= down ? [long, Math.round(long * down / across)] : [Math.round(long * across / down), long])
+      assert.ok(price > 0 && price < 1, `${model.name} at ${across}:${down}, ${long} long: $${price}`)
+    }
+  }
+}
+console.log('ok  the price follows the size: Nano Banana 2.1 $0.041, $0.061, $0.113 at 1k, 2k, 4k; Seedream 5.5 $0.022, $0.034, $0.070 by megapixels; GPT Image 2.6 by pixels; every model has a price at every shape and size')
 
 // Every model takes the size in its own parameter: a ratio and resolution, free pixels, or a preset.
 const sizes = Object.fromEntries(MODELS.map(model => [model.id, model.size([1600, 900])]))
@@ -137,25 +181,37 @@ assert.deepEqual(sizes, {
 assert.deepEqual(MODELS.find(model => model.id === 'openai/gpt-image-2.6-flare/edit').size([1080, 1920]), { size: '1088x1920' }, 'GPT Image 2.6 takes any size in steps of 16')
 console.log(`ok  the size of a 1600 x 900 image, in each model's own parameter: ${JSON.stringify(sizes)}`)
 
-// models.mjs --refresh reads Atlas Cloud's public catalog and each model's reference: here a saved
-// copy, cut down and split over two pushes as the page sends it. It lists the edit models not in the
-// list and not left out on purpose, with price and image field; text-to-image, video and the rest stay out.
+// models.mjs --refresh reads Atlas Cloud's public catalog, each model's llms.txt and its readme: here
+// a saved copy, cut down and split over two pushes as the page sends it. For each model in the list it
+// gives the pricing as Atlas Cloud has it now, and says what moved; then it lists the edit models not
+// in the list and not left out on purpose, with price, pricing and image field. Text-to-image, video
+// and the rest stay out.
 const catalogDir = join(here, 'atlas-catalog')
 const catalog = readFileSync(join(catalogDir, 'media.html'), 'utf8')
 assert.deepEqual(parseCatalog(catalog).map(entry => entry.id).sort(), ['bytedance/seedream-v5.5/layer-decomposition', 'bytedance/seedance-2.0/text-to-video', 'google/nano-banana-2.1-developer/edit', 'google/nano-banana-2.1/edit', 'google/nano-banana-2.1/text-to-image', 'google/nano-banana-2/edit', 'luma/uni-1/edit'].sort(), 'each model once')
 const fetched = []
-const fromDisk = async (url) => {
+const fromDisk = catalogText => async (url) => {
   fetched.push(url)
-  if (url.endsWith('/media.md')) return catalog
+  if (url.endsWith('/media.md')) return catalogText
+  if (url.startsWith('https://static.atlascloud.ai/model/readme/')) return readFileSync(join(catalogDir, url.split('/').pop().replace(/\.md$/, '.readme.md')), 'utf8')
   return readFileSync(join(catalogDir, `${url.replace('https://www.atlascloud.ai/models/', '').replace('/llms.txt', '').replaceAll('/', '_')}.llms.txt`), 'utf8')
 }
-const found = await refresh(fromDisk)
+const found = await refresh(fromDisk(catalog))
+const banana = found.pricing.find(entry => entry.id === 'google/nano-banana-2.1/edit')
+assert.deepEqual([banana.listed, banana.discount, banana.changed], ['$0.04 per image', 0.8, []], 'Nano Banana 2.1 lists $0.04 at 80% of its readme\'s prices, as models.mjs has it')
+assert.match(banana.readme.summary, /^Each request is billed for the output image at its resolution, plus a small fee for each input image/)
+assert.deepEqual(banana.readme.units.slice(0, 4).map(unit => `${unit.sku} ${unit.price}`), ['sku_1k $0.05 per image', 'sku_2k $0.075 per image', 'sku_4k $0.14 per image', 'sku_input_image $0.00168 per image'], 'the readme\'s unit prices, which the rule in models.mjs follows')
+assert.deepEqual(found.pricing.filter(entry => entry.error).map(entry => entry.id), MODELS.slice(1).map(model => model.id), 'the saved catalog lists only Nano Banana 2.1 of the six')
 assert.deepEqual(found.missing.map(({ id, price, image }) => [id, price, image]), [
   ['google/nano-banana-2.1-developer/edit', '$0.0175 per image', { field: 'reference_images', list: true }],
   ['luma/uni-1/edit', '$0.0477 per image', { field: 'image', list: false }],
 ])
-assert.ok(fetched.every(url => url.startsWith('https://www.atlascloud.ai/models/')), `public pages only: ${fetched.join(', ')}`)
-console.log(`ok  models.mjs --refresh lists the edit models not yet in the list, from a saved catalog: ${found.missing.map(model => `${model.id} ${model.price}`).join(', ')}`)
+assert.deepEqual(found.missing.map(entry => [entry.discount, entry.readme.units.length, entry.readme.notes.length]), [[0.35, 6, 0], [1, 0, 0]], 'a missing model comes with its pricing too, or with none when its readme names none')
+assert.ok(fetched.every(url => /^https:\/\/(?:www\.atlascloud\.ai\/models\/|static\.atlascloud\.ai\/model\/readme\/)/.test(url)), `public pages only: ${fetched.join(', ')}`)
+// Atlas Cloud raises Nano Banana 2.1 and drops its discount: --refresh says so.
+const raised = await refresh(fromDisk(catalog.replace('\\"discount\\":\\"80\\",\\"actual\\":{\\"base_price\\":\\"0.04\\"', '\\"discount\\":\\"100\\",\\"actual\\":{\\"base_price\\":\\"0.05\\"')))
+assert.deepEqual(raised.pricing[0].changed, ['lists $0.05 an image, models.mjs $0.04', 'charges 100% of the readme\'s prices, models.mjs 80%'])
+console.log(`ok  models.mjs --refresh gives each model's pricing from its llms.txt, readme and catalog entry, flags a price or discount that moved (${raised.pricing[0].changed.join('; ')}), and lists the edit models not yet in the list with theirs: ${found.missing.map(model => `${model.id} ${model.price}`).join(', ')}`)
 
 // The API refuses, or the model fails: a clear message, and nothing saved.
 mock.state.mode = 'balance'
@@ -207,14 +263,16 @@ const onCanvas = () => page.evaluate(() => {
 })
 assert.equal(await page.evaluate(() => document.body.dataset.variant), LABEL)
 assert.equal(await page.locator('#generate-button').isVisible(), true, 'the Prompt section has Generate')
-assert.equal(await page.locator('#generate-model').inputValue(), DEFAULT_MODEL)
-assert.deepEqual(await page.locator('#generate-model option').allTextContents(), MODELS.map(model => `${model.name} · ${model.price}${model === MODELS[0] ? ' · Newest' : ''}`))
-assert.deepEqual([await page.locator('#model-name').textContent(), await page.locator('#model-tag').isVisible(), await page.locator('#model-price').textContent()], ['Nano Banana 2.1', true, '$0.04'], 'the picker shows the model, a Newest tag and the price')
+// The trigger: the model, Default, and its price for this image; the cost line: the count's total.
+const face = target => target.evaluate(() => [document.getElementById('model-name').textContent, !document.getElementById('model-default').hidden, document.getElementById('model-price').textContent, document.getElementById('generate-cost').textContent])
+assert.deepEqual(await face(page), ['Nano Banana 2.1', true, '$0.061', '1 image · about $0.061'], 'the picker shows the model, a Default tag and its price at 1080 x 1350, which is 2k; the cost line under Generate the total')
 assert.deepEqual(await page.locator('#generate-count button').evaluateAll(buttons => buttons.map(button => button.textContent + (button.getAttribute('aria-pressed') === 'true' ? '*' : ''))), ['1*', '2', '3', '4'], 'a 1 to 4 count switch, at 1')
 const listed = await thumbs()
 assert.equal(listed.length, 3)
 assert.equal(listed.at(-1), `${FILE(1)}: Nano Banana 2.1`, 'newest first, each with its model')
-assert.match(await page.locator('#results .result-thumb .detail').last().textContent(), /^Result 1 · \d{2}:\d{2}$/, 'and its time')
+assert.match(await page.locator('#results .result-thumb .detail').last().textContent(), /^Result 1 · \d{2}:\d{2} · \$0\.061$/, 'and its time, and what it cost when Atlas Cloud said')
+assert.match(await page.locator(`#results .result-thumb[data-file="${FILE(1)}"]`).getAttribute('title'), /, billed \$0\.0613$/, 'the tooltip has the bill too')
+assert.match(await page.locator(`#results .result-thumb[data-file="${FILE(2)}"] .detail`).textContent(), /^Result 2 · \d{2}:\d{2}$/, 'a result with no cost shows none')
 assert.equal(await onCanvas(), null, 'the blockout shows first')
 await page.locator(`#results .result-thumb[data-file="${FILE(1)}"]`).click()
 assert.equal(await onCanvas(), FILE(1), 'a click shows the result on the canvas')
@@ -286,15 +344,138 @@ Model: google/nano-banana-2.1/edit, 1 image
 
 Next: use the blockout skill. Run generate.mjs .blockout/gen --round round-1 --variant B-split --screen 1080x1350 --model google/nano-banana-2.1/edit --count 1, then build round-1 again so the studio shows the images.
 `)
-await page.selectOption('#generate-model', 'openai/gpt-image-2.6-flare/edit')
-assert.deepEqual([await page.locator('#model-name').textContent(), await page.locator('#model-tag').isVisible(), await page.locator('#model-price').textContent()], ['GPT Image 2.6', false, '$0.0934'], 'the picker follows the pick')
+await page.click('#model-trigger')
+await page.click('#model-list [role="option"]:has-text("GPT Image 2.6")')
+assert.deepEqual(await face(page), ['GPT Image 2.6', false, 'about $0.027', '1 image · about $0.027'], 'the picker follows the pick, with "about" for a model billed by tokens')
 await page.click('#generate-count button[data-count="2"]')
+assert.equal((await face(page))[3], '2 images · about $0.055', 'the cost line follows the count')
 await page.click('#generate-button')
 await page.waitForFunction(() => document.getElementById('toast').textContent.includes('with GPT Image 2.6.'))
 assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--model openai\/gpt-image-2\.6-flare\/edit --count 2,/)
 assert.equal(await onCanvas(), null, 'the blockout stays')
 await page.context().close()
 console.log(`ok  Generate with no helper (key I or the button) copies a message for the agent, with the model and count picked\n\n----- clipboard -----\n${generateMessage}----- end -----\n`)
+
+// The model picker: a listbox in a popover, opened by a click or key E, as wide as the panel or wider.
+// Each row is about 52 px: the name with its Default and Newest tags, the price for this image, a hint
+// from our test and a check on the model picked; a footer names the size. Up and Down, Home and End
+// move, a letter jumps, Enter picks, Esc closes back to the trigger, and a click outside closes it. No
+// studio key fires behind it. The price and the cost line follow the model, the count and the screen's
+// size, and the pick stays for the image folder after a reload.
+const pickerPage = await studioContext(false)
+await pickerPage.setViewportSize({ width: 1440, height: 900 })
+const picker = () => pickerPage.evaluate(() => {
+  const active = document.getElementById('model-list').getAttribute('aria-activedescendant')
+  return { open: !document.getElementById('model-menu').hidden, expanded: document.getElementById('model-trigger').getAttribute('aria-expanded'), focus: document.activeElement.id, active: active ? document.getElementById(active).dataset.id : null }
+})
+const id = name => MODELS.find(model => model.name === name).id
+assert.deepEqual(await picker(), { open: false, expanded: 'false', focus: '', active: null })
+await pickerPage.keyboard.press('e')
+assert.deepEqual(await picker(), { open: true, expanded: 'true', focus: 'model-list', active: DEFAULT_MODEL }, 'key E opens the list on the model picked, with focus on it')
+const rows = await pickerPage.evaluate(() => [...document.querySelectorAll('#model-list > *')].map(row => [
+  row.getAttribute('role'),
+  row.querySelector('.model-option-name').textContent,
+  [...row.querySelectorAll('.model-tag')].map(tag => tag.textContent).join(' '),
+  row.querySelector('.model-option-price').textContent,
+  row.querySelector('.model-option-hint').textContent,
+  row.getAttribute('aria-selected') === 'true' && row.querySelector('.model-check').checkVisibility({ visibilityProperty: true }),
+]))
+assert.deepEqual(rows, [
+  ['option', 'Nano Banana 2.1', 'Default Newest', '$0.061', 'Kept the layout, pose and windows in our test', true],
+  ['option', 'Nano Banana Pro', '', '$0.14', 'Costly; moved the camera in our test', false],
+  ['option', 'GPT Image 2.6', '', 'about $0.027', 'Restyles freely; changed the windows in our test', false],
+  ['option', 'Seedream 5.5', '', '$0.022', 'Cheapest; changed the ratio in our test', false],
+  ['option', 'FLUX 3', '', 'about $0.028', 'Keeps the room; moved the car indoors in our test', false],
+  ['option', 'Qwen Image 3.0', '', '$0.030', 'Not tested yet', false],
+], 'each row: its name and tags, its price for this image, its hint, and the check on the one picked')
+const layout = await pickerPage.evaluate(() => {
+  const menu = document.getElementById('model-menu').getBoundingClientRect()
+  const content = document.getElementById('model-trigger').getBoundingClientRect()
+  const cut = [...document.querySelectorAll('.model-option-name, .model-option-price, .model-option-hint, .model-option-title')].filter(part => part.scrollWidth > part.clientWidth + 1 || part.getBoundingClientRect().right > menu.right + 0.5).map(part => part.textContent)
+  return { role: document.getElementById('model-list').getAttribute('role'), heights: [...document.querySelectorAll('.model-option')].map(row => Math.round(row.getBoundingClientRect().height)), width: Math.round(menu.width), content: Math.round(content.width), inside: menu.left >= 0 && menu.top >= 0 && menu.right <= innerWidth && menu.bottom <= innerHeight, cut, foot: document.getElementById('model-foot').textContent }
+})
+assert.equal(layout.role, 'listbox')
+assert.ok(layout.heights.every(height => height >= 48 && height <= 56), `rows about 52 px tall: ${layout.heights}`)
+assert.ok(layout.width >= layout.content && layout.width <= layout.content + 80, `as wide as the panel's content or a little wider: ${layout.width} px for ${layout.content}`)
+assert.deepEqual([layout.inside, layout.cut, layout.foot], [true, [], 'Prices from Atlas Cloud for 1080 × 1350.'], 'inside the window, nothing cut off, and the size the prices are for')
+const step = async (keys, name, why) => {
+  for (const key of [keys].flat()) await pickerPage.keyboard.press(key)
+  assert.equal((await picker()).active, id(name), why)
+}
+await step('ArrowDown', 'Nano Banana Pro', 'Down moves')
+await step(['ArrowDown', 'ArrowDown'], 'Seedream 5.5', 'and again')
+await step('ArrowUp', 'GPT Image 2.6', 'Up moves back')
+await step('End', 'Qwen Image 3.0', 'End goes to the last')
+await step('Home', 'Nano Banana 2.1', 'Home to the first')
+await step('f', 'FLUX 3', 'a letter jumps to a model')
+await step('q', 'Qwen Image 3.0', 'another letter, typed fast, jumps to its model')
+await step('n', 'Nano Banana 2.1', 'n to the first Nano Banana')
+await step('n', 'Nano Banana Pro', 'and again to the next')
+await pickerPage.waitForTimeout(800)
+await step(['s', 'e'], 'Seedream 5.5', 'letters typed fast spell a name')
+await step(['b', 'i', '?', '1'], 'Seedream 5.5', 'other keys move nothing')
+assert.deepEqual(await pickerPage.evaluate(() => [document.getElementById('help').hidden, document.getElementById('result-image').hidden, document.getElementById('toast').hidden]), [true, true, true], 'and no studio key fires behind the list: no help card, no result, no Generate')
+await step('ArrowUp', 'GPT Image 2.6', 'Up again')
+await pickerPage.keyboard.press('ArrowDown')
+await pickerPage.keyboard.press('Enter')
+assert.deepEqual(await picker(), { open: false, expanded: 'false', focus: 'model-trigger', active: null }, 'Enter picks, closes and returns focus to the trigger')
+assert.deepEqual(await face(pickerPage), ['Seedream 5.5', false, '$0.022', '1 image · about $0.022'], 'the trigger and the cost line follow the pick; Default is for Nano Banana 2.1 only')
+await pickerPage.click('#model-trigger')
+assert.deepEqual(await picker(), { open: true, expanded: 'true', focus: 'model-list', active: id('Seedream 5.5') }, 'a click opens it too, on the model picked')
+await pickerPage.keyboard.press('ArrowDown')
+await pickerPage.keyboard.press('Escape')
+assert.deepEqual([await picker(), (await face(pickerPage))[0]], [{ open: false, expanded: 'false', focus: 'model-trigger', active: null }, 'Seedream 5.5'], 'Esc closes, back on the trigger, and picks nothing')
+await pickerPage.click('#model-trigger')
+await pickerPage.click('#prompt-text')
+assert.deepEqual([(await picker()).open, (await face(pickerPage))[0]], [false, 'Seedream 5.5'], 'a click outside closes it and picks nothing')
+await pickerPage.click('#model-trigger')
+await pickerPage.click('#model-list [role="option"]:has-text("GPT Image 2.6")')
+await pickerPage.click('#generate-count button[data-count="3"]')
+assert.deepEqual(await face(pickerPage), ['GPT Image 2.6', false, 'about $0.027', '3 images · about $0.082'], 'a click on a row picks it; the cost line counts 3')
+// Another screen of another ratio: the same model costs more for the pixels of 1080 x 1920.
+await pickerPage.click('#stage')
+await pickerPage.keyboard.press('ArrowDown')
+assert.equal(await pickerPage.evaluate(() => document.body.dataset.variant), 'B-split--1080x1920')
+assert.deepEqual(await face(pickerPage), ['GPT Image 2.6', false, 'about $0.039', '3 images · about $0.12'], 'the price and the cost line follow the screen\'s ratio')
+await pickerPage.keyboard.press('e')
+assert.deepEqual([await pickerPage.locator('#model-foot').textContent(), await pickerPage.locator('#model-list [aria-selected="true"] .model-option-price').textContent()], ['Prices from Atlas Cloud for 1080 × 1920.', 'about $0.039'])
+await pickerPage.keyboard.press('Escape')
+await pickerPage.reload()
+await pickerPage.waitForSelector('body[data-ready="true"]')
+assert.equal((await face(pickerPage))[0], 'GPT Image 2.6', 'the pick stays for the image folder after a reload')
+await pickerPage.keyboard.press('?')
+assert.equal(await pickerPage.locator('#model-help').isVisible(), true, '? lists key E')
+await pickerPage.keyboard.press('Escape')
+// Both themes: the open list takes its colours from the tokens, and the theme button keeps it open.
+const tokenColours = () => pickerPage.evaluate(() => {
+  const probe = document.createElement('div')
+  document.body.append(probe)
+  const colour = token => {
+    probe.style.background = `var(${token})`
+    return getComputedStyle(probe).backgroundColor
+  }
+  const menu = getComputedStyle(document.getElementById('model-menu'))
+  const picked = getComputedStyle(document.querySelector('#model-list [aria-selected="true"]'))
+  const seen = { menu: menu.backgroundColor, border: menu.borderTopColor, picked: picked.backgroundColor, hint: getComputedStyle(document.querySelector('.model-option-hint')).color }
+  const tokens = { menu: colour('--chrome'), border: colour('--line'), picked: colour('--chrome-3'), hint: colour('--text-2') }
+  probe.remove()
+  return { theme: document.documentElement.dataset.theme, seen, tokens }
+})
+const themes = []
+for (const theme of ['light', 'dark']) {
+  await pickerPage.click('#model-trigger')
+  if (await pickerPage.evaluate(() => document.documentElement.dataset.theme) !== theme) await pickerPage.click('#theme-button')
+  assert.equal((await picker()).open, true, 'the theme button keeps the list open')
+  const colours = await tokenColours()
+  assert.equal(colours.theme, theme)
+  assert.deepEqual(colours.seen, colours.tokens, `${theme}: the list, its border, the picked row and the hints are the theme's tokens`)
+  themes.push(`${theme} ${colours.seen.menu}`)
+  if (shotsDir) await pickerPage.screenshot({ path: join(shotsDir, `model-picker-${theme}.png`) })
+  await pickerPage.keyboard.press('Escape')
+}
+if (shotsDir) await pickerPage.screenshot({ path: join(shotsDir, 'model-picker-closed.png') })
+await pickerPage.context().close()
+console.log(`ok  model picker: key E and a click open a listbox of 6 rows ${layout.heights[1]} px tall in a ${layout.width} px popover for ${layout.content} px of panel, nothing cut off; Up, Down, Home, End and letters move it, Enter picks, Esc and a click outside close it, no studio key fires behind it; the trigger and the cost line follow the model, the count and the screen (GPT Image 2.6 about $0.027 at 1080 x 1350, $0.039 at 1080 x 1920); the pick survives a reload; tokens in ${themes.join(', ')}`)
 
 // The Image panel: ] hides it to a rail and the canvas fits the room it leaves; the choice stays after a
 // reload. Below a 1280 px window it starts as the rail. An image with no results says what will show there.
