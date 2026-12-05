@@ -26,9 +26,10 @@ const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
 const IMAGE_PANEL_KEY = 'prontend-studio:image-panel';
 const IMAGE_PANEL_MIN_WINDOW = 1280;
 // null in a design-loop round. In a blockout round, what Generate needs: { models, model, results }.
-// models are the image models it offers, as { id, name, price }; model the one brief.md names, or the
-// default; results the images generated from this round, newest first, each as generate.mjs kept it,
-// with the PNG as a data: URL in src.
+// models are the image models it offers, as { id, name, hint, newest, about, prices }: prices by label,
+// what one image of that screen costs on Atlas Cloud in US dollars, and about why those are estimates
+// when they are. model is the one brief.md names, or the default; results the images generated from
+// this round, newest first, each as generate.mjs kept it, with the PNG as a data: URL in src.
 const GENERATED = __GENERATED__;
 // null outside a storyboard round. In one, its shots by label in play order, the timeline and the video
 // models; board.js draws the timeline, the shot panel, the script and the animatic from it.
@@ -83,6 +84,10 @@ const roundMenu = document.getElementById('round-menu');
 const roundTrigger = document.getElementById('round-trigger');
 const ratioMenu = document.getElementById('ratio-menu');
 const ratioTrigger = document.getElementById('ratio-trigger');
+const modelPicker = document.getElementById('model-picker');
+const modelTrigger = document.getElementById('model-trigger');
+const modelMenu = document.getElementById('model-menu');
+const modelList = document.getElementById('model-list');
 const reframeLayer = document.getElementById('reframe');
 const deviceWrap = document.querySelector('.device-wrap');
 const annotateButton = document.getElementById('annotate-button');
@@ -158,6 +163,11 @@ const lastResult = {};
 // last word on one that ended, { text, error }, until the next starts.
 let generating = null;
 let generateLine = null;
+// The id of the model Generate sends to, kept per image folder; while the model list is open, the id of
+// its active row, which the arrows move; and the letters typed to jump to a model, with when.
+let pickedModel = null;
+let activeModel = null;
+let typed = { text: '', at: 0 };
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
@@ -541,6 +551,7 @@ function show(groupIndex, screenIndex) {
     }));
     document.getElementById('image-for').textContent = screenName(label);
   }
+  renderModelPicker();
   renderResults();
   renderFinalButton();
   fit();
@@ -761,26 +772,185 @@ function setupGenerate() {
   let saved = null;
   try { saved = localStorage.getItem(MODEL_KEY); }
   catch {}
-  const select = document.getElementById('generate-model');
-  select.replaceChildren(...GENERATED.models.map(function makeModelOption(model) {
-    const option = document.createElement('option');
-    option.value = model.id;
-    option.textContent = model.name + ' · ' + model.price + (model.newest ? ' · Newest' : '');
-    option.title = model.id;
-    return option;
-  }));
-  select.value = modelChoice(saved ?? GENERATED.model).id;
-  renderModelFace();
+  pickedModel = modelChoice(saved ?? GENERATED.model).id;
+  modelList.replaceChildren(...GENERATED.models.map(makeModelRow));
+  renderModelPicker();
   renderGenerate();
 }
 
-// The picker shows its model as the select's own text cannot: the name, Newest, the price.
-function renderModelFace() {
-  const model = modelChoice(document.getElementById('generate-model').value);
+// A row of the model list: a check on the model picked, its name with Default and Newest tags, its
+// price for the image on screen, and under them one line on how it did in our test.
+function makeModelRow(model, index) {
+  const row = document.createElement('div');
+  row.id = 'model-option-' + index;
+  row.className = 'model-option';
+  row.setAttribute('role', 'option');
+  row.dataset.id = model.id;
+  if (model.about) row.title = 'About: ' + model.about;
+  const check = document.createElement('span');
+  check.className = 'model-check';
+  check.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+  const title = document.createElement('span');
+  title.className = 'model-option-title';
+  const name = document.createElement('span');
+  name.className = 'model-option-name';
+  name.textContent = model.name;
+  title.append(name);
+  for (const [shown, text] of [[model.id === GENERATED.model, 'Default'], [model.newest, 'Newest']]) {
+    if (!shown) continue;
+    const tag = document.createElement('span');
+    tag.className = 'model-tag';
+    tag.textContent = text;
+    title.append(tag);
+  }
+  const price = document.createElement('span');
+  price.className = 'model-option-price';
+  const hint = document.createElement('span');
+  hint.className = 'model-option-hint';
+  hint.textContent = model.hint;
+  row.append(check, title, price, hint);
+  return row;
+}
+
+// Money as the picker shows it: to a tenth of a cent under ten cents, as $0.061, else to the cent.
+function money(amount) {
+  return '$' + (amount < 0.1 ? (Math.round(amount * 1000) / 1000).toFixed(3) : (Math.round(amount * 100) / 100).toFixed(2));
+}
+
+// What one image of the screen on view costs on a model, "about" when its docs cannot say it exactly.
+function modelPrice(model) {
+  const amount = model.prices[currentLabel()];
+  return amount === undefined ? '' : (model.about ? 'about ' : '') + money(amount);
+}
+
+// The trigger shows the model picked: its name, Default when it is the image's own, and its price for
+// the image on screen. The list's prices, its footer and the cost line follow the screen too.
+function renderModelPicker() {
+  if (!GENERATED) return;
+  const model = modelChoice(pickedModel);
   document.getElementById('model-name').textContent = model.name;
-  document.getElementById('model-tag').hidden = !model.newest;
-  document.getElementById('model-price').textContent = model.price;
-  document.querySelector('.model-pick').title = model.name + ', ' + model.price + ' an image on Atlas Cloud: ' + model.id;
+  document.getElementById('model-default').hidden = model.id !== GENERATED.model;
+  document.getElementById('model-price').textContent = modelPrice(model);
+  modelTrigger.title = model.name + (modelPrice(model) ? ', ' + modelPrice(model) + ' an image on Atlas Cloud' : '') + ': ' + model.id + '. Pick another, key E' + (model.about ? '. About: ' + model.about : '');
+  for (const row of modelList.children) {
+    row.setAttribute('aria-selected', String(row.dataset.id === model.id));
+    row.querySelector('.model-option-price').textContent = modelPrice(modelChoice(row.dataset.id));
+  }
+  const label = currentLabel();
+  document.getElementById('model-foot').textContent = label ? 'Prices from Atlas Cloud for ' + sizeOf(label, 'image').join(' × ') + '.' : '';
+  renderCost();
+}
+
+// One quiet line under Generate: what the count picked costs on the model picked, for the image on screen.
+function renderCost() {
+  const amount = modelChoice(pickedModel).prices[currentLabel()];
+  const count = imageCount();
+  const line = document.getElementById('generate-cost');
+  line.hidden = amount === undefined;
+  line.textContent = amount === undefined ? '' : count + (count === 1 ? ' image' : ' images') + ' · about ' + money(amount * count);
+}
+
+function pickModel(id) {
+  pickedModel = modelChoice(id).id;
+  try { localStorage.setItem(MODEL_KEY, pickedModel); }
+  catch {}
+  renderModelPicker();
+}
+
+// Opening puts focus on the list with the model picked active; closing by a key or a pick returns it to
+// the trigger. Key E opens it from anywhere, showing the panel first when it is folded.
+function setModelMenu(open, moveFocus) {
+  if (open && !GENERATED) return;
+  if (open && document.body.dataset.imagePanel !== 'shown') setImagePanel(true, true);
+  modelMenu.hidden = !open;
+  modelTrigger.setAttribute('aria-expanded', String(open));
+  if (open) {
+    placeModelMenu();
+    setActiveModel(pickedModel);
+    modelList.focus();
+  }
+  else {
+    modelList.removeAttribute('aria-activedescendant');
+    if (moveFocus) modelTrigger.focus();
+  }
+}
+
+// The list sits in a fixed layer, so the panel's scrolling never cuts it: as wide as the panel, or
+// wider to the left when a name, a price or a hint needs it, under the trigger, or over it when the
+// window has no room below.
+function placeModelMenu() {
+  if (modelMenu.hidden) return;
+  const trigger = modelTrigger.getBoundingClientRect();
+  const section = document.getElementById('generate').getBoundingClientRect();
+  modelMenu.style.right = document.documentElement.clientWidth - section.right + 8 + 'px';
+  modelMenu.style.minWidth = section.width - 16 + 'px';
+  const height = modelMenu.offsetHeight;
+  const below = trigger.bottom + 6 + height <= innerHeight - 8;
+  modelMenu.style.top = (below ? trigger.bottom + 6 : Math.max(8, trigger.top - 6 - height)) + 'px';
+}
+
+function setActiveModel(id) {
+  activeModel = modelChoice(id).id;
+  let active = null;
+  for (const row of modelList.children) {
+    row.dataset.active = String(row.dataset.id === activeModel);
+    if (row.dataset.id === activeModel) active = row;
+  }
+  modelList.setAttribute('aria-activedescendant', active.id);
+  active.scrollIntoView({ block: 'nearest' });
+}
+
+function stepModel(step) {
+  const models = GENERATED.models;
+  const at = models.findIndex(function isActive(model) { return model.id === activeModel; });
+  setActiveModel(models[Math.min(models.length - 1, Math.max(0, at + step))].id);
+}
+
+// A letter jumps to the next model whose name starts with it; the same letter again steps through
+// them, and letters typed quickly spell more of a name, or start again when no name goes on that way.
+function typeAhead(letter) {
+  const now = Date.now();
+  const text = now - typed.at < 700 ? typed.text + letter.toLowerCase() : letter.toLowerCase();
+  typed = { text, at: now };
+  const search = [...text].every(function isFirst(char) { return char === text[0]; }) ? text[0] : text;
+  if (jumpToModel(search)) return;
+  typed = { text: letter.toLowerCase(), at: now };
+  jumpToModel(typed.text);
+}
+
+// The first model after the active one, or from it for more than one letter, whose name starts with search.
+function jumpToModel(search) {
+  const models = GENERATED.models;
+  const at = models.findIndex(function isActive(model) { return model.id === activeModel; });
+  const from = search.length === 1 ? at + 1 : at;
+  for (let step = 0; step < models.length; step++) {
+    const model = models[(from + step) % models.length];
+    if (model.name.toLowerCase().startsWith(search)) {
+      setActiveModel(model.id);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Keys while the model list is open, wherever focus is: Up and Down, Home and End move, Enter or Space
+// picks, Esc closes, Tab closes and moves on, and a letter jumps to a model. Every other key does
+// nothing, so no studio key fires behind the list. Returns false for Tab alone, which keeps its default.
+function modelMenuKey(event) {
+  const key = String(event.key);
+  if (key === 'Tab') {
+    setModelMenu(false, false);
+    return false;
+  }
+  if (key === 'ArrowDown' || key === 'ArrowUp') stepModel(key === 'ArrowUp' ? -1 : 1);
+  else if (key === 'Home' || key === 'End') stepModel(key === 'Home' ? -Infinity : Infinity);
+  else if (key === 'Enter' || key === ' ') {
+    pickModel(activeModel);
+    setModelMenu(false, true);
+  }
+  else if (key === 'Escape') setModelMenu(false, true);
+  else if (key.length === 1 && /\S/.test(key)) typeAhead(key);
+  return true;
 }
 
 function imageCount() {
@@ -789,6 +959,7 @@ function imageCount() {
 
 function setImageCount(count) {
   for (const button of document.querySelectorAll('#generate-count button')) button.setAttribute('aria-pressed', String(Number(button.dataset.count) === count));
+  renderCost();
 }
 
 function modelChoice(id) {
@@ -871,7 +1042,7 @@ function renderResults() {
     button.className = 'result-thumb';
     button.dataset.file = result.file;
     button.setAttribute('aria-pressed', String(resultOnCanvas === result));
-    button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s';
+    button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s' + (result.cost === undefined ? '' : ', billed $' + Number(result.cost.toPrecision(3)));
     const image = document.createElement('img');
     image.src = result.src;
     image.alt = '';
@@ -880,7 +1051,7 @@ function renderResults() {
     model.textContent = result.name;
     const time = document.createElement('span');
     time.className = 'detail';
-    time.textContent = resultName(result.file) + ' · ' + resultTime(result);
+    time.textContent = resultName(result.file) + ' · ' + resultTime(result) + (result.cost === undefined ? '' : ' · ' + money(result.cost));
     button.append(image, model, time);
     button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result ? null : result); });
     return button;
@@ -946,7 +1117,7 @@ async function generateImage() {
   if (!GENERATED || generating) return;
   const label = currentLabel();
   if (!label) return;
-  const model = modelChoice(document.getElementById('generate-model').value);
+  const model = modelChoice(pickedModel);
   const count = imageCount();
   if (!inbox) {
     await copyGenerate(label, model, count, false);
@@ -1858,6 +2029,7 @@ function closeTopLayer() {
 // Takes a KeyboardEvent or { key, code }. Returns true when the key did something.
 function onKey(event) {
   const key = String(event.key);
+  if (!modelMenu.hidden) return modelMenuKey(event);
   if (BOARD && boardKey(event)) return true;
   if (key === 'Escape') return closeTopLayer();
   if (!copyDialog.hidden || !finalDialog.hidden) return false;
@@ -1872,6 +2044,7 @@ function onKey(event) {
   if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
   if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
   if (key.toLowerCase() === 'i' && GENERATED) { generateImage(); return true; }
+  if (key.toLowerCase() === 'e' && GENERATED) { setModelMenu(true, true); return true; }
   if (key.toLowerCase() === 'b' && GENERATED) { toggleResult(); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
@@ -2091,11 +2264,20 @@ document.getElementById('download-labels').addEventListener('click', function on
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
 document.getElementById('generate-cancel').addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
-document.getElementById('generate-model').addEventListener('change', function onModel(event) {
-  renderModelFace();
-  try { localStorage.setItem(MODEL_KEY, event.target.value); }
-  catch {}
+modelTrigger.addEventListener('click', function onModelTrigger() { setModelMenu(modelMenu.hidden, true); });
+modelList.addEventListener('pointermove', function onModelHover(event) {
+  const row = event.target.closest('[role="option"]');
+  if (row && row.dataset.id !== activeModel) setActiveModel(row.dataset.id);
 });
+modelList.addEventListener('click', function onModelRow(event) {
+  const row = event.target.closest('[role="option"]');
+  if (!row) return;
+  pickModel(row.dataset.id);
+  setModelMenu(false, true);
+});
+// The list follows its trigger when the panel scrolls or the window changes size.
+document.getElementById('image-scroll').addEventListener('scroll', placeModelMenu, { passive: true });
+window.addEventListener('resize', placeModelMenu);
 document.getElementById('generate-count').addEventListener('click', function onCount(event) {
   const count = Number(event.target.closest('button')?.dataset.count);
   if (count) setImageCount(count);
@@ -2121,6 +2303,7 @@ document.addEventListener('pointerdown', function onOutsideMenu(event) {
   if (event.target.closest('#theme-button')) return;
   if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
   if (!ratioMenu.hidden && !document.getElementById('ratio').contains(event.target)) setRatioMenu(false, false);
+  if (!modelMenu.hidden && !modelPicker.contains(event.target)) setModelMenu(false, false);
 });
 ratioTrigger.addEventListener('click', function onRatioTrigger() { setRatioMenu(ratioMenu.hidden, true); });
 // Esc also closes the menu from a Custom field, where other keys type.

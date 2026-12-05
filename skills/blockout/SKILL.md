@@ -212,8 +212,11 @@ and `prompt.md`.
 
 **Generate** (key I), in the Image panel under the prompt, sends the clean PNG of the image on
 screen and its prompt to an image model on Atlas Cloud (atlascloud.ai), with the model and the count
-(1 to 4) picked above it. What comes back shows in Results, two to a row, newest first, each with
-its model and time. A click on one shows it on the canvas in the blockout's place, at the
+(1 to 4) picked above it. The model picker (key E) lists each model with its price for the image on
+screen, at the size that model is sent, and a line on how it did in our test; the line under
+Generate gives the total for the count, such as `2 images · about $0.12`. A price marked "about" is
+one whose docs do not explain its bill. What comes back shows in Results, two to a row, newest first,
+each with its model and time, and its cost when Atlas Cloud returned one. A click on one shows it on the canvas in the blockout's place, at the
 image's size; **Blockout | Result** beside Fit (key B) switches between the two, so they line up.
 Download, or key S, saves the result as it came back. Pins and image notes work on a result as on
 the blockout: a pin names the blockout's region under it.
@@ -255,22 +258,26 @@ packs the round's images into the round file, and `round.mjs` packs them on ever
 show with no server. It uploads the image and prompt and costs money: run it only when the user
 presses Generate or asks for it, never on a build.
 
-| Model | Price an image | Reference image | Size parameter | Seed |
-|---|---|---|---|---|
-| `google/nano-banana-2.1/edit` (default) | $0.04 | `reference_images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
-| `google/nano-banana-pro/edit` | $0.14 | `images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
-| `openai/gpt-image-2.6-flare/edit` | $0.0934 | `images` | `size` in pixels, steps of 16, up to 2560 a side | no |
-| `bytedance/seedream-v5.5/edit` | $0.0344 | `reference_images` | `size`, the nearest of its sizes | no |
-| `black-forest-labs/flux-3/edit` | $0.0226 | `reference_images` | `aspect_ratio`, `resolution` kept at 1k | no |
-| `qwen-image-3.0/edit` | $0.03 | `reference_image_urls` | `size`, 512 to 1440 a side | yes |
+| Model | How Atlas Cloud bills it | At 1280 × 1600 | Reference image | Size parameter | Seed |
+|---|---|---|---|---|---|
+| `google/nano-banana-2.1/edit` (default) | $0.05, $0.075 or $0.14 by `resolution`, + $0.00168 a reference image, at 80% | $0.061 | `reference_images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
+| `google/nano-banana-pro/edit` | $0.14 an image | $0.14 | `images` | `aspect_ratio` and `resolution` 1k, 2k or 4k | yes |
+| `openai/gpt-image-2.6-flare/edit` | OpenAI's token prices, at 80% | about $0.040 | `images` | `size` in pixels, steps of 16, up to 2560 a side | no |
+| `bytedance/seedream-v5.5/edit` | $0.02, $0.035 or $0.079 by the megapixels of `size`, + $0.008 a reference image, at 80% | $0.022 | `reference_images` | `size`, the nearest of its sizes | no |
+| `black-forest-labs/flux-3/edit` | $0.0226 at 1k, billed $0.0275 | about $0.028 | `reference_images` | `aspect_ratio`, `resolution` kept at 1k | no |
+| `qwen-image-3.0/edit` | $0.03 an image | $0.03 | `reference_image_urls` | `size`, 512 to 1440 a side | yes |
 
 The image's model is the one a `Model: <id>` line in `brief.md` names, else the default; the
 studio's picker and `--model` choose another for one call. The models and how each maps its fields
 are in `scripts/models.mjs`, with the edit models left out on purpose and why. When the user asks
-for the newest models, run `node <skill>/scripts/models.mjs --refresh`: it reads Atlas Cloud's
-public catalog, needs no key, and prints the edit models not in the list, each with its price and
-reference image field. To add one, read its `llms.txt` at
-`https://www.atlascloud.ai/models/<id>/llms.txt` and add a row; never run it on a build.
+for the newest models or for prices, run `node <skill>/scripts/models.mjs --refresh`: it reads Atlas
+Cloud's public catalog, each model's `llms.txt` and its readme, needs no key, and prints each
+model's pricing as Atlas Cloud gives it now, marked CHANGED where its price or discount moved from
+`models.mjs`, then the edit models not in the list, each with its price, pricing and reference image
+field. Each model's pricing rule in `models.mjs` sets the studio's prices: per image, by a size tier,
+by megapixels or by tokens. To add a model, read its `llms.txt` at
+`https://www.atlascloud.ai/models/<id>/llms.txt` and the Pricing section of its readme, and add a
+row; never run it on a build.
 
 The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
 item `atlascloud`, which the user adds with `security add-generic-password -s atlascloud -a "$USER"

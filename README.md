@@ -83,8 +83,8 @@ right, with Copy (key G). The prompt says what the image is and how it looks, wh
 and how to use the PNG. It leaves out the size and aspect ratio: the line above it gives them, to
 set in the image tool. Send the clean PNG and the prompt together to an image model such as Gemini
 Image or GPT Image, or press Generate (key I) under the prompt: it sends them to the image model you
-pick on Atlas Cloud, Nano Banana 2.1 by default, sets the size as that model's own setting, and
-shows what comes back as results under it. Key ] folds the Image panel for the whole canvas. Click one to see it on the canvas in
+pick on Atlas Cloud (key E), Nano Banana 2.1 by default, each priced for the image's size, sets
+the size as that model's own setting, and shows what comes back as results under it. Key ] folds the Image panel for the whole canvas. Click one to see it on the canvas in
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
 `generated/` and packed into the round file. Generate needs an Atlas Cloud key in the
@@ -155,10 +155,11 @@ labels moved off their objects. It uses the same Playwright, and installs Three.
 `~/.cache/blockout/three`. Last it runs `test/blockout/generate.test.mjs`, which can also run on
 its own: Generate against a mock of Atlas Cloud, so it needs no key and spends nothing. It checks
 what is sent (the clean PNG, the prompt, the size setting, never the key), each model's fields
-and the default, `models.mjs --refresh` on a saved copy of the catalog in `test/blockout/atlas-catalog`,
-the saved results and their packing, the Image panel and its `]` rail, the studio's results,
-switch, Download and notes, the copied message with no helper, progress and Cancel through the
-helper, and an Atlas Cloud error.
+and the default, each model's price against what Atlas Cloud billed in `test/blockout/bills`,
+`models.mjs --refresh` on a saved copy of the catalog and readmes in `test/blockout/atlas-catalog`,
+the saved results and their packing, the model picker with its keys and the cost line, the Image
+panel and its `]` rail, the studio's results, switch, Download and notes, the copied message with no
+helper, progress and Cancel through the helper, and an Atlas Cloud error.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video and checks the timing, the prompt rules, the lock and what changed. It

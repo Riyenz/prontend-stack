@@ -6,11 +6,12 @@ import { createServer } from 'node:http'
 export const MOCK_KEY = 'mock-key-7d1f0c'
 
 // output is the image a finished prediction gives. mode: 'ok'; 'balance', a 402 on submit; 'failed', a
-// prediction that fails; 'slow', one that never finishes.
+// prediction that fails; 'slow', one that never finishes. costs is, by model id, the cost a finished
+// prediction reports; a model not in it reports none, as Seedream 5.5 does.
 export async function startAtlasMock({ output }) {
   const requests = []
   const uploads = []
-  const state = { mode: 'ok', output }
+  const state = { mode: 'ok', output, costs: {} }
   const predictions = new Map()
   const server = createServer(async (request, response) => {
     const chunks = []
@@ -37,7 +38,7 @@ export async function startAtlasMock({ output }) {
     if (request.method === 'POST' && url.pathname === '/api/v1/model/generateImage') {
       if (state.mode === 'balance') return send(402, { code: 402, msg: 'insufficient balance', data: null })
       const id = `prediction-${predictions.size + 1}`
-      predictions.set(id, { polls: 0 })
+      predictions.set(id, { polls: 0, cost: state.costs[JSON.parse(body.toString('utf8')).model] })
       return send(200, { code: 200, data: { id, status: 'created', urls: { get: `${base}/api/v1/model/prediction/${id}` } } })
     }
     const polled = /^\/api\/v1\/model\/prediction\/(.+)$/.exec(url.pathname)?.[1]
@@ -46,7 +47,7 @@ export async function startAtlasMock({ output }) {
       prediction.polls++
       if (state.mode === 'failed') return send(200, { code: 200, data: { id: polled, status: 'failed', error: 'Prompt contains disallowed content', error_code: 1039, outputs: [] } })
       if (state.mode === 'slow' || prediction.polls < 2) return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
-      return send(200, { code: 200, data: { id: polled, status: 'completed', outputs: [`${base}/outputs/${polled}.png`], error: null } })
+      return send(200, { code: 200, data: { id: polled, status: 'completed', outputs: [`${base}/outputs/${polled}.png`], error: null, ...(prediction.cost === undefined ? {} : { cost: prediction.cost }) } })
     }
     send(404, { code: 404, msg: 'not found', data: null })
   })

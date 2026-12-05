@@ -1,0 +1,49 @@
+{
+  "note": "What Atlas Cloud billed for round 4 of greybox-hall, B Counter, on 2026-12-05: each image's model, the size parameters generate.mjs sent and the cost its prediction returned. Seedream 5.5 returned none; its cost is what the balance fell by.",
+  "size": [
+    1280,
+    1600
+  ],
+  "prompt": "A photoreal interior photo of a quiet old public library hall in late afternoon. Pale plaster walls and square columns, dark wooden balconies with plain railings, a polished stone floor and a worn wooden service counter. Warm light from the bare bulbs mixes with soft daylight from the high windows; calm, still mood with gentle shadows. Shot like architectural photography, natural colour, sharp throughout. The one person wears plain everyday clothes.\n\nThe camera has a 28 mm wide lens, 1.6 m above the floor, looking slightly down. Lights: two above the frame to the right, one high behind the camera on the right, one in the frame at the middle right, one in the frame at the top centre, the sun high in front of the camera. From back to front, with sizes as parts of the image: building across the street, shopfronts (centre, nine tenths wide, a quarter tall); street outside (centre, nine tenths wide, a tenth tall); back wall, two big windows onto the street (top centre, nine tenths wide, three fifths tall); ceiling, octagonal recess (top centre, nine tenths wide, a sixth tall); floor (full width, at the bottom, two fifths tall); car parked outside, seen through the windows (middle right, a third wide, a twentieth tall); car wheels (middle right, a twentieth wide, a twentieth tall); back balcony (top centre, nine tenths wide, a sixth tall); square column (top right, a tenth wide, two thirds tall); back ledge (top centre, nine tenths wide, a quarter tall); counter (centre, half the width, a sixth tall); bare bulb (top centre, a twentieth wide, a sixth tall); ceiling beam (top right, a quarter wide, a sixth tall); balcony ledge (top right, a twentieth wide, a tenth tall); chair beside the person, empty (centre, an eighth wide, a sixth tall); balcony (top right, a twentieth wide, a twentieth tall); person reading, 1.75 m (centre, a tenth wide, a quarter tall); open book, held in both hands (centre, a tenth wide, a twentieth tall).\n\nUse the attached image only as the layout and camera reference: keep each object's position and size and the camera angle, and take nothing else from it. Its grey shapes are placeholders: draw the real thing each stands for, in full colour and detail. Draw no text, labels or numbers from the reference. The checker is a scale grid, not a material: draw no checker tiles. The mannequin stands in for a real person in the same pose.",
+  "images": [
+    {
+      "model": "google/nano-banana-2.1/edit",
+      "parameters": {
+        "aspect_ratio": "4:5",
+        "resolution": "2k"
+      },
+      "cost": 0.061344
+    },
+    {
+      "model": "google/nano-banana-pro/edit",
+      "parameters": {
+        "aspect_ratio": "4:5",
+        "resolution": "2k"
+      },
+      "cost": 0.14
+    },
+    {
+      "model": "openai/gpt-image-2.6-flare/edit",
+      "parameters": {
+        "size": "1280x1600"
+      },
+      "cost": 0.039836
+    },
+    {
+      "model": "bytedance/seedream-v5.5/edit",
+      "parameters": {
+        "size": "1344*1792"
+      },
+      "cost": 0.0224,
+      "from": "balance"
+    },
+    {
+      "model": "black-forest-labs/flux-3/edit",
+      "parameters": {
+        "aspect_ratio": "4:5",
+        "resolution": "1k"
+      },
+      "cost": 0.0275
+    }
+  ]
+}

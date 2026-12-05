@@ -35,7 +35,7 @@ export async function buildRound(roundDir, { browser } = {}) {
   const canvas = Object.fromEntries(result.screens.map(screen => [screen.label, result.size]))
   const prompts = Object.fromEntries(result.screens.map(screen => [screen.label, { text: result.shots[screen.label].prompts.start ?? '', size: result.board.size }]))
   // Generate still is blockout's Generate: the clean frame and its start-frame prompt to an image model.
-  const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round)
+  const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
 }
