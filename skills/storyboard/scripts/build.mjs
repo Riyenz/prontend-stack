@@ -1,0 +1,51 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, sep } from 'node:path'
+import { generatedFor } from '../../blockout/scripts/generated.mjs'
+import { screenPage } from '../../blockout/scripts/screens.mjs'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
+import { analyseRound } from './analyse.mjs'
+
+// A broken board or frame keeps a round from being built; rule breaks build, and verify.mjs fails on them.
+const BLOCKING = /not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
+
+// Builds one storyboard round into Prontend Studio: every shot's frame, the timeline, the animatic,
+// the script, each shot's prompts, clips and VO, in one HTML file next to the round folder. round.mjs
+// runs it, and clip.mjs and voice.mjs after they save, so the round shows what they made.
+export async function buildRound(roundDir, { browser } = {}) {
+  const own = !browser
+  browser ??= await launchChromium()
+  let result
+  try {
+    result = await analyseRound(roundDir, browser)
+  }
+  finally {
+    if (own) await browser.close()
+  }
+  const blocking = result.problems.filter(line => BLOCKING.test(line))
+  if (blocking.length) return { blocking, result }
+
+  const videoDir = dirname(roundDir)
+  const workRoot = dirname(videoDir)
+  if (basename(workRoot) === '.storyboard' && !existsSync(join(workRoot, '.gitignore'))) writeFileSync(join(workRoot, '.gitignore'), '*\n')
+  // Notes name the video folder from the folder that holds .storyboard, the repo root.
+  const repoDir = basename(workRoot) === '.storyboard' ? dirname(workRoot) : process.cwd()
+  const folder = relative(repoDir, videoDir).split(sep).join('/')
+  const round = basename(roundDir)
+  const canvas = Object.fromEntries(result.screens.map(screen => [screen.label, result.size]))
+  const prompts = Object.fromEntries(result.screens.map(screen => [screen.label, { text: result.shots[screen.label].prompts.start ?? '', size: result.board.size }]))
+  // Generate still is blockout's Generate: the clean frame and its start-frame prompt to an image model.
+  const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round)
+  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board })
+  return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
+}
+
+// The board a built round shows, read from its round file: clip.mjs and voice.mjs send what the user
+// sees, whatever changed in the folder since the build.
+export function readBuiltBoard(htmlFile) {
+  if (!existsSync(htmlFile)) return null
+  const line = /^const BOARD = (.*);$/m.exec(readFileSync(htmlFile, 'utf8'))
+  if (!line) return null
+  const board = JSON.parse(line[1])
+  return board?.shots ? board : null
+}

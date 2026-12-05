@@ -1,0 +1,164 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { buildRound, readBuiltBoard } from './build.mjs'
+import { shotPngs } from './frames.mjs'
+import { startJob } from './job.mjs'
+import { CLIPS_DIR, nextNumber } from './media.mjs'
+import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './video-models.mjs'
+
+// Makes one shot's clip on Atlas Cloud: its start image and its motion prompt to the image-to-video
+// model of the pass, draft (cheap, to judge timing and motion in the animatic) or final (the clip the
+// edit uses). The start image is, in order: the last frame of the shot before's clip when the shot
+// continues it; the still named with --still; the clean frame when the shot's real screen is its
+// own start image; else the newest still made for the shot with Generate still. The clip is kept as
+// clips/<shot id>-<pass>-<n>.mp4 with a .json of how it was made and its cost, and its last frame as
+// -last.png, then the round is built again so the animatic plays it in place of the frame.
+// It costs money each run: run it only when the user presses Draft clip or Final clip, or asks.
+
+const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> --pass draft|final [--still <file in generated/>] [--json]
+  e.g. node clip.mjs .storyboard/clocktap-demo --round 2 --shot A-shift--door --pass draft`, { shot: { type: 'string' }, pass: { type: 'string' }, still: { type: 'string' } })
+const { options, videoDir, round, say, fail, cancel } = job
+if (!options.shot || !PASSES.includes(options.pass)) fail('Name the shot with --shot and the pass with --pass draft or --pass final.')
+
+const htmlFile = join(videoDir, `${round}.html`)
+const board = readBuiltBoard(htmlFile)
+if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFile)}. Build it with round.mjs first.`)
+const label = options.shot
+const shot = board.shots[label]
+if (!shot) fail(`No shot ${label} in ${round}. Its shots: ${Object.keys(board.shots).join(', ')}`)
+if (!shot.drawn || !shot.prompts?.motion) fail(`Shot ${shot.n} has no frame or no motion prompt yet in ${round}.`)
+const pass = options.pass
+const model = findVideoModel(shot.models[pass])
+if (!model) fail(`The storyboard does not know the model ${shot.models[pass]}.`)
+const seconds = clipSeconds(model, shot.duration)
+if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot.`)
+
+const start = startImage()
+const key = readApiKey()
+if (!key) fail(NO_KEY)
+job.hideKey(key)
+const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 15 })
+
+const dir = join(videoDir, CLIPS_DIR)
+mkdirSync(dir, { recursive: true })
+const started = Date.now()
+let record
+try {
+  const png = start.png ?? await cleanFrame()
+  say('status', { text: `Uploading the start image (${start.kind === 'still' ? start.file : start.kind}) to Atlas Cloud` })
+  const image = await atlas.upload(png, `${round}-${label}-start.png`, 'image/png')
+  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound: Boolean(shot.audio), lastFrame: true })
+  say('status', { text: `Waiting for ${model.name}: a ${seconds} s ${pass} clip` })
+  const prediction = await atlas.run('generateVideo', body, model.name)
+  const [video, ...rest] = outputsOf(prediction)
+  if (!video) throw new Error(`${model.name} finished with no video.`)
+  const mp4 = await atlas.download(video, 'the clip')
+  if (mp4.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error(`${model.name} sent something that is not an MP4 video.`)
+  const number = nextNumber(dir, `${shot.id}-${pass}-`)
+  const file = `${shot.id}-${pass}-${number}.mp4`
+  // wx: never write over a clip that is there.
+  writeFileSync(join(dir, file), mp4, { flag: 'wx' })
+  const lastFrame = await saveLastFrame(file, rest[0])
+  const cost = reportedCost(prediction)
+  record = {
+    file,
+    shot: shot.id,
+    label,
+    round,
+    pass,
+    model: model.id,
+    name: model.name,
+    prompt: shot.prompts.motion,
+    seconds,
+    shotSeconds: shot.duration,
+    start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) },
+    sound: Boolean(shot.audio),
+    estimate: Math.round(clipRate(model, shot.audio) * seconds * 10000) / 10000,
+    ...(cost === undefined ? {} : { cost }),
+    ...(lastFrame ? { lastFrame } : {}),
+    prediction: prediction.id,
+    created: new Date().toISOString(),
+    took: Math.round((Date.now() - started) / 100) / 10,
+  }
+  writeFileSync(join(dir, file.replace(/\.mp4$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
+  say('result', { result: record })
+  say('status', { text: 'Building the round again with the clip' })
+  await buildRound(join(videoDir, round))
+}
+catch (error) {
+  fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error?.message || error)
+}
+if (!options.json) console.log(relative(process.cwd(), join(dir, record.file)))
+say('done', { files: [record.file] })
+
+// The image the clip starts from: { kind, file, png }, png left out when the clean frame is drawn later.
+function startImage() {
+  if (shot.continues) {
+    const labels = board.boards.find(item => item.labels.includes(label)).labels
+    const before = board.shots[labels[labels.indexOf(label) - 1]]
+    if (!before) fail(`Shot ${shot.n} continues the shot before, but it is the first shot.`)
+    const clip = before.clips.find(item => !item.stale && item.lastFrame && item.pass === pass) ?? before.clips.find(item => !item.stale && item.lastFrame)
+    if (!clip) fail(`Shot ${shot.n} continues shot ${before.n}: make shot ${before.n}'s ${pass} clip first. Its last frame starts this one.`)
+    return { kind: 'last frame', file: clip.lastFrame, png: readFileSync(join(videoDir, clip.lastFrame)) }
+  }
+  if (options.still) {
+    const file = join(videoDir, GENERATED_DIR, options.still)
+    if (!/^[\w.-]+\.png$/.test(options.still) || !existsSync(file)) fail(`No still ${options.still} in ${GENERATED_DIR}/.`)
+    return { kind: 'still', file: options.still, png: readFileSync(file) }
+  }
+  if (shot.still === 'frame') return { kind: 'frame' }
+  const still = readResults(videoDir, round).find(result => result.label === label)
+  if (!still) fail(`Shot ${shot.n} has no still yet. Make one with Generate still (key I) in the studio, approve it, then make the clip.`)
+  return { kind: 'still', file: still.file, png: readFileSync(join(videoDir, GENERATED_DIR, still.file)) }
+}
+
+// The shot's frame without labels or marks, at the video's size, from the round file: its real
+// screenshot is the start image.
+async function cleanFrame() {
+  const built = readBuiltRound(htmlFile)
+  const workDir = join(videoDir, '.build', round)
+  mkdirSync(workDir, { recursive: true })
+  const clean = join(workDir, `${label}.clip-start.png`)
+  const browser = await launchChromium()
+  try {
+    await shotPngs(browser, { label, svg: built.svgs[label], overlay: '' }, built.canvas[label], { workDir, clean })
+  }
+  finally {
+    await browser.close()
+  }
+  return readFileSync(clean)
+}
+
+// The clip's last frame, for a shot that continues this one: the image the model sent back with it,
+// else the last frame ffmpeg finds. null when there is neither.
+async function saveLastFrame(file, url) {
+  const name = file.replace(/\.mp4$/, '-last.png')
+  if (url) {
+    const bytes = await atlas.download(url, 'the last frame')
+    if (bytes.subarray(1, 4).toString('latin1') === 'PNG') {
+      writeFileSync(join(dir, name), bytes)
+      return name
+    }
+    const raw = join(dir, file.replace(/\.mp4$/, '-last.raw'))
+    writeFileSync(raw, bytes)
+    return ffmpegFrame(['-i', raw], name, raw)
+  }
+  return ffmpegFrame(['-sseof', '-0.1', '-i', join(dir, file)], name)
+}
+
+function ffmpegFrame(input, name, remove) {
+  try {
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-frames:v', '1', '-update', '1', join(dir, name)], { stdio: 'ignore' })
+    return existsSync(join(dir, name)) ? name : null
+  }
+  catch {
+    return null
+  }
+  finally {
+    if (remove) rmSync(remove, { force: true })
+  }
+}
