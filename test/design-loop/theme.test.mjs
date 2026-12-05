@@ -189,6 +189,8 @@ const CHECKED = [
   ['Final', '#final-label', 4.5],
   ['Final outline', '#final-button', 3, 'borderTopColor'],
   ['Final panel', '#final-agent', 4.5],
+  ['Generate', '#generate-button .label', 4.5],
+  ['model picker', '#generate-model', 4.5],
   ['toggle icon', '#theme-button', 3],
 ]
 for (const theme of ['light', 'dark']) {

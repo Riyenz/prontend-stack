@@ -239,4 +239,10 @@ notes, apply them as [studio notes](#studio-notes) and start it again after the 
 it ends with no notes, start it again. Where nothing wakes you, skip it: the button copies the
 notes and the user pastes them.
 
+In a blockout round the studio's Generate also goes through the inbox: it runs the blockout
+skill's `generate.mjs` for the image on screen and streams its steps back, and the inbox keeps
+waiting for notes. A message that starts `Generate <variant> in <round> with <model>` comes from a
+studio with no inbox: run `generate.mjs` as its `Next:` line says, then build that round again, as
+the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
+
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).

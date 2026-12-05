@@ -1,6 +1,6 @@
 // Builds a blockout round in a temp repo, checks it with verify.mjs, drives it in the studio, makes
 // verify.mjs fail on each fault it guards, and exports the final PNGs. Then runs scene.test.mjs, the
-// 3D scenes.
+// 3D scenes, and generate.test.mjs, Generate with Atlas Cloud mocked.
 // Run: node test/blockout/blockout.test.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -237,8 +237,8 @@ console.log(`ok  Download in the studio: the image on screen at its exact size, 
 // The prompt for the image on screen: the variant's style, where each region sits, the rules for
 // a flat image, and no size: the size is on a line of its own above it, for the image tool. Copy,
 // by key G or by its button, gives the same text without that line, and export.mjs wrote the same
-// text to prompt.md, under the same size line. The section ends at the prompt box: no Download
-// prompt link and no hint under it, and Notes follows at the panel's gap between sections.
+// text to prompt.md, under the same size line. Under the prompt box comes Generate, with no
+// Download prompt link and no hint, and Notes follows at the panel's gap between sections.
 assert.equal(await studio.locator('#help dd', { hasText: 'Copy the prompt' }).count(), 1, '? lists the copy key')
 const shownPrompt = await checkPrompt(studio, { style: styleB, layout, label: 'B-split--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 assert.ok(shownPrompt.split(/\s+/).length < 250, `the prompt is under 250 words:\n${shownPrompt}`)
@@ -255,17 +255,17 @@ const promptPanel = studio.locator('#prompt-panel')
 assert.equal(await promptPanel.getByText('Download prompt').count(), 0, 'the Prompt section has no Download prompt link')
 assert.equal(await promptPanel.getByText('Send it to Gemini Image or GPT Image').count(), 0, 'nor the hint under the prompt')
 const promptGap = await studio.evaluate(() => [
-  document.getElementById('notes-panel').getBoundingClientRect().top - document.getElementById('prompt-text').getBoundingClientRect().bottom,
+  document.getElementById('notes-panel').getBoundingClientRect().top - document.getElementById('generate').getBoundingClientRect().bottom,
   parseFloat(getComputedStyle(document.getElementById('prompt-panel').parentElement).rowGap),
 ])
-assert.ok(Math.abs(promptGap[0] - promptGap[1]) < 0.5, `Notes follows the prompt box at the panel's gap of ${promptGap[1]}px, not ${promptGap[0]}px`)
+assert.ok(Math.abs(promptGap[0] - promptGap[1]) < 0.5, `Notes follows the Prompt section's Generate at the panel's gap of ${promptGap[1]}px, not ${promptGap[0]}px`)
 const promptMd = readFileSync(join(imageDir, 'final/prompt.md'), 'utf8')
 assert.ok(promptMd.includes(`## B-split--1080x1920.clean.png\n\n> Set in your image tool: 9:16, 1080 x 1920\n\n${shownPrompt}\n`), `prompt.md has the size line, then the studio's prompt:\n${promptMd}`)
 await studio.keyboard.press('1')
 await checkPrompt(studio, { style, label: 'A-stack--1080x1920', scene: false, size: '9:16, 1080 x 1920' })
 await downloads.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G or its button) gives the text export.mjs writes to prompt.md; no Download prompt link or hint, and Notes follows the prompt box at the panel's gap\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
+console.log(`ok  Prompt in the studio: the variant's style, every region's place and size, the rules, and no size, which shows on its own line for the image tool; Copy (key G or its button) gives the text export.mjs writes to prompt.md; no Download prompt link or hint, and Notes follows Generate at the panel's gap\n\n----- prompt -----\n${shownPrompt}\n----- end -----\n`)
 
 // Ratio: an image with a 16:9 and a 9:16 screen passes verify, each with its own size line; the
 // size in the top bar opens the ratios, a picked one shows as a frame over the image, and Change or
@@ -428,5 +428,6 @@ await counter.close()
 console.log(`ok  the switcher reads Concepts, then Round 1 of 3 to Round 3 of 3, or Round 2 of 2 with no concepts; ← → walk every page and stop at both ends\n    ← →: ${counted.visited.join(' / ')}\n    round list: ${counted.listed.join(' / ')}`)
 
 await import('./scene.test.mjs')
+await import('./generate.test.mjs')
 
 console.log('all checks passed')

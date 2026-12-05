@@ -10,8 +10,10 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // new builds, and an empty inbox.js. canvas is null for app screens shown at device sizes; for a
 // blockout, the size of each image by label, as [width, height]. prompts is null, or for a blockout,
 // by label, { text, size }: the prompt for the image model, and the size, such as "16:9, 1600 x 900",
-// that the studio shows above it for the image tool's own settings.
-export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null }) {
+// that the studio shows above it for the image tool's own settings. generated is null, or for a
+// blockout, { models, model, results }: the image models Generate offers, the image's own, and the
+// images already generated from this round, newest first.
+export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null, generated = null }) {
   const name = basename(designDir)
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => studioFile('viewer.css'))
@@ -20,6 +22,7 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
     .replaceAll('__NAME__', plain(name))
     .replace('__CANVAS__', () => json(canvas))
     .replace('__PROMPTS__', () => json(prompts))
+    .replace('__GENERATED__', () => json(generated))
     .replace('__FOLDER__', () => json(folder))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
@@ -29,6 +32,18 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
   return { htmlFile, bytes: Buffer.byteLength(viewer) }
+}
+
+// Puts a round's generated images into its round file in place, with no build. rounds.js stays as it
+// is, so no open tab moves: a tab that generated has the images already, and a reload shows them.
+export function repackGenerated(designDir, round, generated) {
+  const htmlFile = join(designDir, `${round}.html`)
+  const html = readFileSync(htmlFile, 'utf8')
+  const pattern = /^const GENERATED = .*;$/m
+  if (!pattern.test(html)) throw new Error(`${htmlFile} has no generated images to update. Build it again with round.mjs.`)
+  const temp = join(designDir, `.${round}.html.tmp`)
+  writeFileSync(temp, html.replace(pattern, () => `const GENERATED = ${json(generated)};`))
+  renameSync(temp, htmlFile)
 }
 
 // What changed in each round, from the "- round-2: ..." lines of brief.md, for the studio's Rounds list.
