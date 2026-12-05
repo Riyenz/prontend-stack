@@ -374,6 +374,9 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .change-row[aria-pressed="true"] { border-color: var(--text-3); background: var(--chrome-3); }
 .change-pin { border: 1px solid var(--line); background: transparent; color: var(--text-2); }
 .change-body { grid-column: 2; min-width: 0; }
+/* An entry with no pin number starts at the card's edge. */
+.change-row[data-pinned="false"] { grid-template-columns: minmax(0, 1fr); }
+.change-row[data-pinned="false"] .change-body { grid-column: 1; }
 .change-note, .change-result { display: block; overflow-wrap: anywhere; }
 .change-note { font-weight: 600; line-height: 1.45; }
 .change-result { margin-top: 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }

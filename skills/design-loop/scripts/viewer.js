@@ -1651,6 +1651,7 @@ function makeChangeRow(entry) {
   row.className = 'change-row';
   row.setAttribute('aria-pressed', String(entry === focusedChange));
   const numbered = Number.isInteger(entry.pin);
+  row.dataset.pinned = String(numbered);
   const lead = entry.pin === 'general' ? 'General note' : entry.pin === 'go back' ? 'Go back' : numbered ? '' : 'From chat';
   const result = { applied: entry.change, partly: [entry.change, entry.reason].filter(Boolean).join('. '), 'not applied': entry.reason || entry.change }[entry.status];
   row.title = [placeOf(entry), (lead || 'Pin ' + entry.pin) + ': ' + entry.note, STATUS_NAMES[entry.status] + (entry.change ? ': ' + entry.change : ''), entry.reason ? 'Why: ' + entry.reason : ''].filter(Boolean).join('\n');

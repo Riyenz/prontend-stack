@@ -3,7 +3,8 @@ import { basename, dirname, join } from 'node:path'
 import { layout, place, rules, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
 import { regionsOf } from '../../blockout/scripts/scene.mjs'
-import { reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/scene/camera.mjs'
+import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/scene/camera.mjs'
+import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
@@ -122,6 +123,7 @@ export async function analyseRound(roundDir, browser) {
       if (shot.approved && oldShot && (lockedFields(oldShot) !== lockedFields(shot) || frameChanged)) {
         say(`is approved and locked, but changed since ${basename(previous)}: ${shotChanges(oldShot, shot, frameChanged).join(', ')}. Copy it from ${basename(previous)} as it was`)
       }
+      const move = shot.move ? parseMove(shot.move) : { kind: null, speed: null }
       const prompts = stage === 'concepts'
         ? {}
         : {
@@ -130,10 +132,24 @@ export async function analyseRound(roundDir, browser) {
             motion: motionPrompt(shot, model),
             negative: model?.negative ? shot.negative || null : null,
           }
-      const move = shot.move ? parseMove(shot.move) : { kind: null, speed: null }
       const changes = oldTimed ? shotChanges(oldShot, shot, frameChanged) : []
+      const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips)
       const avoid = scene ? [] : regions.flatMap(region => region.texts ?? []).map(box => [box.x, box.y, box.x + box.w, box.y + box.h])
-      const marks = shotMarks(shot, index + 1, size, { lens: frame?.camera?.lens ?? lensOf(frame?.camera, size), avoid })
+      const lens = frame?.camera?.lens ?? lensOf(frame?.camera, size)
+      const marks = shotMarks(shot, index + 1, size, { lens, avoid })
+      // A label is for people, who need a name; the start prompt carries the description.
+      for (const region of regions.filter(item => (item.label.match(/[\p{L}\p{N}']+/gu) ?? []).length > 3 || item.label.length > 24)) {
+        warnings.push(`layout: the label of #${region.id}, "${region.label}", is long. Name it in one to three words, such as "Glass door" or "Phone · real screen"  (${label})`)
+      }
+      // The super sits still on the video while the camera moves under it, so it keeps off the real
+      // screen all through the move. A screen that fills the frame leaves no clear part, so the super
+      // goes over it.
+      const superRegion = regions.find(region => region.id === 'super')
+      const screenRegion = regions.find(region => region.id === 'screen')
+      const fills = screenRegion && screenRegion.box.w * screenRegion.box.h >= 0.9 * size[0] * size[1]
+      if (superRegion && screenRegion && !fills && overlap(superRegion.box, overMove(screenRegion.box, move, lens, size))) {
+        say(`#super covers the real screen${move.kind && move.kind !== 'static' ? ' at some point in the camera move' : ''}. Move the band to a clear part of the frame${move.kind && move.kind !== 'static' ? ', away from where the screen is by the end of the move' : ''}`)
+      }
       shotsOut[label] = {
         ...shot,
         label,
@@ -151,7 +167,8 @@ export async function analyseRound(roundDir, browser) {
         prompts,
         spoken: spokenLine(shot, brief),
         ...voiceFor(shot.id, spokenLine(shot, brief), voice),
-        clips: stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips),
+        clips: shotClips,
+        oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
         regions,
         superBox: percentBox(regions.find(region => region.id === 'super')?.box, size),
@@ -212,8 +229,33 @@ function sceneForShot(scene, { shot, number }, { size, videoDir }) {
     else if (url) screens.screen = url
   }
   const { clear } = shotMarks(shot, number, size, { lens: lensOf(camera, size) })
-  return { scene: { ...scene, camera }, screens, clear, keepOff: ['screen'], problems, warnings }
+  // A storyboard frame has the plain look unless it says otherwise: grey surfaces apart, a faint floor.
+  return { scene: { ...scene, camera, checker: scene.checker ?? 'floor' }, screens, clear, keepOff: ['screen'], problems, warnings }
 }
+
+// The still the shot's newest clip started from, when an earlier round made it: { src, round,
+// sameSketch }, sameSketch when the frame has not changed since. The Picture step shows it, so it
+// never says a picture is used without showing it.
+function oldPicture(shotClips, label, roundDir, videoDir) {
+  const clip = shotClips.find(item => item.still && item.round && item.round !== basename(roundDir) && existsSync(join(videoDir, GENERATED_DIR, item.still)))
+  if (!clip) return null
+  return { src: `${GENERATED_DIR}/${clip.still}`, round: clip.round, sameSketch: frameText(join(videoDir, clip.round), label) === frameText(roundDir, label) }
+}
+
+// Where a box on the start frame goes over a shot's move, as one box round where it starts, where it
+// ends and every place between: a move scales or shifts the image evenly, so each corner moves in a
+// straight line. { x, y, w, h } in pixels.
+function overMove({ x, y, w, h }, { kind, speed }, lens, [width, height]) {
+  const end = kind ? moveEnd(kind, speed, lens, width / height) : null
+  if (!end) return { x, y, w, h }
+  const [left, top, right, bottom] = end
+  const [x1, y1] = [(x / width - left) / (right - left) * width, (y / height - top) / (bottom - top) * height]
+  const [x2, y2] = [((x + w) / width - left) / (right - left) * width, ((y + h) / height - top) / (bottom - top) * height]
+  const box = [Math.min(x, x1), Math.min(y, y1), Math.max(x + w, x2), Math.max(y + h, y2)]
+  return { x: box[0], y: box[1], w: box[2] - box[0], h: box[3] - box[1] }
+}
+
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 // A camera's lens in mm: its own, its shot size's, or from its field of view.
 function lensOf(camera, [width, height]) {

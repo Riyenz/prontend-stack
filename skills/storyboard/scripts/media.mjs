@@ -71,6 +71,8 @@ export function clipsFor(id, motion, clips) {
     costReported: record.cost !== undefined && record.cost !== null,
     created: record.created,
     start: record.start?.kind ?? null,
+    still: record.start?.kind === 'still' ? record.start.file ?? null : null,
+    round: record.round ?? null,
     lastFrame: record.lastFrame ? `${CLIPS_DIR}/${record.lastFrame}` : null,
     stale: record.prompt !== motion,
   }))
