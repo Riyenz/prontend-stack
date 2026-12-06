@@ -317,9 +317,9 @@ the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
 
 ### On the phone
 
-The user can open the studio on their phone over Tailscale, from `serve.mjs`, which runs in the
-background until `stop` or a restart of the Mac. Start or stop it only when the user asks. After each
-build, check it:
+The user can open the studio on their phone over Tailscale, from `serve.mjs`. After `start`, launchd
+runs it, starts it again if it stops and at every login, until `stop`. Start or stop it only when
+the user asks. After each build, check it:
 
 ```bash
 node <skill>/scripts/serve.mjs status .design-lab/<screen>
