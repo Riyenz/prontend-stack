@@ -45,6 +45,12 @@ asking again; a note on another concept, such as « take the headline from A »,
 is kept with the notes, so a reload keeps it, and after it is sent the round list tags the round
 « Picked B ». Final stays its own action.
 
+A line at the top of the left panel, or under the top bar on a phone, says which step the round is
+at and what comes next, such as « Step 2 of 3 · Rounds — add notes, or pick the variant to carry
+forward. » Once you pick, it reads « Picked B Counter · Send to build the next round from it. » The
+step's one main action sits above Send and in the phone's bar: Pick, or Final when one variant is
+left; a storyboard's is Approve script, then Approve shot.
+
 A small badge after the Prontend Studio name says which kind of round is open: UI for a
 design-loop screen, Blockout for an image. The studio is light or dark as your system is; the sun or
 moon left of `?` (key L) switches it, and every round file then opens that way. Only the studio
@@ -134,7 +140,9 @@ the screen stays locked. Prontend Studio shows the shots on a timeline, plays th
 with their camera moves drawn live in the 3D sets, VO and supers (Space), and shows the script in
 plain words, a row a shot with what you see and what you hear (key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
 each with its price (Make). Notes go on a region of a frame or on a moment of the
-video (key N); Approve shot (key A) locks a shot, and verify fails a later round that changes it.
+video (key N). In a script round, Approve script (key A) approves the whole script: Send then reads
+Send approval, and the agent builds the first board round from it without asking again. In a board
+round, Approve shot (key A) locks a shot, and verify fails a later round that changes it.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini
 TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
@@ -159,8 +167,9 @@ node <skills>/design-loop/scripts/serve.mjs stop
 ```
 
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
-kept in `~/.cache/prontend/token`, mode 600. On the phone the studio has a bar at the foot with
-Notes, Image, Pick and Send; Notes and Image open as sheets, a swipe changes variant, and a tap in
+kept in `~/.cache/prontend/token`, mode 600. On the phone the studio has the step line under the top
+bar and a bar at the foot with Notes, Image, the step's main action (Pick, Approve script, Approve
+shot or Final; none when the step has none) and Send; Notes and Image open as sheets, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
 pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send goes to a waiting agent; with none, to `bot:Pxel` in Orca when the
 `orca` CLI is there (set another in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
@@ -191,6 +200,11 @@ and the copied message. It then runs `theme.test.mjs`, light and dark,
 `pick.test.mjs`, the pick: by click and key, one per page, the tab's state, the Picked line and
 Send's label, the message's Pick and Next lines on concepts and in rounds, copied and through a
 waiting `inbox.mjs`, after a reload and a new round, and the round list's tag. Then
+`step.test.mjs`, the step line and the main action: a storyboard's script round at 390 x 844 and
+1440 x 900, light and dark, with Approve script in the bar, approve and undo, Send approval, and the
+Approve script and Next lines copied and through a waiting `inbox.mjs`; then the concepts, a frames
+round, a round with every shot locked, design-loop and blockout rounds, and a step with no main
+action, whose slot is left out. Then
 `serve.test.mjs`, the studio server with mock `tailscale`, `orca` and `security` CLIs: it refuses
 without Tailscale, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token with
 404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,

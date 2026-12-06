@@ -289,6 +289,7 @@ const state = () => page.evaluate(() => ({
   pressed: [...document.querySelectorAll('#result-switch button')].map(button => `${button.textContent.replace(/[BT]$/, '')} ${button.getAttribute('aria-pressed')}`),
 }))
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
+assert.equal(await page.locator('#step-line').textContent(), 'Step 3 of 4 · Text and logo — check the words and logo, add notes, or mark it final.', 'the step line: a round with a text layer')
 // With text sits apart, above Results and under its own title: it is a result with the agent's text
 // over it, not an image the model made, so Results · 2 heads the two results alone. The titles, the
 // cards and what a screen reader hears agree.
@@ -488,6 +489,8 @@ for (const theme of ['light', 'dark']) {
     await phone.touchscreen.tap(x + width / 2, y + height / 2)
   }
   assert.equal(await phone.locator('#result-switch').isVisible(), false, 'a phone has no switch in its top bar')
+  assert.equal(await phone.locator('#step-bar').textContent(), 'Step 3 of 4 · Text and logo — add notes, or mark it final.', 'the step line: the text layer is set')
+  assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Final', 'Send'], 'Final is the main action')
   await tap('#bar-image')
   await phone.waitForFunction(() => document.body.dataset.sheet === 'image')
   const thumb = phone.locator('#text-result .text-thumb')

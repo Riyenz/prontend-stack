@@ -154,10 +154,11 @@ function dropShotNote(pin) {
 }
 
 // Approve locks a shot: a note asks the agent to set "approved" and leave the shot as it is. Pressed
-// again before Send, it takes the note back. A locked shot offers Unlock instead.
+// again before Send, it takes the note back. A locked shot offers Unlock instead. A script round has no
+// frames to lock yet: its approval is the whole script's, the studio's pick.
 function toggleApprove(label) {
   const shot = BOARD.shots[label];
-  if (!shot || BOARD.stage === 'concepts') return;
+  if (!shot || BOARD.stage !== 'board') return;
   if (shot.approved) {
     const unlock = shotNotes(label, 'unlock')[0];
     if (unlock && !unlock.sent) dropShotNote(unlock);
@@ -286,7 +287,8 @@ document.querySelector('.screens-control .section-title').firstChild.textContent
 variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 'Board');
 
 const helpList = help.querySelector('dl');
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], [['A'], 'Approve the shot on screen, which locks it in the next rounds'], [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy how it moves, the prompt for the video model']]) {
+const approveHelp = { script: 'Approve script: the next round draws a frame and prompts for every shot. Press again to take it back', board: 'Approve the shot on screen, which locks it in the next rounds' }[BOARD.stage];
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy how it moves, the prompt for the video model']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
@@ -387,39 +389,58 @@ function renderTabs(shot) {
   }
 }
 
+// The foot of the shot panel holds the round's main action: in concepts the studio's pick, as the Pick
+// check on the concept's tab and key K; in a script round the script's approval, key A; in a board
+// round the shot's approval, or Unlock on a locked shot.
 function renderFoot(shot) {
   shotFoot.replaceChildren();
   shotFoot.hidden = !shot;
   if (!shot) return;
-  // In concepts, the studio's pick, as the Pick check on the concept's tab and key K.
-  if (BOARD.stage === 'concepts') {
-    const picked = notes.pick?.variant === shot.variant;
-    const pick = element('button', 'tool board-approve');
-    pick.type = 'button';
-    pick.setAttribute('aria-pressed', String(picked));
-    pick.title = picked ? 'Picked: press again to clear the pick, key K' : 'Pick this concept to carry forward, key K';
-    pick.append(element('span', 'board-check', '✓'), element('span', 'label', (picked ? 'Picked ' : 'Pick ') + variantName(shot.variant)), element('kbd', '', 'K'));
-    pick.addEventListener('click', function onPick() { pickVariant(groups.findIndex(function isShot(group) { return group.name === shot.variant; })); });
-    shotFoot.append(pick, element('p', 'board-foot-note', 'The next round writes the script from the concept you pick.'));
+  if (BOARD.stage === 'board') {
+    shotFoot.append(approveButton(shot), element('p', 'board-foot-note', shot.approved ? 'Approved and locked: the next round keeps it exactly as it is.' : 'Approved shots stay exactly as they are in the next round.'));
     return;
   }
-  shotFoot.append(approveButton(shot), element('p', 'board-foot-note', shot.approved ? 'Approved and locked: the next round keeps it exactly as it is.' : 'Approved shots stay exactly as they are in the next round.'));
-}
-
-function approveButton(shot) {
+  const action = mainAction();
+  if (!action) return;
   const button = element('button', 'tool board-approve');
   button.type = 'button';
   button.id = 'board-approve';
-  const approval = shotNotes(shot.label, 'approve')[0];
-  const unlock = shotNotes(shot.label, 'unlock')[0];
-  const label = shot.approved
+  button.setAttribute('aria-pressed', String(action.pressed));
+  button.title = action.title;
+  button.append(element('span', 'board-check', '✓'), element('span', 'label', action.text), element('kbd', '', action.key));
+  button.addEventListener('click', action.run);
+  shotFoot.append(button, element('p', 'board-foot-note', BOARD.stage === 'concepts' ? 'The next round writes the script from the concept you pick.' : 'The next round draws a frame and prompts for every shot of the script you approve.'));
+}
+
+// What Approve says and does for a shot of a board round: { label, text, title, pressed, disabled },
+// label short for the phone's bar and text in full for the shot panel.
+function approveShotState(label) {
+  const shot = BOARD.shots[label];
+  const approval = shotNotes(label, 'approve')[0];
+  const unlock = shotNotes(label, 'unlock')[0];
+  const text = shot.approved
     ? unlock ? (unlock.sent ? 'Unlock sent' : 'Unlock asked, not sent') : 'Unlock'
     : approval ? (approval.sent ? 'Approved, sent' : 'Approved, not sent') : 'Approve this shot';
-  button.setAttribute('aria-pressed', String(Boolean(approval) || (shot.approved && !unlock)));
-  button.title = shot.approved ? 'Approved and locked: the next rounds leave it as it is' : 'Approve: lock this shot as it is, key A';
-  button.append(element('span', 'board-check', '✓'), element('span', 'label', label));
+  const short = shot.approved ? (unlock ? 'Unlock asked' : 'Unlock') : approval ? 'Approved' : 'Approve shot';
+  return {
+    label: short,
+    text,
+    title: shot.approved ? 'Approved and locked: the next rounds leave it as it is' : 'Approve: lock this shot as it is, key A',
+    pressed: Boolean(approval) || (shot.approved && !unlock),
+    disabled: Boolean(approval?.sent || unlock?.sent),
+  };
+}
+
+function approveButton(shot) {
+  const state = approveShotState(shot.label);
+  const button = element('button', 'tool board-approve');
+  button.type = 'button';
+  button.id = 'board-approve';
+  button.setAttribute('aria-pressed', String(state.pressed));
+  button.title = state.title;
+  button.append(element('span', 'board-check', '✓'), element('span', 'label', state.text));
   if (!shot.approved) button.append(element('kbd', '', 'A'));
-  button.disabled = Boolean(approval?.sent || unlock?.sent);
+  button.disabled = state.disabled;
   button.addEventListener('click', function onApprove() { toggleApprove(shot.label); });
   return button;
 }
@@ -964,8 +985,9 @@ function renderTimeline() {
     extras.append(runtime);
   }
   if (BOARD.stage !== 'concepts') {
+    // Shots are approved one by one once they have frames; a script is approved whole.
     const approved = board.labels.filter(function isApproved(label) { return BOARD.shots[label].approved; }).length;
-    extras.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
+    if (BOARD.stage === 'board') extras.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
     const over = board.labels.filter(function isOver(label) { return BOARD.shots[label].over > 0; }).length;
     if (over) extras.append(element('span', 'board-pill warn', over + (over === 1 ? ' narrator line runs over' : ' narrator lines run over')));
   }
@@ -1598,7 +1620,8 @@ function boardKey(event) {
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
   if (key === ' ') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'board' ? 'script' : 'board'); return true; }
-  if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage !== 'concepts') { toggleApprove(currentLabel()); return true; }
+  if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'board') { toggleApprove(currentLabel()); return true; }
+  if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'script') return pickVariant(currentGroup);
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
   // E picks the picture model, which sits in the Make tab under the Picture step's fold.
   if (key.toLowerCase() === 'e' && !event.shiftKey && GENERATED && BOARD.stage === 'board') {

@@ -1,5 +1,6 @@
-// Prontend Studio on a phone, below 700 px wide, with phone.css: the bar at the foot with Notes, Image,
-// Pick and Send; Notes and the Image panel as bottom sheets, closed by a drag down or a tap outside;
+// Prontend Studio on a phone, below 700 px wide, with phone.css: the step line under the top bar; the bar
+// at the foot with Notes, Image, the round's main action (Pick, Approve script, Approve shot or Final,
+// or none) and Send; Notes and the Image panel as bottom sheets, closed by a drag down or a tap outside;
 // the ⋯ menu with Final and Download; a swipe on the canvas to the next or previous variant; a note as a
 // sheet over the keyboard; and the copy sheet's Copy button. It runs after viewer.js and uses its
 // functions and state. Keys work as on a desktop.
@@ -19,14 +20,18 @@ function renderPhoneBar() {
   image.hidden = !WORDS.panel;
   image.querySelector('.label').textContent = WORDS.panel ?? '';
   image.setAttribute('aria-expanded', String(sheet === 'image'));
-  const group = groups[currentGroup];
-  const picked = Boolean(group) && notes.pick?.variant === group.name;
-  const pick = document.getElementById('bar-pick');
-  pick.disabled = groups.length < 2;
-  pick.setAttribute('aria-pressed', String(picked));
-  pick.querySelector('.label').textContent = picked ? 'Picked' : 'Pick';
-  pick.title = group ? (picked ? 'Picked ' : 'Pick ') + variantName(group.name) : '';
-  document.getElementById('bar-send-label').textContent = sendButton.querySelector('.label').textContent === 'Send pick' ? 'Send pick' : 'Send';
+  // The round's main action, or no slot at all when its state has none: the others widen.
+  const action = mainAction();
+  const slot = document.getElementById('bar-action');
+  slot.hidden = !action;
+  if (action) {
+    slot.dataset.kind = action.kind;
+    slot.disabled = action.disabled;
+    slot.setAttribute('aria-pressed', String(action.pressed));
+    slot.querySelector('.label').textContent = action.label;
+    slot.title = action.title;
+  }
+  document.getElementById('bar-send-label').textContent = sendName(outgoing(false)) ?? 'Send';
   document.getElementById('bar-count').textContent = unsentCount() || '';
   document.getElementById('bar-send').title = sendButton.title;
 }
@@ -133,7 +138,7 @@ document.getElementById('annotate-text').textContent = annotateHint();
 document.getElementById('annotate-done').addEventListener('click', function onAnnotateDone() { setAnnotating(false); });
 document.getElementById('bar-notes').addEventListener('click', function onBarNotes() { toggleSheet('notes'); });
 document.getElementById('bar-image').addEventListener('click', function onBarImage() { setImagePanel(!imagePanelShown(), true); });
-document.getElementById('bar-pick').addEventListener('click', function onBarPick() { pickVariant(currentGroup); });
+document.getElementById('bar-action').addEventListener('click', function onBarAction() { mainAction()?.run(); });
 document.getElementById('bar-send').addEventListener('click', function onBarSend() { sendNotes(false); });
 document.getElementById('sheet-scrim').addEventListener('click', function onScrim() { setSheet(null); });
 for (const handle of document.querySelectorAll('.sheet-handle, .image-panel .panel-head')) handle.addEventListener('pointerdown', startDrag);

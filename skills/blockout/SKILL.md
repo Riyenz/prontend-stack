@@ -25,7 +25,10 @@ annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s
 `g` copy its prompt, `i` generate, `b` blockout or result, `t` the result with its text layer, `]`
 fold or open the Image panel, `l` light or dark studio, `?` all keys. Final, above
 Send to agent, names the variant on screen, such as « Final: export B Counter »; see
-[Final message](#final-message). The size in the top bar opens the ratios the image
+[Final message](#final-message). A line at the top of the left panel, or under the top bar on a
+phone, names the step and what to do next, from « Step 1 of 4 · Concepts » to « Step 4 of 4 ·
+Final ». Its main action is the third button of the phone's bar: Pick while there are variants to
+pick between, nothing with one variant and no text layer yet, and Final once the text layer is set. The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
@@ -280,7 +283,9 @@ the logo file.
    Change only the text file, in place: never the scene, the Style paragraph or the prompt, and do
    not copy the round, as the result belongs to it. Log each note in `brief.md` as
    `- round-3 text: <the note, what changed>`, compose, build the round again, and repeat until the
-   user says final.
+   user says final. The studio's step line then reads « Step 3 of 4 · Text and logo », with Final
+   as its main action; a Final from here is the user's final, as [Final message](#final-message)
+   says.
 
 A carousel or an image in several sizes has one text file per screen, such as
 `A-split--1080x1920.text.json`, each set in that screen's own regions.
