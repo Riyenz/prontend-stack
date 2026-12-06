@@ -370,7 +370,9 @@ const modelImage = Buffer.from(await painter.evaluate(() => {
 await painter.close()
 const atlas = await startAtlasMock({ output: modelImage })
 assert.equal(sandbox.serve(['stop']).code, 0)
-const withKey = sandbox.serve(['start'], { ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: atlas.base, ATLASCLOUD_POLL_MS: '20' })
+// launchd passes the server no key from the environment: it reads the Keychain's.
+sandbox.saveKey(MOCK_KEY)
+const withKey = sandbox.serve(['start'], { ATLASCLOUD_API_BASE: atlas.base, ATLASCLOUD_POLL_MS: '20' })
 assert.equal(withKey.code, 0, withKey.err)
 const gen = await open(link)
 await tap(gen, '#bar-image')
@@ -390,7 +392,7 @@ if (shotsDir) {
   await gen.locator('#generate').screenshot({ path: join(shotsDir, 'phone-generate-rest-section.png') })
 }
 await tap(gen, '#atlas-more')
-assert.deepEqual(await gen.locator('#atlas-menu > :visible').allInnerTexts(), ['Key from ATLASCLOUD_API_KEY', 'Balance $22.83'], '⋯ on the phone: where the key is and the balance; it is changed on the Mac')
+assert.deepEqual(await gen.locator('#atlas-menu > :visible').allInnerTexts(), ['Balance $22.83'], '⋯ on the phone: the balance alone; the key is changed on the Mac')
 assert.equal(await onTop(gen, '#atlas-menu'), true)
 await tap(gen, '#atlas-more')
 assert.equal(await shown(gen, '#atlas-menu'), false, 'a second tap closes it')

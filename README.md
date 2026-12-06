@@ -161,10 +161,17 @@ Prontend Studio also opens on a phone over [Tailscale](https://tailscale.com), w
 public internet. Install Tailscale on the Mac and the phone, signed in to the same account, then:
 
 ```bash
-node <skills>/design-loop/scripts/serve.mjs start    # runs in the background until stop or a restart
-node <skills>/design-loop/scripts/serve.mjs status   # the phone link to each lab's latest round
-node <skills>/design-loop/scripts/serve.mjs stop
+node <skills>/design-loop/scripts/serve.mjs start    # runs now and at every login, until stop
+node <skills>/design-loop/scripts/serve.mjs status   # whether it runs, and the phone link to each lab's latest round
+node <skills>/design-loop/scripts/serve.mjs stop     # stops it, and it no longer starts at login
 ```
+
+`start` installs a LaunchAgent, `~/Library/LaunchAgents/dev.prontend.studio.plist`, so launchd runs
+the server: it outlives the agent session that started it, launchd starts it again if it stops, and
+at login it waits for Tailscale to come up. Run `start` from another checkout and the plist moves
+there. The server logs to `~/.cache/prontend/serve.log`, a stop included. The plist holds paths
+only, no token or key, so Generate from the phone uses the Atlas Cloud key in the Keychain, never
+one in `ATLASCLOUD_API_KEY`.
 
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
 kept in `~/.cache/prontend/token`, mode 600. On the phone the studio has the step line under the top
@@ -205,10 +212,12 @@ waiting `inbox.mjs`, after a reload and a new round, and the round list's tag. T
 Approve script and Next lines copied and through a waiting `inbox.mjs`; then the concepts, a frames
 round, a round with every shot locked, design-loop and blockout rounds, and a step with no main
 action, whose slot is left out. Then
-`serve.test.mjs`, the studio server with mock `tailscale`, `orca` and `security` CLIs: it refuses
-without Tailscale, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token with
-404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,
-sends notes to a waiting agent or to the mocked `orca`, and a served tab follows a new round. Last
+`serve.test.mjs`, the studio server with mock `tailscale`, `orca`, `security` and `launchctl` CLIs:
+it refuses without Tailscale, installs a LaunchAgent with KeepAlive and no token or key in it, moves
+it to another checkout, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token
+with 404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,
+sends notes to a waiting agent or to the mocked `orca`, a served tab follows a new round, at login
+it waits for Tailscale, and stop removes the LaunchAgent. Last
 `phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
 swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
 themes, Generate in the Image sheet with a mocked key, at rest and in each state, its results with

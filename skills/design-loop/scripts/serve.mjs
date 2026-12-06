@@ -1,10 +1,10 @@
-import { execFile, execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { timingSafeEqual } from 'node:crypto'
-import { accessSync, constants, createReadStream, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { createServer, request as httpRequest } from 'node:http'
-import { tmpdir } from 'node:os'
-import { basename, delimiter, extname, join, relative, resolve, sep } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
 import { cacheFile, labId, readConfig, readJson, readLabs, readToken, writeCacheFile } from './labs.mjs'
@@ -17,16 +17,27 @@ import { cacheFile, labId, readConfig, readJson, readLabs, readToken, writeCache
 // Orca, else back to the page to copy, and Generate runs here with the Keychain key. The key itself
 // is saved and removed only from the Mac.
 //
-//   node serve.mjs start                 start it in the background, once Tailscale is up
-//   node serve.mjs stop
-//   node serve.mjs status [lab folder]   whether it runs, and the phone link to each lab's latest round
+//   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
+//   node serve.mjs stop                  stop it, and at login too
+//   node serve.mjs status [lab folder]   whether launchd runs it, and the phone link to each lab's latest round
 //
-// start runs `serve.mjs run` as a detached process with a pid file: it outlives the agent's session,
-// and every start checks Tailscale again. A Mac restart stops it; start it again.
+// start installs a LaunchAgent, ~/Library/LaunchAgents/dev.prontend.studio.plist, that runs
+// `serve.mjs run` with KeepAlive: launchd starts it at login and again whenever it stops, so it
+// outlives the agent session that started it. Run from another checkout or another node, start
+// rewrites the plist. The plist holds paths and settings only, never the token or a key.
 const SELF = fileURLToPath(import.meta.url)
 const PID_FILE = 'serve.pid'
 const STATE_FILE = 'serve.json'
 const LOG_FILE = 'serve.log'
+const LABEL = 'dev.prontend.studio'
+// PRONTEND_LAUNCH_AGENTS and PRONTEND_LAUNCHCTL name a temp folder and a mock launchctl in tests.
+const PLIST = join(process.env.PRONTEND_LAUNCH_AGENTS || join(homedir(), 'Library/LaunchAgents'), `${LABEL}.plist`)
+const LAUNCHCTL = process.env.PRONTEND_LAUNCHCTL || '/bin/launchctl'
+const DOMAIN = `gui/${process.getuid()}`
+// The settings the server reads that the plist carries when set. None is a secret.
+const CARRIED = ['ORCA_CLI_COMMAND', 'PRONTEND_CACHE', 'PRONTEND_PORT', 'PRONTEND_ORCA_TO', 'PRONTEND_TAILSCALE']
+// How often a server waiting for Tailscale asks again; PRONTEND_TAILSCALE_RETRY_MS shortens it in tests.
+const RETRY_MS = Number(process.env.PRONTEND_TAILSCALE_RETRY_MS) || 10000
 const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign in, then run start again.'
 const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
@@ -34,7 +45,13 @@ const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
 const MEDIA_FOLDERS = ['generated', 'clips', 'voice']
 
-class Refusal extends Error {}
+// reason says what is wrong, the message also how to fix it.
+class Refusal extends Error {
+  constructor(reason, fix) {
+    super(`${reason}. ${fix}`)
+    this.reason = reason
+  }
+}
 
 function onPath(name) {
   for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
@@ -47,33 +64,43 @@ function onPath(name) {
   return null
 }
 
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+
+async function until(test, ms) {
+  const started = Date.now()
+  while (!(await test()) && Date.now() - started < ms) await sleep(100)
+}
+
 // Tailscale gives its devices addresses in 100.64.0.0/10.
 function isTailscaleIp(ip) {
   const parts = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip)?.slice(1).map(Number)
   return Boolean(parts) && parts.every(part => part <= 255) && parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127
 }
 
+// PRONTEND_TAILSCALE names the CLI in tests.
+const tailscaleCli = () => process.env.PRONTEND_TAILSCALE || onPath('tailscale') || (existsSync(TAILSCALE_APP) ? TAILSCALE_APP : null)
+
 // This Mac's Tailscale address, and its MagicDNS name when Tailscale has one. Throws a Refusal, one
 // line on how to fix it, when Tailscale is not installed or not up. It only reads: it never changes
-// Tailscale. PRONTEND_TAILSCALE names the CLI in tests.
+// Tailscale.
 function readTailscale() {
-  const cli = process.env.PRONTEND_TAILSCALE || onPath('tailscale') || (existsSync(TAILSCALE_APP) ? TAILSCALE_APP : null)
-  if (!cli) throw new Refusal(`Tailscale is not installed. ${FIX_INSTALL}`)
+  const cli = tailscaleCli()
+  if (!cli) throw new Refusal('Tailscale is not installed', FIX_INSTALL)
   const ask = args => execFileSync(cli, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })
   let ip
   try {
     ip = ask(['ip', '-4']).trim().split('\n')[0].trim()
   }
   catch (error) {
-    throw new Refusal(error.code === 'ENOENT' ? `Tailscale is not installed. ${FIX_INSTALL}` : `Tailscale is not up. ${FIX_UP}`)
+    throw error.code === 'ENOENT' ? new Refusal('Tailscale is not installed', FIX_INSTALL) : new Refusal('Tailscale is not up', FIX_UP)
   }
-  if (!isTailscaleIp(ip)) throw new Refusal(`Tailscale gave no 100.x address (${ip || 'nothing'}). ${FIX_UP}`)
+  if (!isTailscaleIp(ip)) throw new Refusal(`Tailscale gave no 100.x address (${ip || 'nothing'})`, FIX_UP)
   let status = null
   try {
     status = JSON.parse(ask(['status', '--json']))
   }
   catch {}
-  if (status?.BackendState && status.BackendState !== 'Running') throw new Refusal(`Tailscale is not up (${status.BackendState}). ${FIX_UP}`)
+  if (status?.BackendState && status.BackendState !== 'Running') throw new Refusal(`Tailscale is not up (${status.BackendState})`, FIX_UP)
   return { ip, name: String(status?.Self?.DNSName ?? '').replace(/\.$/, '').toLowerCase() || null }
 }
 
@@ -123,9 +150,87 @@ function phoneBase(state, token) {
   return `http://${state.name || state.ip}:${state.port}/${token}`
 }
 
+// ---- launchd
+
+// launchctl with args, never throwing: { ok, out }.
+function launchctl(...args) {
+  const result = spawnSync(LAUNCHCTL, args, { encoding: 'utf8', timeout: 15000 })
+  return { ok: result.status === 0, out: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() }
+}
+
+// The job launchd has loaded, { pid } with pid null while it does not run, or null when none is.
+function launchdJob() {
+  const { ok, out } = launchctl('print', `${DOMAIN}/${LABEL}`)
+  if (!ok) return null
+  const pid = /^\tpid = (\d+)$/m.exec(out)?.[1]
+  return { pid: pid ? Number(pid) : null }
+}
+
+// Boots the job out, and waits for its server to stop.
+async function unload(job) {
+  if (!launchctl('bootout', `${DOMAIN}/${LABEL}`).ok) launchctl('unload', '-w', PLIST)
+  if (job.pid) await until(() => !isAlive(job.pid), 5000)
+}
+
+const xml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+// The LaunchAgent for this node and this serve.mjs. Its PATH has the folders of the CLIs the server runs
+// as found now (tailscale, orca, ffmpeg for clips and voice, node), then the system's.
+function plistText() {
+  const tools = [tailscaleCli(), orcaCli(), onPath('ffmpeg'), process.execPath].filter(Boolean)
+  const env = { PATH: [...new Set([...tools.map(tool => dirname(tool)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(delimiter) }
+  for (const name of CARRIED) {
+    if (process.env[name]) env[name] = process.env[name]
+  }
+  const log = xml(cacheFile(LOG_FILE))
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>${LABEL}</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>${xml(process.execPath)}</string>
+		<string>${xml(SELF)}</string>
+		<string>run</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+${Object.entries(env).map(([name, value]) => `\t\t<key>${name}</key>\n\t\t<string>${xml(value)}</string>`).join('\n')}
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>${log}</string>
+	<key>StandardErrorPath</key>
+	<string>${log}</string>
+</dict>
+</plist>
+`
+}
+
+function readText(file) {
+  try { return readFileSync(file, 'utf8') }
+  catch { return null }
+}
+
+const lastLogLines = count => (readText(cacheFile(LOG_FILE)) ?? '').trim().split('\n').slice(-count).join('\n')
+
+async function stopProcess(pid) {
+  process.kill(pid, 'SIGTERM')
+  await until(() => !isAlive(pid), 5000)
+}
+
+// ---- The commands
+
 async function start() {
+  const plist = plistText()
+  const job = launchdJob()
   const live = await liveServer()
-  if (live) return status()
+  if (job && live?.pid === job.pid && readText(PLIST) === plist) return status()
   try {
     readTailscale()
   }
@@ -135,46 +240,53 @@ async function start() {
     process.exit(1)
   }
   readToken({ create: true })
-  const log = openSync(cacheFile(LOG_FILE), 'a', 0o600)
-  const child = spawn(process.execPath, [SELF, 'run'], { detached: true, stdio: ['ignore', log, log], env: process.env })
-  child.unref()
-  const exited = new Promise(done => child.once('exit', done))
-  const started = Date.now()
-  while (Date.now() - started < 8000) {
-    const state = readJson(STATE_FILE, null)
-    if (state?.pid === child.pid) return status()
-    if (await Promise.race([exited.then(() => true), new Promise(done => setTimeout(done, 100, false))])) break
+  // What runs now gives way: a job of another checkout or another node, or a server started before
+  // launchd ran it.
+  if (job) await unload(job)
+  if (live && isAlive(live.pid)) await stopProcess(live.pid)
+  closeSync(openSync(cacheFile(LOG_FILE), 'a', 0o600))
+  mkdirSync(dirname(PLIST), { recursive: true })
+  writeFileSync(PLIST, plist)
+  const loaded = launchctl('bootstrap', DOMAIN, PLIST)
+  if (loaded.ok || launchctl('load', '-w', PLIST).ok) {
+    let up = null
+    await until(async () => {
+      up = await liveServer()
+      return up
+    }, 10000)
+    if (up) return status()
   }
-  const tail = readFileSync(cacheFile(LOG_FILE), 'utf8').trim().split('\n').slice(-3).join('\n')
+  // Nothing is left behind, so launchd does not start a failing server again and again.
+  const tail = loaded.ok ? lastLogLines(3) : `launchctl bootstrap: ${loaded.out}`
+  const failed = launchdJob()
+  if (failed) await unload(failed)
+  rmSync(PLIST, { force: true })
   console.error(`The studio server did not start.\n${tail}`)
   process.exit(1)
 }
 
 async function stop() {
-  const state = running()
-  if (!state) {
-    console.log('The studio server is not running.')
-    return removeState()
-  }
-  if (await healthy(state, readToken())) {
-    process.kill(state.pid, 'SIGTERM')
-    const started = Date.now()
-    while (isAlive(state.pid) && Date.now() - started < 5000) await new Promise(done => setTimeout(done, 100))
-  }
+  const job = launchdJob()
+  const live = await liveServer()
+  const installed = existsSync(PLIST)
+  if (job) await unload(job)
+  rmSync(PLIST, { force: true })
+  if (live && isAlive(live.pid)) await stopProcess(live.pid)
   removeState()
-  console.log('Stopped the studio server.')
+  console.log(job || live || installed ? 'Stopped the studio server.' : 'The studio server is not running.')
 }
 
 function removeState() {
   for (const name of [PID_FILE, STATE_FILE]) rmSync(cacheFile(name), { force: true })
 }
 
-// Prints where the server listens and the phone link to the latest round of each lab, or of the lab in
-// folder alone, newest build first. Exits 1 when it is not running.
+// Prints whether launchd runs the server, where it listens and the phone link to the latest round of
+// each lab, or of the lab in folder alone, newest build first. Exits 1 when it does not serve.
 async function status(folder) {
   const state = await liveServer()
+  const job = launchdJob()
   if (!state) {
-    console.log(`The studio server is not running. Start it with: node ${SELF} start`)
+    console.log(`The studio server is not running. ${job ? `launchd runs it, but it does not serve yet: ${lastLogLines(1)}` : `Start it with: node ${SELF} start`}`)
     process.exit(1)
   }
   let fresh = state
@@ -187,15 +299,42 @@ async function status(folder) {
     console.log(`No round of ${folder} is served yet: build one with round.mjs first.`)
     process.exit(1)
   }
-  if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
+  const keeper = job?.pid === state.pid ? ' launchd keeps it running, and starts it at login, until stop.' : ` launchd does not run it, so it stops when the session that started it ends: run node ${SELF} start.`
+  if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${keeper}${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
   for (const lab of labs) console.log(`${folder ? '' : `  ${lab.folder} in ${lab.repo}\n    `}${phoneBase(fresh, token)}/${lab.id}/${encodeURIComponent(lab.latest)}`)
 }
 
 // ---- The server
 
+// Tailscale, once it is up. Right after login launchd starts the server before Tailscale is up: it waits
+// and says so once, as an exit would only have launchd start it again and again.
+async function waitForTailscale() {
+  let said = false
+  for (;;) {
+    try {
+      return readTailscale()
+    }
+    catch (error) {
+      if (!(error instanceof Refusal)) throw error
+      if (!said) console.log(`${new Date().toISOString()} waiting for Tailscale, trying again every ${RETRY_MS / 1000} s: ${error.reason}`)
+      said = true
+    }
+    await sleep(RETRY_MS)
+  }
+}
+
 async function serveForever() {
+  const servers = []
+  // A stop says so in the log, so a server that went away shows how.
+  const quit = (signal) => {
+    console.log(`${new Date().toISOString()} stopped on ${signal}`)
+    for (const server of servers) server.close()
+    if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
+    process.exit(0)
+  }
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit)
   const token = readToken({ create: true })
-  const tailscale = readTailscale()
+  const tailscale = await waitForTailscale()
   const { port, orcaTo } = readConfig()
   const state = { pid: process.pid, port, ...tailscale, started: new Date().toISOString() }
   // The Host a request may name: an attacker's DNS name pointed at this Mac never matches. Read again from
@@ -218,7 +357,6 @@ async function serveForever() {
     if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
     response.end()
   })
-  const servers = []
   for (const host of [state.ip, '127.0.0.1']) {
     const server = createServer(handler)
     await new Promise((done, fail) => {
@@ -230,13 +368,6 @@ async function serveForever() {
   writeCacheFile(PID_FILE, `${process.pid}\n`)
   writeCacheFile(STATE_FILE, `${JSON.stringify(state)}\n`)
   console.log(`${state.started} serving on ${state.ip}:${port} and 127.0.0.1:${port}`)
-  const quit = () => {
-    for (const server of servers) server.close()
-    if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
-    process.exit(0)
-  }
-  process.on('SIGTERM', quit)
-  process.on('SIGINT', quit)
 }
 
 function hostsOf({ ip, name, port }) {
@@ -446,7 +577,7 @@ else if (command === 'run') {
     await serveForever()
   }
   catch (error) {
-    console.error(error instanceof Refusal ? error.message : `Could not start: ${error.message}`)
+    console.error(`${new Date().toISOString()} could not start: ${error.message}`)
     process.exit(1)
   }
 }
