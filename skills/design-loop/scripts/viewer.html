@@ -76,7 +76,7 @@ applyTheme();
     <button type="button" class="tool zoom" id="zoom-button" aria-pressed="false" title="Fit or actual size, key Z"><span id="zoom-label">Fit</span><kbd>Z</kbd></button>
     <div class="segmented result-switch canvas-only" id="result-switch" role="group" aria-label="The blockout, a generated result, or the result with its text" hidden>
       <button type="button" id="show-blockout" aria-pressed="true" title="The blockout, key B">Blockout</button>
-      <button type="button" id="show-result" aria-pressed="false" title="The generated result picked under Prompt, in the same place, key B">Result<kbd>B</kbd></button>
+      <button type="button" id="show-result" aria-pressed="false" title="The generated result picked in Results, in the same place, key B">Result<kbd>B</kbd></button>
       <button type="button" id="show-text" aria-pressed="false" title="The result with the headline, captions and logo your agent set over it, key T" hidden>With text<kbd>T</kbd></button>
     </div>
   </div>
@@ -250,6 +250,10 @@ applyTheme();
           <p class="generate-status" id="generate-status" role="status" hidden><span id="generate-text"></span><button type="button" class="text-button" id="generate-status-cancel">Cancel</button></p>
         </section>
         <section class="panel-section results-panel" id="results-panel">
+          <div class="text-result" id="text-result" hidden>
+            <h2 class="section-title" id="text-result-head">With text</h2>
+            <div class="results" id="text-result-card"></div>
+          </div>
           <h2 class="section-title results-head" id="results-head"><span>Results</span><span class="results-count"><span aria-hidden="true">·</span> <span id="results-count"></span></span></h2>
           <div class="results" id="results"></div>
           <button type="button" class="text-button" id="result-download" title="Save the result on screen, the PNG as it came back. Key S" hidden>Download</button>

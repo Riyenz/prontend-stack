@@ -11,7 +11,8 @@ import { basename, dirname, join } from 'node:path'
 // }
 //
 // A note is { pin, variant, screen, device, note, status, change, reason, box }: pin is the pin's
-// number, "general" for the general note, "go back" for a Go back, or null for a note from chat.
+// number, from 1, "pick" for the pick, "general" for the general note, "go back" for a Go back, or
+// null for a note from chat.
 // variant is null for a note on every variant. status is one of STATUSES. box is the pin's Box line
 // as [across, down, wide, high] in percent, or null. An area is { x, y, w, h } in percent of the
 // frame, with why "new" or "size" when the whole screen is new or changed size.
@@ -38,9 +39,21 @@ function readOwn(roundDir) {
 const text = value => typeof value === 'string' ? value.trim() : ''
 const isBox = box => box && ['x', 'y', 'w', 'h'].every(side => Number.isFinite(box[side]))
 
+// The studio numbers pins from 1, so 0 is no pin: an agent writes it for a line of the message that
+// has none, the Pick line or else the general note.
+const NAMED_PINS = ['pick', 'general', 'go back']
+function pinOf(entry, say) {
+  const pin = entry?.pin
+  if ((Number.isInteger(pin) && pin > 0) || NAMED_PINS.includes(pin)) return pin
+  if (!Number.isInteger(pin)) return null
+  const named = /^pick:/i.test(text(entry?.note)) ? 'pick' : 'general'
+  say(`pin is ${JSON.stringify(pin)}, read as "${named}"; pins start at 1. Write "pick" for the pick, "general" for the general note, or null for a note from chat`)
+  return named
+}
+
 function readNote(entry, index, problems) {
   const say = line => problems.push(`${FILE}: note ${index + 1}: ${line}`)
-  const pin = Number.isInteger(entry?.pin) || entry?.pin === 'general' || entry?.pin === 'go back' ? entry.pin : null
+  const pin = pinOf(entry, say)
   const status = text(entry?.status).toLowerCase()
   if (!STATUSES.includes(status)) say(`status is "${entry?.status ?? ''}"; write ${STATUSES.map(name => `"${name}"`).join(', ')}`)
   if (!text(entry?.note)) say('no note text')

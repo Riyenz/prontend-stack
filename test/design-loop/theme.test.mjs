@@ -2,9 +2,9 @@
 // repo, then checks: the studio follows the system both ways, live, from the first paint; the toggle
 // (key L or its button) wins over the system, is kept for the next round file, and still toggles when
 // the page may not use storage; a switch keeps notes, pins, the variant, the zoom and an open menu;
-// the design in the frame keeps every pixel; text contrast in both modes, with each text and tag
-// colour on every surface it sits on; and no colour is written outside viewer.css's light and dark
-// sets. studio.test.mjs runs it last.
+// the design in the frame keeps its pixels, to 2 levels on a rounded edge; text contrast in both
+// modes, with each text and tag colour on every surface it sits on; and no colour is written outside
+// viewer.css's light and dark sets. studio.test.mjs runs it last.
 // Run: node test/design-loop/theme.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -80,6 +80,34 @@ async function framePixels(page) {
   const box = await page.locator('#screen').boundingBox()
   const inset = 12
   return page.screenshot({ clip: { x: box.x + inset, y: box.y + inset, width: Math.min(box.width, 1600 - box.x) - 2 * inset, height: Math.min(box.height, 1000 - box.y) - 2 * inset } })
+}
+
+// How far two screenshots of the frame differ, decoded in a blank page of their own: the most any
+// channel of a pixel moved, in levels of 255, how many pixels moved more than TOLERANCE, and how many
+// moved at all. Under load Chromium can draw an anti-aliased rounded corner up to 2 levels apart from
+// one paint to the next: 94 pixels on the UI variant's card, field and buttons, in about two runs of
+// three when 8 run at once. So a pixel may move that much, and at most 1 in 1,000 may move at all;
+// a design that took the studio's theme would move far more pixels, by far more.
+const TOLERANCE = 2
+const decoder = await browser.newPage()
+async function pixelDiff(before, after) {
+  return decoder.evaluate(async ([tolerance, ...pngs]) => {
+    const [one, two] = await Promise.all(pngs.map(async (png) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      context.drawImage(bitmap, 0, 0)
+      return context.getImageData(0, 0, bitmap.width, bitmap.height)
+    }))
+    if (one.width !== two.width || one.height !== two.height) return { size: [one.width, one.height, two.width, two.height] }
+    let [most, over, moved] = [0, 0, 0]
+    for (let at = 0; at < one.data.length; at += 4) {
+      const step = Math.max(...[0, 1, 2, 3].map(channel => Math.abs(one.data[at + channel] - two.data[at + channel])))
+      most = Math.max(most, step)
+      if (step > tolerance) over++
+      if (step) moved++
+    }
+    return { pixels: one.width * one.height, most, over, moved }
+  }, [TOLERANCE, before.toString('base64'), after.toString('base64')])
 }
 
 async function shot(page, name) {
@@ -164,7 +192,8 @@ for (const [kind, url] of [['UI variant', designRound('round-1.html')], ['blocko
   await view.keyboard.press('l')
   assert.equal(await themeOf(view), LIGHT)
   const light = [await framePixels(view), await frameScheme()]
-  assert.ok(dark[0].length > 10000 && dark[0].equals(light[0]), `the ${kind} has the same pixels in light and dark`)
+  const diff = await pixelDiff(dark[0], light[0])
+  assert.ok(diff.pixels > 10000 && diff.over === 0 && diff.moved <= diff.pixels / 1000, `the ${kind} has the same pixels in light and dark, but for an edge a level or two apart: ${JSON.stringify(diff)}`)
   assert.equal(dark[1], light[1], `the ${kind} sees the same system mode in light and dark`)
   if (kind === 'blockout') {
     await shot(view, 'blockout-light.png')
@@ -176,7 +205,7 @@ for (const [kind, url] of [['UI variant', designRound('round-1.html')], ['blocko
   }
   await view.context().close()
 }
-console.log('ok  the design in the frame has the same pixels in light and dark, for a UI variant and a blockout')
+console.log(`ok  the design in the frame has the same pixels in light and dark, for a UI variant and a blockout, but for an edge up to ${TOLERANCE} levels apart on at most 1 pixel in 1,000`)
 
 // Contrast, in both modes: text 4.5:1 against what is behind it, icons and Final's outline 3:1.
 const contrast = await openStudio(blockoutRound)

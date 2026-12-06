@@ -4,8 +4,9 @@
 // Changes section lists the agent's word for the variant on screen and follows a variant switch; Show
 // changes (key H) outlines the right boxes over the design; a click on an entry outlines its area
 // alone, on its own screen and device; the section folds and stays folded; a round with no
-// changes.json, or one that came along with a copy, shows nothing; light and dark. studio.test.mjs
-// runs it.
+// changes.json, or one that came along with a copy, shows nothing; only a pin has a number, and a
+// note with no pin, even one an agent wrote as pin 0, has a grey mark instead; light and dark.
+// studio.test.mjs runs it.
 // Run: node test/design-loop/changes.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -52,8 +53,9 @@ const settle = page => page.evaluate(() => new Promise((done) => {
   screenWindow.postMessage('test:settle', '*')
 }))
 const view = page => page.evaluate(() => `${document.body.dataset.variant} ${document.body.dataset.device}`)
-// Each entry as it reads: its pin, its note, then its status line.
-const entries = page => page.locator('#changes-list .change-row').evaluateAll(rows => rows.map(row => [row.querySelector('.change-pin')?.textContent ?? '', row.querySelector('.change-note').textContent, row.querySelector('.change-result').textContent]))
+// Each entry as it reads: its pin's number, or for a note with no pin the kind of its mark, its note,
+// then its status line.
+const entries = page => page.locator('#changes-list .change-row').evaluateAll(rows => rows.map(row => [row.querySelector('.change-pin')?.textContent ?? row.querySelector('.change-mark').dataset.kind, row.querySelector('.change-note').textContent, row.querySelector('.change-result').textContent]))
 // The outlines on screen, in percent of the frame, as the areas in changes.json give them.
 const outlines = page => page.evaluate(() => {
   const frame = document.getElementById('device').getBoundingClientRect()
@@ -138,7 +140,7 @@ assert.deepEqual(await entries(page), [
   ['1', 'Give the buttons room', 'Applied · The buttons sit 120 px lower'],
   ['2', longNote, 'Partly · The buttons moved with pin 1. The total is the lab\'s own component; its size is a theme token'],
   ['4', 'Say it is paid', 'Applied · The heading reads paid in full'],
-  ['', 'General note: Use the short date everywhere', 'Applied · Dates read 15 Dec'],
+  ['note', 'General note: Use the short date everywhere', 'Applied · Dates read 15 Dec'],
 ])
 const status = await page.locator('.change-status').first().evaluate(element => ({ fill: getComputedStyle(element).backgroundColor, mark: Boolean(element.querySelector('svg')) }))
 assert.deepEqual(status, { fill: 'rgba(0, 0, 0, 0)', mark: true }, 'a status is text with a small mark, no fill')
@@ -148,7 +150,7 @@ const longText = await longRow.evaluate(row => [...row.querySelectorAll('.change
 assert.ok(longText.every(text => !text.cut && text.lines >= 2), `a long note and its result wrap in full, with no ellipsis: ${JSON.stringify(longText)}`)
 assert.ok((await longRow.getAttribute('title')).includes(longNote) && (await longRow.getAttribute('title')).includes('Why: The total is the lab'), 'and the hover title has all of it')
 await page.keyboard.press('2')
-assert.deepEqual(await entries(page), [['3', 'Add a filter by month', 'Not applied · The invoices API has no date filter'], ['', 'General note: Use the short date everywhere', 'Applied · Dates read 15 Dec']], 'the entries follow a variant switch')
+assert.deepEqual(await entries(page), [['3', 'Add a filter by month', 'Not applied · The invoices API has no date filter'], ['note', 'General note: Use the short date everywhere', 'Applied · Dates read 15 Dec']], 'the entries follow a variant switch')
 await page.keyboard.press('3')
 assert.deepEqual([await page.locator('#changes-hint').textContent(), await page.locator('#changes-hint').isVisible()], ['New in this round.', true])
 await page.keyboard.press('1')
@@ -229,7 +231,7 @@ for (const theme of ['light', 'dark']) {
       return [255, 255, 255]
     }
     const luminance = color => color.slice(0, 3).map(value => value / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, index) => sum + c * [0.2126, 0.7152, 0.0722][index], 0)
-    return Object.fromEntries(['.change-pin', '.change-note', '.change-result', '.change-status', '#changes-title'].map((selector) => {
+    return Object.fromEntries(['.change-pin', '.change-mark', '.change-note', '.change-result', '.change-status', '#changes-title'].map((selector) => {
       const element = document.querySelector(selector)
       const [high, low] = [luminance(rgb(getComputedStyle(element).color)), luminance(behind(element))].sort((a, b) => b - a)
       return [selector, Math.round((high + 0.05) / (low + 0.05) * 100) / 100]
@@ -265,8 +267,15 @@ writeFileSync(join(hero, 'round-2/A-hero--9x16.svg'), tall.replace('<rect x="80"
 writeFileSync(join(hero, 'round-2/changes.json'), JSON.stringify({ round: 'round-2', from: 'round-1', notes: [
   { pin: 1, variant: 'A-hero', screen: 'Default', note: 'Change A-hero to 9:16, 900 × 1600', status: 'applied', change: 'A-hero is 900 x 1600' },
   { pin: 2, variant: 'A-hero', screen: '9x16', note: 'Put the button on the right', status: 'applied', change: 'The button sits on the right', box: [8.9, 85, 33.3, 5.5] },
+  // A pick and a general note as an agent wrote them, with pin 0, then a note from chat and a Go back.
+  { pin: 0, variant: 'A-hero', screen: 'Default', note: 'Pick: A Hero', status: 'applied', change: 'Round 2 holds A Hero only' },
+  { pin: 0, variant: 'A-hero', screen: 'Default', note: 'Make it a real cafe, not just walls', status: 'applied', change: 'Shelves and a menu board behind the counter' },
+  { pin: null, variant: 'A-hero', screen: 'Default', note: 'Warmer light', status: 'applied', change: 'The light is warmer' },
+  { pin: 'go back', note: 'Build from round 1', status: 'applied', change: 'Round 2 is built from round 1' },
 ] }))
-run('blockout/scripts/round.mjs', '.blockout/hero/round-2')
+const heroBuilt = run('blockout/scripts/round.mjs', '.blockout/hero/round-2')
+assert.match(heroBuilt, /changes\.json: note 3: pin is 0, read as "pick"; pins start at 1\. Write "pick" for the pick, "general" for the general note, or null for a note from chat/)
+assert.match(heroBuilt, /changes\.json: note 4: pin is 0, read as "general"/)
 const heroOut = run('blockout/scripts/verify.mjs', '.blockout/hero/round-2')
 assert.match(heroOut, /^changes since round-1: A-hero--9x16 \(2 areas\), A-hero \(size\)$/m)
 const heroAreas = readChanges('.blockout/hero/round-2/changes.json').areas
@@ -280,10 +289,32 @@ assert.ok(near(await outlines(image), [[0, 0, 100, 100]]), 'the whole image outl
 await image.locator('#changes-list .change-row').nth(1).click()
 assert.equal(await view(image), 'A-hero--9x16 image', 'pin 2 opens its size')
 assert.ok(near(await outlines(image), asList(heroAreas['A-hero--9x16'].image)), `pin 2 outlines where the button was and is: ${JSON.stringify(await outlines(image))}`)
+// Only a pin has a number. A note with no pin has a small grey mark in the pin's place, with no ring:
+// a check for the pick, a speech bubble for the general note or a note from chat, and an arrow for a
+// Go back. The tooltip and what a screen reader hears name no pin either.
+const unpinned = await image.locator('#changes-list .change-row').evaluateAll(rows => rows.map((row) => {
+  const mark = row.querySelector('.change-mark')
+  return [row.querySelector('.change-pin')?.textContent ?? mark.dataset.kind, row.querySelector('.change-note').textContent, row.title.split('\n')[1], mark ? [getComputedStyle(mark).borderTopStyle, getComputedStyle(mark).backgroundColor, mark.textContent, mark.querySelector('svg').getAttribute('aria-hidden')] : null]
+}))
+const plain = ['none', 'rgba(0, 0, 0, 0)', '', 'true']
+assert.deepEqual(unpinned, [
+  ['1', 'Change A-hero to 9:16, 900 × 1600', 'Pin 1: Change A-hero to 9:16, 900 × 1600', null],
+  ['2', 'Put the button on the right', 'Pin 2: Put the button on the right', null],
+  ['pick', 'Pick: A Hero', 'Pick: A Hero', plain],
+  ['note', 'General note: Make it a real cafe, not just walls', 'General note: Make it a real cafe, not just walls', plain],
+  ['note', 'From chat: Warmer light', 'From chat: Warmer light', plain],
+  ['go back', 'Go back: Build from round 1', 'Go back: Build from round 1', plain],
+], 'a number for a pin only, and a mark for each note with no pin')
+const markColour = await image.locator('.change-mark').first().evaluate(mark => [getComputedStyle(mark).color, getComputedStyle(document.querySelector('.change-result')).color])
+const heard = await image.locator('#changes-list').ariaSnapshot()
+assert.ok(!/"0 /.test(heard) && /button "Pick: A Hero Applied/.test(heard) && /button "1 Change A-hero/.test(heard), `a screen reader hears no 0, and a pin's number:\n${heard}`)
+await image.locator('#changes-list .change-row').nth(2).scrollIntoViewIfNeeded()
+await shot(image, 'changes-unpinned-light.png')
 await image.keyboard.press('l')
 await shot(image, 'changes-blockout-dark.png')
 await image.context().close()
 console.log(`ok  blockout: ${heroOut.split('\n').find(line => line.startsWith('changes'))}, and none in the unchanged 3D scene; the outlines fit the fixed canvas`)
+console.log(`ok  only a pin has a number; round.mjs reads pin 0 as the pick or the general note, and warns; the pick has a check, a general note or one from chat a speech bubble, a Go back an arrow, grey (${markColour[0]}), with no ring`)
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

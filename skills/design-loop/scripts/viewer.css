@@ -393,6 +393,10 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .atlas-links, .atlas-env { grid-column: 2; display: flex; gap: 14px; }
 .atlas-links .text-button { padding: 0; }
 .atlas-env { color: var(--text-3); }
+/* With text sits apart, above Results: it is a generated result with the agent's text layer over it,
+   not another image from the model, so Results does not count it. */
+.text-result { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+.text-result[hidden] { display: none; }
 /* Results · 3: the count in the title's own line, quiet. */
 .results-head { justify-content: flex-start; align-items: baseline; gap: 6px; }
 .results-count { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -411,7 +415,7 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .result-model { overflow: hidden; font-size: 12px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .result-when { overflow: hidden; color: var(--text-2); font-size: 11px; font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 /* With text's line names its layers, which can run longer than a result's. */
-.text-card .result-when { white-space: normal; }
+.text-card .result-model { white-space: normal; }
 .result-save { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--chrome); color: var(--text); box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 25%, transparent); cursor: pointer; opacity: 0; transition: opacity 120ms ease-out; }
 .result-save .icon { width: 14px; height: 14px; }
 .result-save:hover { background: var(--chrome-3); }
@@ -489,9 +493,9 @@ body[data-annotate="true"]:not([data-screen-access="true"]) .pins { pointer-even
 .change-row[aria-pressed="true"] { border-color: var(--text-3); background: var(--chrome-3); }
 .change-pin { border: 1px solid var(--line); background: transparent; color: var(--text-2); }
 .change-body { grid-column: 2; min-width: 0; }
-/* An entry with no pin number starts at the card's edge. */
-.change-row[data-pinned="false"] { grid-template-columns: minmax(0, 1fr); }
-.change-row[data-pinned="false"] .change-body { grid-column: 1; }
+/* A note with no pin has a small grey mark in the pin's place, no ring and no number. */
+.change-mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--text-3); }
+.change-mark .icon { width: 14px; height: 14px; }
 .change-note, .change-result { display: block; overflow-wrap: anywhere; }
 .change-note { font-weight: 600; line-height: 1.45; }
 .change-result { margin-top: 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }

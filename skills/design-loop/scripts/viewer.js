@@ -11,7 +11,8 @@ const CANVAS = __CANVAS__;
 const PROMPTS = __PROMPTS__;
 // null when the round has no changes.json: round 1, the concepts and rounds built before it. Else
 // { from, notes, areas }: from the round this one was built from; notes the agent's word on each of
-// its notes, { pin, variant, screen, device, note, status, change, reason, box }; areas what
+// its notes, { pin, variant, screen, device, note, status, change, reason, box }, with pin a number
+// from 1, "pick", "general", "go back" or null for a note from chat; areas what
 // verify.mjs found changed, by label and device, each { x, y, w, h } in percent of the frame.
 const CHANGES = __CHANGES__;
 const STATUS_NAMES = { applied: 'Applied', partly: 'Partly', 'not applied': 'Not applied' };
@@ -19,6 +20,13 @@ const STATUS_MARKS = {
   applied: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
   partly: '<circle cx="8" cy="8" r="5.25"/><path class="mark-fill" d="M8 2.75a5.25 5.25 0 0 1 0 10.5z"/>',
   'not applied': '<circle cx="8" cy="8" r="5.25"/><path d="M5.5 8h5"/>',
+};
+// A note with no pin leads with a small grey mark in the pin's place: a check for the pick, a back
+// arrow for a Go back, and a speech bubble for the general note or a note from chat.
+const CHANGE_MARKS = {
+  pick: STATUS_MARKS.applied,
+  'go back': '<path d="M6.75 3.75 2.5 8l4.25 4.25M3 8h10.5"/>',
+  note: '<path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/>',
 };
 const CHANGES_FOLDED_KEY = 'prontend-studio:changes-folded';
 // The Image panel on the right, in a round with a prompt: shown or hidden (key ]), kept for every
@@ -1203,9 +1211,11 @@ function renderResults() {
   document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas) && !textOnCanvas));
   document.getElementById('show-text').hidden = !text;
   document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
-  // With text leads the row, so a phone, which has no switch, reaches it from the Image sheet.
-  const textCard = text ? [makeTextCard(text)] : [];
-  document.getElementById('results').replaceChildren(...textCard, ...shown.map(function makeResultCard(result) {
+  // With text sits apart above Results, which counts only what the model made, so a phone, which has
+  // no switch, reaches it from the Image sheet.
+  document.getElementById('text-result').hidden = !text;
+  document.getElementById('text-result-card').replaceChildren(...text ? [makeTextCard(text)] : []);
+  document.getElementById('results').replaceChildren(...shown.map(function makeResultCard(result) {
     const card = document.createElement('div');
     card.className = 'result-card';
     card.dataset.selected = String(resultOnCanvas === result && !textOnCanvas);
@@ -1248,7 +1258,8 @@ function renderResults() {
   document.dispatchEvent(new CustomEvent('studio:results'));
 }
 
-// With text's card: the composed image, its layers and the result under it, and its download.
+// With text's card, under its own title: the composed image, its layers, the result under it, and
+// its download.
 function makeTextCard(text) {
   const card = document.createElement('div');
   card.className = 'result-card text-card';
@@ -1264,13 +1275,13 @@ function makeTextCard(text) {
   if (size) [image.width, image.height] = size;
   image.src = text.src;
   image.alt = '';
-  const name = document.createElement('span');
-  name.className = 'result-model';
-  name.textContent = 'With text';
-  const detail = document.createElement('span');
-  detail.className = 'result-when';
-  detail.textContent = textSummary(text);
-  button.append(image, name, detail);
+  const layers = document.createElement('span');
+  layers.className = 'result-model';
+  layers.textContent = text.layers.map(function idOf(layer) { return layer.id; }).join(', ').replace(/^./, function upper(first) { return first.toUpperCase(); });
+  const under = document.createElement('span');
+  under.className = 'result-when';
+  under.textContent = text.result ? 'Over ' + resultName(text.result) : '';
+  button.append(image, layers, under);
   button.addEventListener('click', function onTextThumb() { setTextOnCanvas(!textOnCanvas); });
   const save = document.createElement('button');
   save.type = 'button';
@@ -2223,27 +2234,39 @@ function placeOf(entry) {
   return [entry.variant, entry.screen === 'Default' ? '' : entry.screen, CANVAS ? '' : DEVICE_NAMES[entry.device] ?? ''].filter(Boolean).join(' · ');
 }
 
+// What a change entry is about: a pin, the pick, a Go back, or a note with no pin.
+function changeKind(entry) {
+  if (Number.isInteger(entry.pin)) return 'pin';
+  return entry.pin === 'pick' || entry.pin === 'go back' ? entry.pin : 'note';
+}
+
 function makeChangeRow(entry) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'change-row';
   row.setAttribute('aria-pressed', String(entry === focusedChange));
-  const numbered = Number.isInteger(entry.pin);
-  row.dataset.pinned = String(numbered);
-  const lead = entry.pin === 'general' ? 'General note' : entry.pin === 'go back' ? 'Go back' : numbered ? '' : 'From chat';
+  const kind = changeKind(entry);
+  row.dataset.kind = kind;
+  const lead = { general: 'General note', 'go back': 'Go back', pick: /^pick:/i.test(entry.note) ? '' : 'Pick' }[entry.pin] ?? (entry.pin === null ? 'From chat' : '');
+  const shown = (lead ? lead + ': ' : '') + entry.note;
   const result = { applied: entry.change, partly: [entry.change, entry.reason].filter(Boolean).join('. '), 'not applied': entry.reason || entry.change }[entry.status];
-  row.title = [placeOf(entry), (lead || 'Pin ' + entry.pin) + ': ' + entry.note, STATUS_NAMES[entry.status] + (entry.change ? ': ' + entry.change : ''), entry.reason ? 'Why: ' + entry.reason : ''].filter(Boolean).join('\n');
-  if (numbered) {
-    const badge = document.createElement('span');
+  row.title = [placeOf(entry), kind === 'pin' ? 'Pin ' + entry.pin + ': ' + entry.note : shown, STATUS_NAMES[entry.status] + (entry.change ? ': ' + entry.change : ''), entry.reason ? 'Why: ' + entry.reason : ''].filter(Boolean).join('\n');
+  const badge = document.createElement('span');
+  if (kind === 'pin') {
     badge.className = 'badge change-pin';
     badge.textContent = String(entry.pin);
-    row.append(badge);
   }
+  else {
+    badge.className = 'change-mark';
+    badge.dataset.kind = kind;
+    badge.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">' + CHANGE_MARKS[kind] + '</svg>';
+  }
+  row.append(badge);
   const body = document.createElement('span');
   body.className = 'change-body';
   const note = document.createElement('span');
   note.className = 'change-note';
-  note.textContent = (lead ? lead + ': ' : '') + entry.note;
+  note.textContent = shown;
   const line = document.createElement('span');
   line.className = 'change-result';
   const status = document.createElement('span');
