@@ -263,19 +263,21 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .prompt-size { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome-2); color: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Generate: the model at full width with its price for the image on screen, how many as a 1-4 switch,
-   and the button, dark so Send stays the one red button; then what that costs, and its progress. The
+/* Generate, at rest: its head with ⋯ for the Atlas Cloud account, the model at full width, and one split
+   control of how many and the button, dark so Send stays the one red button, with the total on it.
+   Running, done, an error and a low balance show in that row and under it, and nowhere else. The
    images that came back for the image on screen list under Results, newest first. One shows on the
    canvas in the blockout's place, at the image's size, so the two line up. Clicks pass through it to
    the blockout's regions. */
+.generate { position: relative; }
 .model-picker { position: relative; }
 .model-trigger { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font-weight: 600; text-align: left; cursor: pointer; }
 .model-trigger:hover, .model-trigger[aria-expanded="true"] { background: var(--chrome-2); }
 .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-tag { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
-.model-tag[hidden] { display: none; }
-.model-price { flex: none; margin-left: auto; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.model-trigger .caret { width: 14px; height: 14px; color: var(--text-3); }
+.model-trigger .caret { width: 14px; height: 14px; margin-left: auto; color: var(--text-3); }
+.model-trigger:disabled { color: var(--text-3); cursor: default; }
+.model-trigger:disabled:hover { background: var(--chrome); }
 /* The model list: the round and ratio menus' popover in a fixed layer, so the panel's scrolling never
    cuts it, as wide as the panel or as its widest row. Rows of 52 px: a check on the model picked, the name and its tags,
    the price for the image on screen at the right, and one line on how it did in our test under them.
@@ -297,17 +299,64 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .model-option-price { grid-row: 1; grid-column: 3; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .model-option-hint { grid-row: 2; grid-column: 2 / 4; color: var(--text-2); font-size: 12px; line-height: 1.3; white-space: nowrap; }
 .model-foot { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
-.generate-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+.generate-head .atlas-more { width: 28px; height: 28px; margin-right: -6px; border-color: transparent; background: transparent; color: var(--text-2); }
+.generate-head .atlas-more:hover, .atlas-more[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+.atlas-more[hidden] { display: none; }
+/* The ⋯ menu and the count's list: short popovers under their buttons, like the round menu. */
+.generate-menu { position: absolute; z-index: 10; display: flex; flex-direction: column; gap: 2px; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
+.generate-menu[hidden] { display: none; }
+.atlas-menu { top: 50px; right: 20px; }
+.generate-menu-note { margin: 0; padding: 8px 10px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.generate-menu-note[hidden], .generate-menu-row[hidden] { display: none; }
+.generate-menu-note:not([hidden]) + .generate-menu-row { margin-top: 2px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+.generate-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-weight: 600; text-align: left; cursor: pointer; }
+.generate-menu-row:hover { background: var(--chrome-2); }
+.generate-menu-row[aria-pressed="true"] { background: var(--chrome-3); }
+.generate-menu-row .detail { font-weight: 500; }
+.count-menu { left: 20px; }
+/* One split control: how many on the left, about 56 px, and the button with the total. A Cancel or a
+   Top up sits where the price and the key were. */
+.generate-row { position: relative; display: flex; }
+.count-trigger { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 2px; width: 56px; height: 36px; padding: 0 4px 0 8px; border: 1px solid var(--selected); border-right-color: color-mix(in srgb, var(--selected-text) 25%, var(--selected)); border-radius: var(--radius) 0 0 var(--radius); background: var(--selected); color: var(--selected-text); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.count-trigger .caret { width: 14px; height: 14px; }
+.count-trigger:hover, .count-trigger[aria-expanded="true"] { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
+.count-trigger:disabled { cursor: default; }
+.count-trigger:disabled .caret { opacity: 0.5; }
+.count-trigger:disabled:hover { background: var(--selected); }
+.generate-button { position: relative; display: inline-flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; border: 1px solid var(--selected); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: var(--selected); color: var(--selected-text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.generate-button:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
+.generate-button kbd { margin-left: auto; border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
+.generate-button:disabled { cursor: default; }
+.generate-button:disabled:hover { background: var(--selected); }
+.generate-price { color: color-mix(in srgb, var(--selected-text) 80%, var(--selected)); font-weight: 500; }
+.generate-price:empty, .generate-button .added-icon, .generate-track { display: none; }
+.generate-row .generate-cancel, .generate-row .generate-topup { position: absolute; top: 50%; right: 12px; padding: 4px 0; color: var(--selected-text); text-decoration-color: color-mix(in srgb, var(--selected-text) 45%, transparent); transform: translateY(-50%); }
+.generate-row .generate-cancel:hover { color: var(--selected-text); text-decoration-color: currentColor; }
+.generate-row .generate-topup { color: var(--text); text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent); }
+.generate-row .generate-topup:hover { color: var(--text); text-decoration-color: currentColor; }
+.generate-row .text-button[hidden] { display: none; }
+/* Running: Generating… and the seconds, and a thin track along the foot of the button that fills
+   towards the time this model took before. Done: Added, for about 2 s. */
+.generate[data-state="running"] .generate-button { padding-right: 72px; }
+.generate[data-state="running"] .generate-icon, .generate[data-state="running"] .generate-price, .generate[data-state="running"] .generate-button kbd, .generate[data-state="low"] .generate-price, .generate[data-state="low"] .generate-button kbd, .generate[data-state="done"] .generate-price, .generate[data-state="done"] .generate-button kbd, .generate[data-state="done"] .generate-icon { display: none; }
+.generate[data-state="done"] .added-icon { display: block; }
+.generate[data-state="running"] .generate-track { position: absolute; right: 0; bottom: 0; left: 0; display: block; height: 3px; background: color-mix(in srgb, var(--selected-text) 18%, transparent); }
+.generate-fill { display: block; width: 0; height: 100%; background: var(--selected-text); transition: width 1s linear; }
+/* Not enough balance: the button greys out with the reason, and Top up takes the price's place. */
+.generate[data-state="low"] .count-trigger { border-color: var(--line); border-right-color: var(--line); background: var(--chrome-2); color: var(--text); }
+.generate[data-state="low"] .count-trigger:hover, .generate[data-state="low"] .count-trigger[aria-expanded="true"] { background: var(--chrome-3); }
+.generate[data-state="low"] .generate-button { padding-right: 72px; border-color: var(--line); background: var(--chrome-2); color: var(--text-2); }
+/* An error: one short line in the error colour with Retry and Details, which shows the full message. */
+.generate-error { display: flex; flex-direction: column; gap: 6px; margin-top: -4px; }
+.generate-error[hidden], .generate-details[hidden] { display: none; }
+.generate-error-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; color: var(--accent-text); font-size: 12px; font-weight: 600; line-height: 1.45; }
+.generate-error-line .text-button { align-self: baseline; padding: 0; font-weight: 500; }
+.generate-details { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--chrome-2); color: var(--text-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .count-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
+.count-switch[hidden] { display: none; }
 .count-switch button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .count-switch button:hover { color: var(--text); }
 .count-switch button[aria-pressed="true"] { background: var(--chrome); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-.generate-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--selected); border-radius: var(--radius); background: var(--selected); color: var(--selected-text); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.generate-button:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
-.generate-button kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
-.generate-button:disabled { opacity: 0.6; cursor: progress; }
-.generate-cost { margin: -4px 0 0; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.generate-cost[hidden] { display: none; }
 .generate-status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .generate-status[hidden] { display: none; }
 .generate-status[data-state="error"] { color: var(--accent-text); }
@@ -318,7 +367,7 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
    Save key and Get a key. Once a key is saved it folds to one quiet line above the model picker. */
 .atlas { display: flex; flex-direction: column; gap: 12px; }
 .atlas[hidden], .atlas-card[hidden], .atlas-form[hidden], .atlas-line[hidden], .atlas-confirm[hidden], .atlas-offline[hidden], .atlas-message[hidden], .atlas-links[hidden], .atlas-env[hidden], .atlas-cancel[hidden] { display: none; }
-.generate[data-atlas="connect"] .generate-row, .generate[data-atlas="connect"] .generate-cost, .generate[data-atlas="connect"] .generate-status { display: none; }
+.generate[data-atlas="connect"] .generate-row, .generate[data-atlas="connect"] .generate-error, .generate[data-atlas="connect"] .generate-status { display: none; }
 .atlas-card, .atlas-confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
 .atlas-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 650; }
 .atlas-about, .atlas-offline, .atlas-confirm p { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.5; }
@@ -342,16 +391,32 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .atlas-links, .atlas-env { grid-column: 2; display: flex; gap: 14px; }
 .atlas-links .text-button { padding: 0; }
 .atlas-env { color: var(--text-3); }
-#results-count { margin-left: auto; font-weight: 400; }
-#results-head .text-button:disabled { color: var(--text-3); text-decoration: none; cursor: default; }
-.results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Results · 3: the count in the title's own line, quiet. */
+.results-head { justify-content: flex-start; align-items: baseline; gap: 6px; }
+.results-count { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 .results:empty { display: none; }
-.result-thumb { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); text-align: left; cursor: pointer; }
-.result-thumb:hover { background: var(--chrome-3); }
-.result-thumb[aria-pressed="true"] { border-color: var(--accent); background: var(--chrome-3); }
-.result-thumb img { display: block; width: 100%; height: 132px; border-radius: 4px; object-fit: contain; background: var(--canvas); }
-.result-model { font-size: 12px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.result-thumb .detail { font-size: 11px; }
+/* Each result: the image at its own ratio, the model, then the time and what it cost. The selected
+   one has an accent ring, and its download button stays on; the others show it on hover or focus. */
+.result-card { position: relative; min-width: 0; }
+.result-thumb { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.result-thumb img { display: block; width: 100%; height: auto; margin-bottom: 6px; border-radius: 6px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 120ms ease-out; }
+.result-thumb:hover img { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--text-3); }
+.result-thumb[aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--accent); }
+/* A result that just came back: a brief ring, once, as it scrolls into view. */
+.result-thumb[data-fresh="true"] img { animation: result-fresh 1.8s ease-out; }
+@keyframes result-fresh { from { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 6px var(--accent); } }
+.result-model { overflow: hidden; font-size: 12px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.result-when { overflow: hidden; color: var(--text-2); font-size: 11px; font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.result-save { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--chrome); color: var(--text); box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 25%, transparent); cursor: pointer; opacity: 0; transition: opacity 120ms ease-out; }
+.result-save .icon { width: 14px; height: 14px; }
+.result-save:hover { background: var(--chrome-3); }
+.result-card:hover .result-save, .result-card:focus-within .result-save, .result-card[data-selected="true"] .result-save { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .result-thumb[data-fresh="true"] img { animation: none; }
+  .result-thumb img, .result-save { transition: none; }
+  .generate-fill { transition: none; }
+}
 .results-empty { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .results-empty strong { color: var(--text-2); font-weight: 600; }
 .results-empty[hidden] { display: none; }
