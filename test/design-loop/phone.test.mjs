@@ -206,8 +206,8 @@ assert.equal(await phone.evaluate(() => document.body.dataset.annotate), 'false'
 console.log('ok  in annotate mode a tap pins the headline and opens the note at the foot with focus; a pin takes taps 20 px round it')
 
 // ---- Pick, and the Notes sheet with the pin.
-await tap(phone, '#bar-pick')
-assert.deepEqual([await phone.locator('#bar-pick').getAttribute('aria-pressed'), await phone.locator('#bar-pick .label').textContent()], ['true', 'Picked'])
+await tap(phone, '#bar-action')
+assert.deepEqual([await phone.locator('#bar-action').getAttribute('aria-pressed'), await phone.locator('#bar-action .label').textContent()], ['true', 'Picked'])
 const background = selector => phone.locator(selector).evaluate(element => getComputedStyle(element).backgroundColor)
 assert.equal(await background('#variants [data-index="0"] .mark'), await background('#bar-send'), 'the picked tab shows its mark in the accent')
 const fits = selector => phone.locator(selector).evaluate(element => element.scrollWidth <= element.clientWidth)

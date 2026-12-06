@@ -29,8 +29,13 @@ whether it fits, and the sound); a row click picks the shot, and while the board
 screen is marked. The studio uses plain words for people who do not work in video; script.md,
 verify and this skill keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
 or on a moment of the video (key N). On the concepts page each concept's tab has a Pick check at
-its right end, and the shot panel a Pick button; key K picks the concept on screen. The user keeps one tab open for the
-whole loop: it moves to each new round by itself.
+its right end, and the shot panel a Pick button; key K picks the concept on screen. A line at the
+top of the left panel, or under the top bar on a phone, names the step and what to do next, such
+as « Step 2 of 4 · Script — read it, add notes, or approve it to get the frames. » The step's
+main action sits at the foot of the shot panel and as the third button of the phone's bar: Pick on
+the concepts, Approve script in a script round, Approve shot in a board round, and Final once
+every shot is approved. The user keeps one tab open for the whole loop: it moves to each new round
+by itself.
 
 ```
 1 Understand → brief.md
@@ -137,6 +142,21 @@ them: write the script from the picked concept and take that part from the other
 it as the A/V script and plays it as cards. Here the timing is settled: verify says per shot how
 long the VO takes to say at 2.5 words a second and how far it runs past the shot. Cut words or
 lengthen the shot; never ask the voice to read faster.
+
+The user approves the script in the studio with Approve script (key A). Send then carries the
+approval as a line after the `Round:` line, like a pick, with any notes, then the next step:
+
+```
+Round: round-2 (.storyboard/branches/round-2.html)
+Approve script: round-2 (A Rounds)
+
+Next: build round-3 with a frame and prompts per shot, applying any notes above. Use the storyboard skill: in .storyboard/branches, copy round-2/ to round-3/, log the approval in brief.md, draw each shot's frame, then build and check round-3.
+```
+
+Act on it without asking again. Lock that script: keep every shot's words, timing and order as
+they are, except where a note in the same message asks for a change, and apply those notes. Then
+build the first board round, [4. Board rounds](#4-board-rounds), from it. Log the approval with
+the round's line in `brief.md`, and in its `changes.json` as `"pin": "pick"`.
 
 ## 4. Board rounds
 

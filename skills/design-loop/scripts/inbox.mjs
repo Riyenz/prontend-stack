@@ -5,7 +5,8 @@ import { join, relative, resolve } from 'node:path'
 import { atlasRoute, JOBS, runJob } from './jobs.mjs'
 
 // Waits for the studio's Send to agent, saves and prints its message as it came, then exits: the notes,
-// the pick (a Pick: line after the Round: line) or both, for the skill to act on. Run it in the
+// the pick (a Pick: line after the Round: line), or in a storyboard's script round the script's
+// approval (an Approve script: line in the same place), or both, for the skill to act on. Run it in the
 // background: a harness that wakes the agent when a background command ends hands it the message.
 // Meanwhile, in a blockout or storyboard round, the studio's Generate runs the blockout skill's
 // generate.mjs here, and in a storyboard round its Make a preview, Make the final and Make the voice
