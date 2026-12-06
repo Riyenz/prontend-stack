@@ -6,6 +6,7 @@ import { generatedFor } from './generated.mjs'
 import { promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { mediumWarning, readRound, screenPage, variantOf } from './screens.mjs'
+import { textWarnings } from './text.mjs'
 
 const roundArg = process.argv[2]
 if (!roundArg) {
@@ -53,7 +54,8 @@ for (const screen of screens) {
   prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size) }
 }
 await browser.close()
-// The images Generate made from this round, so the studio shows them with no server.
+// The images Generate made from this round, and the text layers set over them, so the studio shows
+// them with no server.
 const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), canvas, prompts, generated: generatedFor(imageDir, round, { canvas, prompts }) })
 
 const kilobytes = Math.round(bytes / 1024)
@@ -62,5 +64,5 @@ for (const screen of screens.filter(screen => screen.ms)) console.log(`  ${basen
 for (const screen of screens) {
   for (const line of screen.warnings) console.log(`  ${basename(screen.source)}: ${line}`)
 }
-for (const line of warnings) console.log(`  ${line}`)
+for (const line of [...warnings, ...textWarnings(imageDir, round)]) console.log(`  ${line}`)
 if (medium) console.log(`  ${medium}`)

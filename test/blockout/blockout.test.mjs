@@ -131,7 +131,7 @@ assert.equal(await page.locator('#final-notes').isVisible(), false, 'with every 
 await page.click('#final-confirm')
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied the final for B Split. Paste into your agent.')
 const finalMessage = await page.evaluate(() => navigator.clipboard.readText())
-assert.equal(finalMessage, 'Blockout final from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nVariant: B-split\nSizes:\n- 1080x1350, 4:5, 1080 × 1350 (file round-1/B-split--1080x1350.*)\n- 1080x1920, 9:16, 1080 × 1920 (file round-1/B-split--1080x1920.*)\n\nNext: use the blockout skill. Apply any notes above as a new round first. Then take B-split in round-1 as final: run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.\n')
+assert.equal(finalMessage, 'Blockout final from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nVariant: B-split\nSizes:\n- 1080x1350, 4:5, 1080 × 1350 (file round-1/B-split--1080x1350.*)\n- 1080x1920, 9:16, 1080 × 1920 (file round-1/B-split--1080x1920.*)\n\nNext: use the blockout skill. Apply any notes above as a new round first. Then take B-split in round-1 as final: run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.\n')
 assert.equal(await page.locator('#final-label').textContent(), 'Final sent: B Split')
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
@@ -467,6 +467,7 @@ console.log(`ok  the switcher reads Concepts, then Round 1 of 3 to Round 3 of 3,
 
 await import('./scene.test.mjs')
 await import('./generate.test.mjs')
+await import('./text.test.mjs')
 await import('./atlas-key.test.mjs')
 
 console.log('all checks passed')

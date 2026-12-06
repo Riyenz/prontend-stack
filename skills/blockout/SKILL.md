@@ -22,8 +22,8 @@ annotate mode a click on a box selects its region for a numbered note, and a cli
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
 screen (as the Pick check at the right end of its tab does), ↑ ↓ size, `z` fit or actual size, `c`
 annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s` download the clean PNG,
-`g` copy its prompt, `i` generate, `b` blockout or result, `]` fold or open the Image panel, `l`
-light or dark studio, `?` all keys. Final, above
+`g` copy its prompt, `i` generate, `b` blockout or result, `t` the result with its text layer, `]`
+fold or open the Image panel, `l` light or dark studio, `?` all keys. Final, above
 Send to agent, names the variant on screen, such as « Final: export B Counter »; see
 [Final message](#final-message). The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
@@ -31,8 +31,9 @@ each new round by itself.
 
 ```
 1 Understand → 2 Concepts (SVG or 3D, from the Medium line) → user picks
-→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → feedback → next round … → user says "final"
-→ 4 Final: PNG + prompt.md → hand on
+→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → feedback → next round … → user likes a result
+→ 4 Text and logo over that result → notes … → user says "final"
+→ 5 Final: PNG + prompt.md, and the image with its text → hand on
 ```
 
 The user decides at 3 points: the concept, the feedback on each round, and "final". Do not start
@@ -52,6 +53,8 @@ that ignores it all):
   round-2-shots/      one PNG per image from verify.mjs, at the exact size
   final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs
   generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
+  round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
+  round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -86,8 +89,9 @@ Find out, from the user or the repo, and write in `brief.md`:
 
   An ad photo of a family at a table, with the owner on a laptop at one end, is 3D.
 - The subject: who or what is in it, and the one thing a viewer must get from it.
-- The text it carries, and whether the image model draws it or it is set later in a design tool.
-  Image models misspell, so text set later is safer; then the blockout keeps clear space for it.
+- The text it carries, as a `Text:` line, and whether the image model draws it or it is set later as
+  a text layer ([4. Text and logo](#4-text-and-logo)). Image models misspell, so text set later is
+  safer; then the blockout keeps clear space for it, in a region named for it.
 - The brand it must fit. Look in the repo for a brand or design doc, logo files, colour tokens,
   fonts and earlier marketing images. Write the colours, type and logo file in the brief. They go
   into the Style paragraph, never into the blockout.
@@ -214,7 +218,73 @@ narrows round the same centre. When the new frame would cut the subject, say so 
 offer a camera move; never move the camera silently. `round.mjs` warns about an object the camera
 no longer sees. The Prompt section's size line follows each screen's own size.
 
-## 4. Final
+## 4. Text and logo
+
+Image models misspell, so the words and the logo never go through one. Once the user likes a result,
+set them over it as a text layer, drawn in Chromium at the image's exact size with the real fonts and
+the logo file.
+
+1. Write `<round>/<label>.text.json` in the round that holds the result, one layer for each
+   headline, subline or caption, call to action and logo, each in the blockout region it fills:
+
+   ```json
+   {
+     "layers": [
+       { "id": "headline", "region": "#headline", "text": "Media noche na,\nnagko-compute ka pa rin\nng cut-off? Ang sakit, ’no?",
+         "font": "Sora", "weight": 700, "size": 64, "color": "#FFFFFF", "align": "left", "valign": "top",
+         "lineHeight": 1.1, "letterSpacing": -0.02, "lines": 3,
+         "shade": { "kind": "gradient", "color": "#0F2028", "opacity": 0.75 } },
+       { "id": "logo", "region": "#logo", "logo": "marketing/brand/mark-dark.svg", "text": "ClockTap",
+         "font": "Sora", "weight": 700, "size": 38, "color": "#FFFFFF", "valign": "middle" }
+     ]
+   }
+   ```
+
+   The words are the brief's `Text:` line, exactly. With no `Text:` line, write the copy from the
+   brief's subject and audience, in the brief's language, and add it to `brief.md` as a `Text:` line
+   for the user to see. Fonts, colours and the logo come from the brief's `Brand:` and `Logo:` lines
+   and the repo: its brand docs, its logo files, the fonts the app loads. Take the logo made for the
+   image's tone, such as the white one on a dark image. Paths are from the repo root.
+
+   `size` is in pixels at the output size, `lineHeight` a multiple, `letterSpacing` in em, `align`
+   left, center or right, `valign` top, middle or bottom, and `lines` the most lines the brief
+   allows. Break lines with `\n` where words must stay together, such as cut-off. `fontFile` names a
+   local font file; without it the family comes from Google Fonts once, kept in
+   `~/.cache/blockout/fonts` and inlined, so nothing loads at view time. A logo layer with `text` sets
+   that name beside the logo as a lockup. Give a logo its `height` only, so it keeps its shape.
+   `shade` puts a soft shade behind the words: `gradient` from the image's nearest edge (or `from`),
+   or `darken`, a soft darker area round them; a `box` only when the brief asks for one.
+
+2. Compose and check it:
+
+   ```bash
+   node <skill>/scripts/compose.mjs .blockout/<image> --round 3 --variant B-closer [--screen 9x16] [--result 2]
+   ```
+
+   It sets the layer over the result `--result` names, else the one the text file's `result` names,
+   else the newest, and writes it into `result`, so the studio and Final use the same one. It saves
+   `<round>-shots/<label>.text.png`, prints one line per layer, then one per problem, and exits 1 on
+   a problem: `overflow:` or `lines:` when a text does not fit its region or its line count,
+   `contrast:` when the words fall under 4.5:1 against the pixels under them (3:1 above 24 px), with
+   a shade that would reach it, `logo:` for a missing or stretched logo, and `font:` for a font that
+   did not load. `calm:` warns when the image is busy under a layer. Fix each in the text file: a
+   stronger shade or another brand colour, smaller or shorter words.
+
+3. Build the round again. The studio's Blockout | Result switch gains **With text** (key T): the
+   composed image at its exact size, also first among the Results. The round list names the text
+   layers. Log it in `brief.md` as `- round-3 text: headline and logo over result 1`, and give the
+   user the composed PNG's path.
+
+4. Notes on With text say `on the text layer`, with a `Text layer:` line naming the text file.
+   Change only the text file, in place: never the scene, the Style paragraph or the prompt, and do
+   not copy the round, as the result belongs to it. Log each note in `brief.md` as
+   `- round-3 text: <the note, what changed>`, compose, build the round again, and repeat until the
+   user says final.
+
+A carousel or an image in several sizes has one text file per screen, such as
+`A-split--1080x1920.text.json`, each set in that screen's own regions.
+
+## 5. Final
 
 The final round holds one variant. Export it:
 
@@ -229,7 +299,9 @@ region from back to front, with its label, where it sits in words, and its size 
 percent. And it writes `final/prompt.md`: for each size, under the clean PNG's name, a `>` line with
 the size to set in the image tool, then the prompt the studio shows for it, built from the same
 regions and without the size. Do not write it by hand; to change it, change
-the Style paragraph or the labels, and export again. A logo is better placed after generation:
+the Style paragraph or the labels, and export again. A size with a text file also gets
+`final/<label>.with-text.png`: its text layer over the result the file names, checked as
+`compose.mjs` checks it. A logo goes on after generation, in [4. Text and logo](#4-text-and-logo):
 label its box `logo, placed later` and say in the Style paragraph to keep its space plain.
 
 ### Final message
@@ -243,10 +315,12 @@ steps in order:
 1. Notes first. When it holds notes, copy the round it names to the next round folder with only
    that variant's files, apply the general note and the notes on that variant, and log each in
    `brief.md`. Build and check that round. In the reply, name each note on another variant as not
-   applied: that variant is not final.
+   applied: that variant is not final. Notes on the text layer alone change its text file in
+   place, as in [4. Text and logo](#4-text-and-logo), with no new round.
 2. Export the variant with `export.mjs`, from the round step 1 built, or from the round the
    message names when it holds no notes.
-3. In the reply, give the paths of the clean PNGs, the labelled PNGs and `prompt.md`.
+3. In the reply, give the paths of the clean PNGs, the labelled PNGs and `prompt.md`, and of each
+   `.with-text.png` when the message lists a `Text layer:`.
 
 Then [hand on](#hand-on) as usual. An image model that needs the image at a public URL still
 needs the user's yes first.

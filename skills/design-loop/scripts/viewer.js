@@ -40,7 +40,7 @@ const BOARD = __BOARD__;
 const WORDS = BOARD
   ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.', fromConcept: 'as the A/V script of the picked concept' }
   : CANVAS
-  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 4. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
+  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
   : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
 // The Pick check at the right end of a variant tab: an outline, filled once picked.
 const PICK_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg>';
@@ -169,6 +169,12 @@ const results = GENERATED?.results ?? [];
 // by label, the one key B brings back.
 let resultOnCanvas = null;
 const lastResult = {};
+// By label, the text layer the agent set over a result with compose.mjs: { file, png, result, layers,
+// src }, file its text file and png the composed image from the image folder, result the generated image
+// under it, layers each { id, region }, and src the composed PNG as a data: URL.
+const TEXTS = GENERATED?.texts ?? {};
+// The text layer on the canvas, With text: its composed image in the result's place. null otherwise.
+let textOnCanvas = null;
 // A Generate under way: { label, model, count, controller, started, text, timer }. generateEnd is how
 // the last one ended, until the next starts: { kind: 'done', text, at } when images came back, with
 // Added on the button for DONE_MS from at; { kind: 'cancelled', text }; or { kind: 'error', text,
@@ -230,7 +236,7 @@ function startIndex(name) {
 }
 
 function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '');
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') + (textOnCanvas ? '&t=1' : '');
 }
 
 function saveState() {
@@ -502,6 +508,11 @@ function screenName(label) {
   return variantName(name) + (screen === 'Default' ? '' : ' · ' + screen);
 }
 
+// "headline, subline and logo".
+function listWords(words) {
+  return words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+}
+
 function setPinsShown(shown) {
   pinsShown = shown;
   document.body.dataset.pins = shown ? 'shown' : 'hidden';
@@ -605,6 +616,7 @@ function show(groupIndex, screenIndex) {
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
   if (resultOnCanvas?.label !== label) resultOnCanvas = null;
+  if (textOnCanvas && TEXTS[label] !== textOnCanvas) textOnCanvas = null;
   setRatioMenu(false, false);
   if (PROMPTS) {
     promptText.value = currentPrompt();
@@ -719,6 +731,13 @@ function makeRoundRow(round, index) {
     summary.textContent = round.summary;
     row.append(summary);
   }
+  // The text layers the agent set over this round's results: "Text: B Closer, headline and logo".
+  if (round.texts?.length) {
+    const texts = document.createElement('span');
+    texts.className = 'round-row-text';
+    texts.textContent = 'Text: ' + round.texts.map(function describeText(text) { return screenName(text.label) + (text.layers.length ? ', ' + listWords(text.layers) : ''); }).join('; ');
+    row.append(texts);
+  }
   row.addEventListener('click', function onRoundRow() {
     setRoundMenu(false, true);
     if (round.file !== HERE) goToRound(round.file);
@@ -765,6 +784,10 @@ function downloadName(withLabels) {
 // the image model, or with its labels. A copy of the screen's SVG is drawn onto a canvas, so it works
 // from the file with no server, and pins, notes and the selection stay as they are.
 async function downloadImage(withLabels) {
+  if (textOnCanvas && !withLabels) {
+    downloadText(textOnCanvas);
+    return;
+  }
   if (resultOnCanvas && !withLabels) {
     downloadResult();
     return;
@@ -1083,7 +1106,9 @@ function labelResults(label) {
   return results.filter(function isLabel(result) { return result.label === label; });
 }
 
+// What a new note is on: the text layer over a result, a result, or with {} the blockout.
 function onResult() {
+  if (textOnCanvas) return { result: textOnCanvas.result, layer: 'text' };
   return resultOnCanvas ? { result: resultOnCanvas.file } : {};
 }
 
@@ -1092,10 +1117,40 @@ function onResult() {
 function setResultOnCanvas(result) {
   closeNote(true);
   resultOnCanvas = result;
+  textOnCanvas = null;
   if (result) lastResult[result.label] = result.file;
   renderResults();
   renderPins();
   saveState();
+}
+
+// With text: the image composed with its text layer, in the place of the result it was set over. Off,
+// the result stays.
+function setTextOnCanvas(on) {
+  const text = on ? TEXTS[currentLabel()] ?? null : null;
+  closeNote(true);
+  textOnCanvas = text;
+  if (text) {
+    resultOnCanvas = resultByFile(text.result) ?? resultOnCanvas;
+    if (resultOnCanvas) lastResult[resultOnCanvas.label] = resultOnCanvas.file;
+  }
+  renderResults();
+  renderPins();
+  saveState();
+}
+
+// Key T: With text on or off.
+function toggleText() {
+  if (!textOnCanvas && !TEXTS[currentLabel()]) {
+    showToast('No text layer on ' + screenName(currentLabel()) + ' yet. Once you like a result, ask your agent to set the headline and logo over it.');
+    return;
+  }
+  setTextOnCanvas(!textOnCanvas);
+}
+
+// "headline, logo over Result 1": what a text layer holds and the result under it.
+function textSummary(text) {
+  return text.layers.map(function idOf(layer) { return layer.id; }).join(', ') + (text.result ? ' over ' + resultName(text.result) : '');
 }
 
 // Key B: the blockout or the generated image last shown for it, else the newest.
@@ -1127,31 +1182,38 @@ function resultTook(result) {
 function renderResults() {
   if (!GENERATED) return;
   const shown = labelResults(currentLabel());
-  if (resultOnCanvas && resultImage.dataset.file !== resultOnCanvas.file) {
-    resultImage.src = resultOnCanvas.src;
-    resultImage.dataset.file = resultOnCanvas.file;
-    resultImage.alt = resultName(resultOnCanvas.file) + ', by ' + resultOnCanvas.name;
+  const text = TEXTS[currentLabel()] ?? null;
+  const onCanvas = textOnCanvas ? { file: textOnCanvas.png, src: textOnCanvas.src, alt: 'With text: ' + textSummary(textOnCanvas) } : resultOnCanvas ? { file: resultOnCanvas.file, src: resultOnCanvas.src, alt: resultName(resultOnCanvas.file) + ', by ' + resultOnCanvas.name } : null;
+  if (onCanvas && resultImage.dataset.file !== onCanvas.file) {
+    resultImage.src = onCanvas.src;
+    resultImage.dataset.file = onCanvas.file;
+    resultImage.alt = onCanvas.alt;
   }
-  resultImage.hidden = !resultOnCanvas;
-  document.body.dataset.result = resultOnCanvas ? 'shown' : 'hidden';
+  resultImage.hidden = !onCanvas;
+  document.body.dataset.result = onCanvas ? 'shown' : 'hidden';
+  document.body.dataset.text = textOnCanvas ? 'shown' : 'hidden';
   document.getElementById('results-count').textContent = shown.length ? String(shown.length) : 'none yet';
   // A storyboard shows its Download beside the Picture step's button; the studio has one on each result.
   document.getElementById('result-download').hidden = !BOARD || !shown.length;
   document.getElementById('result-download').disabled = !resultOnCanvas;
   document.getElementById('results-empty').hidden = shown.length > 0;
   document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
-  document.getElementById('result-switch').hidden = !shown.length;
-  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!resultOnCanvas));
-  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas)));
-  document.getElementById('results').replaceChildren(...shown.map(function makeResultCard(result) {
+  document.getElementById('result-switch').hidden = !shown.length && !text;
+  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!onCanvas));
+  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas) && !textOnCanvas));
+  document.getElementById('show-text').hidden = !text;
+  document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
+  // With text leads the row, so a phone, which has no switch, reaches it from the Image sheet.
+  const textCard = text ? [makeTextCard(text)] : [];
+  document.getElementById('results').replaceChildren(...textCard, ...shown.map(function makeResultCard(result) {
     const card = document.createElement('div');
     card.className = 'result-card';
-    card.dataset.selected = String(resultOnCanvas === result);
+    card.dataset.selected = String(resultOnCanvas === result && !textOnCanvas);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'result-thumb';
     button.dataset.file = result.file;
-    button.setAttribute('aria-pressed', String(resultOnCanvas === result));
+    button.setAttribute('aria-pressed', String(resultOnCanvas === result && !textOnCanvas));
     if (freshResults.has(result.file)) button.dataset.fresh = 'true';
     const when = [resultTime(result), result.cost === undefined ? '' : money(result.cost)].filter(Boolean);
     button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s' + (resultTime(result) ? ', at ' + resultTime(result) : '') + (result.cost === undefined ? '' : ', billed $' + Number(result.cost.toPrecision(3)));
@@ -1169,7 +1231,7 @@ function renderResults() {
     time.className = 'result-when';
     time.textContent = when.join(' · ');
     button.append(image, model, time);
-    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result ? null : result); });
+    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result && !textOnCanvas ? null : result); });
     card.append(button);
     if (!BOARD) {
       const save = document.createElement('button');
@@ -1184,6 +1246,52 @@ function renderResults() {
     return card;
   }));
   document.dispatchEvent(new CustomEvent('studio:results'));
+}
+
+// With text's card: the composed image, its layers and the result under it, and its download.
+function makeTextCard(text) {
+  const card = document.createElement('div');
+  card.className = 'result-card text-card';
+  card.dataset.selected = String(textOnCanvas === text);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'result-thumb text-thumb';
+  button.setAttribute('aria-pressed', String(textOnCanvas === text));
+  button.title = 'With text: ' + text.file + ', composed as ' + text.png + '. Key T';
+  button.setAttribute('aria-label', 'With text, ' + textSummary(text));
+  const image = document.createElement('img');
+  const size = CANVAS?.[currentLabel()];
+  if (size) [image.width, image.height] = size;
+  image.src = text.src;
+  image.alt = '';
+  const name = document.createElement('span');
+  name.className = 'result-model';
+  name.textContent = 'With text';
+  const detail = document.createElement('span');
+  detail.className = 'result-when';
+  detail.textContent = textSummary(text);
+  button.append(image, name, detail);
+  button.addEventListener('click', function onTextThumb() { setTextOnCanvas(!textOnCanvas); });
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'result-save';
+  save.title = 'Download with text';
+  save.setAttribute('aria-label', save.title);
+  save.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
+  save.addEventListener('click', function onTextSave() { downloadText(text); });
+  card.append(button, save);
+  return card;
+}
+
+// With text's PNG, as compose.mjs made it, from the data: URL the round file holds.
+async function downloadText(text) {
+  const name = downloadName(false).replace(/\.png$/, '_text.png');
+  try {
+    saveFile(await (await fetch(text.src)).blob(), name);
+  }
+  catch (error) {
+    showToast('Could not download ' + name + ': ' + (error?.message || error));
+  }
 }
 
 // A result's PNG as it came back from the image model, by default the one on the canvas.
@@ -1681,7 +1789,7 @@ function where(pin) {
   const { name, screen } = splitLabel(pin.label);
   const shot = BOARD?.shots[pin.label];
   const place = shot ? 'Shot ' + shot.n + ' ' + (shot.beat || screen) : screen === 'Default' ? '' : screen;
-  return [name, place, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.result ? resultName(pin.result) : '', pin.at === undefined ? '' : 'at ' + videoTime(pin.at)].filter(Boolean).join(' · ');
+  return [name, place, CANVAS ? '' : DEVICE_NAMES[pin.device], pin.layer === 'text' ? 'With text' : pin.result ? resultName(pin.result) : '', pin.at === undefined ? '' : 'at ' + videoTime(pin.at)].filter(Boolean).join(' · ');
 }
 
 function describeTarget(target) {
@@ -1951,7 +2059,10 @@ function jumpTo(pin) {
   }
   show(groupIndex, groups[groupIndex].screens.findIndex(function isPin(screen) { return screen.label === pin.label; }));
   setDevice(pin.device);
-  if ((pin.result ?? null) !== (resultOnCanvas?.file ?? null)) setResultOnCanvas(resultByFile(pin.result));
+  if (pin.layer === 'text') {
+    if (!textOnCanvas) setTextOnCanvas(true);
+  }
+  else if (textOnCanvas || (pin.result ?? null) !== (resultOnCanvas?.file ?? null)) setResultOnCanvas(resultByFile(pin.result));
   openNote({ pin });
 }
 
@@ -1959,9 +2070,11 @@ function jumpTo(pin) {
 function renderPins() {
   const label = currentLabel();
   const device = document.body.dataset.device;
-  // A note on a generated image shows on that image, and a note on the blockout on the blockout.
-  const onCanvas = resultOnCanvas?.file ?? null;
-  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas; });
+  // A note on a generated image shows on that image, one on its text layer on With text, and a note on
+  // the blockout on the blockout.
+  const onCanvas = textOnCanvas ? textOnCanvas.result : resultOnCanvas?.file ?? null;
+  const layer = textOnCanvas ? 'text' : null;
+  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas && (pin.layer ?? null) === layer; });
   if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
   drawn = pins.map(function drawPin(pin) {
     const badge = document.createElement('button');
@@ -2296,6 +2409,10 @@ function nextStep(picked) {
   const next = nextRoundName();
   const hasNotes = countNotes(picked) > 0;
   const tail = hasNotes ? ' In your reply, say what you changed for each note.' : '';
+  // Notes on the text layer alone stay in this round: its results are this round's.
+  if (picked.pins.length && picked.pins.every(isTextPin) && !picked.general && !picked.pick) {
+    return 'Next: use the ' + WORDS.skill + ' skill, 4. Text and logo. In ' + FOLDER + ', apply every note above to the text file it names, in place, log each note in brief.md, compose again with compose.mjs and build ' + ROUND + ' again. Do not copy the round or generate again.' + tail;
+  }
   const logPick = 'log the pick' + (hasNotes ? ' and each note' : '');
   if (picked.pick && ROUND === 'concepts') {
     return 'Next: build ' + next + ' ' + WORDS.fromConcept + ', applying any notes above. Use the ' + WORDS.skill + ' skill: ' + logPick + ' in ' + FOLDER + '/brief.md, then build and check ' + next + '.' + tail;
@@ -2324,7 +2441,7 @@ function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), ...generatedNoteLines(picked), '', nextStep(picked));
+  lines.push(...noteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
 
@@ -2341,7 +2458,12 @@ function finalMessage(group, picked) {
   const lines = messageHead(WORDS.finalTitle);
   lines.push('Variant: ' + group.name, WORDS.finalScreens + ':');
   for (const screen of group.screens) lines.push('- ' + screen.screen + (CANVAS ? ', ' + shapeOf(sizeOf(screen.label, 'image')) : '') + ' (file ' + ROUND + '/' + screen.label + '.*)');
-  lines.push(...noteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. Apply any notes above as a new round first. Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps);
+  // A size with a text layer is also exported with it, as <label>.with-text.png.
+  const withText = group.screens.filter(function hasText(screen) { return TEXTS[screen.label]; });
+  for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
+  const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
+  const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
+  lines.push(...noteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
   return lines.join('\n') + '\n';
 }
 
@@ -2369,8 +2491,10 @@ function noteLines(picked) {
       device = pin.device;
       lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
-    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + (pin.result ? ', on the generated image ' + pin.result : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
-    if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
+    const on = pin.layer === 'text' ? ', on the text layer over the generated image ' + pin.result : pin.result ? ', on the generated image ' + pin.result : '';
+    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + on + ': ' + pin.text.replace(/\n/g, '\n  '));
+    if (pin.layer === 'text') lines.push(textLayerLine(pin));
+    else if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
     if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
@@ -2381,10 +2505,29 @@ function noteLines(picked) {
   return lines;
 }
 
+// The text file a pin on the text layer is about, its composed image, and the layer in the pin's region.
+function textLayerLine(pin) {
+  const text = TEXTS[pin.label];
+  const file = text?.file ?? ROUND + '/' + pin.label + '.text.json';
+  const png = text?.png ?? ROUND + '-shots/' + pin.label + '.text.png';
+  const layer = text?.layers.find(function isUnder(item) { return item.region === pin.target?.region; });
+  return '  Text layer: ' + FOLDER + '/' + file + ', composed as ' + FOLDER + '/' + png + '.' + (layer ? ' Layer: ' + layer.id + ', in #' + layer.region + '.' : '');
+}
+
+function isTextPin(pin) {
+  return pin.layer === 'text';
+}
+
 // Notes on a generated image ask for a change upstream of the image model: what the agent does with them.
 function generatedNoteLines(picked) {
-  if (!picked.pins.some(function isOnResult(pin) { return pin.result; })) return [];
+  if (!picked.pins.some(function isOnResult(pin) { return pin.result && !isTextPin(pin); })) return [];
   return ['', 'Pins on the generated image are about what the image model drew from this blockout. Change the blockout, the Style paragraph in brief.md or the labels so the next image gets them right, then generate again from the next round.'];
+}
+
+// Notes on the text layer change its text file only: the image under it stays.
+function textNoteLines(picked) {
+  if (!picked.pins.some(isTextPin)) return [];
+  return ['', 'Pins on the text layer are about the headline, captions and logo set over the generated image. Change the text file in place, not the scene, the Style paragraph or the prompt, then compose it again with compose.mjs and build ' + ROUND + ' again.'];
 }
 
 async function writeClipboard(text) {
@@ -2534,7 +2677,7 @@ function openFinal() {
   document.getElementById('final-list-title').textContent = WORDS.finalScreens;
   document.getElementById('final-screens').replaceChildren(...group.screens.map(function makeScreenItem(screen) {
     const item = document.createElement('li');
-    item.textContent = CANVAS ? shapeOf(sizeOf(screen.label, 'image')) : labelParts(screen.screen, SCREEN_PATTERN).text;
+    item.textContent = CANVAS ? shapeOf(sizeOf(screen.label, 'image')) + (TEXTS[screen.label] ? ', and with its text layer' : '') : labelParts(screen.screen, SCREEN_PATTERN).text;
     item.title = screen.label;
     return item;
   }));
@@ -2626,6 +2769,7 @@ function onKey(event) {
   if (key.toLowerCase() === 'i' && GENERATED) { generateImage(); return true; }
   if (key.toLowerCase() === 'e' && GENERATED) { setModelMenu(true, true); return true; }
   if (key.toLowerCase() === 'b' && GENERATED) { toggleResult(); return true; }
+  if (key.toLowerCase() === 't' && GENERATED && !BOARD) { toggleText(); return true; }
   if (key.toLowerCase() === 'r' && !event.shiftKey) { if (rounds.length < 2) return false; setRoundMenu(roundMenu.hidden, true); return true; }
   // Digits by key position, so 1 2 3 work on AZERTY without Shift.
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || '')?.[1] ?? (/^[1-9]$/.test(key) ? key : null);
@@ -2843,6 +2987,7 @@ window.addEventListener('message', function onMessage(event) {
     renderSendButtons();
     show(Math.min(currentGroup, groups.length - 1), currentScreen);
     if (start.get('r')) setResultOnCanvas(labelResults(currentLabel()).find(function isStart(result) { return String(resultNumber(result.file)) === start.get('r'); }) ?? null);
+    if (start.get('t') === '1' && TEXTS[currentLabel()]) setTextOnCanvas(true);
     fit();
     document.body.dataset.ready = 'true';
   }
@@ -2926,8 +3071,12 @@ document.getElementById('generate-count').addEventListener('click', function onC
 });
 document.getElementById('image-hide').addEventListener('click', function onImageHide() { setImagePanel(false, true); });
 document.getElementById('image-rail').addEventListener('click', function onImageRail() { setImagePanel(true, true); });
-document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas) setResultOnCanvas(null); });
-document.getElementById('show-result').addEventListener('click', function onShowResult() { if (!resultOnCanvas) toggleResult(); });
+document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null); });
+document.getElementById('show-result').addEventListener('click', function onShowResult() {
+  if (textOnCanvas) setTextOnCanvas(false);
+  if (!resultOnCanvas) toggleResult();
+});
+document.getElementById('show-text').addEventListener('click', function onShowText() { if (!textOnCanvas) setTextOnCanvas(true); });
 document.getElementById('result-download').addEventListener('click', function onResultDownload() { downloadResult(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });

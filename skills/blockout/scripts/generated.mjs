@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_MODEL, findModel, modelChoices } from './models.mjs'
+import { readTexts } from './text.mjs'
 
 // Images an image model drew from a blockout, kept in <image folder>/generated/: one PNG per image,
 // <round>-<label>-<n>.png, as it came back, and beside it a .json with how it was made. Nothing here
@@ -33,9 +34,8 @@ export function briefModel(imageDir) {
   return id && findModel(id) ? id : DEFAULT_MODEL
 }
 
-// Every image kept for one round, newest first, each its .json with the PNG as a data: URL in src,
-// so the studio shows and downloads it from the round file with no server.
-export function readResults(imageDir, round) {
+// The .json of every image kept for one round, newest first.
+export function readRecords(imageDir, round) {
   const dir = join(imageDir, GENERATED_DIR)
   if (!existsSync(dir)) return []
   return readdirSync(dir)
@@ -43,15 +43,20 @@ export function readResults(imageDir, round) {
     .map(file => JSON.parse(readFileSync(join(dir, file), 'utf8')))
     .filter(result => result.round === round && existsSync(join(dir, result.file)))
     .sort((a, b) => b.created.localeCompare(a.created) || b.file.localeCompare(a.file, undefined, { numeric: true }))
-    .map(result => ({ ...result, src: `data:image/png;base64,${readFileSync(join(dir, result.file)).toString('base64')}` }))
+}
+
+// Every image kept for one round, newest first, each its .json with the PNG as a data: URL in src,
+// so the studio shows and downloads it from the round file with no server.
+export function readResults(imageDir, round) {
+  return readRecords(imageDir, round).map(result => ({ ...result, src: `data:image/png;base64,${readFileSync(join(imageDir, GENERATED_DIR, result.file)).toString('base64')}` }))
 }
 
 // What a blockout round packs for Generate: the models to pick from, each with its price for each
-// screen, the image's model, and the round's results. canvas and prompts are the round's, by label:
-// each screen's [width, height] and { text }.
+// screen, the image's model, the round's results, and the text layers set over them. canvas and
+// prompts are the round's, by label: each screen's [width, height] and { text }.
 export function generatedFor(imageDir, round, { canvas, prompts }) {
   const screens = Object.fromEntries(Object.entries(canvas).map(([label, size]) => [label, { size, prompt: prompts[label]?.text ?? '' }]))
-  return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round) }
+  return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round), texts: readTexts(imageDir, round) }
 }
 
 // A built round as the studio shows it, read from its round file: each screen's SVG, its size, and

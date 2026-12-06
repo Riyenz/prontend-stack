@@ -94,6 +94,18 @@ function roundSummaries(dir) {
   return summaries
 }
 
+// The text layers a blockout round holds, for the Rounds list: each <label>.text.json in the round's
+// folder as { label, layers }, the ids of its layers.
+function textLayers(roundDir) {
+  if (!existsSync(roundDir)) return []
+  return readdirSync(roundDir).filter(file => file.endsWith('.text.json')).sort().map((file) => {
+    let layers = []
+    try { layers = JSON.parse(readFileSync(join(roundDir, file), 'utf8')).layers.map(layer => String(layer.id)) }
+    catch {}
+    return { label: file.slice(0, -'.text.json'.length), layers }
+  })
+}
+
 // Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
 function writeRounds(dir, latest) {
   const summaries = roundSummaries(dir)
@@ -101,7 +113,10 @@ function writeRounds(dir, latest) {
     .filter(file => file.endsWith('.html'))
     // Compare names without « .html », so « concepts » comes before « concepts-2 ».
     .sort((a, b) => a.replace(/\.html$/, '').localeCompare(b.replace(/\.html$/, ''), undefined, { numeric: true }))
-    .map(file => ({ file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '' }))
+    .map((file) => {
+      const texts = textLayers(join(dir, basename(file, '.html')))
+      return { file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '', ...(texts.length ? { texts } : {}) }
+    })
   const latestBuilt = rounds.find(round => round.file === latest).built
   const temp = join(dir, '.rounds.js.tmp')
   writeFileSync(temp, `designLabRounds(${JSON.stringify({ latest, built: latestBuilt, rounds })})\n`)

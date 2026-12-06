@@ -74,9 +74,10 @@ applyTheme();
       </div>
     </div>
     <button type="button" class="tool zoom" id="zoom-button" aria-pressed="false" title="Fit or actual size, key Z"><span id="zoom-label">Fit</span><kbd>Z</kbd></button>
-    <div class="segmented result-switch canvas-only" id="result-switch" role="group" aria-label="The blockout or a generated result" hidden>
+    <div class="segmented result-switch canvas-only" id="result-switch" role="group" aria-label="The blockout, a generated result, or the result with its text" hidden>
       <button type="button" id="show-blockout" aria-pressed="true" title="The blockout, key B">Blockout</button>
       <button type="button" id="show-result" aria-pressed="false" title="The generated result picked under Prompt, in the same place, key B">Result<kbd>B</kbd></button>
+      <button type="button" id="show-text" aria-pressed="false" title="The result with the headline, captions and logo your agent set over it, key T" hidden>With text<kbd>T</kbd></button>
     </div>
   </div>
   <div class="topbar-end">
@@ -300,6 +301,7 @@ applyTheme();
       <dt class="canvas-only"><kbd>Enter</kbd></dt><dd class="canvas-only" id="atlas-help">In the Atlas Cloud key field: check the key with Atlas Cloud and save it in your Keychain</dd>
       <dt class="canvas-only"><kbd>E</kbd></dt><dd class="canvas-only" id="model-help">Pick the image model for Generate, with each one's price for the image on screen</dd>
       <dt class="canvas-only"><kbd>B</kbd></dt><dd class="canvas-only">Show the blockout or the generated result on screen, in the same place</dd>
+      <dt class="canvas-only text-key"><kbd>T</kbd></dt><dd class="canvas-only text-key">With text: show the result with the headline, captions and logo your agent set over it, at the exact size</dd>
       <dt class="canvas-only"><kbd>]</kbd></dt><dd class="canvas-only" id="image-help">Hide or show the Image panel, for the whole canvas</dd>
       <dt><kbd>L</kbd></dt><dd>Light or dark studio. The design keeps its own colours</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>

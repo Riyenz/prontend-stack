@@ -106,9 +106,19 @@ windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m 
 seen through a camera with a lens in mm. A flat layout, such as a poster or an infographic, is one
 SVG per variant. Files live in `.blockout/<image>/`, kept out of git.
 
+Once you like a result, the agent sets the headline, captions and logo over it, never through the
+image model, which misspells. It writes the words, fonts, colours and logo file per screen in a
+text file from the brief's `Text:`, `Brand:` and `Logo:` lines and the repo, and `compose.mjs` draws
+them over the result in Chromium at the exact size, with the real fonts inlined. It checks that each
+text fits its region and line count, reads at 4.5:1 against the pixels under it, or 3:1 above
+24 px, with a soft shade when it needs one, sits on a calm part of the image, and that the logo
+exists and keeps its shape. The studio's Blockout | Result switch then has **With text** (key T),
+and notes on it go to the text file, not the scene. Final exports the image with its text as well.
+
 ```
-1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round …
-→ you say "final" → 4 labelled + clean PNG, prompt.md → image model, or Generate at any round
+1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round … → a result you like
+→ 4 Text and logo over it → notes … → you say "final"
+→ 5 labelled + clean PNG, prompt.md, the image with its text → image model, or Generate at any round
 ```
 
 **storyboard** plans a short video with you shot by shot before a video model makes it: an app
@@ -211,6 +221,11 @@ panel and its `]` rail, the studio's results (the count in the title, each at it
 one's download, and S), switch and notes, the copied message with no
 helper, and through the helper each state: running with Cancel and Esc, done, an Atlas Cloud error
 with Retry and Details, an error with a key in it, a low balance, and both themes. Then
+`test/blockout/text.test.mjs`, which can also run on its own: a text layer over a result at the
+exact size, with a font from a local file and one from a mock of Google Fonts, inlined; the overflow,
+line, contrast, missing and stretched logo checks; a shade that raises the contrast; the busy-image
+warning; the studio's With text by key and by switch, in both themes and on a phone; notes on it and
+their message; the round list; and Final's `.with-text.png`. Then
 `test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
 card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
 key, a saved key and its balance under ⋯, Change key, Remove key, no helper, both themes, and that
