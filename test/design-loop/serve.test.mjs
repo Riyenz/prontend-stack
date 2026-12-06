@@ -1,27 +1,44 @@
 // The studio server, serve.mjs, which serves Prontend Studio to a phone over Tailscale. With mock
-// tailscale, orca and security CLIs and a mock Atlas Cloud, never the real ones, it checks: start
-// refuses without Tailscale, and Tailscale is only read; the server listens on the Tailscale address
-// and 127.0.0.1 alone; a wrong or missing token gets 404 on a page and on the API; another origin, a
-// file:// page and another Host are refused, and no answer carries a CORS header; saving or removing
-// the Atlas Cloud key is refused; Generate runs on the Mac and its image is served; Send with an agent
-// waiting goes to its inbox.mjs, with none to the mocked orca with the right arguments and the lab's
-// folder and repo, to the recipient config.json names, and without orca back to the page; a served
-// tab follows a new round over HTTP; and stop stops it. studio.test.mjs runs it after pick.test.mjs.
+// tailscale, orca, security and launchctl CLIs and a mock Atlas Cloud, never the real ones, it checks:
+// start refuses without Tailscale, and Tailscale is only read; start installs a LaunchAgent whose
+// plist runs this node and serve.mjs with RunAtLoad and KeepAlive, the PATH to the CLIs and no token or
+// key, and launchd runs it; a server from before launchd, or a job of another checkout, gives way; the
+// server listens on the Tailscale address and 127.0.0.1 alone; a wrong or missing token gets 404 on a
+// page and on the API; another origin, a file:// page and another Host are refused, and no answer
+// carries a CORS header; saving or removing the Atlas Cloud key is refused; Generate runs on the Mac
+// with the Keychain's key and its image is served; Send with an agent waiting goes to its inbox.mjs,
+// with none to the mocked orca with the right arguments and the lab's folder and repo, to the
+// recipient config.json names, and without orca back to the page; a served tab follows a new round
+// over HTTP; at login before Tailscale is up the server waits, says so once, and serves once it is up;
+// and stop stops it and removes the plist. studio.test.mjs runs it after pick.test.mjs.
 // Run: node test/design-loop/serve.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MOCK_KEY, startAtlasMock } from '../blockout/atlas-mock.mjs'
-import { studioSandbox, TAILSCALE_IP, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
+import { SERVE, studioSandbox, TAILSCALE_IP, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
 const sandbox = await studioSandbox()
 const { env, port } = sandbox
+assert.ok(env.PRONTEND_LAUNCHCTL.startsWith(sandbox.root) && env.PRONTEND_LAUNCH_AGENTS.startsWith(sandbox.root), 'launchctl and the LaunchAgents folder are the sandbox\'s')
+const DOMAIN = `gui/${process.getuid()}`
+const alive = (pid) => {
+  try { return process.kill(pid, 0) }
+  catch { return false }
+}
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+async function waitFor(test, what, ms = 8000) {
+  for (const started = Date.now(); !(await test());) {
+    assert.ok(Date.now() - started < ms, what)
+    await sleep(50)
+  }
+}
 const repo = join(sandbox.root, 'repo')
 const labDir = join(repo, '.blockout/post')
 mkdirSync(labDir, { recursive: true })
@@ -46,6 +63,7 @@ for (const [extra, message] of refusals) {
   assert.deepEqual([result.code, result.err, result.out], [1, `${message}\n`, ''], JSON.stringify(extra))
 }
 assert.equal(existsSync(join(sandbox.cache, 'serve.pid')), false, 'no pid file after a refusal')
+assert.deepEqual([existsSync(sandbox.plist), sandbox.job()], [false, null], 'no plist and no launchd job after a refusal')
 assert.deepEqual(sandbox.listened(), [], 'nothing listened')
 const notRunning = sandbox.serve(['status'])
 assert.deepEqual([notRunning.code, notRunning.out.split(':')[0]], [1, 'The studio server is not running. Start it with'])
@@ -53,10 +71,33 @@ console.log('ok  start refuses with no Tailscale, Tailscale stopped, or no 100.x
 
 // ---- start: in the background, on the Tailscale address and loopback only.
 const mock = await startAtlasMock({ output: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
-const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
+// The key and the agent's identity are in start's environment: neither may reach the plist or the server.
+const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_API_KEY: MOCK_KEY, ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
 const started = sandbox.serve(['start'], serverEnv)
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()
+
+// ---- The LaunchAgent: this node and serve.mjs, kept alive, the CLIs' folders on PATH, nothing secret.
+const plist = sandbox.plistJson()
+assert.deepEqual({ ...plist, EnvironmentVariables: undefined }, {
+  Label: 'dev.prontend.studio',
+  ProgramArguments: [process.execPath, SERVE, 'run'],
+  RunAtLoad: true,
+  KeepAlive: true,
+  StandardOutPath: join(sandbox.cache, 'serve.log'),
+  StandardErrorPath: join(sandbox.cache, 'serve.log'),
+  EnvironmentVariables: undefined,
+}, 'the plist runs this node and serve.mjs run at load and keeps it alive, its output in serve.log')
+const { PATH, ...settings } = plist.EnvironmentVariables
+assert.deepEqual(settings, { ORCA_CLI_COMMAND: env.ORCA_CLI_COMMAND, PRONTEND_CACHE: env.PRONTEND_CACHE, PRONTEND_PORT: env.PRONTEND_PORT, PRONTEND_TAILSCALE: env.PRONTEND_TAILSCALE }, 'the plist carries the orca CLI and the server\'s settings, nothing else')
+const folders = PATH.split(':')
+for (const folder of [dirname(env.PRONTEND_TAILSCALE), dirname(env.ORCA_CLI_COMMAND), dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin']) assert.ok(folders.includes(folder), `PATH has ${folder}: ${PATH}`)
+assert.ok(folders.indexOf(dirname(env.PRONTEND_TAILSCALE)) < folders.indexOf('/usr/bin'), 'the CLIs found at start come before the system\'s')
+for (const secret of [token, MOCK_KEY, 'ATLASCLOUD', 'session-of-the-agent-that-started-it', 'term_test']) assert.ok(!sandbox.plistText().includes(secret), `the plist holds no ${secret === token ? 'token' : secret}`)
+assert.deepEqual(sandbox.launchdRuns().find(args => args[0] === 'bootstrap'), ['bootstrap', DOMAIN, sandbox.plist], 'start bootstraps the plist into the user\'s gui domain')
+assert.equal(sandbox.job().pid, sandbox.pid(), 'the server is launchd\'s job')
+assert.ok(started.out.includes(' launchd keeps it running, and starts it at login, until stop. Phone links:'), started.out)
+console.log(`ok  start installs ${sandbox.plist.slice(sandbox.root.length + 1)}: this node and serve.mjs run, RunAtLoad and KeepAlive, PATH to the CLIs, no token or key, loaded with launchctl bootstrap ${DOMAIN}`)
 assert.match(token, /^[\w-]{43}$/, 'a 32-byte token')
 const link = `http://${TAILSCALE_NAME}:${port}/${token}/${labId}/round-1.html`
 assert.ok(started.out.includes(`\n    ${link}\n`), `start prints the phone link, by MagicDNS name:\n${started.out}`)
@@ -68,13 +109,37 @@ const sockets = execFileSync('lsof', ['-nP', '-a', '-p', String(sandbox.pid()), 
 assert.deepEqual(sockets, [`127.0.0.1:${port}`, `[::1]:${port}`], `the process listens on those two sockets only, no 0.0.0.0 or LAN address: ${sockets}`)
 assert.ok(sandbox.tailscaleRuns().every(args => ['ip -4', 'status --json'].includes(args.join(' '))), `Tailscale is only read: ${JSON.stringify(sandbox.tailscaleRuns())}`)
 const pid = sandbox.pid()
+const bootstraps = () => sandbox.launchdRuns().filter(args => args[0] === 'bootstrap').length
 assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
-assert.equal(sandbox.pid(), pid, 'a second start keeps the running server')
+assert.deepEqual([sandbox.pid(), bootstraps()], [pid, 1], 'a second start keeps the running server and its job')
 const oneLab = sandbox.serve(['status', '.blockout/post'], {}, { cwd: repo })
 assert.deepEqual([oneLab.code, oneLab.out], [0, `${link}\n`], 'status <lab folder> prints that lab\'s phone link alone')
 const noLab = sandbox.serve(['status', '.blockout/nothing'], {}, { cwd: repo })
 assert.deepEqual([noLab.code, noLab.out], [1, 'No round of .blockout/nothing is served yet: build one with round.mjs first.\n'])
 console.log(`ok  start runs it in the background on ${TAILSCALE_IP} and 127.0.0.1 only, prints the phone link and is safe to run again; Tailscale is only read\n    ${link.replace(token, '<token>')}`)
+
+// ---- Another checkout's start rewrites the plist, and the server moves to it; this one's moves it back.
+const moved = join(sandbox.root, 'moved/skills/design-loop/scripts')
+mkdirSync(moved, { recursive: true })
+for (const name of ['serve.mjs', 'jobs.mjs', 'labs.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
+const fromMoved = sandbox.serve(['start'], serverEnv, { script: join(moved, 'serve.mjs') })
+assert.equal(fromMoved.code, 0, fromMoved.err + fromMoved.out)
+assert.deepEqual(sandbox.plistJson().ProgramArguments, [process.execPath, join(moved, 'serve.mjs'), 'run'], 'the plist runs the other checkout\'s serve.mjs')
+assert.ok(!alive(pid) && sandbox.pid() !== pid && sandbox.job().pid === sandbox.pid(), 'the old server stopped and launchd runs the new one')
+assert.deepEqual(sandbox.launchdRuns().map(args => args[0]).filter(name => name !== 'print').slice(-2), ['bootout', 'bootstrap'], 'the old job was booted out before the new plist was loaded')
+assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
+assert.equal(sandbox.plistJson().ProgramArguments[1], SERVE)
+console.log('ok  start from another checkout rewrites the plist and restarts the job there')
+
+// ---- A server started before launchd ran it, as start did before, gives way to launchd's.
+sandbox.serve(['stop'])
+// Through sh, so the server's parent is gone, as it was, and no zombie of it waits on this test.
+const detached = Number(execFileSync('/bin/sh', ['-c', `"${process.execPath}" "${SERVE}" run >/dev/null 2>&1 & echo $!`], { env, encoding: 'utf8' }))
+await waitFor(() => existsSync(join(sandbox.cache, 'serve.json')) && sandbox.pid() === detached && sandbox.serve(['status']).code === 0, 'the detached server never served')
+assert.ok(sandbox.serve(['status']).out.includes(' launchd does not run it, so it stops when the session that started it ends'), 'status says launchd does not run it')
+assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
+assert.ok(!alive(detached) && sandbox.job().pid === sandbox.pid(), 'start stopped it, and launchd runs the server')
+console.log('ok  a server from before launchd gives way to launchd\'s at start')
 
 // ---- Requests. host is 127.0.0.1, or ::1 for the stand-in Tailscale socket.
 function ask(path, { method = 'GET', headers = {}, body, host = '127.0.0.1' } = {}) {
@@ -165,9 +230,8 @@ console.log('ok  Send with an agent waiting goes to its inbox.mjs, which ends wi
 // ---- Generate runs on the Mac with its key, and the image it made is served, in ranges too.
 const generated = JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(join(labDir, 'round-1.html'), 'utf8'))[1])
 const stream = await keep(post(at('api/generate'), { round: 'round-1', label: 'A-stack--1080x1350', model: generated.model, count: 1 }))
-assert.deepEqual(stream.body.trim().split('\n').map(line => JSON.parse(line)).at(-1), { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }, 'with no key, Generate asks for one')
-sandbox.serve(['stop'])
-assert.equal(sandbox.serve(['start'], { ...serverEnv, ATLASCLOUD_API_KEY: MOCK_KEY }).code, 0)
+assert.deepEqual(stream.body.trim().split('\n').map(line => JSON.parse(line)).at(-1), { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }, 'with no key in the Keychain, Generate asks for one: the key in start\'s environment never reached the server')
+sandbox.saveKey(MOCK_KEY)
 const made = await keep(post(at('api/generate'), { round: 'round-1', label: 'A-stack--1080x1350', model: generated.model, count: 1 }))
 const result = made.body.trim().split('\n').map(line => JSON.parse(line)).find(event => event.type === 'result')?.result
 assert.ok(result && readdirSync(join(labDir, 'generated')).includes(result.file), made.body)
@@ -176,7 +240,7 @@ assert.deepEqual([image.status, image.headers['content-type'], Number(image.head
 const part = await keep(ask(at(`generated/${result.file}`), { headers: { Range: 'bytes=0-7' } }))
 assert.deepEqual([part.status, part.headers['content-range'], part.body.length], [206, `bytes 0-7/${statSync(join(labDir, 'generated', result.file)).size}`, 8])
 assert.ok(mock.requests.some(sent => sent.path.startsWith('/api/')) && mock.requests.every(sent => !sent.url.includes(MOCK_KEY)), 'the request went to Atlas Cloud, with the key in no URL')
-console.log(`ok  Generate runs on the Mac with the key from its environment or Keychain, and serves generated/${result.file}, ranges included`)
+console.log(`ok  Generate runs on the Mac with the key from its Keychain, and serves generated/${result.file}, ranges included`)
 
 // ---- The recipient comes from config.json; without orca the message comes back to the page.
 sandbox.serve(['stop'])
@@ -215,11 +279,37 @@ assert.deepEqual([outside, errors], [[], []], 'every request stayed on the serve
 console.log('ok  a tab on the phone link follows a new round over HTTP')
 await browser.close()
 
-// ---- stop
+// ---- At login launchd starts the server before Tailscale is up: it waits, says so once, keeps running
+// rather than exit and be started again, and serves once Tailscale is up.
+sandbox.tailscale('stopped')
+const before = sandbox.job().pid
+assert.equal(sandbox.launchctl(['bootout', `${DOMAIN}/dev.prontend.studio`]).code, 0)
+assert.ok(!alive(before) && sandbox.log().trim().endsWith('stopped on SIGTERM'), `the server logged its stop:\n${sandbox.log()}`)
+assert.equal(sandbox.launchctl(['bootstrap', DOMAIN, sandbox.plist]).code, 0)
+const waiter = sandbox.job().pid
+const waitingLine = () => sandbox.log().split('\n').filter(line => line.includes('waiting for Tailscale'))
+await waitFor(() => waitingLine().length, 'the server never said it waits for Tailscale')
+const asked = sandbox.tailscaleRuns().length
+await sleep(600)
+assert.ok(alive(waiter) && sandbox.tailscaleRuns().length > asked + 3, 'it kept running and asked Tailscale again and again')
+assert.match(waitingLine().join('\n'), /^\S+ waiting for Tailscale, trying again every 0\.1 s: Tailscale is not up$/, 'it said so once, with the reason')
+const waiting = sandbox.serve(['status'])
+assert.deepEqual([waiting.code, waiting.out.split(': ')[0]], [1, 'The studio server is not running. launchd runs it, but it does not serve yet'], waiting.out)
+sandbox.tailscale('up')
+await waitFor(() => sandbox.serve(['status']).code === 0, 'it never served once Tailscale was up')
+assert.equal(sandbox.pid(), waiter, 'the same process serves: it waited, it did not exit')
+assert.equal((await ask(at('round-1.html'))).status, 200)
+console.log('ok  at login before Tailscale is up the server waits, says so once, and serves once Tailscale is up; a stop is logged')
+
+// ---- stop: the job is booted out and the plist removed, so it does not come back at login.
 const stopped = sandbox.serve(['stop'])
 assert.deepEqual([stopped.code, stopped.out], [0, 'Stopped the studio server.\n'])
-assert.equal(existsSync(join(sandbox.cache, 'serve.pid')), false)
+assert.deepEqual([existsSync(join(sandbox.cache, 'serve.pid')), existsSync(sandbox.plist), sandbox.job(), alive(waiter)], [false, false, null, false], 'no pid file, no plist, no job, no server')
+assert.ok(sandbox.launchdRuns().some(args => args.join(' ') === `bootout ${DOMAIN}/dev.prontend.studio`), 'stop booted the job out')
 await assert.rejects(ask(at('round-1.html')), /ECONNREFUSED/, 'nothing listens after stop')
-assert.equal(sandbox.serve(['status']).code, 1)
+const after = sandbox.serve(['status'])
+assert.deepEqual([after.code, after.out.split(':')[0]], [1, 'The studio server is not running. Start it with'])
+assert.equal(sandbox.serve(['stop']).out, 'The studio server is not running.\n')
+console.log('ok  stop boots the job out and removes the plist; status then says it is not running')
 await mock.close()
 console.log('serve checks passed')
