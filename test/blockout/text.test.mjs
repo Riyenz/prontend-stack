@@ -5,7 +5,8 @@
 // pixels under the words, the shade that raises it, a busy image, a missing or stretched logo and a
 // missing font. Each screen of a variant has its own text file in its own regions. round.mjs packs the
 // composed images and warns when one is missing or old. Then the studio: With text by key T, by the
-// switch and from the Results, at the exact size, notes on it and their message, Download, both themes
+// switch and from its own card above the Results, which do not count it, at the exact size, notes on
+// it and their message, Download, both themes
 // in tokens only, the phone layout, the round list, and Final's message; export.mjs writes the
 // .with-text.png. blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
 // Run: node test/blockout/text.test.mjs [folder for screenshots]
@@ -272,7 +273,7 @@ assert.deepEqual(Object.keys(packed), [TALL, STORY])
 assert.deepEqual({ ...packed[TALL], src: packed[TALL].src.slice(0, 22) }, { file: `round-1/${TALL}.text.json`, png: `round-1-shots/${TALL}.text.png`, result: RESULT(TALL, 1), layers: [{ id: 'headline', region: 'headline' }, { id: 'caption', region: 'caption' }, { id: 'cta', region: 'cta' }, { id: 'logo', region: 'logo' }], src: 'data:image/png;base64,' })
 console.log('ok  each size has its own text file in its own regions; round.mjs warns while one has no composed image or is older than its file, and packs both into the round file')
 
-// The studio: With text by key T, by the switch and from the Results, at the exact size.
+// The studio: With text by key T, by the switch and from its card, at the exact size.
 const errors = []
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })
 const page = await context.newPage()
@@ -288,8 +289,27 @@ const state = () => page.evaluate(() => ({
   pressed: [...document.querySelectorAll('#result-switch button')].map(button => `${button.textContent.replace(/[BT]$/, '')} ${button.getAttribute('aria-pressed')}`),
 }))
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
-assert.deepEqual(await page.locator('#results .result-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.getAttribute('aria-label').replace(/, \d\d:\d\d.*$/, ''))), ['With text, headline, caption, cta, logo over Result 1', 'Result 2, Nano Banana 2.1', 'Result 1, Nano Banana 2.1'], 'With text leads the Results')
-assert.equal(await page.locator('#results .text-card .result-when').textContent(), 'headline, caption, cta, logo over Result 1')
+// With text sits apart, above Results and under its own title: it is a result with the agent's text
+// over it, not an image the model made, so Results · 2 heads the two results alone. The titles, the
+// cards and what a screen reader hears agree.
+const imagePanel = await page.evaluate(() => {
+  const [withText, results] = ['text-result', 'results-head'].map(id => document.getElementById(id).getBoundingClientRect())
+  return {
+    order: withText.bottom <= results.top,
+    count: Number(document.getElementById('results-count').textContent),
+    cards: document.querySelectorAll('#results .result-card').length,
+    card: [...document.querySelectorAll('#text-result .text-card :is(.result-model, .result-when)')].map(line => line.textContent),
+  }
+})
+assert.deepEqual(imagePanel, { order: true, count: 2, cards: 2, card: ['Headline, caption, cta, logo', 'Over Result 1'] }, 'With text above Results, which count and show the two results')
+const spoken = (await page.locator('#results-panel').ariaSnapshot()).split('\n').filter(line => /^- (heading|button "(With|Result))/.test(line)).map(line => line.replace(/, \d\d:\d\d[^"]*"/, '"').replace(/": .*$/, '"'))
+assert.deepEqual(spoken, [
+  '- heading "With text" [level=2]',
+  '- button "With text, headline, caption, cta, logo over Result 1"',
+  '- heading "Results 2" [level=2]',
+  '- button "Result 2, Nano Banana 2.1"',
+  '- button "Result 1, Nano Banana 2.1"',
+], 'a screen reader hears With text, then Results 2 and its two results')
 await page.keyboard.press('t')
 assert.deepEqual(await state(), { text: 'shown', result: 'shown', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout false', 'Result false', 'With text true'] }, 'key T shows With text')
 assert.match(page.url(), /&r=1&t=1$/, 'the address keeps With text and the result under it')
@@ -303,13 +323,13 @@ await page.click('#show-text')
 assert.equal((await state()).text, 'shown', 'the switch shows With text')
 await page.click('#show-blockout')
 assert.deepEqual(await state(), { text: 'hidden', result: 'hidden', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout true', 'Result false', 'With text false'] })
-await page.click('#results .text-thumb')
+await page.click('#text-result .text-thumb')
 assert.equal((await state()).text, 'shown', 'the With text thumb shows it')
-assert.deepEqual(await page.locator('#results .result-thumb[aria-pressed="true"]').evaluateAll(thumbs => thumbs.map(thumb => thumb.querySelector('.result-model').textContent)), ['With text'], 'only With text is pressed')
+assert.deepEqual(await page.locator('#results-panel .result-thumb[aria-pressed="true"]').evaluateAll(thumbs => thumbs.map(thumb => thumb.getAttribute('aria-label'))), ['With text, headline, caption, cta, logo over Result 1'], 'only With text is pressed')
 const saved = await download(page, () => page.keyboard.press('s'))
 assert.match(saved, /text_round-1_A-poster--1080x1350_text\.png$/)
 assert.ok(readFileSync(saved).equals(readFileSync(composedPath(TALL))), 'S saves the composed PNG')
-const savedByCard = await download(page, () => page.click('#results .text-card .result-save'))
+const savedByCard = await download(page, () => page.click('#text-result .text-card .result-save'))
 assert.ok(readFileSync(savedByCard).equals(readFileSync(composedPath(TALL))), 'the card\'s download saves the composed PNG')
 await page.keyboard.press('?')
 assert.equal(await page.locator('#help dd', { hasText: 'With text: show the result with the headline, captions and logo' }).isVisible(), true, '? lists key T')
@@ -326,7 +346,7 @@ await page.keyboard.press('t')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
 assert.equal((await state()).text, 'shown', 'a reload keeps With text')
-console.log('ok  studio: With text leads the Results; key T, the switch and its thumb show the composed image at 1080 x 1350, T again leaves the result under it; S saves the composed PNG; ? lists T; each size shows its own; a reload keeps it')
+console.log('ok  studio: With text sits above Results · 2, under its own title, and a screen reader hears the same; key T, the switch and its thumb show the composed image at 1080 x 1350, T again leaves the result under it; S saves the composed PNG; ? lists T; each size shows its own; a reload keeps it')
 
 // Notes on With text: a pin names the region and the layer in it, shows on With text only, and the
 // message says the note is about the text layer, with the text file to change.
@@ -470,10 +490,10 @@ for (const theme of ['light', 'dark']) {
   assert.equal(await phone.locator('#result-switch').isVisible(), false, 'a phone has no switch in its top bar')
   await tap('#bar-image')
   await phone.waitForFunction(() => document.body.dataset.sheet === 'image')
-  const thumb = phone.locator('#results .text-thumb')
+  const thumb = phone.locator('#text-result .text-thumb')
   await thumb.scrollIntoViewIfNeeded()
   assert.ok((await thumb.boundingBox()).height >= 44, 'the thumb is a 44 px target or more')
-  await tap('#results .text-thumb')
+  await tap('#text-result .text-thumb')
   await phone.waitForFunction(() => document.body.dataset.text === 'shown')
   assert.equal(await phone.evaluate(() => document.getElementById('result-image').dataset.file), `round-1-shots/${TALL}.text.png`)
   await tap('#bar-image')

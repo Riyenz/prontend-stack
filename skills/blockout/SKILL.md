@@ -271,7 +271,8 @@ the logo file.
    stronger shade or another brand colour, smaller or shorter words.
 
 3. Build the round again. The studio's Blockout | Result switch gains **With text** (key T): the
-   composed image at its exact size, also first among the Results. The round list names the text
+   composed image at its exact size, also in its own With text card above the Results, which count
+   only what the model made. The round list names the text
    layers. Log it in `brief.md` as `- round-3 text: headline and logo over result 1`, and give the
    user the composed PNG's path.
 

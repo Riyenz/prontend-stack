@@ -168,7 +168,7 @@ go-back in `brief.md` as that new round's line, and in its `changes.json`.
 
 The studio lists `<round>/changes.json` above Notes, as "Changes from round 2", and outlines what
 changed on the screen. Write it in the new round folder with the brief lines, one entry per note,
-the general note and a Go back included:
+the pick, the general note and a Go back included:
 
 ```json
 {
@@ -188,9 +188,11 @@ the general note and a Go back included:
 - `round` is the new round and `from` the round it was built from: the round the message names,
   or after a Go back the older round. A `changes.json` that came along with a copied folder names
   the old round, and the studio ignores it.
-- `pin` is the pin's number, `"general"` for the general note, `"go back"` for a Go back, or
-  `null` for a note from chat. `variant`, `screen` and `device` come from the message's
-  `## Variant`, `### Screen` and device lines; leave them out for the general note and a Go back.
+- `pin` is the pin's number, from 1, `"pick"` for the `Pick:` line, `"general"` for the general
+  note, `"go back"` for a Go back, or `null` for a note from chat. Never 0: the studio shows a
+  number only for a pin. `variant`, `screen` and `device` come from the message's `## Variant`,
+  `### Screen` and device lines; the pick's `variant` is the one picked. Leave them out for the
+  general note and a Go back.
 - `note` is the note's text. `status` is `applied`, `partly` or `not applied`. `change` is one line
   on what changed; `reason` says why when the note is not fully applied.
 - `box` is the note's `Box:` line as `[across, down, wide, high]`; leave it out for a whole-screen

@@ -57,7 +57,8 @@ in the list.
 
 Each round after the first lists what changed above Notes, as "Changes from round 2": for each of
 your notes on the variant on screen, its pin, the note, whether the agent applied it, partly or not,
-and what changed or why not. Press H, or click Show changes, to outline every changed area of the
+and what changed or why not. A pick or a general note has no pin, so it shows a small check or
+speech bubble in the pin's place. Press H, or click Show changes, to outline every changed area of the
 screen; click an entry to outline its area alone. The check step finds those areas itself by
 comparing each screen with the round before, so they are there even when the agent wrote nothing.
 
@@ -113,7 +114,8 @@ them over the result in Chromium at the exact size, with the real fonts inlined.
 text fits its region and line count, reads at 4.5:1 against the pixels under it, or 3:1 above
 24 px, with a soft shade when it needs one, sits on a calm part of the image, and that the logo
 exists and keeps its shape. The studio's Blockout | Result switch then has **With text** (key T),
-and notes on it go to the text file, not the scene. Final exports the image with its text as well.
+also a card of its own above Results, which count only what the model made, and notes on it go to
+the text file, not the scene. Final exports the image with its text as well.
 
 ```
 1 Understand → 2 Concepts → you pick → 3 Variants A/B/C → feedback → next round … → a result you like
