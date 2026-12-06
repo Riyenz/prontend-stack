@@ -8,6 +8,7 @@
 // no red. Last, the same save and remove on the real Keychain, with a test-only item it deletes.
 // blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
 // Run: node test/blockout/atlas-key.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'

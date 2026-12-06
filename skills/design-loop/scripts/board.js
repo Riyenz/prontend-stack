@@ -197,7 +197,8 @@ function noteAtPlayhead() {
 }
 
 async function copyToClipboard(text, what) {
-  if (await writeClipboard(text)) showToast('Copied the ' + what + '.');
+  if (phoneLayout()) await copyOut(text, '');
+  else if (await writeClipboard(text)) showToast('Copied the ' + what + '.');
   else showToast('The browser blocked the clipboard.');
 }
 
@@ -877,7 +878,7 @@ async function runBoardJob(job, path, body, what, message) {
     await copyToClipboard(message, 'message for your agent: no helper is running. Paste it into your agent');
     return;
   }
-  const { port, token } = inbox;
+  const helper = inbox;
   const controller = new AbortController();
   boardJob = { ...job, controller, started: Date.now(), text: 'Starting', timer: setInterval(renderInspector, 1000) };
   jobLine = null;
@@ -887,7 +888,7 @@ async function runBoardJob(job, path, body, what, message) {
   let failure = null;
   let reached = false;
   try {
-    const response = await fetch('http://127.0.0.1:' + port + path + '?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: controller.signal });
+    const response = await helperFetch(path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: controller.signal });
     reached = true;
     if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -915,9 +916,7 @@ async function runBoardJob(job, path, body, what, message) {
   clearInterval(boardJob.timer);
   boardJob = null;
   if (failure === 'unreachable') {
-    spentToken = token;
-    inbox = null;
-    renderSendButtons();
+    dropHelper(helper);
     renderBoard();
     await copyToClipboard(message, 'message for your agent: its helper stopped. Paste it into your agent');
     return;

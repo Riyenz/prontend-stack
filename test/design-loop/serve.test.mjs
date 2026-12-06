@@ -1,0 +1,225 @@
+// The studio server, serve.mjs, which serves Prontend Studio to a phone over Tailscale. With mock
+// tailscale, orca and security CLIs and a mock Atlas Cloud, never the real ones, it checks: start
+// refuses without Tailscale, and Tailscale is only read; the server listens on the Tailscale address
+// and 127.0.0.1 alone; a wrong or missing token gets 404 on a page and on the API; another origin, a
+// file:// page and another Host are refused, and no answer carries a CORS header; saving or removing
+// the Atlas Cloud key is refused; Generate runs on the Mac and its image is served; Send with an agent
+// waiting goes to its inbox.mjs, with none to the mocked orca with the right arguments and the lab's
+// folder and repo, to the recipient config.json names, and without orca back to the page; a served
+// tab follows a new round over HTTP; and stop stops it. studio.test.mjs runs it after pick.test.mjs.
+// Run: node test/design-loop/serve.test.mjs
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { MOCK_KEY, startAtlasMock } from '../blockout/atlas-mock.mjs'
+import { studioSandbox, TAILSCALE_IP, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const skills = resolve(here, '../../skills')
+const sandbox = await studioSandbox()
+const { env, port } = sandbox
+const repo = join(sandbox.root, 'repo')
+const labDir = join(repo, '.blockout/post')
+mkdirSync(labDir, { recursive: true })
+cpSync(join(here, '../blockout/round-1'), join(labDir, 'round-1'), { recursive: true })
+writeFileSync(join(labDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A bright, natural photo for a feed post.\n')
+const build = round => execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), `.blockout/post/${round}`], { cwd: repo, env, encoding: 'utf8' })
+build('round-1')
+const labs = JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs
+const [labId] = Object.keys(labs)
+assert.deepEqual(labs[labId], { dir: labDir, repo, folder: '.blockout/post', built: labs[labId].built }, 'round.mjs registers the lab, its repo and its folder in the cache')
+assert.match(labId, /^post-[0-9a-f]{6}$/)
+console.log(`ok  a round build registers its lab in labs.json: ${labId}`)
+
+// ---- start refuses without Tailscale, with one line on how to fix it, and only reads Tailscale.
+const refusals = [
+  [{ PRONTEND_TAILSCALE: join(sandbox.root, 'no-tailscale-here') }, 'Tailscale is not installed. Install Tailscale from https://tailscale.com/download, sign in, then run start again.'],
+  [{ MOCK_TAILSCALE: 'stopped' }, 'Tailscale is not up. Open Tailscale on this Mac and sign in, then run start again.'],
+  [{ MOCK_TAILSCALE: 'lan' }, 'Tailscale gave no 100.x address (192.168.1.20). Open Tailscale on this Mac and sign in, then run start again.'],
+]
+for (const [extra, message] of refusals) {
+  const result = sandbox.serve(['start'], extra)
+  assert.deepEqual([result.code, result.err, result.out], [1, `${message}\n`, ''], JSON.stringify(extra))
+}
+assert.equal(existsSync(join(sandbox.cache, 'serve.pid')), false, 'no pid file after a refusal')
+assert.deepEqual(sandbox.listened(), [], 'nothing listened')
+const notRunning = sandbox.serve(['status'])
+assert.deepEqual([notRunning.code, notRunning.out.split(':')[0]], [1, 'The studio server is not running. Start it with'])
+console.log('ok  start refuses with no Tailscale, Tailscale stopped, or no 100.x address, each in one line; status says it is not running')
+
+// ---- start: in the background, on the Tailscale address and loopback only.
+const mock = await startAtlasMock({ output: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
+const started = sandbox.serve(['start'], serverEnv)
+assert.equal(started.code, 0, started.err + started.out)
+const token = sandbox.token()
+assert.match(token, /^[\w-]{43}$/, 'a 32-byte token')
+const link = `http://${TAILSCALE_NAME}:${port}/${token}/${labId}/round-1.html`
+assert.ok(started.out.includes(`\n    ${link}\n`), `start prints the phone link, by MagicDNS name:\n${started.out}`)
+assert.ok(started.out.startsWith(`The studio server is running (pid ${sandbox.pid()}) on ${TAILSCALE_IP}:${port} and 127.0.0.1:${port}`), started.out)
+assert.deepEqual([statSync(join(sandbox.cache, 'token')).mode & 0o777, statSync(sandbox.cache).mode & 0o777], [0o600, 0o700], 'the token is mode 600, in a folder only this user reads')
+assert.deepEqual(sandbox.listened().sort(), ['100.100.100.100', '127.0.0.1'], 'serve.mjs asked to listen on the Tailscale address and 127.0.0.1, nothing else')
+// The listen hook moves the mock's 100.100.100.100 to ::1, as this Mac has no Tailscale address.
+const sockets = execFileSync('lsof', ['-nP', '-a', '-p', String(sandbox.pid()), '-iTCP', '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n').slice(1).map(line => line.split(/\s+/).at(-2)).sort()
+assert.deepEqual(sockets, [`127.0.0.1:${port}`, `[::1]:${port}`], `the process listens on those two sockets only, no 0.0.0.0 or LAN address: ${sockets}`)
+assert.ok(sandbox.tailscaleRuns().every(args => ['ip -4', 'status --json'].includes(args.join(' '))), `Tailscale is only read: ${JSON.stringify(sandbox.tailscaleRuns())}`)
+const pid = sandbox.pid()
+assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
+assert.equal(sandbox.pid(), pid, 'a second start keeps the running server')
+const oneLab = sandbox.serve(['status', '.blockout/post'], {}, { cwd: repo })
+assert.deepEqual([oneLab.code, oneLab.out], [0, `${link}\n`], 'status <lab folder> prints that lab\'s phone link alone')
+const noLab = sandbox.serve(['status', '.blockout/nothing'], {}, { cwd: repo })
+assert.deepEqual([noLab.code, noLab.out], [1, 'No round of .blockout/nothing is served yet: build one with round.mjs first.\n'])
+console.log(`ok  start runs it in the background on ${TAILSCALE_IP} and 127.0.0.1 only, prints the phone link and is safe to run again; Tailscale is only read\n    ${link.replace(token, '<token>')}`)
+
+// ---- Requests. host is 127.0.0.1, or ::1 for the stand-in Tailscale socket.
+function ask(path, { method = 'GET', headers = {}, body, host = '127.0.0.1' } = {}) {
+  return new Promise((done, fail) => {
+    const sending = request({ host, port, path, method, agent: false, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (response) => {
+      const chunks = []
+      response.on('data', chunk => chunks.push(chunk))
+      response.on('end', () => done({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks).toString('utf8') }))
+    })
+    sending.on('error', fail)
+    sending.end(body)
+  })
+}
+const same = { Origin: `http://127.0.0.1:${port}` }
+const post = (path, json, headers = same) => ask(path, { method: 'POST', headers: { 'Content-Type': 'text/plain', ...headers }, body: JSON.stringify(json) })
+const at = path => `/${token}/${labId}/${path}`
+const answers = []
+const keep = async answer => answers.push(await answer) && answers.at(-1)
+
+const page = await keep(ask(at('round-1.html')))
+assert.deepEqual([page.status, page.headers['content-type'], page.headers['referrer-policy'], page.headers['cache-control']], [200, 'text/html; charset=utf-8', 'no-referrer', 'no-store'])
+assert.ok(page.body.includes('<title>post · round-1 · Prontend Studio</title>'))
+assert.equal((await keep(ask(at('round-1.html'), { host: '::1', headers: { Host: `${TAILSCALE_NAME}:${port}` } }))).status, 200, 'the phone link\'s host works on the Tailscale socket')
+assert.equal((await keep(ask(at('round-1.html'), { host: '::1', headers: { Host: `${TAILSCALE_IP}:${port}` } }))).status, 200, 'and the Tailscale address')
+assert.equal((await keep(ask(`/${token}/`))).headers.location, `/${token}/${labId}/round-1.html`, 'the token alone opens the newest lab\'s latest round')
+const wrong = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A')
+for (const path of [`/${wrong}/${labId}/round-1.html`, `/${labId}/round-1.html`, `/${token.slice(0, 20)}/${labId}/round-1.html`, `/${wrong}/${labId}/rounds.js`, `/${wrong}/${labId}/inbox.js`, '/', `/${wrong}/`]) {
+  assert.equal((await keep(ask(path))).status, 404, `a page with a wrong or missing token: ${path.replace(token, '<token>')}`)
+}
+for (const path of [`/${wrong}/${labId}/api/notes`, `/${labId}/api/notes`, `/${wrong}/${labId}/api/generate`, `/${wrong}/${labId}/api/atlas/key`]) {
+  assert.equal((await keep(post(path, { round: 'round-1', text: 'Pin 1: injected' }))).status, 404, `the API with a wrong or missing token: ${path}`)
+}
+for (const path of ['brief.md', 'round-1/A-stack--1080x1350.svg', '..%2Fpost%2Fbrief.md', '%2E%2E/%2E%2E/repo', '.inbox.js.tmp', 'notes/x.md', 'generated/x.json']) {
+  assert.equal((await keep(ask(at(path)))).status, 404, `only round pages, rounds.js, inbox.js and media are served: ${path}`)
+}
+assert.equal(sandbox.orcaRuns().length, 0, 'no wrong-token request reached orca')
+console.log('ok  a wrong or missing token gets 404, on a page, rounds.js, inbox.js and the API; nothing but round pages, rounds.js, inbox.js and media is served')
+
+// ---- Origins: only the served pages themselves.
+for (const headers of [{ Origin: 'https://evil.example' }, { Origin: 'null' }, { Origin: `http://${TAILSCALE_NAME}:${port}` }, { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` }, { Host: `evil.example:${port}` }]) {
+  assert.equal((await keep(post(at('api/notes'), { round: 'round-1', text: 'Pin 1: injected' }, headers))).status, 403, `refused: ${JSON.stringify(headers)}`)
+}
+assert.equal((await keep(ask(at('round-1.html'), { headers: { Host: `evil.example:${port}` } }))).status, 403, 'a page asked for by another Host, as after DNS rebinding')
+assert.equal(sandbox.orcaRuns().length, 0, 'no refused request reached orca')
+console.log('ok  another origin, a file:// page (Origin null) and another Host are refused')
+
+// ---- The Atlas Cloud key is saved and removed on the Mac only.
+for (const action of ['key', 'remove']) {
+  const refused = await keep(post(at(`api/atlas/${action}`), { key: MOCK_KEY }))
+  assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], action)
+}
+assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/status'), {}))).body), { key: 'none' }, 'status says there is no key')
+assert.deepEqual(sandbox.securityRuns().map(run => run.args[0]), ['find-generic-password', 'find-generic-password'], 'the Keychain was only read')
+assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
+console.log('ok  saving or removing the Atlas Cloud key is refused from the served origin; the Keychain is only read')
+
+// ---- inbox.js: what the served page knows about the agent and Orca.
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"orca":"Pxel"})\n')
+
+// ---- Send with no agent waiting: to Pxel in Orca, through the mocked orca.
+const message = 'Design notes from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nPick: B Split\n\n## Variant B-split\n\n- Pin 1: Bigger headline.\n\nNext: use the blockout skill.\n'
+const toOrca = await keep(post(at('api/notes'), { round: 'round-1', text: message }))
+assert.deepEqual(JSON.parse(toOrca.body), { via: 'orca', to: 'Pxel' })
+const [sent] = sandbox.orcaRuns()
+const bodyFile = sent.args.at(-1)
+assert.deepEqual(sent.args, ['orchestration', 'send', '--to', 'bot:Pxel', '--type', 'handoff', '--subject', 'Studio notes: post round-1', '--body-file', bodyFile])
+assert.equal(sent.body, message.replace('.blockout/post/round-1.html)\n', `.blockout/post/round-1.html)\nLab folder: ${labDir}\nRepo: ${repo}\n`), 'the message as Send made it, with the lab\'s folder and repo after the Round line')
+assert.deepEqual([sent.mode, existsSync(bodyFile), sent.identity], ['600', false, []], 'the body file is private and deleted after, and no agent\'s identity goes with it')
+console.log(`ok  Send with no agent waiting runs orca ${sent.args.slice(0, -1).join(' ')} <file>, the file deleted after`)
+
+// ---- Send with an agent waiting: straight to its inbox.mjs, as from the file.
+const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env })
+let inboxOut = ''
+inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
+const inboxExit = new Promise(done => inbox.on('exit', done))
+for (let tries = 0; !/"waiting":true/.test((await ask(at('inbox.js'))).body); tries++) {
+  assert.ok(tries < 50, 'inbox.js never said an agent waits')
+  await new Promise(done => setTimeout(done, 100))
+}
+const toAgent = await keep(post(at('api/notes'), { round: 'round-1', text: message }))
+assert.deepEqual(JSON.parse(toAgent.body), { via: 'agent' })
+assert.equal(await inboxExit, 0)
+assert.ok(inboxOut.includes(message), inboxOut)
+assert.equal(sandbox.orcaRuns().length, 1, 'orca was not called while an agent waited')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"orca":"Pxel"})\n', 'once it ended, no agent waits')
+console.log('ok  Send with an agent waiting goes to its inbox.mjs, which ends with the message; orca is not called')
+
+// ---- Generate runs on the Mac with its key, and the image it made is served, in ranges too.
+const generated = JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(join(labDir, 'round-1.html'), 'utf8'))[1])
+const stream = await keep(post(at('api/generate'), { round: 'round-1', label: 'A-stack--1080x1350', model: generated.model, count: 1 }))
+assert.deepEqual(stream.body.trim().split('\n').map(line => JSON.parse(line)).at(-1), { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }, 'with no key, Generate asks for one')
+sandbox.serve(['stop'])
+assert.equal(sandbox.serve(['start'], { ...serverEnv, ATLASCLOUD_API_KEY: MOCK_KEY }).code, 0)
+const made = await keep(post(at('api/generate'), { round: 'round-1', label: 'A-stack--1080x1350', model: generated.model, count: 1 }))
+const result = made.body.trim().split('\n').map(line => JSON.parse(line)).find(event => event.type === 'result')?.result
+assert.ok(result && readdirSync(join(labDir, 'generated')).includes(result.file), made.body)
+const image = await keep(ask(at(`generated/${result.file}`)))
+assert.deepEqual([image.status, image.headers['content-type'], Number(image.headers['content-length'])], [200, 'image/png', statSync(join(labDir, 'generated', result.file)).size])
+const part = await keep(ask(at(`generated/${result.file}`), { headers: { Range: 'bytes=0-7' } }))
+assert.deepEqual([part.status, part.headers['content-range'], part.body.length], [206, `bytes 0-7/${statSync(join(labDir, 'generated', result.file)).size}`, 8])
+assert.ok(mock.requests.some(sent => sent.path.startsWith('/api/')) && mock.requests.every(sent => !sent.url.includes(MOCK_KEY)), 'the request went to Atlas Cloud, with the key in no URL')
+console.log(`ok  Generate runs on the Mac with the key from its environment or Keychain, and serves generated/${result.file}, ranges included`)
+
+// ---- The recipient comes from config.json; without orca the message comes back to the page.
+sandbox.serve(['stop'])
+sandbox.configure({ orcaTo: 'bot:Nova' })
+assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'orca', to: 'Nova' })
+assert.deepEqual(sandbox.orcaRuns().at(-1).args.slice(2, 4), ['--to', 'bot:Nova'])
+sandbox.serve(['stop'])
+sandbox.configure({})
+assert.equal(sandbox.serve(['start'], { ...serverEnv, ...sandbox.noOrca() }).code, 0)
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"orca":null})\n')
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none' })
+assert.equal(sandbox.orcaRuns().length, 2, 'orca ran for bot:Nova and not after')
+console.log('ok  config.json\'s orcaTo names the recipient; with no orca CLI the server hands the message back to the page')
+assert.deepEqual(answers.filter(answer => 'access-control-allow-origin' in answer.headers), [], 'no answer carries a CORS header')
+console.log(`ok  none of ${answers.length} answers carried a CORS header`)
+
+// ---- Live-follow over HTTP: a tab opened from the phone link moves to a new round by itself.
+const browser = await launchChromium({ args: [`--host-resolver-rules=MAP ${TAILSCALE_NAME} 127.0.0.1`] })
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
+const tab = await context.newPage()
+const errors = []
+const outside = []
+tab.on('pageerror', error => errors.push(error.message))
+tab.on('request', sent => !sent.url().startsWith(`http://${TAILSCALE_NAME}:${port}/${token}/`) && !sent.url().startsWith('data:') && outside.push(sent.url()))
+await tab.goto(link)
+await tab.waitForSelector('body[data-ready="true"]')
+await tab.waitForFunction(() => document.body.dataset.live === 'true')
+cpSync(join(labDir, 'round-1'), join(labDir, 'round-2'), { recursive: true })
+build('round-2')
+await tab.waitForURL(/\/round-2\.html/, { timeout: 8000 })
+assert.equal(new URL(tab.url()).origin, `http://${TAILSCALE_NAME}:${port}`)
+await tab.waitForSelector('body[data-ready="true"]')
+assert.deepEqual([outside, errors], [[], []], 'every request stayed on the server, with no page error')
+console.log('ok  a tab on the phone link follows a new round over HTTP')
+await browser.close()
+
+// ---- stop
+const stopped = sandbox.serve(['stop'])
+assert.deepEqual([stopped.code, stopped.out], [0, 'Stopped the studio server.\n'])
+assert.equal(existsSync(join(sandbox.cache, 'serve.pid')), false)
+await assert.rejects(ask(at('round-1.html')), /ECONNREFUSED/, 'nothing listens after stop')
+assert.equal(sandbox.serve(['status']).code, 1)
+await mock.close()
+console.log('serve checks passed')

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>__TITLE__ · Prontend Studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%231c1a17'/%3E%3Ccircle cx='10' cy='10' r='4.6' fill='none' stroke='%23fbfaf7' stroke-width='1.6'/%3E%3Cpath d='M10 3v14M3 10h14' stroke='%23fbfaf7' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%23d9381e'/%3E%3C/svg%3E">
 <style>
@@ -86,6 +86,17 @@ applyTheme();
     </div>
     <button type="button" class="icon-button" id="theme-button" title="Dark mode, key L" aria-label="Dark mode"><svg class="icon theme-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.25 4.25 0 0 0 6.85 6.85z"/></svg><svg class="icon theme-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg></button>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
+    <div class="more-switcher phone-only">
+      <button type="button" class="icon-button" id="more-button" aria-expanded="false" aria-controls="more-menu" aria-label="More: Final, Download"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg></button>
+      <div class="round-menu more-menu" id="more-menu" role="group" aria-label="More" hidden>
+        <button type="button" class="more-row" id="more-final"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 14.25V2.25M3.75 2.75h8.5l-2 3.25 2 3.25h-8.5"/></svg><span class="label" id="more-final-label">Final</span></button>
+        <button type="button" class="more-row canvas-only" id="more-download"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span></button>
+        <button type="button" class="more-row canvas-only" id="more-labels"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download with labels</span></button>
+        <button type="button" class="more-row device-only" data-device="desktop" aria-pressed="false"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.25"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg><span class="label">Desktop</span></button>
+        <button type="button" class="more-row device-only" data-device="tablet" aria-pressed="false"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.25" y="1.75" width="9.5" height="12.5" rx="1.5"/><path d="M7 11.75h2"/></svg><span class="label">Tablet</span></button>
+        <button type="button" class="more-row device-only" data-device="phone" aria-pressed="false"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.75" y="1.75" width="6.5" height="12.5" rx="1.5"/><path d="M7.25 11.75h1.5"/></svg><span class="label">Phone</span></button>
+      </div>
+    </div>
   </div>
 </header>
 <div class="older-strip" id="older-strip" hidden>
@@ -95,6 +106,7 @@ applyTheme();
 </div>
 <div class="workspace">
   <aside class="panel review-panel" id="review-panel" aria-label="Review">
+    <div class="sheet-handle phone-only" aria-hidden="true"></div>
     <div class="panel-scroll">
       <section class="panel-section screens-control">
         <h2 class="section-title">Screens <span class="keys"><span class="detail" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></h2>
@@ -126,6 +138,7 @@ applyTheme();
     </div>
   </aside>
   <main class="centre" id="centre">
+    <p class="annotate-bar phone-only" id="annotate-bar"><span id="annotate-text"></span><button type="button" class="button" id="annotate-done">Done</button></p>
     <div class="variant-strip">
       <div class="variant-tabs" id="variants" data-design-variants role="group" aria-label="Variants"></div>
       <span class="detail strip-size" id="strip-size"></span>
@@ -153,6 +166,7 @@ applyTheme();
   <aside class="panel image-panel" id="image-panel" aria-label="Image" hidden>
     <button type="button" class="image-rail" id="image-rail" aria-expanded="false" aria-controls="image-body"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.25"/><path d="M9.75 2.75v10.5M7 6.25 5.25 8 7 9.75"/></svg><span class="rail-label" id="image-rail-label">Image</span><kbd>]</kbd></button>
     <div class="image-body" id="image-body">
+      <div class="sheet-handle phone-only" aria-hidden="true"></div>
       <div class="panel-head">
         <h2 class="panel-title"><span id="image-title">Image</span><span class="panel-for" id="image-for"></span></h2>
         <button type="button" class="tool quiet" id="image-hide" aria-expanded="true" aria-controls="image-body" title="Hide this panel for the whole canvas, key ]">Hide<kbd>]</kbd></button>
@@ -225,6 +239,13 @@ applyTheme();
     </div>
   </aside>
 </div>
+<div class="sheet-scrim phone-only" id="sheet-scrim"></div>
+<nav class="phone-bar phone-only" id="phone-bar" aria-label="Review">
+  <button type="button" class="bar-button" id="bar-notes" aria-expanded="false" aria-controls="review-panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Notes</span></button>
+  <button type="button" class="bar-button" id="bar-image" aria-expanded="false" aria-controls="image-panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.25"/><path d="M2.25 10.75 5.5 7.5l3 3 1.75-1.75 3.5 3.5"/></svg><span class="label">Image</span></button>
+  <button type="button" class="bar-button" id="bar-pick" aria-pressed="false"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg><span class="label">Pick</span></button>
+  <button type="button" class="bar-button bar-send" id="bar-send"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label" id="bar-send-label">Send</span><span class="count" id="bar-count"></span></button>
+</nav>
 <form class="note-box" id="note-box" hidden>
   <div class="note-head"><span id="note-title"></span><span class="detail" id="note-where"></span></div>
   <div class="note-crumbs" id="note-crumbs" hidden></div>
@@ -285,9 +306,9 @@ applyTheme();
 <div class="overlay" id="copy-dialog" hidden>
   <div class="dialog copy-dialog" role="dialog" aria-label="Copy for agent">
     <h2>Copy these notes into your agent</h2>
-    <p>The browser blocked the clipboard for this file. The text below is selected: press ⌘C or Ctrl+C, then paste it into your coding agent.</p>
+    <p id="copy-why">The browser blocked the clipboard for this file. The text below is selected: press ⌘C or Ctrl+C, then paste it into your coding agent.</p>
     <textarea id="copy-text" readonly></textarea>
-    <div class="actions"><button type="button" class="button primary" id="copy-close">Close</button></div>
+    <div class="actions"><button type="button" class="button primary phone-only" id="copy-button">Copy</button><button type="button" class="button primary" id="copy-close">Close</button></div>
   </div>
 </div>
 <script>

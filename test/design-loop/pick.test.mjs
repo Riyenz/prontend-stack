@@ -6,6 +6,7 @@
 // the pick after a reload and after a new round; the round list's Picked tag; Final as before; light and
 // dark; and a page with one variant offers no pick. studio.test.mjs runs it.
 // Run: node test/design-loop/pick.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'

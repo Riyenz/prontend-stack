@@ -3,6 +3,7 @@
 // poses; a pin names an object; a scene that asks for colour does not build; the camera from a shot's
 // size and angle and its moves; labels that keep off a storyboard's marks.
 // Run on its own: node test/blockout/scene.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'

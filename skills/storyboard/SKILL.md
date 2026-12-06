@@ -317,3 +317,9 @@ on the timeline, in the shot panel and in the script, a pin on every region, the
 and stops, and each 3D set draws live. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
+
+On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
+While the studio server runs it prints the round's phone link: give it to the user with the round's
+path. An Orca message titled `Studio notes: <video> <round>` holds notes sent from the studio: apply
+them to that lab, in the repo its `Repo:` line names. Design-loop's
+[On the phone](../design-loop/SKILL.md#on-the-phone) says more.

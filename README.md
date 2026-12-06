@@ -135,6 +135,25 @@ animatic in the shot's place. When you say final, it exports each start frame as
 → you say "final" → 5 start frames, shots.md, script.md → video model, or clips and VO at any round
 ```
 
+### On a phone
+
+Prontend Studio also opens on a phone over [Tailscale](https://tailscale.com), with nothing on the
+public internet. Install Tailscale on the Mac and the phone, signed in to the same account, then:
+
+```bash
+node <skills>/design-loop/scripts/serve.mjs start    # runs in the background until stop or a restart
+node <skills>/design-loop/scripts/serve.mjs status   # the phone link to each lab's latest round
+node <skills>/design-loop/scripts/serve.mjs stop
+```
+
+It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
+kept in `~/.cache/prontend/token`, mode 600. On the phone the studio has a bar at the foot with
+Notes, Image, Pick and Send; Notes and Image open as sheets, a swipe changes variant, and a tap in
+annotate mode pins a note. Send goes to a waiting agent; with none, to `bot:Pxel` in Orca when the
+`orca` CLI is there (set another in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
+`PRONTEND_ORCA_TO`), else it shows the notes to copy. Generate runs on the Mac; the Atlas Cloud key
+is saved on the Mac only. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
+
 ## Stacks
 
 | Stack | Status |
@@ -158,8 +177,15 @@ and the copied message. It then runs `theme.test.mjs`, light and dark,
 `changes.test.mjs`, the changed areas `verify.mjs` finds and the studio's Changes section, and
 `pick.test.mjs`, the pick: by click and key, one per page, the tab's state, the Picked line and
 Send's label, the message's Pick and Next lines on concepts and in rounds, copied and through a
-waiting `inbox.mjs`, after a reload and a new round, and the round list's tag. It uses the
-Playwright that `verify.mjs` installs.
+waiting `inbox.mjs`, after a reload and a new round, and the round list's tag. Then
+`serve.test.mjs`, the studio server with mock `tailscale`, `orca` and `security` CLIs: it refuses
+without Tailscale, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token with
+404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,
+sends notes to a waiting agent or to the mocked `orca`, and a served tab follows a new round. Last
+`phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
+swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
+themes, keys on a tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Every
+test points `~/.cache/prontend` at a temp folder. It uses the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,

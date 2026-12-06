@@ -1,8 +1,10 @@
 // Drives the design-loop studio in Chromium. Builds rounds with the fixture lab in a temp repo, then
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
 // old keys, and Final. Then runs theme.test.mjs, light and dark, changes.test.mjs, what changed
-// since the round before, and pick.test.mjs, the pick of one concept or variant.
+// since the round before, pick.test.mjs, the pick of one concept or variant, serve.test.mjs, the studio
+// server for a phone over Tailscale, and phone.test.mjs, the phone layout.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -676,5 +678,7 @@ assert.deepEqual(errors, [], 'no page errors')
 await import('./theme.test.mjs')
 await import('./changes.test.mjs')
 await import('./pick.test.mjs')
+await import('./serve.test.mjs')
+await import('./phone.test.mjs')
 
 console.log('all checks passed')

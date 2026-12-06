@@ -6,6 +6,7 @@
 // colour on every surface it sits on; and no colour is written outside viewer.css's light and dark
 // sets. studio.test.mjs runs it last.
 // Run: node test/design-loop/theme.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -289,8 +290,8 @@ const ON_SURFACES = [
   ['.badge', BADGE, 4.5],
   ['.badge[data-sent="true"]', BADGE, 4.5],
 ]
-const textTokens = new Set([...viewerFile('viewer.css').matchAll(/[{;\s]color: var\((--[\w-]+)\)/g)].map(([, token]) => token))
-assert.deepEqual([...textTokens].filter(token => !ON_SURFACES.some(([on]) => on === token)), [], 'every text colour in viewer.css names the surfaces it sits on')
+const textTokens = new Set([...`${viewerFile('viewer.css')}\n${viewerFile('phone.css')}`.matchAll(/[{;\s]color: var\((--[\w-]+)\)/g)].map(([, token]) => token))
+assert.deepEqual([...textTokens].filter(token => !ON_SURFACES.some(([on]) => on === token)), [], 'every text colour in viewer.css and phone.css names the surfaces it sits on')
 const surfaces = await openStudio(designRound('round-2.html'), { live: true })
 await surfaces.waitForSelector('body[data-live="true"]')
 if (shotsDir) {
@@ -375,14 +376,15 @@ for (const theme of ['light', 'dark']) {
 await surfaces.context().close()
 
 // No colour written outside viewer.css's two sets: no hex, no colour function and no colour name in
-// a rule, in the markup or in the script. The favicon is a file, drawn once in fixed colours.
+// a rule of viewer.css or phone.css, in the markup or in the scripts. The favicon is a file, drawn once
+// in fixed colours.
 const css = viewerFile('viewer.css').replace(/\/\*[\s\S]*?\*\//g, '')
 const tokenSets = css.match(/:root(?:\[data-theme="dark"\])? \{[^}]*\}/g)
 assert.equal(tokenSets.length, 2, 'viewer.css has a light and a dark set')
-const rules = tokenSets.reduce((rest, set) => rest.replace(set, ''), css)
+const rules = `${tokenSets.reduce((rest, set) => rest.replace(set, ''), css)}\n${viewerFile('phone.css').replace(/\/\*[\s\S]*?\*\//g, '')}`
 const values = [...rules.matchAll(/\{([^{}]*)\}/g)].flatMap(([, block]) => block.split(';').map(line => line.slice(line.indexOf(':') + 1)))
 const markup = viewerFile('viewer.html').replace(/<link rel="icon"[^>]*>/, '')
-const script = viewerFile('viewer.js')
+const script = `${viewerFile('viewer.js')}\n${viewerFile('phone.js')}`
 const HEX = /#[0-9a-f]{3,8}\b(?![-\w])/gi
 const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi
 const words = text => text.replace(/var\(--[\w-]+\)/g, '').replace(/(['"])(?:(?!\1).)*\1/g, '').match(/[a-z][\w-]*/gi) ?? []
@@ -391,9 +393,9 @@ const named = await contrast.evaluate(list => [...new Set(list)].filter(word => 
   ...[...markup.matchAll(/\b(?:fill|stroke|color|style)="([^"]*)"/g)].flatMap(([, value]) => words(value)),
 ])
 const written = {
-  'viewer.css': [...values.join(';').matchAll(HEX), ...values.join(';').matchAll(FUNCTION)].map(([text]) => text),
+  'viewer.css and phone.css': [...values.join(';').matchAll(HEX), ...values.join(';').matchAll(FUNCTION)].map(([text]) => text),
   'viewer.html': [...markup.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>/g, '').matchAll(HEX), ...markup.matchAll(FUNCTION)].map(([text]) => text),
-  'viewer.js and the head script': [...`${script}\n${markup.match(/<script>([\s\S]*?)<\/script>/)[1]}`.matchAll(/['"`]#[0-9a-f]{3,8}['"`]|\b(?:rgba?|hsla?)\(/gi)].map(([text]) => text),
+  'viewer.js, phone.js and the head script': [...`${script}\n${markup.match(/<script>([\s\S]*?)<\/script>/)[1]}`.matchAll(/['"`]#[0-9a-f]{3,8}['"`]|\b(?:rgba?|hsla?)\(/gi)].map(([text]) => text),
   'colour names': named,
 }
 assert.deepEqual(Object.values(written).flat(), [], `colours written outside the light and dark sets: ${JSON.stringify(written)}`)
