@@ -195,8 +195,9 @@ const CHECKED = [
   ['Pick check', '.pick[aria-pressed="false"]', 3],
   ['Generate', '#generate-button .label', 4.5],
   ['model picker', '#model-trigger .model-name', 4.5],
-  ['model price', '#model-price', 4.5],
-  ['cost line', '#generate-cost', 4.5],
+  ['count', '#count-value', 4.5],
+  ['Generate total', '#generate-price', 4.5],
+  ['Results count', '.results-count', 4.5],
   ['model list price', '.model-option-price', 4.5],
   ['model list hint', '.model-option-hint', 4.5],
   ['model list footer', '#model-foot', 4.5],
@@ -213,8 +214,9 @@ for (const theme of ['light', 'dark']) {
       probe.fillStyle = text
       const value = probe.fillStyle
       if (value.startsWith('#')) return [1, 3, 5].map(at => Number.parseInt(value.slice(at, at + 2), 16)).concat(1)
-      const [r, g, b, a] = value.match(/[\d.]+/g).map(Number)
-      return [r, g, b, a]
+      const [r, g, b, a = 1] = value.match(/[\d.]+/g).map(Number)
+      // A color-mix() comes back as color(srgb r g b), each from 0 to 1.
+      return value.startsWith('color(srgb') ? [r * 255, g * 255, b * 255, a] : [r, g, b, a]
     }
     const behind = (element) => {
       for (let at = element; at; at = at.parentElement) {
@@ -369,7 +371,7 @@ for (const theme of ['light', 'dark']) {
     await surfaces.screenshot({ path: join(shotsDir, 'round-list-light.png'), clip: await near('#round-trigger', '#round-menu') })
     await surfaces.keyboard.press('Escape')
     await surfaces.hover('#variants button[data-index][aria-pressed="false"]')
-    await surfaces.screenshot({ path: join(shotsDir, 'panel-row-hover-light.png'), clip: await near('.panel-section:has(#variants)') })
+    await surfaces.screenshot({ path: join(shotsDir, 'panel-row-hover-light.png'), clip: await near('#variants') })
     await surfaces.mouse.move(0, 0)
   }
 }

@@ -2,8 +2,9 @@
 // with no token, from a web page or not by POST, and lets no other site read its replies; with no key the
 // studio shows the card in place of the Generate row; a key Atlas Cloud refuses shows the message, stays
 // in the field and saves nothing; a good key is checked, saved in the Keychain through security's stdin,
-// cleared from the page, and the card folds to the connected line with the balance; Change key and
-// Remove, which asks in the studio first; with no helper the card says how to start one. Throughout, the
+// cleared from the page, and the card gives way to the Generate row, with the balance, Change key and
+// Remove key under Generate's ⋯; Change key, and Remove key, which asks in the studio first; with no
+// helper the card says how to start one. Throughout, the
 // key is in no file, page, storage, log, URL, reply or command line. Both themes, from the tokens, with
 // no red. Last, the same save and remove on the real Keychain, with a test-only item it deletes.
 // blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
@@ -129,13 +130,13 @@ await page.waitForSelector('body[data-ready="true"]')
 await page.locator('#atlas-card').waitFor({ timeout: 5000 })
 const shown = id => page.locator(`#${id}`).isVisible()
 const visible = async ids => Object.fromEntries(await Promise.all(ids.map(async id => [id, await shown(id)])))
-const PARTS = ['atlas-card', 'atlas-form', 'atlas-offline', 'atlas-line', 'atlas-confirm', 'model-picker', 'generate-button']
+const PARTS = ['atlas-card', 'atlas-form', 'atlas-offline', 'atlas-more', 'atlas-confirm', 'model-picker', 'generate-button']
 const message = () => page.locator('#atlas-message').evaluate(line => (line.hidden ? '' : line.textContent))
 const field = () => page.locator('#atlas-key').evaluate(input => ({ value: input.value, type: input.type }))
 const blur = () => page.evaluate(() => document.activeElement?.blur())
 
-// Both themes: the card, its field and the line take their colours from the tokens, and nothing in them
-// is red. Then a screenshot of each.
+// Both themes: the card, its field and ⋯ take their colours from the tokens, and nothing in them is red.
+// Then a screenshot of each.
 const themed = []
 async function inBothThemes(name) {
   for (const theme of ['light', 'dark']) {
@@ -149,14 +150,14 @@ async function inBothThemes(name) {
       }
       const style = id => getComputedStyle(document.getElementById(id))
       const red = ['--accent', '--accent-hover', '--accent-text'].map(token)
-      const painted = [...document.querySelectorAll('#atlas, #atlas *')].filter(part => part.checkVisibility()).flatMap(part => ['color', 'backgroundColor', 'borderTopColor', 'borderBottomColor'].map(property => [`${part.id || part.className.baseVal || part.className || part.tagName}.${property}`, getComputedStyle(part)[property]]))
+      const painted = [...document.querySelectorAll('#atlas, #atlas *, #atlas-more, #atlas-menu, #atlas-menu *')].filter(part => part.checkVisibility()).flatMap(part => ['color', 'backgroundColor', 'borderTopColor', 'borderBottomColor'].map(property => [`${part.id || part.className.baseVal || part.className || part.tagName}.${property}`, getComputedStyle(part)[property]]))
       const card = document.getElementById('atlas-card').checkVisibility()
       const seen = card
         ? { card: style('atlas-card').backgroundColor, border: style('atlas-card').borderTopColor, field: style('atlas-key').backgroundColor, text: getComputedStyle(document.querySelector('.atlas-title')).color, about: getComputedStyle(document.querySelector('.atlas-about')).color }
-        : { line: style('atlas-line').color }
+        : { more: style('atlas-more').color }
       const tokens = card
         ? { card: token('--chrome-2'), border: token('--line'), field: token('--chrome'), text: token('--text'), about: token('--text-2') }
-        : { line: token('--text-2') }
+        : { more: token('--text-2') }
       probe.remove()
       return { seen, tokens, red: painted.filter(([, colour]) => red.includes(colour)).map(([where]) => where) }
     })
@@ -170,7 +171,7 @@ async function inBothThemes(name) {
 }
 
 // No key: the card in place of the Generate row, with the model picker under it.
-assert.deepEqual(await visible(PARTS), { 'atlas-card': true, 'atlas-form': true, 'atlas-offline': false, 'atlas-line': false, 'atlas-confirm': false, 'model-picker': true, 'generate-button': false }, 'no key: the card stands in for the Generate row')
+assert.deepEqual(await visible(PARTS), { 'atlas-card': true, 'atlas-form': true, 'atlas-offline': false, 'atlas-more': false, 'atlas-confirm': false, 'model-picker': true, 'generate-button': false }, 'no key: the card stands in for the Generate row, and there is no ⋯')
 const card = await page.evaluate(() => {
   const input = document.getElementById('atlas-key')
   const get = document.getElementById('atlas-get')
@@ -233,17 +234,24 @@ assert.equal((await field()).value, MOCK_KEY, 'a paste fills the field')
 await page.evaluate(() => navigator.clipboard.writeText('the clipboard, after the paste'))
 
 // A good key: Checking the key… while Atlas Cloud answers, then saved through security's stdin, and
-// the card folds to the connected line with the balance; the field is emptied.
+// the card gives way to the Generate row; ⋯ has the balance; the field is emptied.
 mock.state.balanceMs = 500
 await page.click('#atlas-save')
 await page.waitForFunction(() => document.getElementById('atlas-message').textContent === 'Checking the key…')
 assert.equal(await page.locator('#atlas-save').isDisabled(), true, 'Save key waits while the key is checked')
-await page.locator('#atlas-line').waitFor({ timeout: 5000 })
+await page.locator('#atlas-more').waitFor({ timeout: 5000 })
 mock.state.balanceMs = 0
-assert.equal(await page.locator('#atlas-status').textContent(), 'Atlas Cloud connected · balance $22.83')
-assert.equal(await page.locator('#atlas-line').getAttribute('title'), `Key …${ENDING}, in your Mac's Keychain`, 'the line names the key by its last 4 characters')
+const menu = async () => {
+  await page.click('#atlas-more')
+  const rows = await page.locator('#atlas-menu > :visible').allInnerTexts()
+  await page.keyboard.press('Escape')
+  return rows
+}
+assert.deepEqual(await menu(), ['Balance $22.83', 'Change key', 'Remove key'], '⋯ holds the balance as a plain row, Change key and Remove key')
+assert.equal(await page.locator('#atlas-more').getAttribute('title'), `Atlas Cloud account. Key …${ENDING}, in your Mac's Keychain`, '⋯ names the key by its last 4 characters')
 assert.deepEqual(await field(), { value: '', type: 'password' }, 'the field is emptied')
-assert.deepEqual(await visible(PARTS), { 'atlas-card': false, 'atlas-form': false, 'atlas-offline': false, 'atlas-line': true, 'atlas-confirm': false, 'model-picker': true, 'generate-button': true }, 'the Generate row is back, the line above the picker')
+assert.deepEqual(await visible(PARTS), { 'atlas-card': false, 'atlas-form': false, 'atlas-offline': false, 'atlas-more': true, 'atlas-confirm': false, 'model-picker': true, 'generate-button': true }, 'the Generate row is back, with ⋯ in the head')
+assert.equal(await page.locator('#generate').evaluate(section => section.innerText.replace(/\s+/g, ' ').trim()), 'Generate Nano Banana 2.1 1 Generate · $0.06 I', 'and no connected line')
 assert.deepEqual(keychain(), [{ service: ITEM, account: userInfo().username, label: ITEM, password: MOCK_KEY }], 'saved in the Keychain item')
 const saving = securityRuns().filter(run => run.args[0] === '-i')
 assert.equal(saving.length, 1)
@@ -252,11 +260,23 @@ assert.ok(saving[0].stdin.startsWith(`add-generic-password -U -s ${ITEM} -a `) &
 assert.equal(await page.locator('#toast').textContent(), 'Atlas Cloud connected. The key is in your Mac\'s Keychain.')
 await blur()
 await inBothThemes('connected')
+// The ⋯ menu open in light, for the screenshots of Generate.
+await page.waitForFunction(() => document.getElementById('toast').hidden, null, { timeout: 6000 })
+if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'light') await page.click('#theme-button')
+await page.click('#atlas-more')
+if (shotsDir) {
+  const clip = await page.evaluate(() => {
+    const [section, open] = ['generate', 'atlas-menu'].map(id => document.getElementById(id).getBoundingClientRect())
+    return { x: section.left, y: section.top, width: section.width, height: Math.max(section.bottom, open.bottom) - section.top }
+  })
+  await page.screenshot({ path: join(shotsDir, 'generate-menu-light.png'), clip })
+}
+await page.keyboard.press('Escape')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
-await page.locator('#atlas-line').waitFor({ timeout: 5000 })
-assert.equal(await page.locator('#atlas-status').textContent(), 'Atlas Cloud connected · balance $22.83', 'a reload finds the key in the Keychain')
-console.log(`ok  a good key: "Checking the key…", then saved with security -i (the key as hex on stdin, -U), the field emptied, and the line "${await page.locator('#atlas-status').textContent()}" with Change key and Remove above the model picker; a reload finds it`)
+await page.locator('#atlas-more').waitFor({ timeout: 5000 })
+assert.deepEqual(await menu(), ['Balance $22.83', 'Change key', 'Remove key'], 'a reload finds the key in the Keychain')
+console.log('ok  a good key: "Checking the key…", then saved with security -i (the key as hex on stdin, -U), the field emptied, and the Generate row back with ⋯: Balance $22.83, Change key, Remove key; a reload finds it')
 
 // The key goes from the Keychain behind the studio's back: Generate runs nothing, and the card is back.
 writeFileSync(join(securityDir, 'items.json'), '[]')
@@ -265,28 +285,32 @@ await page.locator('#atlas-card').waitFor({ timeout: 5000 })
 assert.deepEqual([await shown('generate-status'), await page.evaluate(() => document.activeElement.id), mock.requests.filter(request => request.path.startsWith('/api/')).length], [false, 'atlas-key', 0], 'no error line, the field has focus, and nothing went to Atlas Cloud')
 await page.locator('#atlas-key').fill(MOCK_KEY)
 await page.locator('#atlas-key').press('Enter')
-await page.locator('#atlas-line').waitFor({ timeout: 5000 })
+await page.locator('#atlas-more').waitFor({ timeout: 5000 })
 assert.equal(keychain().length, 1)
 console.log('ok  a Generate that finds no key shows the card again instead of an error, and the key can be pasted there')
 
-// Change key opens the card again, with Cancel; Esc goes back. Remove asks in the studio first.
-await page.click('#atlas-change')
-assert.deepEqual([await shown('atlas-card'), await shown('atlas-cancel'), await page.evaluate(() => document.activeElement.id)], [true, true, 'atlas-key'], 'Change key opens the card')
+// Change key, under ⋯, opens the card again, with Cancel; Esc goes back to ⋯. Remove key asks in the
+// studio first.
+await page.click('#atlas-more')
+await page.click('#atlas-menu-change')
+assert.deepEqual([await shown('atlas-card'), await shown('atlas-cancel'), await shown('atlas-menu'), await page.evaluate(() => document.activeElement.id)], [true, true, false, 'atlas-key'], 'Change key opens the card')
 await page.keyboard.press('Escape')
-assert.deepEqual([await shown('atlas-card'), await shown('atlas-line')], [false, true], 'Esc keeps the saved key')
-await page.click('#atlas-remove')
+assert.deepEqual([await shown('atlas-card'), await shown('generate-button'), await page.evaluate(() => document.activeElement.id)], [false, true, 'atlas-more'], 'Esc keeps the saved key')
+await page.click('#atlas-more')
+await page.click('#atlas-menu-remove')
 assert.equal(await page.locator('#atlas-confirm-text').textContent(), `Remove the key …${ENDING} from your Keychain? Generate stops until you connect again.`)
-assert.deepEqual([await shown('atlas-confirm'), await shown('atlas-line'), await page.evaluate(() => document.activeElement.id)], [true, false, 'atlas-confirm-cancel'], 'Remove asks in the panel, on Cancel')
+assert.deepEqual([await shown('atlas-confirm'), await shown('atlas-menu'), await page.evaluate(() => document.activeElement.id)], [true, false, 'atlas-confirm-cancel'], 'Remove key asks in the panel, on Cancel')
 await page.keyboard.press('Escape')
-assert.deepEqual([await shown('atlas-confirm'), await shown('atlas-line'), keychain().length], [false, true, 1], 'Esc keeps the key')
-await page.click('#atlas-remove')
+assert.deepEqual([await shown('atlas-confirm'), await page.evaluate(() => document.activeElement.id), keychain().length], [false, 'atlas-more', 1], 'Esc keeps the key')
+await page.click('#atlas-more')
+await page.click('#atlas-menu-remove')
 await page.click('#atlas-confirm-remove')
 await page.locator('#atlas-card').waitFor()
 assert.deepEqual(keychain(), [], 'Remove deletes the Keychain item')
 assert.deepEqual(securityRuns().filter(run => run.args[0] === 'delete-generic-password').map(run => run.args), [['delete-generic-password', '-s', ITEM]])
-assert.deepEqual([await shown('atlas-card'), await shown('generate-button'), await page.locator('#toast').textContent()], [true, false, 'Removed the Atlas Cloud key from your Keychain.'], 'and the card comes back')
+assert.deepEqual([await shown('atlas-card'), await shown('generate-button'), await shown('atlas-more'), await page.locator('#toast').textContent()], [true, false, false, 'Removed the Atlas Cloud key from your Keychain.'], 'and the card comes back, with no ⋯')
 assert.deepEqual(dialogs, [], 'no browser dialog')
-console.log('ok  Change key opens the card and Esc keeps the key; Remove asks in the panel, Esc keeps the key, Remove key deletes the Keychain item and the card comes back; no browser dialog')
+console.log('ok  under ⋯, Change key opens the card and Esc keeps the key; Remove key asks in the panel, Esc keeps the key, Remove key deletes the Keychain item and the card comes back; no browser dialog')
 
 // Atlas Cloud cannot check the key, and says so with the key in its message: the studio shows the
 // message without it, and nothing is saved.
@@ -305,7 +329,7 @@ await blur()
 helper.kill('SIGTERM')
 await helperExit
 await page.locator('#atlas-offline').waitFor({ timeout: 5000 })
-assert.deepEqual(await visible(PARTS), { 'atlas-card': true, 'atlas-form': false, 'atlas-offline': true, 'atlas-line': false, 'atlas-confirm': false, 'model-picker': true, 'generate-button': false })
+assert.deepEqual(await visible(PARTS), { 'atlas-card': true, 'atlas-form': false, 'atlas-offline': true, 'atlas-more': false, 'atlas-confirm': false, 'model-picker': true, 'generate-button': false })
 assert.equal(await page.locator('#atlas-offline').textContent(), 'No helper is running, so the key can\'t be saved yet. Ask your agent to wait for studio notes.')
 await page.keyboard.press('i')
 assert.equal(await page.locator('#toast').textContent(), 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.')

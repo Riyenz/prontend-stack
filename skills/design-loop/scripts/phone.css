@@ -86,12 +86,16 @@
   body[data-sheet="notes"] .sheet-scrim, body[data-sheet="image"] .sheet-scrim { display: block; }
 
   /* 44 px for every control in the sheets, the dialogs and the note. */
-  .list button, .tool, .annotate, .model-trigger, .generate-button, .header-toggle, .button, .atlas-actions .button, .final-dialog .button { height: 44px; }
+  .list button, .tool, .annotate, .model-trigger, .count-trigger, .generate-button, .header-toggle, .button, .atlas-actions .button, .final-dialog .button { height: 44px; }
+  .generate-menu-row { height: 44px; }
+  .generate-head .atlas-more { width: 44px; height: 44px; margin-right: -12px; }
   .text-button, .section-title .text-button, .note-adds .text-button, .pick-line .text-button, .atlas-links .text-button, .atlas-actions .text-button, .generate-status .text-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .section-title, .section-toggle { min-height: 44px; }
   .note-row { min-height: 44px; }
   .crumb { min-height: 44px; padding: 0 12px; }
   .count-switch button { width: 44px; height: 44px; }
+  /* No hover on a phone: each result's download stays on, a 32 px disc in a 44 px target. */
+  .result-save { top: 0; right: 0; width: 44px; height: 44px; padding: 6px; background-clip: content-box; box-shadow: none; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--shadow) 25%, transparent)); opacity: 1; -webkit-tap-highlight-color: transparent; }
   .atlas-field input { height: 44px; padding-right: 48px; font-size: 16px; }
   .atlas-eye { top: 0; right: 0; width: 44px; height: 44px; }
 
