@@ -928,6 +928,8 @@ async function runBoardJob(job, path, body, what, message) {
 }
 
 // ---- The timeline: one track per board, each shot as wide as its time, then a ruler and the playhead.
+// On a phone it is a transport row (play, the time and ⋯ for the rest of the head) over one strip of
+// the board on screen, which scrolls sideways, each shot as wide as its time; no ruler.
 
 function rulerStep(total) {
   return [1, 2, 5, 10, 15, 30, 60].find(function fits(step) { return total / step <= 12; }) ?? 60;
@@ -935,30 +937,40 @@ function rulerStep(total) {
 
 function renderTimeline() {
   const board = currentBoard();
+  // The strip keeps its scroll while it shows the same board.
+  const shownTrack = timeline.querySelector('.board-track[data-current="true"]');
+  const scrolled = shownTrack && shownTrack.dataset.variant === board.variant ? shownTrack.scrollLeft : 0;
   const head = element('div', 'board-timeline-head');
   const play = element('button', 'tool board-play');
   play.type = 'button';
   play.id = 'board-play';
   play.title = (playing ? 'Pause' : 'Play the animatic, each shot with its camera move') + ', key Space';
+  play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   play.append(element('span', 'board-play-icon', playing ? '❚❚' : '▶'), element('span', 'label', playing ? 'Pause' : 'Play'), element('kbd', '', 'Space'));
   play.addEventListener('click', togglePlay);
   const clock = element('span', 'detail board-clock', shotTime(playhead) + ' / ' + shotTime(board.total));
   clock.id = 'board-time';
-  head.append(play, clock);
+  // The rest of the head: in a row on a wider screen, under ⋯ on a phone.
+  const extras = element('div', 'board-extras');
+  extras.id = 'board-extras';
+  extras.setAttribute('role', 'group');
+  extras.setAttribute('aria-label', 'Playback');
+  extras.dataset.open = String(transportOpen);
+  head.append(play, clock, extras);
   if (BOARD.target) {
     const off = Math.abs(board.total - BOARD.target) > 0.5;
     const runtime = element('span', 'board-pill' + (off ? ' warn' : ''), boardSeconds(board.total) + ' of ' + boardSeconds(BOARD.target));
     runtime.title = off ? 'The shots run ' + (board.total > BOARD.target ? 'over' : 'under') + ' the target length in brief.md' : 'On the target length';
-    head.append(runtime);
+    extras.append(runtime);
   }
   if (BOARD.stage !== 'concepts') {
     const approved = board.labels.filter(function isApproved(label) { return BOARD.shots[label].approved; }).length;
-    head.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
+    extras.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
     const over = board.labels.filter(function isOver(label) { return BOARD.shots[label].over > 0; }).length;
-    if (over) head.append(element('span', 'board-pill warn', over + (over === 1 ? ' narrator line runs over' : ' narrator lines run over')));
+    if (over) extras.append(element('span', 'board-pill warn', over + (over === 1 ? ' narrator line runs over' : ' narrator lines run over')));
   }
   const spacer = element('span', 'board-spacer');
-  head.append(spacer);
+  extras.append(spacer);
   const missing = BOARD.stage === 'board' ? board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function needs(shot) { return shot.vo && !shot.voice; }) : [];
   if (missing.length) {
     const all = element('button', 'text-button board-voice-all');
@@ -966,8 +978,11 @@ function renderTimeline() {
     all.textContent = 'Voice for ' + missing.length + (missing.length === 1 ? ' line' : ' lines') + ' · ' + money(voiceCost(missing));
     all.title = 'Read every narrator line with no voice yet, with ' + BOARD.voice.name;
     all.disabled = Boolean(boardJob);
-    all.addEventListener('click', function onAll() { makeVoice([]); });
-    head.append(all);
+    all.addEventListener('click', function onAll() {
+      setTransportMenu(false);
+      makeVoice([]);
+    });
+    extras.append(all);
   }
   const voice = element('button', 'text-button board-voice');
   voice.type = 'button';
@@ -984,19 +999,39 @@ function renderTimeline() {
   note.type = 'button';
   note.id = 'board-note-here';
   note.append(element('span', 'label', 'Note at ' + shotTime(playhead)), element('kbd', '', 'N'));
-  note.addEventListener('click', noteAtPlayhead);
-  head.append(voice, note);
+  note.addEventListener('click', function onNoteHere() {
+    setTransportMenu(false);
+    noteAtPlayhead();
+  });
+  extras.append(voice, note);
+  const more = element('button', 'icon-button phone-only board-transport-more');
+  more.type = 'button';
+  more.id = 'board-transport-more';
+  more.setAttribute('aria-label', 'Sound, a note at this moment and the length');
+  more.setAttribute('aria-controls', extras.id);
+  more.setAttribute('aria-expanded', String(transportOpen));
+  more.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg>';
+  more.addEventListener('click', function onTransportMore() { setTransportMenu(!transportOpen); });
+  head.append(more);
 
   const tracks = element('div', 'board-tracks');
   for (const item of BOARD.boards) {
     const track = element('div', 'board-track');
     track.dataset.current = String(item === board);
+    track.dataset.variant = item.variant;
     if (BOARD.boards.length > 1) track.append(element('span', 'board-track-name', variantName(item.variant) + ' · ' + boardSeconds(item.total)));
     const lane = element('div', 'board-lane');
+    lane.style.setProperty('--board-lane-width', laneWidth(item) + 'px');
     for (const label of item.labels) lane.append(shotBlock(BOARD.shots[label]));
     if (item === board) lane.append(playheadMark(board), ...momentMarks(board));
-    // A click anywhere on a lane picks the shot there and puts the playhead at that moment.
+    // A click anywhere on a lane picks the shot there and puts the playhead at that moment. On a phone,
+    // a tap on a shot's card goes to its start.
     lane.addEventListener('click', function onLane(event) {
+      const card = phoneLayout() && event.target.closest('.board-block');
+      if (card) {
+        seek(item, BOARD.shots[card.dataset.shot].in);
+        return;
+      }
       const box = lane.getBoundingClientRect();
       seek(item, Math.max(0, Math.min(item.total - 0.05, (event.clientX - box.left) / box.width * item.total)));
     });
@@ -1004,13 +1039,73 @@ function renderTimeline() {
     tracks.append(track);
   }
   const ruler = element('div', 'board-ruler');
-  const step = rulerStep(board.total);
-  for (let at = 0; at <= board.total + 1e-9; at += step) {
-    const tick = element('span', 'board-tick', shotTime(at));
-    tick.style.left = at / board.total * 100 + '%';
-    ruler.append(tick);
-  }
+  ruler.dataset.total = String(board.total);
   timeline.replaceChildren(head, tracks, ruler);
+  placeRuler();
+  const strip = tracks.querySelector('.board-track[data-current="true"]');
+  strip.scrollLeft = scrolled;
+  revealCard(strip);
+}
+
+// A strip on a phone: each second this wide, and the shortest shot no narrower than a card can be.
+const STRIP_SECOND = 22;
+const STRIP_CARD = 60;
+
+function laneWidth(board) {
+  const shortest = Math.min(...board.labels.map(function durationOf(label) { return BOARD.shots[label].duration; }));
+  return Math.round(board.total * Math.max(STRIP_SECOND, STRIP_CARD / Math.max(shortest, 0.1)) + 3 * (board.labels.length - 1));
+}
+
+// The shot on screen keeps its card in view in a strip that scrolls.
+function revealCard(strip) {
+  const card = strip.querySelector('.board-block[aria-pressed="true"]');
+  if (!card || strip.scrollWidth <= strip.clientWidth) return;
+  const [inner, outer] = [card.getBoundingClientRect(), strip.getBoundingClientRect()];
+  if (inner.left < outer.left) strip.scrollLeft -= outer.left - inner.left + 8;
+  else if (inner.right > outer.right) strip.scrollLeft += inner.right - outer.right + 8;
+}
+
+// The ruler's labels at its width: a step with room for a label between two, at most 12 of them,
+// and the end. A label that would touch the one before it is skipped; the end is always kept, in place
+// of the one before it. The first and the last sit inside the ruler's ends.
+const RULER_GAP = 8;
+
+function placeRuler() {
+  const ruler = timeline.querySelector('.board-ruler');
+  const width = ruler ? ruler.clientWidth : 0;
+  if (!width) return;
+  const total = Number(ruler.dataset.total);
+  const tick = function tick(at) {
+    const label = element('span', 'board-tick', shotTime(at));
+    label.style.left = at / total * 100 + '%';
+    return label;
+  };
+  const widest = tick(total);
+  ruler.replaceChildren(widest);
+  // Room for a label centred on its tick beside one that starts or ends at the ruler's edge.
+  const room = widest.getBoundingClientRect().width * 1.5 + RULER_GAP;
+  const step = Math.max(rulerStep(total), [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(function fits(seconds) { return seconds / total * width >= room; }) ?? total);
+  const labels = [];
+  for (let at = 0; at < total - 1e-9; at += step) labels.push(tick(at));
+  labels.push(tick(total));
+  ruler.replaceChildren(...labels);
+  const kept = [labels[0]];
+  for (const label of labels.slice(1, -1)) {
+    if (label.getBoundingClientRect().left >= kept[kept.length - 1].getBoundingClientRect().right + RULER_GAP) kept.push(label);
+    else label.remove();
+  }
+  const last = labels[labels.length - 1];
+  while (kept.length > 1 && last.getBoundingClientRect().left < kept[kept.length - 1].getBoundingClientRect().right + RULER_GAP) kept.pop().remove();
+}
+
+// ⋯ on a phone's transport row: Sound, a note at this moment, the length and the rest of the head.
+let transportOpen = false;
+
+function setTransportMenu(open) {
+  transportOpen = open;
+  const extras = document.getElementById('board-extras');
+  if (extras) extras.dataset.open = String(open);
+  document.getElementById('board-transport-more')?.setAttribute('aria-expanded', String(open));
 }
 
 function shotBlock(shot) {
@@ -1023,12 +1118,15 @@ function shotBlock(shot) {
   const approval = shotNotes(shot.label, 'approve')[0];
   block.dataset.approved = shot.approved ? 'locked' : approval ? 'asked' : 'no';
   block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (shot.over > 0 ? '. The narrator runs ' + boardSeconds(shot.over) + ' over' : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
+  block.setAttribute('aria-label', block.title);
   const picture = element('img', 'board-thumb');
   picture.src = shot.thumb;
   picture.alt = '';
   const name = element('span', 'board-block-name', shot.n + ' ' + (shot.beat || shot.id));
   const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · ' + boardSeconds(shot.over) + ' over' : ''));
-  block.append(picture, name, meta);
+  // A phone's card has room for the shot's number and time; its name is in the title.
+  const short = element('span', 'board-block-short', shot.n + ' · ' + boardSeconds(shot.duration));
+  block.append(picture, name, meta, short);
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
@@ -1489,6 +1587,11 @@ function renderBoard() {
 // Keys for the storyboard, ahead of the studio's own. Returns true when one did something.
 function boardKey(event) {
   const key = String(event.key);
+  if (key === 'Escape' && transportOpen) {
+    setTransportMenu(false);
+    document.getElementById('board-transport-more')?.focus();
+    return true;
+  }
   if (key === 'Escape' && playing) { stopPlaying(); return true; }
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && !clipVideo.hidden) { showClip(null); return true; }
@@ -1510,6 +1613,8 @@ function boardKey(event) {
 
 document.addEventListener('studio:show', function onShow() {
   const shot = currentShot();
+  // Another board on screen, from its tab or a swipe, stops the one playing.
+  if (playing && shot && shot.variant !== playing.variant) stopPlaying();
   if (shot && !playing && (playhead < shot.in || playhead >= shot.out)) playhead = shot.in;
   if (looking && looking.label !== shot?.label) setLooking(null);
   if (shot && !playing) {
@@ -1553,6 +1658,28 @@ new MutationObserver(function onNotes() {
   renderTimeline();
   if (boardView === 'script') renderScript();
 }).observe(notesList, { childList: true, subtree: true, characterData: true });
+
+// On a phone a tap on the main view plays or pauses the animatic, or closes ⋯'s menu. In annotate mode,
+// with a note open or on a pin, a tap does what it did.
+function tapToPlay(event) {
+  if (!phoneLayout() || annotating || editor || looking || boardView !== 'board' || event.target.closest?.('button, a, .pin')) return;
+  if (transportOpen) setTransportMenu(false);
+  else togglePlay();
+}
+stage.addEventListener('click', tapToPlay);
+frame.addEventListener('load', function onBoardFrame() {
+  try { frame.contentWindow.addEventListener('click', tapToPlay); }
+  catch {}
+});
+document.addEventListener('pointerdown', function onOutsideTransport(event) {
+  if (transportOpen && !event.target.closest('.board-timeline-head, .stage')) setTransportMenu(false);
+});
+// The ruler's labels follow its width; crossing 700 px swaps the timeline's layouts.
+new ResizeObserver(placeRuler).observe(timeline);
+PHONE.addEventListener('change', function onBoardLayout() {
+  setTransportMenu(false);
+  renderTimeline();
+});
 
 renderPlayOverlays(null);
 setView(boardView);

@@ -1,0 +1,34 @@
+{
+  "shots": [
+    {
+      "id": "drive",
+      "beat": "Hook",
+      "duration": 3,
+      "action": "Mia in a taxi in traffic, phone in hand, looking out at the road."
+    },
+    {
+      "id": "logbooks",
+      "beat": "Problem",
+      "duration": 3,
+      "action": "Three quick cuts: three counters, three paper logbooks, three hands."
+    },
+    {
+      "id": "switch",
+      "beat": "Turn",
+      "duration": 4,
+      "action": "Back in the taxi, Mia opens ClockTap and picks All branches."
+    },
+    {
+      "id": "live",
+      "beat": "Proof",
+      "duration": 6,
+      "action": "The phone screen: who is in, late or absent at every branch, live."
+    },
+    {
+      "id": "end",
+      "beat": "CTA",
+      "duration": 4,
+      "action": "Mia leans back and smiles; logo and the offer."
+    }
+  ]
+}

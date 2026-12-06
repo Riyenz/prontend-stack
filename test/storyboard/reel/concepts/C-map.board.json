@@ -1,0 +1,34 @@
+{
+  "shots": [
+    {
+      "id": "map",
+      "beat": "Hook",
+      "duration": 4,
+      "action": "A city map with three branch pins, each with a question mark."
+    },
+    {
+      "id": "lines",
+      "beat": "Problem",
+      "duration": 4,
+      "action": "Dotted lines run from Mia to each pin, all of them guesses."
+    },
+    {
+      "id": "pins",
+      "beat": "Turn",
+      "duration": 5,
+      "action": "Each pin lights green as staff clock in at their branch."
+    },
+    {
+      "id": "proof",
+      "beat": "Proof",
+      "duration": 6,
+      "action": "The phone fills the frame: every branch, today's attendance."
+    },
+    {
+      "id": "end",
+      "beat": "CTA",
+      "duration": 4,
+      "action": "Logo and the offer."
+    }
+  ]
+}

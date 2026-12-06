@@ -318,7 +318,10 @@ and stops, and each 3D set draws live. It exits 1 on each problem it prints. Fix
 `prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
 
-On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
+On the phone: the frame takes the height, and a tap on it plays or pauses. Under it a row of play,
+the time and ⋯ (Sound, Note at and the length), then one strip of the selected concept's or board's
+shots, which scrolls sideways; the tabs or a swipe pick the board. After each build, run
+`node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's
 path. An Orca message titled `Studio notes: <video> <round>` holds notes sent from the studio: apply
 them to that lab, in the repo its `Repo:` line names. Design-loop's

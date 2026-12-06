@@ -27,9 +27,10 @@ function wrap(text, width) {
 // A shot with no frame yet, as in a script round or a concept: a grey card with its beat and action,
 // one region a pin can name.
 export function cardSvg(shot, [width, height]) {
-  const font = Math.round(height / 14)
   const inset = { x: Math.round(width * 0.08), y: Math.round(height * 0.2) }
   const box = { w: width - 2 * inset.x, h: height - 2 * inset.y }
+  // Small enough for the 16 characters a line takes at least, so a tall card's text stays on it.
+  const font = Math.round(Math.min(height / 14, box.w / (18 * 0.55)))
   const lines = wrap(`${shot.beat || shot.id}: ${shot.action || 'no action yet'}`, Math.max(16, Math.floor(box.w / (font * 0.55)) - 2)).slice(0, Math.floor(box.h / (font * 1.35)) - 1)
   const text = lines.map((line, index) => `<text x="${inset.x + font}" y="${inset.y + font * 1.6 + index * font * 1.35}">${xml(line)}</text>`).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="system-ui, sans-serif" font-size="${font}" fill="#4d4d4d"><rect width="${width}" height="${height}" fill="#ededed"/><g id="card"><rect x="${inset.x}" y="${inset.y}" width="${box.w}" height="${box.h}" rx="${Math.round(font / 2)}" fill="#d9d9d9"/>${text}</g></svg>`

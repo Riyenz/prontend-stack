@@ -3,7 +3,7 @@
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
 // clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
-// export.
+// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -355,3 +355,5 @@ await browser.close()
 await mock.close()
 assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
+
+await import('./phone.test.mjs')

@@ -159,7 +159,8 @@ node <skills>/design-loop/scripts/serve.mjs stop
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
 kept in `~/.cache/prontend/token`, mode 600. On the phone the studio has a bar at the foot with
 Notes, Image, Pick and Send; Notes and Image open as sheets, a swipe changes variant, and a tap in
-annotate mode pins a note. Send goes to a waiting agent; with none, to `bot:Pxel` in Orca when the
+annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
+pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send goes to a waiting agent; with none, to `bot:Pxel` in Orca when the
 `orca` CLI is there (set another in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
 `PRONTEND_ORCA_TO`), else it shows the notes to copy. Generate runs on the Mac; the Atlas Cloud key
 is saved on the Mac only. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
@@ -238,7 +239,12 @@ lock and what changed. It drives the studio (the shot panel's tabs, approve, a n
 the animatic with a 3D set drawn live, a shot's camera move, the A/V script), makes a final clip
 and VO for every line against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
-exports the final round. It needs ffmpeg.
+exports the final round. It needs ffmpeg. Then `phone.test.mjs`, which can also run on its own,
+with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the frame at least 45% of the
+height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
+length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that
+goes to that shot, 44 px targets and no sideways scroll; the ruler's labels that never touch at 701,
+768 and 1440 px; durations that read "3 s"; and a desktop timeline as it was.
 
 ## License
 
