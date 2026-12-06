@@ -337,15 +337,24 @@ and `prompt.md`.
 ## Generate
 
 **Generate** (key I), in the Image panel under the prompt, sends the clean PNG of the image on
-screen and its prompt to an image model on Atlas Cloud (atlascloud.ai), with the model and the count
-(1 to 4) picked above it. The model picker (key E) lists each model with its price for the image on
-screen, at the size that model is sent, and a line on how it did in our test; the line under
-Generate gives the total for the count, such as `2 images · about $0.12`. A price marked "about" is
-one whose docs do not explain its bill. What comes back shows in Results, two to a row, newest first,
-each with its model and time, and its cost when Atlas Cloud returned one. A click on one shows it on the canvas in the blockout's place, at the
-image's size; **Blockout | Result** beside Fit (key B) switches between the two, so they line up.
-Download, or key S, saves the result as it came back. Pins and image notes work on a result as on
-the blockout: a pin names the blockout's region under it.
+screen and its prompt to an image model on Atlas Cloud (atlascloud.ai). At rest it shows 3 things:
+its head, whose ⋯ menu holds the Atlas Cloud balance, Change key and Remove key; the model picker
+(key E); and one split control of the count (1 to 4) and the button, which shows the total to the
+cent, such as `Generate 2 · $0.12`, with the exact estimate in its tooltip. The model picker lists
+each model with its Default and Newest tags, its price for the image on screen at the size that
+model is sent, and a line on how it did in our test. A price marked "about" is one whose docs do not
+explain its bill. Other text shows only in a state: while it runs, the button counts the seconds
+over a thin track, with Cancel (or Esc); when images come back it says Added for about 2 s; an error
+leaves one plain line under the row, with Retry and Details for the full message; and when the
+balance is known and below the total, the button says Not enough balance, with Top up. What comes
+back shows in Results, with the count in its title, two to a row, newest first, each at its own
+ratio, with its model, then the time it came back and its cost when Atlas Cloud returned one; the
+tooltip has its number, how long it took and the bill, and the newest rings once as it scrolls
+into view. A click on one shows it on the canvas in the blockout's place, at the image's size;
+**Blockout | Result** beside Fit (key B) switches between the two, so they line up. The download
+button in a result's corner, on hover and always on the one shown, saves it as it came back, and
+key S saves the one shown. Pins and image notes work on a result as on the blockout: a pin names the blockout's
+region under it.
 
 Notes on a result come marked `on the generated image <file>`, with a `Generated image:` line.
 They are about what the model drew from the blockout, so fix the cause upstream: the blockout, the
@@ -353,8 +362,8 @@ Style paragraph or a label. Apply and log them like any studio note, build the n
 generate again from it.
 
 The studio generates through `inbox.mjs`, which runs `generate.mjs` and streams its steps back: the
-studio shows the progress and a Cancel, and an error from Atlas Cloud as it came, with the blockout
-kept. When no inbox runs, Generate copies a message instead:
+button shows the progress and a Cancel, and an error from Atlas Cloud shows in plain words with its
+message under Details, the blockout kept. When no inbox runs, Generate copies a message instead:
 
 ```
 Generate B Counter in round 4 with Nano Banana 2.1

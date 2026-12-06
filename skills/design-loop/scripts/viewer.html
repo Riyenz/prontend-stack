@@ -179,7 +179,13 @@ applyTheme();
           <textarea class="prompt-text" id="prompt-text" readonly aria-label="Prompt for the image model"></textarea>
         </section>
         <section class="panel-section generate" id="generate">
-          <h2 class="section-title">Generate</h2>
+          <h2 class="section-title generate-head"><span>Generate</span><button type="button" class="icon-button atlas-more" id="atlas-more" aria-expanded="false" aria-controls="atlas-menu" aria-label="Atlas Cloud account" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg></button></h2>
+          <div class="generate-menu atlas-menu" id="atlas-menu" role="group" aria-label="Atlas Cloud account" hidden>
+            <p class="generate-menu-note" id="atlas-menu-env" hidden>Key from ATLASCLOUD_API_KEY</p>
+            <p class="generate-menu-note" id="atlas-balance"></p>
+            <button type="button" class="generate-menu-row" id="atlas-menu-change">Change key</button>
+            <button type="button" class="generate-menu-row" id="atlas-menu-remove">Remove key</button>
+          </div>
           <div class="atlas" id="atlas" hidden>
             <div class="atlas-card" id="atlas-card" hidden>
               <h3 class="atlas-title">Connect Atlas Cloud</h3>
@@ -213,27 +219,40 @@ applyTheme();
             </div>
           </div>
           <div class="model-picker" id="model-picker">
-            <button type="button" class="model-trigger" id="model-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-menu"><span class="model-name" id="model-name"></span><span class="model-tag" id="model-default" hidden>Default</span><span class="model-price" id="model-price"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+            <button type="button" class="model-trigger" id="model-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-menu"><span class="model-name" id="model-name"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
             <div class="model-menu" id="model-menu" hidden>
               <div class="model-list" id="model-list" role="listbox" tabindex="-1" aria-label="Image model on Atlas Cloud"></div>
               <p class="model-foot" id="model-foot"></p>
             </div>
           </div>
-          <div class="generate-row">
-            <div class="count-switch" id="generate-count" role="group" aria-label="How many images">
-              <button type="button" data-count="1" aria-pressed="true" title="1 image">1</button>
-              <button type="button" data-count="2" aria-pressed="false" title="2 images">2</button>
-              <button type="button" data-count="3" aria-pressed="false" title="3 images">3</button>
-              <button type="button" data-count="4" aria-pressed="false" title="4 images">4</button>
-            </div>
-            <button type="button" class="generate-button" id="generate-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.25l1.35 3.4 3.4 1.35-3.4 1.35L7 11.75 5.65 8.35 2.25 7l3.4-1.35zM12.25 10.25l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="label">Generate</span><kbd>I</kbd></button>
+          <div class="generate-row" id="generate-row">
+            <button type="button" class="count-trigger" id="count-trigger" aria-expanded="false" aria-controls="count-menu" title="How many images"><span id="count-value">1</span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+            <button type="button" class="generate-button" id="generate-button"><svg class="icon generate-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.25l1.35 3.4 3.4 1.35-3.4 1.35L7 11.75 5.65 8.35 2.25 7l3.4-1.35zM12.25 10.25l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><svg class="icon added-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg><span class="label" id="generate-label">Generate</span><span class="generate-price" id="generate-price"></span><kbd>I</kbd><span class="generate-track" aria-hidden="true"><span class="generate-fill" id="generate-fill"></span></span></button>
+            <button type="button" class="text-button generate-cancel" id="generate-cancel" hidden>Cancel</button>
+            <a class="text-button generate-topup" id="generate-topup" href="https://www.atlascloud.ai/console" target="_blank" rel="noopener noreferrer" hidden>Top up</a>
           </div>
-          <p class="generate-cost" id="generate-cost"></p>
-          <p class="generate-status" id="generate-status" role="status" hidden><span id="generate-text"></span><button type="button" class="text-button" id="generate-cancel">Cancel</button></p>
+          <div class="generate-menu count-menu" id="count-menu" role="group" aria-label="How many images" hidden>
+            <button type="button" class="generate-menu-row" data-count="1" aria-pressed="true"><span>1 image</span><span class="detail"></span></button>
+            <button type="button" class="generate-menu-row" data-count="2" aria-pressed="false"><span>2 images</span><span class="detail"></span></button>
+            <button type="button" class="generate-menu-row" data-count="3" aria-pressed="false"><span>3 images</span><span class="detail"></span></button>
+            <button type="button" class="generate-menu-row" data-count="4" aria-pressed="false"><span>4 images</span><span class="detail"></span></button>
+          </div>
+          <div class="generate-error" id="generate-error" role="status" hidden>
+            <p class="generate-error-line"><span id="generate-error-text"></span><button type="button" class="text-button" id="generate-retry">Retry</button><button type="button" class="text-button" id="generate-details-button" aria-expanded="false" aria-controls="generate-details">Details</button></p>
+            <p class="generate-details" id="generate-details" hidden></p>
+          </div>
+          <div class="count-switch" id="generate-count" role="group" aria-label="How many images" hidden>
+            <button type="button" data-count="1" aria-pressed="true" title="1 image">1</button>
+            <button type="button" data-count="2" aria-pressed="false" title="2 images">2</button>
+            <button type="button" data-count="3" aria-pressed="false" title="3 images">3</button>
+            <button type="button" data-count="4" aria-pressed="false" title="4 images">4</button>
+          </div>
+          <p class="generate-status" id="generate-status" role="status" hidden><span id="generate-text"></span><button type="button" class="text-button" id="generate-status-cancel">Cancel</button></p>
         </section>
         <section class="panel-section results-panel" id="results-panel">
-          <h2 class="section-title" id="results-head"><span>Results</span><span class="detail" id="results-count"></span><button type="button" class="text-button" id="result-download" title="Save the result on screen, the PNG as it came back. Key S">Download</button></h2>
+          <h2 class="section-title results-head" id="results-head"><span>Results</span><span class="results-count"><span aria-hidden="true">·</span> <span id="results-count"></span></span></h2>
           <div class="results" id="results"></div>
+          <button type="button" class="text-button" id="result-download" title="Save the result on screen, the PNG as it came back. Key S" hidden>Download</button>
           <p class="results-empty" id="results-empty"><strong>Generated images for <span id="results-for"></span> show here, newest first.</strong> Click one to lay it over the blockout and compare.</p>
         </section>
       </div>

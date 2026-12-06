@@ -288,7 +288,8 @@ const state = () => page.evaluate(() => ({
   pressed: [...document.querySelectorAll('#result-switch button')].map(button => `${button.textContent.replace(/[BT]$/, '')} ${button.getAttribute('aria-pressed')}`),
 }))
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
-assert.deepEqual(await page.locator('#results .result-thumb').evaluateAll(thumbs => thumbs.map(thumb => `${thumb.querySelector('.result-model').textContent} / ${thumb.querySelector('.detail').textContent.replace(/ · \d\d:\d\d/, '')}`)), ['With text / headline, caption, cta, logo over Result 1', 'Nano Banana 2.1 / Result 2', 'Nano Banana 2.1 / Result 1'], 'With text leads the Results')
+assert.deepEqual(await page.locator('#results .result-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.getAttribute('aria-label').replace(/, \d\d:\d\d.*$/, ''))), ['With text, headline, caption, cta, logo over Result 1', 'Result 2, Nano Banana 2.1', 'Result 1, Nano Banana 2.1'], 'With text leads the Results')
+assert.equal(await page.locator('#results .text-card .result-when').textContent(), 'headline, caption, cta, logo over Result 1')
 await page.keyboard.press('t')
 assert.deepEqual(await state(), { text: 'shown', result: 'shown', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout false', 'Result false', 'With text true'] }, 'key T shows With text')
 assert.match(page.url(), /&r=1&t=1$/, 'the address keeps With text and the result under it')
@@ -308,6 +309,8 @@ assert.deepEqual(await page.locator('#results .result-thumb[aria-pressed="true"]
 const saved = await download(page, () => page.keyboard.press('s'))
 assert.match(saved, /text_round-1_A-poster--1080x1350_text\.png$/)
 assert.ok(readFileSync(saved).equals(readFileSync(composedPath(TALL))), 'S saves the composed PNG')
+const savedByCard = await download(page, () => page.click('#results .text-card .result-save'))
+assert.ok(readFileSync(savedByCard).equals(readFileSync(composedPath(TALL))), 'the card\'s download saves the composed PNG')
 await page.keyboard.press('?')
 assert.equal(await page.locator('#help dd', { hasText: 'With text: show the result with the headline, captions and logo' }).isVisible(), true, '? lists key T')
 await page.keyboard.press('Escape')
@@ -361,7 +364,7 @@ console.log(`ok  notes on With text name the region and its layer, show on With 
 // their colours from the studio's light and dark sets.
 for (const theme of ['light', 'dark']) {
   if (await page.evaluate(() => document.documentElement.dataset.theme) !== theme) await page.keyboard.press('l')
-  const colours = await page.evaluate(() => {
+  const colours = await page.evaluate(async () => {
     const css = (element, property) => getComputedStyle(element)[property]
     const token = (name) => {
       const probe = document.createElement('div')
@@ -371,17 +374,18 @@ for (const theme of ['light', 'dark']) {
       probe.remove()
       return value
     }
+    await Promise.all(document.getAnimations().map(animation => animation.finished))
     const button = document.getElementById('show-text')
     const thumb = document.querySelector('.text-thumb')
     return {
       button: [css(button, 'backgroundColor'), css(button, 'color')],
       buttonTokens: [token('--selected'), token('--selected-text')],
-      thumb: [css(thumb, 'borderTopColor'), css(thumb, 'backgroundColor'), css(thumb.querySelector('.result-model'), 'color'), css(thumb.querySelector('.detail'), 'color')],
-      thumbTokens: [token('--accent'), token('--chrome-3'), token('--text'), token('--text-3')],
+      thumb: [css(thumb.querySelector('img'), 'boxShadow').replace(/ 0px 0px 0px \dpx/g, ''), css(thumb.querySelector('.result-model'), 'color'), css(thumb.querySelector('.result-when'), 'color')],
+      thumbTokens: [`${token('--chrome')}, ${token('--accent')}`, token('--text'), token('--text-2')],
     }
   })
   assert.deepEqual(colours.button, colours.buttonTokens, `${theme}: the pressed With text is --selected with --selected-text`)
-  assert.deepEqual(colours.thumb, colours.thumbTokens, `${theme}: the pressed With text thumb is --accent and --chrome-3, its text --text and --text-3`)
+  assert.deepEqual(colours.thumb, colours.thumbTokens, `${theme}: the pressed With text card rings in --accent on --chrome, its text --text and --text-2`)
   if (shotsDir) await page.screenshot({ path: join(shotsDir, `text-with-text-${theme}.png`) })
 }
 console.log('ok  light and dark: the pressed With text and its thumb take their colours from the light and dark sets')

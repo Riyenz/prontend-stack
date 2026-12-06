@@ -4,7 +4,8 @@
 // Notes and the Image panel as sheets of at most 85% of the screen, closed by a tap outside or a drag
 // down; the Atlas Cloud card that says to save the key on the Mac; a swipe to the next and previous
 // variant; a tap in annotate mode that pins a region and opens the note at the foot, focused; Pick;
-// Send to Pxel in Orca; Final and Download under ⋯; dark; and the copy sheet with no orca. Keys still
+// Send to Pxel in Orca; Final and Download under ⋯; dark; the copy sheet with no orca; and Generate in
+// the Image sheet with a key and Atlas Cloud mocked, at rest and in each state. Keys still
 // work on a tablet and on a phone with a keyboard, and at 1440x900, opened from disk, the page draws as
 // it would without the phone's styles and parts. studio.test.mjs runs it after serve.test.mjs.
 // Run: node test/design-loop/phone.test.mjs [folder for screenshots]
@@ -14,6 +15,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { MOCK_KEY, startAtlasMock } from '../blockout/atlas-mock.mjs'
 import { studioSandbox, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -227,7 +229,7 @@ const imagePanel = await box(phone, '#image-panel')
 assert.ok(imagePanel.height <= 0.85 * 844 + 0.5 && Math.abs(imagePanel.y + imagePanel.height - bar.y) < 1, `the Image sheet sits on the bar, at most 85% high: ${JSON.stringify(imagePanel)}`)
 await phone.locator('#atlas-card').scrollIntoViewIfNeeded()
 assert.match(await phone.locator('#atlas-offline').textContent(), /^Save the key on your Mac/)
-assert.deepEqual([await shown(phone, '#atlas-offline'), await shown(phone, '#atlas-form'), await shown(phone, '#atlas-links')], [true, false, false], 'no key field or Remove on the phone')
+assert.deepEqual([await shown(phone, '#atlas-offline'), await shown(phone, '#atlas-form'), await shown(phone, '#atlas-more')], [true, false, false], 'no key field, and no ⋯ with Change key or Remove key, on the phone')
 await noSideways(phone, 'with the Image sheet open')
 assert.deepEqual(await smallTargets(phone), [], 'every target in the Image sheet is 44 px or more')
 await phone.locator('#model-trigger').scrollIntoViewIfNeeded()
@@ -352,6 +354,101 @@ assert.equal(await keyed.evaluate(() => window.copied), copyText)
 assert.equal(sandbox.orcaRuns().length, 1, 'orca ran once, for the first Send')
 await keyed.context().close()
 console.log('ok  with no orca, Send shows the notes in a sheet with Copy, which copies them')
+
+// ---- Generate in the Image sheet, with a key in the Mac's environment and Atlas Cloud mocked: the same
+// rest view as on a desktop, the same states, and every target 44 px or more.
+const painter = await browser.newPage()
+const modelImage = Buffer.from(await painter.evaluate(() => {
+  const canvas = document.createElement('canvas')
+  canvas.width = 864
+  canvas.height = 1080
+  const draw = canvas.getContext('2d')
+  draw.fillStyle = 'seagreen'
+  draw.fillRect(0, 0, 864, 1080)
+  return canvas.toDataURL('image/png').split(',')[1]
+}), 'base64')
+await painter.close()
+const atlas = await startAtlasMock({ output: modelImage })
+assert.equal(sandbox.serve(['stop']).code, 0)
+const withKey = sandbox.serve(['start'], { ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: atlas.base, ATLASCLOUD_POLL_MS: '20' })
+assert.equal(withKey.code, 0, withKey.err)
+const gen = await open(link)
+await tap(gen, '#bar-image')
+await settle(gen)
+await gen.waitForFunction(() => !document.getElementById('atlas-more').hidden, null, { timeout: 5000 })
+await gen.locator('#generate').scrollIntoViewIfNeeded()
+const genState = () => gen.evaluate(() => document.getElementById('generate').dataset.state)
+const genParts = () => gen.evaluate(() => [...document.getElementById('generate').children].filter(part => part.checkVisibility()).map(part => part.id || part.className))
+const genText = () => gen.evaluate(() => document.getElementById('generate').innerText.replace(/\s+/g, ' ').trim())
+assert.deepEqual(await genParts(), ['section-title generate-head', 'model-picker', 'generate-row'], 'at rest: the head with ⋯, the model and the split row')
+assert.equal(await genText(), 'Generate Nano Banana 2.1 1 Generate · $0.06', 'no connected line, no cost line, no key hints on a phone')
+assert.deepEqual(await smallTargets(gen), [], 'every target of Generate at rest is 44 px or more')
+await noSideways(gen, 'with Generate at rest')
+if (shotsDir) {
+  await gen.evaluate(() => { document.getElementById('toast').hidden = true })
+  await gen.screenshot({ path: join(shotsDir, 'phone-generate-rest.png') })
+  await gen.locator('#generate').screenshot({ path: join(shotsDir, 'phone-generate-rest-section.png') })
+}
+await tap(gen, '#atlas-more')
+assert.deepEqual(await gen.locator('#atlas-menu > :visible').allInnerTexts(), ['Key from ATLASCLOUD_API_KEY', 'Balance $22.83'], '⋯ on the phone: where the key is and the balance; it is changed on the Mac')
+assert.equal(await onTop(gen, '#atlas-menu'), true)
+await tap(gen, '#atlas-more')
+assert.equal(await shown(gen, '#atlas-menu'), false, 'a second tap closes it')
+await tap(gen, '#count-trigger')
+assert.equal(await onTop(gen, '#count-menu'), true, 'the count\'s list shows over the sheet')
+assert.deepEqual(await smallTargets(gen), [], 'its rows are 44 px or more')
+await tap(gen, '#count-menu [data-count="2"]')
+assert.deepEqual([await gen.locator('#generate-label').textContent(), await gen.locator('#generate-price').textContent()], ['Generate 2', '· $0.12'])
+atlas.state.mode = 'slow'
+await tap(gen, '#generate-button')
+await gen.waitForFunction(() => /processing/.test(document.getElementById('generate-button').title), null, { timeout: 20000 })
+assert.match(await gen.locator('#generate-label').textContent(), /^Generating… \d+ s$/)
+assert.deepEqual(await smallTargets(gen), [], 'Cancel is 44 px or more')
+await tap(gen, '#generate-cancel')
+await gen.waitForFunction(() => document.getElementById('generate').dataset.state === 'rest')
+await gen.waitForTimeout(500)
+atlas.state.mode = 'ok'
+await tap(gen, '#count-trigger')
+await tap(gen, '#count-menu [data-count="1"]')
+await tap(gen, '#generate-button')
+await gen.waitForFunction(() => document.getElementById('generate').dataset.state === 'done', null, { timeout: 20000 })
+assert.equal(await genText(), 'Generate Nano Banana 2.1 1 Added')
+await gen.waitForFunction(() => document.getElementById('generate').dataset.state === 'rest', null, { timeout: 4000 })
+atlas.state.mode = 'balance'
+await gen.locator('#generate').scrollIntoViewIfNeeded()
+await tap(gen, '#generate-button')
+await gen.locator('#generate-error').waitFor({ timeout: 20000 })
+assert.equal(await gen.locator('#generate-error-text').textContent(), 'Not enough balance on Atlas Cloud.')
+assert.deepEqual(await smallTargets(gen), [], 'Retry and Details are 44 px or more')
+await tap(gen, '#generate-details-button')
+assert.match(await gen.locator('#generate-details').textContent(), /^Atlas Cloud refused generateImage: 402 insufficient balance/)
+await noSideways(gen, 'with an error under Generate')
+atlas.state.mode = 'ok'
+await tap(gen, '#generate-retry')
+await gen.waitForFunction(() => document.getElementById('generate').dataset.state === 'done', null, { timeout: 20000 })
+assert.equal(await shown(gen, '#generate-error'), false, 'Retry clears the line')
+// Results in the sheet: the count in the head, and each result's download on with no hover, 44 px.
+await gen.locator('#results').scrollIntoViewIfNeeded()
+await gen.waitForTimeout(300)
+const sheetResults = await gen.evaluate(() => ({
+  head: [...document.getElementById('results-head').children].map(part => part.textContent).join(' '),
+  saves: [...document.querySelectorAll('#results .result-save')].map((save) => {
+    const box = save.getBoundingClientRect()
+    return [save.title, getComputedStyle(save).opacity, Math.round(box.width), Math.round(box.height)]
+  }),
+}))
+assert.deepEqual(sheetResults, { head: 'Results · 2', saves: [['Download result 2', '1', 44, 44], ['Download result 1', '1', 44, 44]] }, 'every result shows its download, 44 px')
+assert.deepEqual(await smallTargets(gen), [], 'the results and their downloads are 44 px or more')
+await noSideways(gen, 'with results in the sheet')
+if (shotsDir) {
+  await gen.evaluate(() => { document.getElementById('toast').hidden = true })
+  await gen.locator('#results-panel').screenshot({ path: join(shotsDir, 'phone-results.png') })
+}
+const [savedResult] = await Promise.all([gen.waitForEvent('download'), tap(gen, '#results .result-card:last-child .result-save')])
+assert.equal(savedResult.suggestedFilename(), await gen.locator('#results .result-card:last-child .result-thumb').getAttribute('data-file'), 'a tap saves that result')
+await gen.context().close()
+await atlas.close()
+console.log('ok  Generate in the Image sheet: the head with ⋯, the model and the split row, 44 px targets; the count\'s list, running with Cancel, Added, and an error with Retry and Details, as on a desktop; Results · 2 with each download on and 44 px')
 
 // ---- 1440x900 from disk: the page draws exactly as it does with the phone's styles and parts taken out.
 const desktop = await open(pathToFileURL(join(labDir, 'round-2.html')).href, { viewport: { width: 1440, height: 900 } })

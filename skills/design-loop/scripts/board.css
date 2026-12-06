@@ -121,8 +121,7 @@ tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; 
 .board-picture[aria-pressed="true"] { border-color: var(--board-ok); box-shadow: 0 0 0 1px var(--board-ok); }
 .board-picture-old { cursor: default; }
 .board-picture-pick { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font-size: 12px; font-weight: 600; }
-.board-step .results { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.board-step .result-thumb img { height: 64px; }
+.board-step .results { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
 .board-step #result-download { padding: 0; }
 .board-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .board-choice .board-clip-button { width: 100%; min-width: 0; }

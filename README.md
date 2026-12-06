@@ -194,8 +194,10 @@ without Tailscale, listens on the Tailscale address and 127.0.0.1 only, answers 
 sends notes to a waiting agent or to the mocked `orca`, and a served tab follows a new round. Last
 `phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
 swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
-themes, keys on a tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Every
-test points `~/.cache/prontend` at a temp folder. It uses the Playwright that `verify.mjs` installs.
+themes, Generate in the Image sheet with a mocked key, at rest and in each state, its results with
+each one's download always on, keys on a
+tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Every test points
+`~/.cache/prontend` at a temp folder. It uses the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
 it in the studio (sizes, pins on regions and on empty space, the copied message, the ratio menu,
@@ -213,9 +215,12 @@ its own: Generate against a mock of Atlas Cloud, so it needs no key and spends n
 what is sent (the clean PNG, the prompt, the size setting, never the key), each model's fields
 and the default, each model's price against what Atlas Cloud billed in `test/blockout/bills`,
 `models.mjs --refresh` on a saved copy of the catalog and readmes in `test/blockout/atlas-catalog`,
-the saved results and their packing, the model picker with its keys and the cost line, the Image
-panel and its `]` rail, the studio's results, switch, Download and notes, the copied message with no
-helper, progress and Cancel through the helper, and an Atlas Cloud error. Then
+the saved results and their packing, Generate at rest (its head with ⋯, the model, and the count
+joined to the button with its total), the model picker with its keys, the count's menu, the Image
+panel and its `]` rail, the studio's results (the count in the title, each at its own ratio, each
+one's download, and S), switch and notes, the copied message with no
+helper, and through the helper each state: running with Cancel and Esc, done, an Atlas Cloud error
+with Retry and Details, an error with a key in it, a low balance, and both themes. Then
 `test/blockout/text.test.mjs`, which can also run on its own: a text layer over a result at the
 exact size, with a font from a local file and one from a mock of Google Fonts, inlined; the overflow,
 line, contrast, missing and stretched logo checks; a shade that raises the contrast; the busy-image
@@ -223,9 +228,9 @@ warning; the studio's With text by key and by switch, in both themes and on a ph
 their message; the round list; and Final's `.with-text.png`. Then
 `test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
 card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
-key, a saved key and its balance, Change key, Remove, no helper, both themes, and that the key is in
-no file, page, storage, log, reply or command line. Last it saves and removes a test-only item in
-the real Keychain.
+key, a saved key and its balance under ⋯, Change key, Remove key, no helper, both themes, and that
+the key is in no file, page, storage, log, reply or command line. Last it saves and removes a
+test-only item in the real Keychain.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the

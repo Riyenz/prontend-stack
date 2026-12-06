@@ -175,10 +175,18 @@ const lastResult = {};
 const TEXTS = GENERATED?.texts ?? {};
 // The text layer on the canvas, With text: its composed image in the result's place. null otherwise.
 let textOnCanvas = null;
-// A Generate under way: { label, model, count, controller, started, text, timer }. generateLine is the
-// last word on one that ended, { text, error }, until the next starts.
+// A Generate under way: { label, model, count, controller, started, text, timer }. generateEnd is how
+// the last one ended, until the next starts: { kind: 'done', text, at } when images came back, with
+// Added on the button for DONE_MS from at; { kind: 'cancelled', text }; or { kind: 'error', text,
+// summary, open }, the message without anything shaped like a key, its plain words, and whether
+// Details shows the message. A change of model clears an error. freshResults are the files that just
+// came back, whose thumbnails ring once. generateCount is how many images a Generate asks for.
 let generating = null;
-let generateLine = null;
+let generateEnd = null;
+let doneTimer = 0;
+const DONE_MS = 2000;
+const freshResults = new Set();
+let generateCount = 1;
 // The id of the model Generate sends to, kept per image folder; while the model list is open, the id of
 // its active row, which the arrows move; and the letters typed to jump to a model, with when.
 let pickedModel = null;
@@ -196,6 +204,10 @@ let atlasConfirm = false;
 let atlasBusy = '';
 let atlasMessage = '';
 const atlasBox = document.getElementById('atlas');
+const atlasMore = document.getElementById('atlas-more');
+const atlasMenu = document.getElementById('atlas-menu');
+const countTrigger = document.getElementById('count-trigger');
+const countMenu = document.getElementById('count-menu');
 const atlasField = document.getElementById('atlas-key');
 const atlasEye = document.getElementById('atlas-eye');
 
@@ -773,7 +785,7 @@ function downloadName(withLabels) {
 // from the file with no server, and pins, notes and the selection stay as they are.
 async function downloadImage(withLabels) {
   if (textOnCanvas && !withLabels) {
-    saveDataUrl(textOnCanvas.src, downloadName(false).replace(/\.png$/, '_text.png'));
+    downloadText(textOnCanvas);
     return;
   }
   if (resultOnCanvas && !withLabels) {
@@ -857,8 +869,10 @@ function setupGenerate() {
   catch {}
   pickedModel = modelChoice(saved ?? GENERATED.model).id;
   modelList.replaceChildren(...GENERATED.models.map(makeModelRow));
+  // The storyboard's Picture step keeps its 1-4 switch and its line of progress; the image's Generate
+  // shows how many on the split button, and its states on the button itself.
+  document.getElementById('generate-count').hidden = !BOARD;
   renderModelPicker();
-  renderGenerate();
   renderAtlas();
 }
 
@@ -907,14 +921,13 @@ function modelPrice(model) {
   return amount === undefined ? '' : (model.about ? 'about ' : '') + money(amount);
 }
 
-// The trigger shows the model picked: its name, Default when it is the image's own, and its price for
-// the image on screen. The list's prices, its footer and the cost line follow the screen too.
+// The trigger shows the model picked by name; its tags and its price for the image on screen are in the
+// list, where models are compared. The list's prices, its footer and the button's total follow the
+// screen too.
 function renderModelPicker() {
   if (!GENERATED) return;
   const model = modelChoice(pickedModel);
   document.getElementById('model-name').textContent = model.name;
-  document.getElementById('model-default').hidden = model.id !== GENERATED.model;
-  document.getElementById('model-price').textContent = modelPrice(model);
   modelTrigger.title = model.name + (modelPrice(model) ? ', ' + modelPrice(model) + ' an image on Atlas Cloud' : '') + ': ' + model.id + '. Pick another, key E' + (model.about ? '. About: ' + model.about : '');
   for (const row of modelList.children) {
     row.setAttribute('aria-selected', String(row.dataset.id === model.id));
@@ -922,31 +935,29 @@ function renderModelPicker() {
   }
   const label = currentLabel();
   document.getElementById('model-foot').textContent = label ? 'Prices from Atlas Cloud for ' + sizeOf(label, 'image').join(' × ') + '.' : '';
-  renderCost();
+  renderCostChange();
 }
 
-// One quiet line under Generate: what the count picked costs on the model picked, for the image on
-// screen. studio:cost tells the storyboard's Picture step, which shows the same price.
-function renderCost() {
-  const amount = modelChoice(pickedModel).prices[currentLabel()];
-  const count = imageCount();
-  const line = document.getElementById('generate-cost');
-  line.hidden = amount === undefined;
-  line.textContent = amount === undefined ? '' : count + (count === 1 ? ' image' : ' images') + ' · about ' + money(amount * count);
+// The price changed with the model, the count or the screen: the button's total follows, and
+// studio:cost tells the storyboard's Picture step, which shows the same price.
+function renderCostChange() {
+  renderGenerate();
   document.dispatchEvent(new CustomEvent('studio:cost'));
 }
 
 function pickModel(id) {
+  const changed = modelChoice(id).id !== pickedModel;
   pickedModel = modelChoice(id).id;
   try { localStorage.setItem(MODEL_KEY, pickedModel); }
   catch {}
+  if (changed && generateEnd?.kind === 'error') generateEnd = null;
   renderModelPicker();
 }
 
 // Opening puts focus on the list with the model picked active; closing by a key or a pick returns it to
 // the trigger. Key E opens it from anywhere, showing the panel first when it is folded.
 function setModelMenu(open, moveFocus) {
-  if (open && !GENERATED) return;
+  if (open && (!GENERATED || generating)) return;
   if (open && !imagePanelShown()) setImagePanel(true, true);
   modelMenu.hidden = !open;
   modelTrigger.setAttribute('aria-expanded', String(open));
@@ -1041,12 +1052,37 @@ function modelMenuKey(event) {
 }
 
 function imageCount() {
-  return Number(document.querySelector('#generate-count [aria-pressed="true"]')?.dataset.count) || 1;
+  return generateCount;
 }
 
 function setImageCount(count) {
-  for (const button of document.querySelectorAll('#generate-count button')) button.setAttribute('aria-pressed', String(Number(button.dataset.count) === count));
-  renderCost();
+  generateCount = count;
+  for (const button of document.querySelectorAll('#generate-count button, #count-menu button')) button.setAttribute('aria-pressed', String(Number(button.dataset.count) === count));
+  renderCostChange();
+}
+
+// The ⋯ menu of the Atlas Cloud account and the count's list open under their buttons, with focus on
+// the row picked or the first, scrolled into the panel's view; Esc, a pick or a click outside closes
+// them, back to the button by a key or a pick.
+function setGenerateMenu(menu, open, moveFocus) {
+  const trigger = menu === countMenu ? countTrigger : atlasMore;
+  if (open && (trigger.disabled || trigger.hidden)) return;
+  menu.hidden = !open;
+  trigger.setAttribute('aria-expanded', String(open));
+  if (!open) {
+    if (moveFocus) trigger.focus();
+    return;
+  }
+  const under = menu === countMenu ? document.getElementById('generate-row') : trigger;
+  menu.style.top = under.offsetTop + under.offsetHeight + 6 + 'px';
+  if (menu === countMenu) menu.style.left = under.offsetLeft + 'px';
+  else menu.style.right = document.getElementById('generate').clientWidth - trigger.offsetLeft - trigger.offsetWidth + 'px';
+  menu.scrollIntoView({ block: 'nearest' });
+  if (moveFocus) (menu.querySelector('[aria-pressed="true"]') ?? menu.querySelector('button:not([hidden])'))?.focus();
+}
+
+function openGenerateMenu() {
+  return !countMenu.hidden ? countMenu : !atlasMenu.hidden ? atlasMenu : null;
 }
 
 function modelChoice(id) {
@@ -1136,6 +1172,12 @@ function resultTime(result) {
   return Number.isNaN(created.getTime()) ? '' : String(created.getHours()).padStart(2, '0') + ':' + String(created.getMinutes()).padStart(2, '0');
 }
 
+// How long the model took for an image, as 35 s, or 2.4 s under ten seconds.
+function resultTook(result) {
+  const seconds = Number(result.seconds);
+  return seconds > 0 ? (seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds))) + ' s' : '';
+}
+
 // The results row for the image on screen, the canvas, and the buttons that act on them.
 function renderResults() {
   if (!GENERATED) return;
@@ -1151,7 +1193,8 @@ function renderResults() {
   document.body.dataset.result = onCanvas ? 'shown' : 'hidden';
   document.body.dataset.text = textOnCanvas ? 'shown' : 'hidden';
   document.getElementById('results-count').textContent = shown.length ? String(shown.length) : 'none yet';
-  document.getElementById('result-download').hidden = !shown.length;
+  // A storyboard shows its Download beside the Picture step's button; the studio has one on each result.
+  document.getElementById('result-download').hidden = !BOARD || !shown.length;
   document.getElementById('result-download').disabled = !resultOnCanvas;
   document.getElementById('results-empty').hidden = shown.length > 0;
   document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
@@ -1161,82 +1204,215 @@ function renderResults() {
   document.getElementById('show-text').hidden = !text;
   document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
   // With text leads the row, so a phone, which has no switch, reaches it from the Image sheet.
-  const textThumb = text ? [makeTextThumb(text)] : [];
-  document.getElementById('results').replaceChildren(...textThumb, ...shown.map(function makeResultThumb(result) {
+  const textCard = text ? [makeTextCard(text)] : [];
+  document.getElementById('results').replaceChildren(...textCard, ...shown.map(function makeResultCard(result) {
+    const card = document.createElement('div');
+    card.className = 'result-card';
+    card.dataset.selected = String(resultOnCanvas === result && !textOnCanvas);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'result-thumb';
     button.dataset.file = result.file;
     button.setAttribute('aria-pressed', String(resultOnCanvas === result && !textOnCanvas));
-    button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s' + (result.cost === undefined ? '' : ', billed $' + Number(result.cost.toPrecision(3)));
+    if (freshResults.has(result.file)) button.dataset.fresh = 'true';
+    const when = [resultTime(result), result.cost === undefined ? '' : money(result.cost)].filter(Boolean);
+    button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s' + (resultTime(result) ? ', at ' + resultTime(result) : '') + (result.cost === undefined ? '' : ', billed $' + Number(result.cost.toPrecision(3)));
+    button.setAttribute('aria-label', [resultName(result.file), result.name, ...when].join(', '));
+    // The image's own size, so its box keeps the ratio before the PNG has loaded.
     const image = document.createElement('img');
+    const size = CANVAS?.[result.label];
+    if (size) [image.width, image.height] = size;
     image.src = result.src;
     image.alt = '';
     const model = document.createElement('span');
     model.className = 'result-model';
     model.textContent = result.name;
     const time = document.createElement('span');
-    time.className = 'detail';
-    time.textContent = resultName(result.file) + ' · ' + resultTime(result) + (result.cost === undefined ? '' : ' · ' + money(result.cost));
+    time.className = 'result-when';
+    time.textContent = when.join(' · ');
     button.append(image, model, time);
     button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result && !textOnCanvas ? null : result); });
-    return button;
+    card.append(button);
+    if (!BOARD) {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'result-save';
+      save.title = 'Download result ' + resultNumber(result.file);
+      save.setAttribute('aria-label', save.title);
+      save.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
+      save.addEventListener('click', function onResultSave() { downloadResult(result); });
+      card.append(save);
+    }
+    return card;
   }));
   document.dispatchEvent(new CustomEvent('studio:results'));
 }
 
-function makeTextThumb(text) {
+// With text's card: the composed image, its layers and the result under it, and its download.
+function makeTextCard(text) {
+  const card = document.createElement('div');
+  card.className = 'result-card text-card';
+  card.dataset.selected = String(textOnCanvas === text);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'result-thumb text-thumb';
   button.setAttribute('aria-pressed', String(textOnCanvas === text));
   button.title = 'With text: ' + text.file + ', composed as ' + text.png + '. Key T';
+  button.setAttribute('aria-label', 'With text, ' + textSummary(text));
   const image = document.createElement('img');
+  const size = CANVAS?.[currentLabel()];
+  if (size) [image.width, image.height] = size;
   image.src = text.src;
   image.alt = '';
   const name = document.createElement('span');
   name.className = 'result-model';
   name.textContent = 'With text';
   const detail = document.createElement('span');
-  detail.className = 'detail';
+  detail.className = 'result-when';
   detail.textContent = textSummary(text);
   button.append(image, name, detail);
   button.addEventListener('click', function onTextThumb() { setTextOnCanvas(!textOnCanvas); });
-  return button;
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'result-save';
+  save.title = 'Download with text';
+  save.setAttribute('aria-label', save.title);
+  save.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
+  save.addEventListener('click', function onTextSave() { downloadText(text); });
+  card.append(button, save);
+  return card;
 }
 
-// Saves an image the round file holds as a data: URL.
-async function saveDataUrl(src, name) {
+// With text's PNG, as compose.mjs made it, from the data: URL the round file holds.
+async function downloadText(text) {
+  const name = downloadName(false).replace(/\.png$/, '_text.png');
   try {
-    saveFile(await (await fetch(src)).blob(), name);
+    saveFile(await (await fetch(text.src)).blob(), name);
   }
   catch (error) {
     showToast('Could not download ' + name + ': ' + (error?.message || error));
   }
 }
 
-// The PNG of the result on the canvas, as it came back from the image model.
-async function downloadResult() {
-  if (!resultOnCanvas) return;
+// A result's PNG as it came back from the image model, by default the one on the canvas.
+async function downloadResult(result = resultOnCanvas) {
+  if (!result) return;
   try {
-    const blob = await (await fetch(resultOnCanvas.src)).blob();
-    saveFile(blob, resultOnCanvas.file);
+    const blob = await (await fetch(result.src)).blob();
+    saveFile(blob, result.file);
   }
   catch (error) {
-    showToast('Could not download ' + resultOnCanvas.file + ': ' + (error?.message || error));
+    showToast('Could not download ' + result.file + ': ' + (error?.message || error));
   }
+}
+
+// What the count picked costs on the model picked, for the image on screen, or undefined.
+function generateTotal() {
+  const each = modelChoice(pickedModel).prices[currentLabel()];
+  return each === undefined ? undefined : each * imageCount();
+}
+
+// The Atlas Cloud balance in US dollars, when the helper has said it; prices are in US dollars.
+function knownBalance() {
+  const balance = atlasConnected() ? atlasKey.balance : null;
+  return balance?.currency?.toLowerCase() === 'usd' ? balance.amount : undefined;
+}
+
+// What the Generate row shows. The Connect Atlas Cloud card takes its place when there is no key.
+function generateState() {
+  if (generating) return 'running';
+  if (generateEnd?.kind === 'done' && Date.now() - generateEnd.at < DONE_MS) return 'done';
+  const balance = knownBalance();
+  const total = generateTotal();
+  return balance !== undefined && total !== undefined && balance < total ? 'low' : 'rest';
+}
+
+// The total on the button, to the cent; the tooltip has it to a tenth of a cent.
+function cents(amount) {
+  return '$' + (Math.round(amount * 100) / 100).toFixed(2);
+}
+
+function exactCost(amount) {
+  return '$' + (Math.round(amount * 1000) / 1000).toFixed(3);
+}
+
+// How far a run has got, for the track under its label: it fills towards the time this model took
+// before, 30 s when it has none, and slows as it nears the end, as no step says how long is left.
+function runProgress(job) {
+  const took = results.filter(function isModel(result) { return result.model === job.model.id && result.seconds > 0; }).map(function seconds(result) { return result.seconds; });
+  const expected = took.length ? took.reduce(function add(sum, seconds) { return sum + seconds; }, 0) / took.length : 30;
+  return 0.95 * (1 - Math.exp(-(Date.now() - job.started) / 1000 / expected));
 }
 
 function renderGenerate() {
   if (!GENERATED) return;
-  document.getElementById('generate-button').disabled = Boolean(generating);
-  document.getElementById('generate-button').title = (inbox ? 'Send the clean PNG and the prompt to the image model through your agent\'s helper' : 'No helper is running, so Generate copies a message for your agent') + ', key I';
+  const state = generateState();
+  const model = modelChoice(pickedModel);
+  const count = imageCount();
+  const total = generateTotal();
+  const images = count + (count === 1 ? ' image' : ' images');
+  const elapsed = generating ? Math.round((Date.now() - generating.started) / 1000) : 0;
+  const button = document.getElementById('generate-button');
+  document.getElementById('generate').dataset.state = state;
+  button.disabled = state === 'running' || state === 'low';
+  document.getElementById('generate-label').textContent = state === 'running' ? 'Generating… ' + elapsed + ' s' : { done: 'Added', low: 'Not enough balance', rest: count === 1 ? 'Generate' : 'Generate ' + count }[state];
+  document.getElementById('generate-price').textContent = state === 'rest' && total !== undefined ? '· ' + cents(total) : '';
+  button.title = state === 'running' ? generating.text + '. Cancel or Esc stops it'
+    : state === 'low' ? 'Your Atlas Cloud balance is ' + balanceText(atlasKey.balance) + ', and ' + images + ' with ' + model.name + ' cost about ' + exactCost(total)
+      : state === 'done' ? ''
+        : images + ' with ' + model.name + (total === undefined ? '' : ', about ' + exactCost(total) + ' on Atlas Cloud') + '. ' + (inbox ? 'Sends the clean PNG and the prompt through your agent\'s helper' : 'No helper is running, so Generate copies a message for your agent') + ', key I';
+  document.getElementById('generate-fill').style.width = state === 'running' ? (100 * runProgress(generating)).toFixed(1) + '%' : '0';
+  document.getElementById('generate-cancel').hidden = state !== 'running';
+  document.getElementById('generate-topup').hidden = state !== 'low';
+  modelTrigger.disabled = Boolean(generating);
+  countTrigger.disabled = Boolean(generating);
+  document.getElementById('count-value').textContent = String(count);
+  countTrigger.setAttribute('aria-label', 'How many images: ' + count);
+  const each = model.prices[currentLabel()];
+  for (const row of countMenu.querySelectorAll('button')) row.querySelector('.detail').textContent = each === undefined ? '' : cents(each * Number(row.dataset.count));
+  const failed = !generating && generateEnd?.kind === 'error' ? generateEnd : null;
+  document.getElementById('generate-error').hidden = !failed || Boolean(BOARD);
+  document.getElementById('generate-error-text').textContent = failed?.summary ?? '';
+  document.getElementById('generate-details').textContent = failed?.text ?? '';
+  document.getElementById('generate-details').hidden = !failed?.open;
+  document.getElementById('generate-details-button').setAttribute('aria-expanded', String(Boolean(failed?.open)));
+  // The storyboard's line: the steps while it runs, then how it ended, until the next.
   const status = document.getElementById('generate-status');
-  const line = generating ? { text: generating.text + ', ' + Math.round((Date.now() - generating.started) / 1000) + ' s', state: 'running' } : generateLine ? { text: generateLine.text, state: generateLine.error ? 'error' : 'done' } : null;
+  const line = !BOARD ? null : generating ? { text: generating.text + ', ' + elapsed + ' s', state: 'running' } : generateEnd ? { text: generateEnd.text, state: generateEnd.kind === 'done' ? 'done' : 'error' } : null;
   status.hidden = !line;
   if (!line) return;
   status.dataset.state = line.state;
   document.getElementById('generate-text').textContent = line.text;
+}
+
+// Plain words for what failed, by what the message says; {model} is the model's name. Details shows
+// the message itself.
+const FAILURES = [
+  [/\b402\b|insufficient balance/i, 'Not enough balance on Atlas Cloud.'],
+  [/\b401\b|invalid token|check the api key/i, 'Atlas Cloud didn\'t accept the key.'],
+  [/\b429\b|too many requests/i, 'Atlas Cloud is busy. Try again in a minute.'],
+  [/disallowed|sensitive|safety|moderation|policy/i, '{model} refused the prompt.'],
+  [/did not finish in/i, '{model} took too long.'],
+  [/ failed: /, '{model} couldn\'t make the image.'],
+  [/could not reach|could not download|fetch failed|timed? ?out|ECONN|ENOTFOUND|EAI_AGAIN|socket|\b5\d\d\b/i, 'Atlas Cloud didn\'t answer.'],
+  [/^the helper answered/i, 'Your agent\'s helper stopped with an error.'],
+  [/no image/i, 'No image came back.'],
+];
+
+function failureWords(text, model) {
+  const found = FAILURES.find(function matches(failure) { return failure[0].test(text); });
+  return (found ? found[1] : 'Generate stopped with an error.').replace('{model}', model.name);
+}
+
+// A message as Details shows it, without anything shaped like a key, as atlas.mjs's scrubKeys has it:
+// what follows Bearer or apikey-, and runs of 24 or more letters, digits, - and _ with both in them.
+function keyFree(text) {
+  return String(text).replace(/\bBearer\s+\S+/gi, 'Bearer …').replace(/apikey-\S*/gi, 'apikey-…').replace(/[\w-]{24,}/g, function scrub(run) { return /\d/.test(run) && /[a-z]/i.test(run) ? '…' : run; });
+}
+
+// The Generate section is on screen: else an error also shows as a toast.
+function generateShown() {
+  return document.getElementById('generate').checkVisibility({ visibilityProperty: true });
 }
 
 // What Generate copies when no helper runs: what to generate, then how the agent does it.
@@ -1259,8 +1435,8 @@ async function copyGenerate(label, model, count, helperGone) {
   await copyOut(generateMessage(label, model, count), (helperGone ? 'Your agent\'s helper stopped. ' : 'No helper is running. ') + 'Copied: Generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + '. Paste into your agent.');
 }
 
-// Key I or the button: sends the image on screen to the picked model, count times, and shows each
-// image as it comes back. Cancel stops it. The blockout stays when it fails.
+// Key I, the button or Retry: sends the image on screen to the picked model, count times, and shows
+// each image as it comes back. Cancel or Esc stops it. The blockout stays when it fails.
 async function generateImage() {
   if (!GENERATED || generating) return;
   const label = currentLabel();
@@ -1271,14 +1447,22 @@ async function generateImage() {
   }
   const model = modelChoice(pickedModel);
   const count = imageCount();
+  if (generateState() === 'low') {
+    showToast('Not enough balance: Atlas Cloud has ' + balanceText(atlasKey.balance) + ', and this costs about ' + exactCost(generateTotal()) + '.');
+    return;
+  }
   if (!inbox) {
     await copyGenerate(label, model, count, false);
     return;
   }
   const helper = inbox;
   const controller = new AbortController();
+  setModelMenu(false, false);
+  setGenerateMenu(countMenu, false, false);
+  clearTimeout(doneTimer);
+  freshResults.clear();
   generating = { label, model, count, controller, started: Date.now(), text: 'Starting', timer: setInterval(renderGenerate, 1000) };
-  generateLine = null;
+  generateEnd = null;
   renderGenerate();
   const added = [];
   let failure = null;
@@ -1291,6 +1475,7 @@ async function generateImage() {
     if (event.type !== 'result') return;
     results.unshift(event.result);
     added.push(event.result);
+    freshResults.add(event.result.file);
     if (currentLabel() === event.result.label && !editor) setResultOnCanvas(event.result);
     else renderResults();
   };
@@ -1326,20 +1511,38 @@ async function generateImage() {
     await copyGenerate(label, model, count, true);
   }
   else {
-    generateLine = failure ? { text: failure, error: true }
-      : added.length ? { text: 'Generated ' + added.length + (added.length === 1 ? ' image' : ' images') + ' with ' + model.name + ' in ' + added[added.length - 1].seconds + ' s.', error: false }
-        : { text: 'The helper ended with no image.', error: true };
+    failure ??= added.length ? null : 'The helper ended with no image.';
+    generateEnd = controller.signal.aborted ? { kind: 'cancelled', text: failure }
+      : failure ? { kind: 'error', text: keyFree(failure), summary: failureWords(failure, model), open: false }
+        : { kind: 'done', text: 'Generated ' + added.length + (added.length === 1 ? ' image' : ' images') + ' with ' + model.name + ' in ' + added[added.length - 1].seconds + ' s.', at: Date.now() };
+    if (generateEnd.kind === 'done') showAdded(added[added.length - 1]);
+    else freshResults.clear();
     renderGenerate();
-    showToast(generateLine.error ? 'Generate: ' + generateLine.text : generateLine.text + ' It shows in the blockout\'s place; B switches back.');
+    if (generateEnd.kind === 'cancelled') showToast(failure);
+    else if (generateEnd.kind === 'error' && !generateShown()) showToast('Generate: ' + generateEnd.summary);
+    // What it cost comes off the balance, and a refusal may say the balance is low.
+    checkAtlas();
   }
   followPendingRound();
 }
 
+// Done: Added on the button for DONE_MS, and the newest image's thumbnail, ringed once, scrolled into
+// the panel's view.
+function showAdded(newest) {
+  if (!BOARD) document.querySelector('#results .result-thumb[data-file="' + CSS.escape(newest.file) + '"]')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  doneTimer = setTimeout(function endAdded() {
+    freshResults.clear();
+    for (const thumb of document.querySelectorAll('.result-thumb[data-fresh]')) delete thumb.dataset.fresh;
+    renderGenerate();
+  }, DONE_MS);
+}
+
 // Connect Atlas Cloud, in a blockout round's Generate and a storyboard's Make tab. When a helper
 // appears, the studio asks it whether there is a key: with none, the card stands in for the Generate
-// row; with one, a quiet line above the model picker says so, with Change key and Remove. A key pasted
-// into the card goes to the helper alone, in a POST body, which checks it with Atlas Cloud and saves it
-// in the Keychain; then the field is emptied. With no helper the card says how to start one.
+// row; with one, Generate's ⋯ menu has the balance, Change key and Remove key, and in a storyboard a
+// quiet line above its steps says so, with Change key and Remove. A key pasted into the card goes to the
+// helper alone, in a POST body, which checks it with Atlas Cloud and saves it in the Keychain; then the
+// field is emptied. With no helper the card says how to start one.
 
 function atlasConnected() {
   return atlasKey?.key === 'saved' || atlasKey?.key === 'env';
@@ -1364,9 +1567,12 @@ function balanceText(balance) {
 
 function renderAtlas() {
   if (!GENERATED) return;
+  renderGenerate();
   const connected = atlasConnected();
   const card = atlasCardShown();
-  atlasBox.hidden = !atlasKey;
+  const confirm = connected && atlasConfirm;
+  const connectedLine = Boolean(BOARD) && connected && !atlasChanging && !atlasConfirm;
+  atlasBox.hidden = !card && !confirm && !connectedLine;
   document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
   document.getElementById('atlas-card').hidden = !card;
   // Served, as on a phone, the key is saved on the Mac alone.
@@ -1381,12 +1587,24 @@ function renderAtlas() {
   line.textContent = message;
   line.dataset.state = atlasBusy === 'checking' ? 'checking' : 'problem';
   atlasField.setAttribute('aria-invalid', String(Boolean(atlasMessage) && !atlasBusy));
-  document.getElementById('atlas-line').hidden = !connected || atlasChanging || atlasConfirm;
-  document.getElementById('atlas-confirm').hidden = !connected || !atlasConfirm;
+  document.getElementById('atlas-line').hidden = !connectedLine;
+  document.getElementById('atlas-confirm').hidden = !confirm;
+  const fromEnv = atlasKey?.key === 'env';
+  // Served, as on a phone, the key is changed or removed on the Mac alone.
+  const manage = !fromEnv && !SERVED;
+  atlasMore.hidden = !connected || !(atlasKey.balance || fromEnv || manage);
+  if (atlasMore.hidden) setGenerateMenu(atlasMenu, false, false);
   if (!connected) return;
-  const fromEnv = atlasKey.key === 'env';
+  const where = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
+  atlasMore.title = 'Atlas Cloud account. ' + where;
+  document.getElementById('atlas-balance').hidden = !atlasKey.balance;
+  document.getElementById('atlas-balance').textContent = atlasKey.balance ? 'Balance ' + balanceText(atlasKey.balance) : '';
+  document.getElementById('atlas-menu-env').hidden = !fromEnv;
+  document.getElementById('atlas-menu-change').hidden = !manage;
+  document.getElementById('atlas-menu-remove').hidden = !manage;
+  document.getElementById('atlas-menu-remove').disabled = Boolean(atlasBusy);
   document.getElementById('atlas-status').textContent = 'Atlas Cloud connected' + (atlasKey.balance ? ' · balance ' + balanceText(atlasKey.balance) : '');
-  document.getElementById('atlas-line').title = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
+  document.getElementById('atlas-line').title = where;
   document.getElementById('atlas-links').hidden = fromEnv || SERVED;
   document.getElementById('atlas-env').hidden = !fromEnv;
   document.getElementById('atlas-remove').disabled = Boolean(atlasBusy);
@@ -1433,10 +1651,15 @@ async function askHelper(path, body) {
   catch { return { error: 'The helper answered ' + response.status + ' ' + text }; }
 }
 
+// The same key again, as after a Generate, keeps what the panel shows and takes the new balance.
 async function checkAtlas() {
   const answer = await askHelper('/atlas/status');
-  if (answer?.key) setAtlasKey(answer);
-  else renderAtlas();
+  if (!answer?.key) renderAtlas();
+  else if (answer.key === atlasKey?.key && answer.ending === atlasKey?.ending) {
+    atlasKey = answer;
+    renderAtlas();
+  }
+  else setAtlasKey(answer);
 }
 
 // The page lets go of a typed key: the field is emptied and hidden again.
@@ -1490,14 +1713,14 @@ function cancelAtlasChange() {
   atlasChanging = false;
   atlasMessage = '';
   renderAtlas();
-  document.getElementById('atlas-change').focus();
+  (BOARD ? document.getElementById('atlas-change') : atlasMore).focus();
 }
 
 // Remove asks first, in the panel, then deletes the Keychain item, and the card comes back.
 function setAtlasConfirm(open) {
   atlasConfirm = open;
   renderAtlas();
-  document.getElementById(open ? 'atlas-confirm-cancel' : 'atlas-remove').focus();
+  (open ? document.getElementById('atlas-confirm-cancel') : BOARD ? document.getElementById('atlas-remove') : atlasMore).focus();
 }
 
 async function removeAtlasKey() {
@@ -2506,7 +2729,8 @@ function closeCopyDialog() {
 }
 
 function closeTopLayer() {
-  if (!roundMenu.hidden) setRoundMenu(false, true);
+  if (openGenerateMenu()) setGenerateMenu(openGenerateMenu(), false, true);
+  else if (!roundMenu.hidden) setRoundMenu(false, true);
   else if (!ratioMenu.hidden) setRatioMenu(false, true);
   else if (!copyDialog.hidden) closeCopyDialog();
   else if (!finalDialog.hidden) cancelFinal();
@@ -2516,6 +2740,7 @@ function closeTopLayer() {
   else if (reframeShown()) clearReframe();
   else if (focusedChange) focusChange(null);
   else if (annotating) setAnnotating(false);
+  else if (generating) generating.controller.abort();
   else return false;
   return true;
 }
@@ -2527,6 +2752,9 @@ function onKey(event) {
   if (BOARD && boardKey(event)) return true;
   if (key === 'Escape') return closeTopLayer();
   if (!copyDialog.hidden || !finalDialog.hidden) return false;
+  // In the count's list a digit picks how many; arrows move in either of Generate's menus.
+  if (!countMenu.hidden && /^[1-4]$/.test(key)) { setImageCount(Number(key)); setGenerateMenu(countMenu, false, true); return true; }
+  if ((key === 'ArrowUp' || key === 'ArrowDown') && openGenerateMenu()) { moveMenuFocus([...openGenerateMenu().querySelectorAll('button:not([hidden])')], key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === '?') { toggleHelp(); return true; }
   if (key.toLowerCase() === 'f' && !event.shiftKey) { openFinal(); return true; }
   if (key.toLowerCase() === 'k' && !event.shiftKey) return pickVariant(currentGroup);
@@ -2777,7 +3005,29 @@ document.getElementById('download-clean').addEventListener('click', function onD
 document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
-document.getElementById('generate-cancel').addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
+for (const id of ['generate-cancel', 'generate-status-cancel']) document.getElementById(id).addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
+document.getElementById('generate-retry').addEventListener('click', function onRetry() { generateImage(); });
+document.getElementById('generate-details-button').addEventListener('click', function onDetails() {
+  if (generateEnd?.kind !== 'error') return;
+  generateEnd.open = !generateEnd.open;
+  renderGenerate();
+});
+countTrigger.addEventListener('click', function onCountTrigger() { setGenerateMenu(countMenu, countMenu.hidden, true); });
+countMenu.addEventListener('click', function onCountRow(event) {
+  const row = event.target.closest('[data-count]');
+  if (!row) return;
+  setImageCount(Number(row.dataset.count));
+  setGenerateMenu(countMenu, false, true);
+});
+atlasMore.addEventListener('click', function onAtlasMore() { setGenerateMenu(atlasMenu, atlasMenu.hidden, true); });
+document.getElementById('atlas-menu-change').addEventListener('click', function onMenuChange() {
+  setGenerateMenu(atlasMenu, false, false);
+  changeAtlasKey();
+});
+document.getElementById('atlas-menu-remove').addEventListener('click', function onMenuRemove() {
+  setGenerateMenu(atlasMenu, false, false);
+  setAtlasConfirm(true);
+});
 document.getElementById('atlas-save').addEventListener('click', saveAtlasKey);
 atlasEye.addEventListener('click', function onAtlasEye() { setKeyShown(atlasField.type === 'password'); });
 atlasField.addEventListener('keydown', function onAtlasKey(event) {
@@ -2827,7 +3077,7 @@ document.getElementById('show-result').addEventListener('click', function onShow
   if (!resultOnCanvas) toggleResult();
 });
 document.getElementById('show-text').addEventListener('click', function onShowText() { if (!textOnCanvas) setTextOnCanvas(true); });
-document.getElementById('result-download').addEventListener('click', downloadResult);
+document.getElementById('result-download').addEventListener('click', function onResultDownload() { downloadResult(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });
 document.getElementById('changes-collapse').addEventListener('click', function onChangesFold() { setChangesFolded(changesPanel.dataset.folded !== 'true', true); });
@@ -2846,6 +3096,8 @@ document.addEventListener('pointerdown', function onOutsideMenu(event) {
   if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
   if (!ratioMenu.hidden && !document.getElementById('ratio').contains(event.target)) setRatioMenu(false, false);
   if (!modelMenu.hidden && !modelPicker.contains(event.target)) setModelMenu(false, false);
+  if (!countMenu.hidden && !countMenu.contains(event.target) && !countTrigger.contains(event.target)) setGenerateMenu(countMenu, false, false);
+  if (!atlasMenu.hidden && !atlasMenu.contains(event.target) && !atlasMore.contains(event.target)) setGenerateMenu(atlasMenu, false, false);
 });
 ratioTrigger.addEventListener('click', function onRatioTrigger() { setRatioMenu(ratioMenu.hidden, true); });
 // Esc also closes the menu from a Custom field, where other keys type.
