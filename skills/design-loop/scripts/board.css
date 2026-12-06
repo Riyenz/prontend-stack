@@ -35,7 +35,7 @@ body[data-board-view="script"] .board-script { display: block; }
 body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { display: none; }
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
 .board-super { position: absolute; display: flex; align-items: center; justify-content: center; padding: 4px 8px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 6px; font: 800 clamp(13px, 2vw, 28px)/1.15 var(--font); text-align: center; pointer-events: none; }
-.board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--mono); pointer-events: none; }
+.board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
 
 /* The shot, in the studio's right panel: its head, the Story and Make tabs, Approve pinned under them. */
@@ -91,7 +91,7 @@ body[data-board] #image-body > .panel-head { display: none; }
 .board-fit .board-meter { color: var(--board-ok); }
 .board-fit[data-over="true"] .board-fit-bar i { background: var(--accent); }
 .board-fit[data-over="true"] .board-meter { color: var(--accent-text); }
-.board-meter { margin: 0; color: var(--text-2); font: 500 11.5px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+.board-meter { margin: 0; color: var(--text-2); font: 500 11.5px/1.3 var(--font); font-variant-numeric: tabular-nums; }
 tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; }
 .board-pairs { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px 12px; margin: 0; font-size: 13px; line-height: 1.4; }
 .board-pairs dt { color: var(--text-3); font-size: 12px; font-weight: 600; }
@@ -159,15 +159,17 @@ body[data-playing="true"] .pins, body[data-playing="true"] .boxes { display: non
 .board-look-hint { position: absolute; bottom: 12px; left: 50%; padding: 5px 10px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 body:not([data-looking="true"]) .board-look-hint { display: none; }
 
-/* The timeline: a head with Play and the runtime, one lane of shots per board, the ruler. */
+/* The timeline: a head with Play and the runtime, one lane of shots per board, the ruler. Times and
+   durations are in the studio's font with even-width figures. */
 .board-timeline { display: grid; flex: none; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--chrome); }
 body[data-board-view="script"] .board-timeline { border-top: 1px solid var(--line); }
 .board-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .board-play { min-width: 92px; justify-content: center; }
 .board-play-icon { font-size: 11px; }
 body[data-playing="true"] .board-play { border-color: var(--accent); }
-.board-clock { min-width: 13ch; font-family: var(--mono); }
-.board-pill { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); font: 600 11.5px/1.2 var(--mono); white-space: nowrap; }
+.board-clock { min-width: 13ch; font-variant-numeric: tabular-nums; }
+.board-extras { display: contents; }
+.board-pill { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); font: 600 11.5px/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-pill.warn { border-color: var(--board-warn); color: var(--board-warn); }
 .board-pill.ok { border-color: var(--board-ok); color: var(--board-ok); }
 .board-spacer { flex: 1; }
@@ -185,7 +187,8 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-thumb { display: block; width: 100%; height: 48px; border-radius: 3px; object-fit: contain; background: var(--paper); }
 .board-block-name, .board-block-meta { overflow: hidden; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 .board-block-name { font-weight: 600; }
-.board-block-meta { color: var(--text-3); font-family: var(--mono); }
+.board-block-meta { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.board-block-short { display: none; }
 .board-tick-mark { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--board-ok); color: var(--chrome); font: 700 10px/1 var(--font); }
 .board-block[data-approved="asked"] .board-tick-mark { border: 1.5px solid var(--board-ok); background: var(--chrome); color: var(--board-ok); }
 .board-changed { position: absolute; top: 8px; left: 8px; width: 8px; height: 8px; border: 1.5px solid var(--chrome); border-radius: 50%; background: var(--accent); }
@@ -193,7 +196,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .board-moment { position: absolute; bottom: -10px; width: 18px; height: 18px; margin-left: -9px; padding: 0; border: 2px solid var(--pin-ring); border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 10px/14px var(--font); cursor: pointer; }
 .board-ruler { position: relative; height: 14px; margin-top: 4px; }
-.board-tick { position: absolute; top: 0; color: var(--text-3); font: 500 10.5px/1 var(--mono); transform: translateX(-50%); }
+.board-tick { position: absolute; top: 0; color: var(--text-3); font: 500 10.5px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateX(-50%); }
 .board-tick:first-child { transform: none; }
 .board-tick:last-child:not(:first-child) { transform: translateX(-100%); }
 
@@ -212,7 +215,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-av-row:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
 .board-av-shot { display: grid; gap: 2px; }
 .board-av-number { font: 700 15px/1.3 var(--mono); }
-.board-av-time { color: var(--text-2); font: 500 12px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+.board-av-time { color: var(--text-2); font: 500 12px/1.4 var(--font); font-variant-numeric: tabular-nums; }
 .board-av-see, .board-av-hear { display: grid; gap: 4px; justify-items: start; }
 .board-av-see > *, .board-av-hear > * { max-width: 100%; margin: 0; }
 .board-av-thumb { display: block; width: auto; max-width: min(100%, 288px); max-height: 180px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
@@ -255,3 +258,34 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-slate[data-pass="draft"], .board-slate[data-pass="final"] { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }
+
+/* On a phone, below 700 px: the frame takes the height the rest leaves. Under it a transport row, play
+   or pause, the time and ⋯ (Sound, a note at this moment, the length and the rest of the head as a
+   menu), then one strip of the board on screen, each shot a card as wide as its time, which scrolls
+   sideways. The concept tabs pick the board; no ruler, since the strip shows the time. A tap on the
+   frame plays or pauses; the narrator's line shows over the frame's foot. */
+@media (max-width: 700px) {
+  .board-caption { top: auto; bottom: 6%; }
+  .board-timeline { gap: 4px; padding: 0 calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
+  .board-timeline-head { position: relative; flex-wrap: nowrap; gap: 4px; height: 44px; }
+  .board-play, body[data-playing="true"] .board-play { width: 44px; min-width: 44px; margin-left: -6px; padding: 0; border-color: transparent; background: transparent; }
+  .board-play .label { display: none; }
+  .board-play-icon { font-size: 15px; }
+  .board-clock { flex: 1; min-width: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+  .board-transport-more { margin-right: -6px; }
+  .board-extras { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 4px); display: flex; flex-direction: column; gap: 2px; width: min(300px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
+  .board-extras[data-open="false"] { display: none; }
+  .board-extras .board-spacer { display: none; }
+  .board-extras .text-button { justify-content: flex-start; width: 100%; padding: 0 12px; border-radius: 6px; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; text-decoration: none; }
+  .board-extras .text-button[aria-pressed="true"] { background: var(--chrome-3); }
+  .board-extras .board-pill { align-self: flex-start; margin: 6px 12px; font-size: 13px; }
+  .board-track[data-current="false"], .board-track-name, .board-ruler, .board-moment { display: none; }
+  .board-track { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .board-track::-webkit-scrollbar { display: none; }
+  .board-lane { width: var(--board-lane-width); min-width: 100%; }
+  .board-block { grid-template-rows: minmax(0, 1fr) auto; height: 64px; }
+  .board-thumb { height: 100%; min-height: 0; }
+  .board-block-name, .board-block-meta { display: none; }
+  .board-block-short { display: block; overflow: hidden; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+  .board-playhead { top: 0; bottom: 22px; }
+}

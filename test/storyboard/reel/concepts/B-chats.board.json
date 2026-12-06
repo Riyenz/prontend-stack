@@ -1,0 +1,34 @@
+{
+  "shots": [
+    {
+      "id": "buzz",
+      "beat": "Hook",
+      "duration": 3,
+      "action": "Mia's phone buzzes nonstop with photos of logbook pages."
+    },
+    {
+      "id": "zoom",
+      "beat": "Problem",
+      "duration": 3,
+      "action": "She zooms into a blurry photo and cannot read who came late."
+    },
+    {
+      "id": "tap",
+      "beat": "Turn",
+      "duration": 4,
+      "action": "At three counters, a staff member taps Clock in."
+    },
+    {
+      "id": "one-view",
+      "beat": "Proof",
+      "duration": 6,
+      "action": "Mia's dashboard fills in, then she opens one branch."
+    },
+    {
+      "id": "end",
+      "beat": "CTA",
+      "duration": 4,
+      "action": "The chats go quiet; logo and the offer."
+    }
+  ]
+}
