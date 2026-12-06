@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" font-family="system-ui, sans-serif" font-size="28" fill="#4d4d4d">
+  <rect width="1080" height="1350" fill="#f2f2f2"/>
+  <g id="photo">
+    <rect width="1080" height="1350" fill="#d9d9d9"/>
+    <text x="400" y="420">photo: cafe counter, morning</text>
+  </g>
+  <g id="headline">
+    <rect x="60" y="70" width="960" height="300" fill="#bfbfbf"/>
+    <text x="84" y="120">headline, 5 words, set later</text>
+  </g>
+  <g id="caption">
+    <rect x="60" y="520" width="960" height="200" fill="#bfbfbf"/>
+    <text x="84" y="570">caption, 4 words, set later</text>
+  </g>
+  <g id="cta">
+    <rect x="60" y="1080" width="600" height="110" fill="#a6a6a6"/>
+    <text x="84" y="1130">call to action, 2 words</text>
+  </g>
+  <g id="logo">
+    <rect x="60" y="1250" width="300" height="60" fill="#a6a6a6"/>
+    <text x="72" y="1290">logo, placed later</text>
+  </g>
+</svg>

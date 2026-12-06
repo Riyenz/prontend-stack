@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { GENERATED_DIR, readRecords } from './generated.mjs'
 import { place, promptFor, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, variantOf } from './screens.mjs'
+import { composeText, readTextLayer, textFile } from './text.mjs'
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
@@ -25,6 +27,9 @@ if (!variants.includes(variant)) {
 const screens = all.filter(screen => variantOf(screen.label) === variant)
 
 const imageDir = dirname(roundDir)
+const round = basename(roundDir)
+const workRoot = dirname(imageDir)
+const repoDir = basename(workRoot) === '.blockout' ? dirname(workRoot) : process.cwd()
 const finalDir = join(imageDir, 'final')
 mkdirSync(finalDir, { recursive: true })
 for (const file of readdirSync(finalDir)) {
@@ -48,6 +53,20 @@ for (const screen of screens) {
   sections.push(layoutSection(screen, basename(clean), basename(png), result.regions))
   prompts.push(`## ${basename(clean)}\n\n> Set in your image tool: ${shape(screen.size)}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
   console.log(`${relative(process.cwd(), png)}\n${relative(process.cwd(), clean)}`)
+  // A size with a text layer is also exported with it, set over the result its text file names.
+  const text = textFile(roundDir, screen.label)
+  if (!existsSync(text)) continue
+  const { spec, problems: textProblems } = readTextLayer(text)
+  const record = spec && readRecords(imageDir, round).filter(found => found.label === screen.label).find(found => !spec.result || found.file === spec.result)
+  if (textProblems.length || !record) {
+    problems.push(...(textProblems.length ? textProblems : [`no generated image ${spec.result ?? `of ${screen.label}`} in ${round} to set its text layer over`]).map(line => `${basename(text)}: ${line}`))
+    continue
+  }
+  const withText = join(finalDir, `${screen.label}.with-text.png`)
+  const composed = await composeText(browser, { spec, size: screen.size, regions: result.regions, image: join(imageDir, GENERATED_DIR, record.file), repoDir, png: withText })
+  for (const line of composed.problems) problems.push(`${basename(text)}: ${line}`)
+  for (const line of composed.warnings) console.log(`  ${line}`)
+  console.log(relative(process.cwd(), withText))
 }
 await browser.close()
 if (problems.length) {

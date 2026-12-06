@@ -107,6 +107,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* A round whose Final or pick went to the agent: a quiet outline, like the mode badge. */
 .round-final, .round-pick { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .round-row-summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
+/* The text layers set over the round's results, on a line of their own. */
+.round-row-text { color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 
 /* Segmented controls: round switcher and devices. */
 .segmented { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chrome-2); }
@@ -352,14 +354,19 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .result-thumb img { display: block; width: 100%; height: 132px; border-radius: 4px; object-fit: contain; background: var(--canvas); }
 .result-model { font-size: 12px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .result-thumb .detail { font-size: 11px; }
+/* With text's line names its layers, which can run longer than a result's. */
+.text-thumb .detail { white-space: normal; }
 .results-empty { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .results-empty strong { color: var(--text-2); font-weight: 600; }
 .results-empty[hidden] { display: none; }
 .device { position: relative; }
 .result-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 .result-image[hidden] { display: none; }
-/* Beside Fit: the blockout or the result on the canvas, when the image has results. */
-.result-switch[hidden] { display: none; }
+/* Beside Fit: the blockout or the result on the canvas, when the image has results, and With text when
+   the agent set a text layer over one. */
+.result-switch[hidden], .result-switch button[hidden] { display: none; }
+/* A storyboard has no text layer, so no T in its shortcuts. */
+body[data-board] .text-key { display: none; }
 
 /* Annotate mode: an outline round the screen says a click selects. A dashed box shows what a click
    selects; each note outlines its element and carries a numbered pin on its corner. */
