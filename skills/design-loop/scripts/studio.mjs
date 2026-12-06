@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readChanges } from './changes.mjs'
+import { registerLab } from './labs.mjs'
 
 const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -16,13 +17,14 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // images already generated from this round, newest first. The round's changes.json goes in too;
 // warnings are its problems, for round.mjs to print. board is null, or for a storyboard, its shots,
 // timeline and models: the studio then adds board.css and board.js. modules is HTML put after board.js:
-// for a storyboard with 3D sets, the module scripts that draw them live.
-export function writeStudioRound({ designDir, round, folder, screen, canvas = null, prompts = null, generated = null, board = null, modules = '' }) {
+// for a storyboard with 3D sets, the module scripts that draw them live. repo is the repo the lab is
+// in: the lab is registered with it for serve.mjs, the studio server, which serves every lab built.
+export function writeStudioRound({ designDir, repo, round, folder, screen, canvas = null, prompts = null, generated = null, board = null, modules = '' }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
-    .replace('__STYLE__', () => studioFile('viewer.css'))
-    .replace('__SCRIPT__', () => studioFile('viewer.js'))
+    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('phone.css')}`)
+    .replace('__SCRIPT__', () => `${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (board ? studioFile('board.css') : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? studioFile('board.js') : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -41,6 +43,7 @@ export function writeStudioRound({ designDir, round, folder, screen, canvas = nu
   // Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
+  registerLab({ dir: designDir, repo, folder })
   return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: problems }
 }
 

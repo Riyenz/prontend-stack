@@ -7,6 +7,7 @@
 // changes.json, or one that came along with a copy, shows nothing; light and dark. studio.test.mjs
 // runs it.
 // Run: node test/design-loop/changes.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

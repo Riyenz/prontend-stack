@@ -534,3 +534,9 @@ node <design-loop>/scripts/inbox.mjs .blockout/<image>
 When it ends with notes, apply them and start it again after the next build. Design-loop's
 [Build, check, open](../design-loop/SKILL.md#build-check-open) says how long it waits and where
 it cannot run.
+
+On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .blockout/<image>`.
+While the studio server runs it prints the round's phone link: give it to the user with the round's
+path. An Orca message titled `Studio notes: <image> <round>` holds notes sent from the studio: apply
+them to that lab, in the repo its `Repo:` line names. Design-loop's
+[On the phone](../design-loop/SKILL.md#on-the-phone) says more.

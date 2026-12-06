@@ -1,0 +1,456 @@
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { timingSafeEqual } from 'node:crypto'
+import { accessSync, constants, createReadStream, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createConnection } from 'node:net'
+import { createServer, request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { basename, delimiter, extname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
+import { cacheFile, labId, readConfig, readJson, readLabs, readToken, writeCacheFile } from './labs.mjs'
+
+// Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
+// labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
+// address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
+// so an open tab follows new rounds, and the images and clips are files; inbox.js says whether an
+// agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else to Pxel in
+// Orca, else back to the page to copy, and Generate runs here with the Keychain key. The key itself
+// is saved and removed only from the Mac.
+//
+//   node serve.mjs start                 start it in the background, once Tailscale is up
+//   node serve.mjs stop
+//   node serve.mjs status [lab folder]   whether it runs, and the phone link to each lab's latest round
+//
+// start runs `serve.mjs run` as a detached process with a pid file: it outlives the agent's session,
+// and every start checks Tailscale again. A Mac restart stops it; start it again.
+const SELF = fileURLToPath(import.meta.url)
+const PID_FILE = 'serve.pid'
+const STATE_FILE = 'serve.json'
+const LOG_FILE = 'serve.log'
+const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign in, then run start again.'
+const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
+const FILE = /^[\w-][\w.-]*$/
+const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
+const MEDIA_FOLDERS = ['generated', 'clips', 'voice']
+
+class Refusal extends Error {}
+
+function onPath(name) {
+  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    try {
+      accessSync(join(dir, name), constants.X_OK)
+      return join(dir, name)
+    }
+    catch {}
+  }
+  return null
+}
+
+// Tailscale gives its devices addresses in 100.64.0.0/10.
+function isTailscaleIp(ip) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip)?.slice(1).map(Number)
+  return Boolean(parts) && parts.every(part => part <= 255) && parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127
+}
+
+// This Mac's Tailscale address, and its MagicDNS name when Tailscale has one. Throws a Refusal, one
+// line on how to fix it, when Tailscale is not installed or not up. It only reads: it never changes
+// Tailscale. PRONTEND_TAILSCALE names the CLI in tests.
+function readTailscale() {
+  const cli = process.env.PRONTEND_TAILSCALE || onPath('tailscale') || (existsSync(TAILSCALE_APP) ? TAILSCALE_APP : null)
+  if (!cli) throw new Refusal(`Tailscale is not installed. ${FIX_INSTALL}`)
+  const ask = args => execFileSync(cli, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })
+  let ip
+  try {
+    ip = ask(['ip', '-4']).trim().split('\n')[0].trim()
+  }
+  catch (error) {
+    throw new Refusal(error.code === 'ENOENT' ? `Tailscale is not installed. ${FIX_INSTALL}` : `Tailscale is not up. ${FIX_UP}`)
+  }
+  if (!isTailscaleIp(ip)) throw new Refusal(`Tailscale gave no 100.x address (${ip || 'nothing'}). ${FIX_UP}`)
+  let status = null
+  try {
+    status = JSON.parse(ask(['status', '--json']))
+  }
+  catch {}
+  if (status?.BackendState && status.BackendState !== 'Running') throw new Refusal(`Tailscale is not up (${status.BackendState}). ${FIX_UP}`)
+  return { ip, name: String(status?.Self?.DNSName ?? '').replace(/\.$/, '').toLowerCase() || null }
+}
+
+const running = () => {
+  const state = readJson(STATE_FILE, null)
+  return state && isAlive(state.pid) ? state : null
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  }
+  catch (error) {
+    return error.code === 'EPERM'
+  }
+}
+
+// The server answers its own health check with its pid, so a pid reused after a restart is never taken
+// for it.
+function healthy(state, token) {
+  return new Promise((done) => {
+    const asking = httpRequest({ host: '127.0.0.1', port: state.port, path: `/${token}/health`, timeout: 1500 }, (response) => {
+      let body = ''
+      response.on('data', (chunk) => {
+        body += chunk
+      })
+      response.on('end', () => {
+        try { done(JSON.parse(body).pid === state.pid) }
+        catch { done(false) }
+      })
+    })
+    asking.on('timeout', () => asking.destroy())
+    asking.on('error', () => done(false))
+    asking.end()
+  })
+}
+
+async function liveServer() {
+  const state = running()
+  const token = readToken()
+  return state && token && await healthy(state, token) ? state : null
+}
+
+// The host a phone reaches: the MagicDNS name, else the Tailscale address.
+function phoneBase(state, token) {
+  return `http://${state.name || state.ip}:${state.port}/${token}`
+}
+
+async function start() {
+  const live = await liveServer()
+  if (live) return status()
+  try {
+    readTailscale()
+  }
+  catch (error) {
+    if (!(error instanceof Refusal)) throw error
+    console.error(error.message)
+    process.exit(1)
+  }
+  readToken({ create: true })
+  const log = openSync(cacheFile(LOG_FILE), 'a', 0o600)
+  const child = spawn(process.execPath, [SELF, 'run'], { detached: true, stdio: ['ignore', log, log], env: process.env })
+  child.unref()
+  const exited = new Promise(done => child.once('exit', done))
+  const started = Date.now()
+  while (Date.now() - started < 8000) {
+    const state = readJson(STATE_FILE, null)
+    if (state?.pid === child.pid) return status()
+    if (await Promise.race([exited.then(() => true), new Promise(done => setTimeout(done, 100, false))])) break
+  }
+  const tail = readFileSync(cacheFile(LOG_FILE), 'utf8').trim().split('\n').slice(-3).join('\n')
+  console.error(`The studio server did not start.\n${tail}`)
+  process.exit(1)
+}
+
+async function stop() {
+  const state = running()
+  if (!state) {
+    console.log('The studio server is not running.')
+    return removeState()
+  }
+  if (await healthy(state, readToken())) {
+    process.kill(state.pid, 'SIGTERM')
+    const started = Date.now()
+    while (isAlive(state.pid) && Date.now() - started < 5000) await new Promise(done => setTimeout(done, 100))
+  }
+  removeState()
+  console.log('Stopped the studio server.')
+}
+
+function removeState() {
+  for (const name of [PID_FILE, STATE_FILE]) rmSync(cacheFile(name), { force: true })
+}
+
+// Prints where the server listens and the phone link to the latest round of each lab, or of the lab in
+// folder alone, newest build first. Exits 1 when it is not running.
+async function status(folder) {
+  const state = await liveServer()
+  if (!state) {
+    console.log(`The studio server is not running. Start it with: node ${SELF} start`)
+    process.exit(1)
+  }
+  let fresh = state
+  try { fresh = { ...state, ...readTailscale() } }
+  catch {}
+  const token = readToken()
+  const wanted = folder ? labId(resolve(process.cwd(), folder)) : null
+  const labs = readLabs().filter(lab => !wanted || lab.id === wanted)
+  if (folder && !labs.length) {
+    console.log(`No round of ${folder} is served yet: build one with round.mjs first.`)
+    process.exit(1)
+  }
+  if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
+  for (const lab of labs) console.log(`${folder ? '' : `  ${lab.folder} in ${lab.repo}\n    `}${phoneBase(fresh, token)}/${lab.id}/${encodeURIComponent(lab.latest)}`)
+}
+
+// ---- The server
+
+async function serveForever() {
+  const token = readToken({ create: true })
+  const tailscale = readTailscale()
+  const { port, orcaTo } = readConfig()
+  const state = { pid: process.pid, port, ...tailscale, started: new Date().toISOString() }
+  // The Host a request may name: an attacker's DNS name pointed at this Mac never matches. Read again from
+  // Tailscale, at most every 30 s, when an unknown one comes, in case the Mac was renamed.
+  let hosts = hostsOf(state)
+  let checked = Date.now()
+  const knownHost = (host) => {
+    if (hosts.has(String(host).toLowerCase())) return true
+    if (Date.now() - checked < 30000) return false
+    checked = Date.now()
+    try {
+      Object.assign(state, readTailscale())
+      hosts = hostsOf(state)
+    }
+    catch {}
+    return hosts.has(String(host).toLowerCase())
+  }
+  const handler = (request, response) => handle(request, response, { token, knownHost, orcaTo }).catch((error) => {
+    console.error(error)
+    if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+    response.end()
+  })
+  const servers = []
+  for (const host of [state.ip, '127.0.0.1']) {
+    const server = createServer(handler)
+    await new Promise((done, fail) => {
+      server.once('error', fail)
+      server.listen(port, host, done)
+    })
+    servers.push(server)
+  }
+  writeCacheFile(PID_FILE, `${process.pid}\n`)
+  writeCacheFile(STATE_FILE, `${JSON.stringify(state)}\n`)
+  console.log(`${state.started} serving on ${state.ip}:${port} and 127.0.0.1:${port}`)
+  const quit = () => {
+    for (const server of servers) server.close()
+    if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
+    process.exit(0)
+  }
+  process.on('SIGTERM', quit)
+  process.on('SIGINT', quit)
+}
+
+function hostsOf({ ip, name, port }) {
+  const names = [ip, '127.0.0.1', 'localhost', name, name?.split('.')[0]].filter(Boolean)
+  return new Set(names.map(host => `${host}:${port}`.toLowerCase()))
+}
+
+function sameToken(given, token) {
+  const a = Buffer.from(String(given))
+  const b = Buffer.from(token)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+async function handle(request, response, { token, knownHost, orcaTo }) {
+  // The token is in every URL, so no page may pass it on in a Referer.
+  const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' }
+  const reply = (status, text, type = 'text/plain') => {
+    response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` })
+    response.end(request.method === 'HEAD' ? undefined : text)
+  }
+  reply.response = response
+  reply.headers = headers
+  const json = value => reply(200, JSON.stringify(value), 'application/json')
+  let parts
+  try { parts = new URL(request.url, 'http://studio').pathname.split('/').slice(1).map(decodeURIComponent) }
+  catch { return reply(404, 'not found') }
+  if (!sameToken(parts[0], token)) return reply(404, 'not found')
+  // Only the served pages themselves: their requests name this server as Host and, when a browser
+  // sends an Origin, the same. A page from anywhere else, a file:// page included, is refused, and no
+  // answer carries a CORS header.
+  const origin = request.headers.origin
+  if (!knownHost(request.headers.host) || (origin !== undefined && origin !== `http://${request.headers.host}`)) return reply(403, 'forbidden')
+  const [, labPart = '', ...rest] = parts
+  const reading = request.method === 'GET' || request.method === 'HEAD'
+  if (labPart === 'health') return json({ pid: process.pid })
+  const labs = readLabs()
+  const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
+  if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
+  const lab = labs.find(item => item.id === labPart)
+  if (!lab) return reply(404, 'not found')
+  const [first = '', second, third] = rest
+  if (rest.length <= 1 && !first && reading) return redirect(response, headers, latestOf(lab))
+  if (first === 'api' && request.method === 'POST') return api(request, reply, json, lab, rest.slice(1), orcaTo)
+  if (!reading) return reply(404, 'not found')
+  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, waiting: Boolean(await waitingInbox(lab.dir)), orca: orcaCli() ? recipientName(orcaTo) : null })})\n`, 'text/javascript')
+  if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
+  if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
+  return reply(404, 'not found')
+}
+
+function redirect(response, headers, location) {
+  response.writeHead(302, { ...headers, Location: location })
+  response.end()
+}
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', ...MEDIA }
+
+// A file of the lab, never one outside it, also through a link. Videos and sounds come in ranges, as
+// Safari asks for them.
+function sendFile(request, response, headers, dir, segments) {
+  let file
+  try {
+    file = realpathSync(join(dir, ...segments))
+    if (!file.startsWith(realpathSync(dir) + sep) || !statSync(file).isFile()) throw new Error('outside')
+  }
+  catch {
+    response.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' })
+    return response.end('not found')
+  }
+  const size = statSync(file).size
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '')
+  let [first, last, status] = [0, size - 1, 200]
+  if (range && (range[1] || range[2])) {
+    first = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+    last = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+    if (first > last || first >= size) {
+      response.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` })
+      return response.end()
+    }
+    status = 206
+  }
+  response.writeHead(status, { ...headers, 'Content-Type': TYPES[extname(file).toLowerCase()], 'Content-Length': last - first + 1, 'Accept-Ranges': 'bytes', ...(status === 206 ? { 'Content-Range': `bytes ${first}-${last}/${size}` } : {}) })
+  if (request.method === 'HEAD' || !size) return response.end()
+  createReadStream(file, { start: first, end: last }).pipe(response)
+}
+
+async function api(request, reply, json, lab, path, orcaTo) {
+  const [first, second] = path
+  if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab, orcaTo)
+  if (path.length === 1 && JOBS.includes(first)) return runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
+  if (path.length === 2 && first === 'atlas' && second === 'status') return atlasRoute(request, 'status', reply)
+  // The key goes into this Mac's Keychain from the Mac alone, never over the network.
+  if (path.length === 2 && first === 'atlas') return reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
+  return reply(404, 'not found')
+}
+
+function readBody(request, limit) {
+  return new Promise((done) => {
+    let body = ''
+    request.setEncoding('utf8')
+    request.on('data', (chunk) => {
+      body += chunk
+      if (body.length > limit) {
+        done(null)
+        request.destroy()
+      }
+    })
+    request.on('end', () => done(body))
+    request.on('error', () => done(null))
+  })
+}
+
+// Send, Pick and Final from a served page: { round, text }, the message the studio made. It goes to the
+// agent's inbox.mjs while one waits, as from the file; else to Pxel's chat in Orca; else the page shows
+// it to copy. The answer says which: { via: 'agent' }, { via: 'orca', to } or { via: 'none' }.
+async function deliverNotes(request, reply, json, lab, orcaTo) {
+  const body = await readBody(request, 1 << 20)
+  let note = null
+  try { note = JSON.parse(body) }
+  catch {}
+  if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
+  const inbox = await waitingInbox(lab.dir)
+  if (inbox && await postToInbox(inbox, note.text)) return json({ via: 'agent' })
+  if (await sendToOrca(lab, note.round, note.text, orcaTo)) return json({ via: 'orca', to: recipientName(orcaTo) })
+  return json({ via: 'none' })
+}
+
+// inbox.js while an inbox.mjs waits and still listens: { port, token }, else null.
+async function waitingInbox(dir) {
+  let info = null
+  try { info = JSON.parse(/designLabInbox\((.*)\)/s.exec(readFileSync(join(dir, 'inbox.js'), 'utf8'))[1]) }
+  catch {}
+  if (!Number.isInteger(info?.port) || typeof info.token !== 'string') return null
+  const listens = await new Promise((done) => {
+    const socket = createConnection({ host: '127.0.0.1', port: info.port, timeout: 500 })
+    socket.on('connect', () => {
+      socket.destroy()
+      done(true)
+    })
+    socket.on('timeout', () => {
+      socket.destroy()
+      done(false)
+    })
+    socket.on('error', () => done(false))
+  })
+  return listens ? info : null
+}
+
+function postToInbox({ port, token }, text) {
+  return new Promise((done) => {
+    const sending = httpRequest({ host: '127.0.0.1', port, path: `/notes?token=${encodeURIComponent(token)}`, method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, timeout: 5000 }, (response) => {
+      response.resume()
+      done(response.statusCode === 200)
+    })
+    sending.on('timeout', () => sending.destroy())
+    sending.on('error', () => done(false))
+    sending.end(text)
+  })
+}
+
+// The orca CLI: ORCA_CLI_COMMAND, as Orca sets it for its terminals, else orca on PATH.
+function orcaCli() {
+  const named = process.env.ORCA_CLI_COMMAND
+  return named && existsSync(named) ? named : onPath('orca')
+}
+
+// "Pxel" for bot:Pxel.
+function recipientName(to) {
+  return to.slice(to.indexOf(':') + 1) || to
+}
+
+// The message as the studio made it, with the lab's folder and repo on this Mac after its Round: line,
+// so the agent can start the next round there, handed to Pxel's chat with orca. The body goes in a
+// file only this user can read, deleted once sent. The send carries no agent's identity from the
+// session that started the server.
+async function sendToOrca(lab, round, text, to) {
+  const cli = orcaCli()
+  if (!cli) return false
+  const lines = text.replace(/\n$/, '').split('\n')
+  const at = lines.findIndex(line => line.startsWith('Round: '))
+  lines.splice(at < 0 ? lines.length : at + 1, 0, `Lab folder: ${lab.dir}`, `Repo: ${lab.repo}`)
+  const dir = mkdtempSync(join(tmpdir(), 'prontend-notes-'))
+  const bodyFile = join(dir, 'notes.md')
+  writeFileSync(bodyFile, `${lines.join('\n')}\n`, { mode: 0o600 })
+  const env = { ...process.env }
+  for (const name of ['ORCA_AGENT_SESSION_ID', 'ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_SESSION_SPAWN_TOKEN']) delete env[name]
+  try {
+    await new Promise((done, fail) => execFile(cli, ['orchestration', 'send', '--to', to, '--type', 'handoff', '--subject', `Studio notes: ${basename(lab.dir)} ${round}`, '--body-file', bodyFile], { env, timeout: 30000 }, error => (error ? fail(error) : done())))
+    console.log(`${new Date().toISOString()} sent ${relative(lab.repo, lab.dir)} ${round} to ${to} in Orca`)
+    return true
+  }
+  catch (error) {
+    console.error(`${new Date().toISOString()} orca could not send to ${to}: ${String(error.stderr || error.message).trim()}`)
+    return false
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const [command, argument] = process.argv.slice(2)
+if (command === 'start') await start()
+else if (command === 'stop') await stop()
+else if (command === 'status') await status(argument)
+else if (command === 'run') {
+  try {
+    await serveForever()
+  }
+  catch (error) {
+    console.error(error instanceof Refusal ? error.message : `Could not start: ${error.message}`)
+    process.exit(1)
+  }
+}
+else {
+  console.error(`Usage: node ${SELF} start | stop | status [lab folder]`)
+  process.exit(1)
+}

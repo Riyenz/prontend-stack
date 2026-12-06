@@ -3,6 +3,7 @@
 // 3D scenes, generate.test.mjs, Generate with Atlas Cloud mocked, and atlas-key.test.mjs, the
 // studio's Connect Atlas Cloud card with Atlas Cloud and the Keychain mocked.
 // Run: node test/blockout/blockout.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'

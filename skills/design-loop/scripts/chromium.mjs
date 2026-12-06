@@ -33,15 +33,16 @@ async function loadChromium() {
   process.exit(1)
 }
 
-export async function launchChromium() {
+// options go to Playwright's launch, such as Chromium's args.
+export async function launchChromium(options = {}) {
   const chromium = await loadChromium()
   try {
-    return await chromium.launch()
+    return await chromium.launch(options)
   }
   catch (error) {
     if (!/Executable doesn't exist/.test(error.message)) throw error
     console.error('Installing the Chromium build this Playwright expects')
     execSync('npx playwright install chromium', { cwd: existsSync(join(TOOL_DIR, 'node_modules')) ? TOOL_DIR : process.cwd(), stdio: ['ignore', 2, 2] })
-    return await chromium.launch()
+    return await chromium.launch(options)
   }
 }

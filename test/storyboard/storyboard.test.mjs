@@ -5,6 +5,7 @@
 // clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
 // export.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -241,9 +242,11 @@ await page.keyboard.press('Space')
 assert.equal(await page.locator('.board-av-row[data-playing="true"]').count(), 0)
 assert.equal(await hookRow.locator('.board-av-thumb').getAttribute('src'), await page.evaluate(() => BOARD.shots['A-tour--hook'].thumb), 'the script shows the frame the timeline shows')
 // The view switch keeps its words in a narrow window; the bar drops its key hints and stays one row at 900 px.
-for (const width of [900, 600]) {
-  await page.setViewportSize({ width, height: 1000 })
-  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.innerText.trim())), ['Board', 'Script'], `the view switch at ${width} px`)
+// On a phone, 390 px, the switch stays in the top bar, which fits the screen.
+for (const width of [900, 600, 390]) {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script'], `the view switch at ${width} px`)
+  assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
 assert.ok(await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height < 60), 'the top bar is one row at 900 px')

@@ -7,6 +7,7 @@
 // through inbox.mjs with progress, an error and a cancel. blockout.test.mjs runs it after the 3D
 // scenes; it also runs on its own.
 // Run: node test/blockout/generate.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'

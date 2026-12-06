@@ -49,7 +49,6 @@ const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
 const DEVICE_NAMES = { desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone', image: 'Image' };
 // Desktop is a 1440 x 900 laptop viewport (16:10); every device keeps its size and shrinks to fit.
 const DEVICE_SIZES = { desktop: [1440, 900], tablet: [768, 1024], phone: [390, 844] };
-const STAGE_PADDING = 24;
 // The ratios a blockout image can take, from the size in the top bar, as [across, down].
 const RATIOS = [[1, 1], [4, 5], [3, 4], [2, 3], [9, 16], [16, 9], [3, 2], [4, 3], [21, 9]];
 // Room under the image for the ratio frame's actions.
@@ -61,6 +60,11 @@ const SCREEN_SEPARATOR = '--';
 const VARIANT_PATTERN = /^([A-Z])[-_ ](.+)$/;
 const SCREEN_PATTERN = /^(\d+)[-_ ](.+)$/;
 const POLL_MS = 1500;
+// Served by serve.mjs, as on a phone, instead of opened from its file: the helper is then that server,
+// at api/ beside this page. It passes notes to a waiting agent or to Orca, and runs Generate.
+const SERVED = location.protocol === 'http:' || location.protocol === 'https:';
+// Below 700 px the studio is laid out for a phone, by phone.css and phone.js: its panels are bottom sheets.
+const PHONE = matchMedia('(max-width: 700px)');
 const HERE = decodeURIComponent(location.pathname.split('/').pop() || '');
 const ROUND = HERE.replace(/\.html$/, '');
 // Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
@@ -142,7 +146,9 @@ let editor = null;
 // A round built while a note box or the copy box was open; the tab moves there once it closes.
 let pendingRound = null;
 let toastTimer = 0;
-// { port, token } while the agent's inbox.mjs waits for notes. A token is spent after one send.
+// The helper, as inbox.js says. From a file: { port, token } while the agent's inbox.mjs waits for
+// notes, a token spent after one send. Served: { served, waiting, orca } from serve.mjs, which is always
+// there; waiting says whether an agent waits, orca names who gets the notes in Orca when none does.
 let inbox = null;
 let spentToken = null;
 // The pins on screen as { pin, badge, outline }, and the element under the mouse in annotate mode.
@@ -193,13 +199,15 @@ setupImagePanel();
 screenButton.textContent = WORDS.screenNote;
 document.getElementById('mode-badge').textContent = WORDS.mode;
 document.getElementById('mode-badge').title = WORDS.modeTitle;
-setDevice(CANVAS ? 'image' : Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : 'desktop');
+// A UI round opens on a phone at the phone's size, where it is readable.
+setDevice(CANVAS ? 'image' : Object.values(DEVICE_KEYS).includes(start.get('d')) ? start.get('d') : phoneLayout() ? 'phone' : 'desktop');
 setAnnotating(start.get('n') === '1');
 setPinsShown(pinsShown);
 changesPanel.hidden = !CHANGES;
 setChangesFolded(readChangesFolded(), false);
 setChangesShown(Boolean(CHANGES) && start.get('c') === '1');
 setupGenerate();
+if (SERVED) document.getElementById('atlas-offline').textContent = 'Save the key on your Mac: open this round from its file there while your agent waits for notes, and paste the key in this card. Generate then works here too.';
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
 finalButton.title = 'Mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it, key F';
@@ -233,11 +241,15 @@ function fit() {
   const [frameWidth, frameHeight] = reframeShown() ? reframe.size : [width, height];
   const reach = [Math.max(width, frameWidth), Math.max(height, frameHeight)];
   const room = reframeShown() ? REFRAME_ROOM : 0;
-  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * STAGE_PADDING) / reach[0], (stage.clientHeight - 2 * STAGE_PADDING - room) / reach[1]));
-  const scale = zoom === 'actual' ? 1 : fitted;
-  document.body.dataset.zoom = zoom;
-  document.getElementById('zoom-label').textContent = zoom === 'actual' ? '100%' : 'Fit';
-  zoomButton.setAttribute('aria-pressed', String(zoom === 'actual'));
+  // The stage's padding: room round the screen, none round a blockout on a phone.
+  const padding = parseFloat(getComputedStyle(stage).paddingLeft) || 0;
+  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * padding) / reach[0], (stage.clientHeight - 2 * padding - room) / reach[1]));
+  // A phone always fits: it has no zoom button.
+  const actual = zoom === 'actual' && !phoneLayout();
+  const scale = actual ? 1 : fitted;
+  document.body.dataset.zoom = actual ? 'actual' : 'fit';
+  document.getElementById('zoom-label').textContent = actual ? '100%' : 'Fit';
+  zoomButton.setAttribute('aria-pressed', String(actual));
   frame.style.width = width + 'px';
   frame.style.height = height + 'px';
   frame.style.transform = 'scale(' + scale + ')';
@@ -431,6 +443,11 @@ function setupImagePanel() {
 }
 
 function setImagePanel(shown, save) {
+  // On a phone the panel is a sheet, opened and closed by hand and never kept.
+  if (phoneLayout() && save) {
+    setSheet(shown ? 'image' : null);
+    return;
+  }
   const hiding = document.getElementById(shown ? 'image-rail' : 'image-body');
   const moveFocus = hiding.contains(document.activeElement);
   document.body.dataset.imagePanel = shown ? 'shown' : 'hidden';
@@ -445,8 +462,26 @@ function setImagePanel(shown, save) {
 
 function toggleImagePanel() {
   if (!WORDS.panel) return false;
-  setImagePanel(document.body.dataset.imagePanel !== 'shown', true);
+  setImagePanel(!imagePanelShown(), true);
   return true;
+}
+
+function imagePanelShown() {
+  return phoneLayout() ? openSheet() === 'image' : document.body.dataset.imagePanel === 'shown';
+}
+
+function phoneLayout() {
+  return PHONE.matches;
+}
+
+// The sheet open on a phone: 'notes', 'image' or null. phone.js draws it.
+function openSheet() {
+  return document.body.dataset.sheet || null;
+}
+
+function setSheet(name) {
+  document.body.dataset.sheet = name ?? '';
+  document.dispatchEvent(new CustomEvent('studio:sheet'));
 }
 
 // "B Counter", or "B Split · 9x16" for a screen of a variant with several.
@@ -889,7 +924,7 @@ function pickModel(id) {
 // the trigger. Key E opens it from anywhere, showing the panel first when it is folded.
 function setModelMenu(open, moveFocus) {
   if (open && !GENERATED) return;
-  if (open && document.body.dataset.imagePanel !== 'shown') setImagePanel(true, true);
+  if (open && !imagePanelShown()) setImagePanel(true, true);
   modelMenu.hidden = !open;
   modelTrigger.setAttribute('aria-expanded', String(open));
   if (open) {
@@ -1129,15 +1164,7 @@ function generateMessage(label, model, count) {
 }
 
 async function copyGenerate(label, model, count, helperGone) {
-  const text = generateMessage(label, model, count);
-  if (await writeClipboard(text)) {
-    showToast((helperGone ? 'Your agent\'s helper stopped. ' : 'No helper is running. ') + 'Copied: Generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + '. Paste into your agent.');
-    return;
-  }
-  copyText.value = text;
-  copyDialog.hidden = false;
-  copyText.focus();
-  copyText.select();
+  await copyOut(generateMessage(label, model, count), (helperGone ? 'Your agent\'s helper stopped. ' : 'No helper is running. ') + 'Copied: Generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + '. Paste into your agent.');
 }
 
 // Key I or the button: sends the image on screen to the picked model, count times, and shows each
@@ -1156,7 +1183,7 @@ async function generateImage() {
     await copyGenerate(label, model, count, false);
     return;
   }
-  const { port, token } = inbox;
+  const helper = inbox;
   const controller = new AbortController();
   generating = { label, model, count, controller, started: Date.now(), text: 'Starting', timer: setInterval(renderGenerate, 1000) };
   generateLine = null;
@@ -1176,7 +1203,7 @@ async function generateImage() {
     else renderResults();
   };
   try {
-    const response = await fetch('http://127.0.0.1:' + port + '/generate?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, label, model: model.id, count }), signal: controller.signal });
+    const response = await helperFetch('/generate', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, label, model: model.id, count }), signal: controller.signal });
     reached = true;
     if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -1203,10 +1230,7 @@ async function generateImage() {
     focusAtlasCard();
   }
   else if (failure === 'unreachable') {
-    spentToken = token;
-    inbox = null;
-    renderSendButtons();
-    renderGenerate();
+    dropHelper(helper);
     await copyGenerate(label, model, count, true);
   }
   else {
@@ -1253,8 +1277,9 @@ function renderAtlas() {
   atlasBox.hidden = !atlasKey;
   document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
   document.getElementById('atlas-card').hidden = !card;
-  document.getElementById('atlas-form').hidden = !inbox;
-  document.getElementById('atlas-offline').hidden = Boolean(inbox);
+  // Served, as on a phone, the key is saved on the Mac alone.
+  document.getElementById('atlas-form').hidden = !inbox || SERVED;
+  document.getElementById('atlas-offline').hidden = Boolean(inbox) && !SERVED;
   document.getElementById('atlas-cancel').hidden = !atlasChanging;
   document.getElementById('atlas-save').disabled = Boolean(atlasBusy);
   const refused = atlasKey?.key === 'refused' && !atlasChanging ? 'Atlas Cloud didn\'t accept the saved key …' + atlasKey.ending + '. Paste a new one.' : '';
@@ -1270,7 +1295,7 @@ function renderAtlas() {
   const fromEnv = atlasKey.key === 'env';
   document.getElementById('atlas-status').textContent = 'Atlas Cloud connected' + (atlasKey.balance ? ' · balance ' + balanceText(atlasKey.balance) : '');
   document.getElementById('atlas-line').title = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
-  document.getElementById('atlas-links').hidden = fromEnv;
+  document.getElementById('atlas-links').hidden = fromEnv || SERVED;
   document.getElementById('atlas-env').hidden = !fromEnv;
   document.getElementById('atlas-remove').disabled = Boolean(atlasBusy);
   document.getElementById('atlas-confirm-text').textContent = 'Remove the key …' + atlasKey.ending + ' from your Keychain? Generate stops until you connect again.';
@@ -1279,27 +1304,36 @@ function renderAtlas() {
 
 // Key I, or a Generate that found no key: the card, with focus in its field when a helper can save.
 function focusAtlasCard() {
-  if (document.body.dataset.imagePanel !== 'shown') setImagePanel(true, true);
-  if (inbox) atlasField.focus();
-  showToast(inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
+  if (!imagePanelShown()) setImagePanel(true, true);
+  if (inbox && !SERVED) atlasField.focus();
+  showToast(SERVED ? 'Connect Atlas Cloud first: save the key on your Mac.' : inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
+}
+
+// A call to the helper: inbox.mjs on this Mac's loopback with its token, or the server that served the page.
+function helperFetch(path, init) {
+  return fetch(SERVED ? 'api' + path : 'http://127.0.0.1:' + inbox.port + path + '?token=' + encodeURIComponent(inbox.token), init);
+}
+
+// The helper stopped answering. From a file its token is spent; served, the next poll brings it back.
+function dropHelper(gone) {
+  if (inbox !== gone) return;
+  if (!SERVED) spentToken = gone.token;
+  inbox = null;
+  renderSendButtons();
+  renderGenerate();
 }
 
 // A POST to the helper with a JSON body; its JSON answer, or null when no helper answers, which also
 // lets the helper go, as Generate does. A key goes in the body, never in the URL.
 async function askHelper(path, body) {
   if (!inbox) return null;
-  const { port, token } = inbox;
+  const helper = inbox;
   let response;
   try {
-    response = await fetch('http://127.0.0.1:' + port + path + '?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body ?? {}) });
+    response = await helperFetch(path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body ?? {}) });
   }
   catch {
-    if (inbox?.token === token) {
-      spentToken = token;
-      inbox = null;
-      renderSendButtons();
-      renderGenerate();
-    }
+    dropHelper(helper);
     return null;
   }
   const text = await response.text().catch(function noText() { return ''; });
@@ -1329,7 +1363,7 @@ function setKeyShown(shown) {
 // Save key or Enter: the helper checks the key with Atlas Cloud and saves it in the Keychain. A key
 // Atlas Cloud refuses stays in the field to fix, and nothing is saved.
 async function saveAtlasKey() {
-  if (atlasBusy || !inbox) return;
+  if (atlasBusy || !inbox || SERVED) return;
   if (!atlasField.value.trim()) {
     atlasMessage = 'Paste your Atlas Cloud API key first.';
     renderAtlas();
@@ -1375,7 +1409,7 @@ function setAtlasConfirm(open) {
 }
 
 async function removeAtlasKey() {
-  if (atlasBusy) return;
+  if (atlasBusy || SERVED) return;
   atlasBusy = 'removing';
   renderAtlas();
   const answer = await askHelper('/atlas/remove');
@@ -1407,6 +1441,8 @@ function saveNotes() {
 }
 
 function setAnnotating(on) {
+  // On a phone the canvas shows while annotating, so a tap can land on it.
+  if (on && phoneLayout()) setSheet(null);
   annotating = on;
   document.body.dataset.annotate = String(on);
   annotateButton.setAttribute('aria-pressed', String(on));
@@ -1583,6 +1619,7 @@ function noteScreen() {
 
 // editor.chain holds what the note box offers, so the user can widen a note to a container or the screen.
 function openNote(state) {
+  if (phoneLayout()) setSheet(null);
   editor = state;
   const { pin } = state;
   if (pin && !state.chain) {
@@ -1636,6 +1673,12 @@ function retarget(element) {
 // Opens the note box beside the note's outline: right, else left, below or above it.
 function placeNoteBox() {
   if (!editor) return;
+  // On a phone it is a sheet at the foot of the screen, as phone.css places it.
+  if (phoneLayout()) {
+    noteBox.style.left = '';
+    noteBox.style.top = '';
+    return;
+  }
   // A whole-screen note opens beside its pin: its outline is the size of the screen.
   const outline = editor.pin?.whole ? null : boxLayer.querySelector('[data-active="true"]:not([hidden])');
   const active = editor.pin && (outline ?? pinLayer.querySelector('[data-active="true"]'));
@@ -1809,11 +1852,16 @@ function renderNotes() {
   renderPick();
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? WORDS.annotating : 'Press C, then click a ' + WORDS.item + ' to note it.';
+  notesHint.textContent = annotating ? annotateHint() : phoneLayout() ? 'Tap Annotate, then tap a ' + WORDS.item + ' to note it.' : 'Press C, then click a ' + WORDS.item + ' to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
   renderPins();
   fit();
+}
+
+// What a click does in annotate mode; on a phone, a tap, with no Esc.
+function annotateHint() {
+  return phoneLayout() ? WORDS.annotating.replace('Click', 'Tap').replace(/ Esc stops\.$/, '') : WORDS.annotating;
 }
 
 // The changed areas verify.mjs found on one screen at one device. undefined when it compared none.
@@ -1970,16 +2018,33 @@ function setChangesFolded(folded, save) {
   catch {}
 }
 
-// Send goes straight to a waiting inbox.mjs, else copies the notes for the user to paste.
+// Send goes straight to a waiting inbox.mjs; served with none, to Orca when the server has it; else it
+// copies the notes for the user to paste.
 function renderSendButtons() {
-  const unsent = notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
-  const status = inbox ? 'Your agent is waiting for notes.' : 'No agent is waiting, so Send copies the notes for you to paste.';
-  document.body.dataset.agent = inbox ? 'waiting' : 'away';
+  const unsent = unsentCount();
+  const status = { agent: 'Your agent is waiting for notes.', orca: 'No agent is waiting, so Send goes to ' + inbox?.orca + ' in Orca.', copy: phoneLayout() ? 'No agent is waiting, so Send shows the notes for you to copy.' : 'No agent is waiting, so Send copies the notes for you to paste.' }[sendsTo()];
+  document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
   document.getElementById('send-status').textContent = status;
   for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';
   const out = outgoing(false);
   sendButton.querySelector('.label').textContent = out.pick && !countNotes(out) ? 'Send pick' : 'Send to agent';
   sendButton.title = status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+  document.dispatchEvent(new CustomEvent('studio:send'));
+}
+
+// Notes not sent yet: the pins, and the general note.
+function unsentCount() {
+  return notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
+}
+
+// Whether the agent waits for notes: from a file while inbox.mjs runs; served, as the server says.
+function agentWaiting() {
+  return SERVED ? Boolean(inbox?.waiting) : Boolean(inbox);
+}
+
+// Where Send, Pick and Final go: 'agent', 'orca' or 'copy'.
+function sendsTo() {
+  return agentWaiting() ? 'agent' : SERVED && inbox?.orca ? 'orca' : 'copy';
 }
 
 // The pick on the variant tabs and in the line above Send. A page with one variant has nothing to
@@ -2175,14 +2240,42 @@ function outgoing(goBack) {
 // Sends a message to the agent's inbox.mjs, or copies it when none waits. When the browser blocks the
 // clipboard as well, the copy box shows it selected. The toast names what went, amount, and ends with after.
 async function deliver(text, amount, after) {
+  if (SERVED) {
+    await deliverServed(text, amount, after);
+    return;
+  }
   const waited = Boolean(inbox);
-  const sent = waited && await postToAgent(text);
-  const copied = !sent && await writeClipboard(text);
-  if (sent) showToast('Sent ' + amount + ' to your agent.' + after);
-  else if (copied) showToast((waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
-  if (sent || copied) return;
+  if (waited && await postToAgent(text)) {
+    showToast('Sent ' + amount + ' to your agent.' + after);
+    return;
+  }
+  await copyOut(text, (waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
+}
+
+// Served: the server hands the message to the waiting agent, or to Orca, and says which; else it comes
+// back here to copy.
+async function deliverServed(text, amount, after) {
+  let answer = null;
+  try {
+    const response = await helperFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
+    answer = response.ok ? await response.json() : null;
+  }
+  catch {}
+  if (answer?.via === 'agent') showToast('Sent ' + amount + ' to your agent.' + after);
+  else if (answer?.via === 'orca') showToast('Sent to ' + answer.to + ' in Orca.' + after);
+  else await copyOut(text, (answer ? 'No agent is waiting. ' : 'The studio server did not answer. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
+}
+
+// Puts a message on the clipboard and says so, or shows it to copy when the browser blocks the clipboard.
+// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen.
+async function copyOut(text, copied) {
+  if (!phoneLayout() && await writeClipboard(text)) {
+    showToast(copied);
+    return;
+  }
   copyText.value = text;
   copyDialog.hidden = false;
+  document.dispatchEvent(new CustomEvent('studio:copy'));
   copyText.focus();
   copyText.select();
 }
@@ -2242,8 +2335,9 @@ function openFinal() {
   const finalNotes = document.getElementById('final-notes');
   finalNotes.hidden = !count;
   finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it. Your agent applies ' + (count === 1 ? 'it' : 'them') + ' before it ' + WORDS.finalVerb + 's.';
-  document.getElementById('final-agent').textContent = inbox ? 'Your agent is waiting, so this goes straight to it.' : 'No agent is waiting, so this copies the message for you to paste.';
-  document.getElementById('final-confirm').textContent = inbox ? 'Mark final and send' : 'Mark final and copy';
+  const to = sendsTo();
+  document.getElementById('final-agent').textContent = { agent: 'Your agent is waiting, so this goes straight to it.', orca: 'No agent is waiting, so this goes to ' + inbox?.orca + ' in Orca.', copy: 'No agent is waiting, so this copies the message for you to paste.' }[to];
+  document.getElementById('final-confirm').textContent = to === 'copy' ? 'Mark final and copy' : 'Mark final and send';
   finalDialog.hidden = false;
   document.getElementById('final-confirm').focus();
 }
@@ -2403,11 +2497,12 @@ function renderRounds() {
   fit();
 }
 
-// inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes.
+// inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes. Served, serve.mjs
+// answers it with what it knows.
 window.designLabInbox = function onInbox(info) {
-  const waiting = info && info.token !== spentToken ? info : null;
-  if (waiting?.token === inbox?.token) return;
-  inbox = waiting;
+  const helper = SERVED || info?.token !== spentToken ? info : null;
+  if (SERVED ? JSON.stringify(helper) === JSON.stringify(inbox) : helper?.token === inbox?.token) return;
+  inbox = helper;
   renderSendButtons();
   renderGenerate();
   renderAtlas();

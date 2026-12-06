@@ -313,4 +313,25 @@ waiting for notes. A message that starts `Generate <variant> in <round> with <mo
 studio with no inbox: run `generate.mjs` as its `Next:` line says, then build that round again, as
 the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
 
+### On the phone
+
+The user can open the studio on their phone over Tailscale, from `serve.mjs`, which runs in the
+background until `stop` or a restart of the Mac. Start or stop it only when the user asks. After each
+build, check it:
+
+```bash
+node <skill>/scripts/serve.mjs status .design-lab/<screen>
+```
+
+While it runs, this prints the link to the lab's latest round, such as
+`http://<mac>.<tailnet>.ts.net:4807/<token>/<lab>/round-2.html`: give it to the user with the
+round's path. The link holds a secret: write it only in your reply to the user. Not running, it
+exits 1; give the path alone. `start` refuses with one line when Tailscale is not up on the Mac.
+
+On the phone, Send goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
+sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to `bot:Pxel`, or to
+the `orcaTo` in `~/.cache/prontend/config.json`. Its body is the studio's message with two more
+lines, `Lab folder:` and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that
+repo. Generate from the phone runs on the Mac with its key; the key can only be saved on the Mac.
+
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).

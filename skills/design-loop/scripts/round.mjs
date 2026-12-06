@@ -78,7 +78,7 @@ if (leftovers.length) {
 }
 
 const folder = relative(repoDir, designDir).split(sep).join('/')
-const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, round, folder, screen })
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, repo: repoDir, round, folder, screen })
 
 const megabytes = (bytes / 1024 / 1024).toFixed(2)
 const images = inlinedAssets.length ? `, ${inlinedAssets.length} files inlined` : ''
