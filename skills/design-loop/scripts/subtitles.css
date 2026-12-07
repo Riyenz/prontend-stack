@@ -1,0 +1,12 @@
+/* The subtitles' look, one file for the studio's animatic and the film render.mjs exports, so both draw
+   them alike, as the reels do: 2 or 3 words at a time in the brief's display font at its boldest,
+   centred with the text's middle at 74 % of the frame's height, clear of the sides' 150 px of 1080 and
+   wrapping to 2 lines at most; white with a soft shadow over footage, dark on a white pill over motion
+   graphics; the key word in the brand colour. --frame is the frame's width in px, --subtitle-font the
+   display font and --subtitle-accent the brand colour, set where it is drawn. These are the video's
+   colours, not the studio's: they do not change with its theme. */
+.subtitle { position: absolute; top: 74%; left: 13.9%; right: 13.9%; z-index: 100; display: flex; justify-content: center; pointer-events: none; transform: translateY(-50%); }
+.subtitle[hidden] { display: none; }
+.subtitle-text { max-width: 100%; color: #ffffff; font-family: var(--subtitle-font, system-ui), system-ui, sans-serif; font-size: calc(var(--frame, 1080px) * 0.0704); font-weight: 1000; line-height: 1.1; letter-spacing: -0.01em; text-align: center; text-shadow: 0 0.05em 0.3em rgb(0 0 0 / 0.55), 0 0 0.08em rgb(0 0 0 / 0.35); text-wrap: balance; }
+.subtitle[data-look="pill"] .subtitle-text { padding: 0.16em 0.6em 0.2em; border-radius: 0.6em; background: #ffffff; color: #15171a; text-shadow: none; box-shadow: 0 0.12em 0.5em rgb(0 0 0 / 0.2); }
+.subtitle-key { color: var(--subtitle-accent, inherit); }

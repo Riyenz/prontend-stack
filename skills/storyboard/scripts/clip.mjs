@@ -7,7 +7,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
-import { CLIPS_DIR, clipShown, nextNumber } from './media.mjs'
+import { CLIPS_DIR, clipShown, keepFailure, nextNumber } from './media.mjs'
 import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './video-models.mjs'
 
 // Makes one shot's clip on Atlas Cloud: its start image and its motion prompt to the image-to-video
@@ -59,6 +59,7 @@ const dir = join(videoDir, CLIPS_DIR)
 mkdirSync(dir, { recursive: true })
 const started = Date.now()
 let record
+let asked = false
 try {
   const png = start.png ?? await cleanFrame()
   say('status', { text: `Uploading the start image (${start.kind === 'still' ? start.file : start.kind}) to Atlas Cloud` })
@@ -70,6 +71,7 @@ try {
   }
   const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true, endImage })
   say('status', { text: `Waiting for ${model.name}: a ${seconds} s ${pass} clip` })
+  asked = true
   const prediction = await atlas.run('generateVideo', body, model.name)
   const [video, ...rest] = outputsOf(prediction)
   if (!video) throw new Error(`${model.name} finished with no video.`)
@@ -108,6 +110,10 @@ try {
   await buildRound(join(videoDir, round), { quiet: true })
 }
 catch (error) {
+  // A clip the model was asked for and that failed stays listed in the studio, with its price.
+  if (asked && !cancel.signal.aborted && !record) {
+    keepFailure(dir, `${shot.id}-${pass}-`, '.mp4', { shot: shot.id, label, round, pass, model: model.id, name: model.name, prompt: shot.prompts.motion, seconds, start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) }, estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000, took: Math.round((Date.now() - started) / 100) / 10 }, error)
+  }
   fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error?.message || error)
 }
 if (!options.json) console.log(relative(process.cwd(), join(dir, record.file)))

@@ -176,9 +176,9 @@ if (ready) {
     return labels.filter(label => !ready(label))
   }, compositions) : []
   for (const label of unplayable) problems.push(`${label}: studio: its composition loaded with no timeline the animatic can seek`)
-  // The script view lists every shot of the board on screen.
+  // The script view's beat table lists every shot of the board on screen.
   await page.keyboard.press('v')
-  const rows = await page.locator('.board-av-row[data-shot]').count()
+  const rows = await page.locator('.beats-shot[data-shot]').count()
   const expected = result.board.boards.find(board => board.labels.includes(first)).labels.length
   if (rows !== expected) problems.push(`studio: the script view lists ${rows} shots, not ${expected}`)
   await page.keyboard.press('v')

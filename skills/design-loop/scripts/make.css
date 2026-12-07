@@ -123,3 +123,22 @@ body[data-board-view="make"] .make-view { display: flex; }
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
   body[data-sheet] .make-sheet, body[data-sheet="make"] .make-sheet { transition: none; }
 }
+
+/* Every try at a cell's picture or clip, or at the voice-over: "3 takes · $0.84", which opens their
+   list in the checks panel's place. */
+.make-cell .takes-open, .make-actions .takes-open { min-height: 32px; padding: 0 2px; color: var(--text-2); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.takes-list { display: grid; gap: 4px; margin: 0; padding: 0 8px 10px; list-style: none; }
+.takes-item { display: grid; gap: 6px; padding: 10px 8px; border-top: 1px solid var(--line); }
+.takes-item:first-child { border-top: 0; }
+.takes-top { display: flex; align-items: center; gap: 8px; }
+.takes-name { font-size: 13.5px; font-weight: 650; }
+.takes-facts { margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.takes-error { margin: 0; color: var(--board-warn); font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.takes-picture { display: block; max-width: 100%; max-height: 160px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.takes-media { display: block; width: 100%; max-height: 220px; }
+audio.takes-media { height: 40px; }
+.takes-prompt summary { min-height: 32px; display: flex; align-items: center; color: var(--text-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.takes-prompt p { margin: 4px 0 0; color: var(--text); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .make-cell .takes-open, .make-actions .takes-open, .takes-prompt summary { min-height: 44px; }
+}

@@ -87,6 +87,15 @@ export function takeText(direction, lines) {
   return `${lead} ${READ_IN_ORDER}${lines.map(line => `\n${line}`).join('')}`
 }
 
+// Word times for a take when this Mac has no speech-to-text of its own: Seed ASR 2.0 on Atlas Cloud,
+// with a time for each word, at $0.002 a minute of audio (atlascloud.ai, 2026-12-07). voice.mjs asks it
+// once per take, as part of the voice job and its price.
+export const SPEECH_MODEL = { id: 'bytedance/seed-asr-2.0', name: 'Seed ASR 2.0', perMinute: 0.002 }
+
+export function speechCost(seconds) {
+  return Math.round(seconds / 60 * SPEECH_MODEL.perMinute * 10000) / 10000
+}
+
 export function voiceCost(text) {
   return Math.round(text.length / 1000 * VOICE_MODEL.pricePerThousand * 10000) / 10000
 }

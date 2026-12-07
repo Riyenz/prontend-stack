@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { layout, place, rules, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
@@ -7,13 +7,15 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, endPrompt, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, SUBTITLE_WORDS, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
-import { musicBed, planFilm, readFilms } from './film.mjs'
+import { checkModelIds, checkShot, endPrompt, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkBoard, colourShares, repeats, safeZonesShown } from './checks.mjs'
+import { fontUrl, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
+import { attemptsOf, clipsFor, cutFor, readClips, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { plainShot } from './plain.mjs'
-import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
+import { localSpeech } from './take.mjs'
+import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -56,6 +58,8 @@ export async function analyseRound(roundDir, browser) {
   const clips = readClips(videoDir)
   const takes = readTakes(videoDir)
   const use = readUse(videoDir)
+  // Every try at each shot's picture and clip, and at each board's voice-over, failed ones too.
+  const attempts = attemptsOf(videoDir)
   const voiceLines = shots => shots.filter(shot => shot.vo).map(shot => ({ id: shot.id, spoken: spokenLine(shot, brief) }))
   const heard = (shots, take) => Object.fromEntries(shots.map(shot => [shot.id, cutFor(take, shot.id, spokenLine(shot, brief))?.seconds]).filter(([, value]) => Number.isFinite(value)))
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
@@ -213,6 +217,8 @@ export async function analyseRound(roundDir, browser) {
       }
       shotsOut[label] = {
         ...shot,
+        // The headline and caption as drawn, for the checks: [{ id, box }] in pixels.
+        texts: regions.filter(region => region.id === 'super' || region.id === 'caption').map(region => ({ id: region.id, box: region.box })),
         label,
         variant: board.variant,
         n: index + 1,
@@ -236,6 +242,7 @@ export async function analyseRound(roundDir, browser) {
         voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
         voiceStale: Boolean(shot.vo) && stale,
         clips: shotClips,
+        attempts: stage === 'concepts' ? null : { picture: attempts.pictures.get(shot.id) ?? [], clip: attempts.clips.get(shot.id) ?? [] },
         oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
         regions,
@@ -248,20 +255,20 @@ export async function analyseRound(roundDir, browser) {
       screens.push({ label, svg })
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    const subtitles = subtitleTrack(board, timed, compositions)
-    if (stage === 'round' && !board.subtitles) {
-      for (const chunk of subtitles?.chunks.filter(item => item.words.length > SUBTITLE_WORDS) ?? []) problems.push(`${board.variant}: the caption "${chunk.words.map(word => word.text).join(' ')}" at ${seconds(chunk.start)} is ${chunk.words.length} words: a caption is one phrase of at most ${SUBTITLE_WORDS} words`)
-    }
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, subtitles })
+    const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles: subtitleTrack(board, timed) })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
   // missing, with the start picture each shot has now.
   const films = readFilms(videoDir)
+  const music = readMusic(videoDir)
   for (const out of stage === 'concepts' ? [] : boardsOut) {
-    const plan = planFilm({ board: { boards: boardsOut }, shots: shotsOut, brief, size }, out.variant, { videoDir, round })
-    out.film = { renders: films[out.variant] ?? {}, missing: plan.missing }
+    const plan = planFilm({ board: { boards: boardsOut, music }, shots: shotsOut, brief, size }, out.variant, { videoDir, round })
+    out.film = { renders: films[out.variant] ?? {}, missing: plan.missing, music: plan.music.line }
   }
+  const font = brief.displayFont ? fontUrl(videoDir, brief.displayFont) : null
+  if (brief.displayFont && !font) warnings.push(`brief: Display font: names ${brief.displayFont}, which is not a font file in the project: the subtitles use the system's bold sans`)
   return {
     brief,
     stage,
@@ -283,37 +290,69 @@ export async function analyseRound(roundDir, browser) {
       ease: TRANSITION_EASE,
       motionKit: brief.motionKit,
       hyperframes: brief.hyperframes,
-      music: musicBed(brief, videoDir),
-      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
+      music,
+      // The subtitles' display font, as a data: URL, and the brand colour of their key words.
+      subtitleStyle: { font, accent: brief.brand[0]?.hex ?? null },
+      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
       boards: boardsOut,
       pictures,
-      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),
+      // Where the apps' buttons and text cover the frame, in percent, for the studio's overlay; and the
+      // brand colours, the first of which marks a headline's accent words.
+      safe: safeZonesShown(size),
+      brand: brief.brand,
+      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, texts: _texts, ...shot }]) => [label, shot])),
     },
   }
 }
 
-// The subtitles of a board, in its seconds: the board file's, else one chunk a cue its shots'
-// compositions mark, its words spread evenly over it, each shown while its shot plays that part of its
-// composition. off holds [in, out] of each shot with "subtitles": false, which shows none. null when
-// there are none.
-function subtitleTrack(board, timed, compositions) {
-  const off = timed.filter(shot => !shot.subtitles).map(shot => [shot.in, shot.out])
-  if (board.subtitles) return { ...board.subtitles, off }
-  const chunks = []
-  for (const shot of timed) {
-    const composition = compositions.get(`${board.variant}--${shot.id}`)?.composition
-    for (const cue of composition?.captions ?? []) {
-      const start = shot.in + Math.max(cue.at, composition.from) - composition.from
-      const end = shot.in + Math.min(cue.until, composition.from + shot.duration) - composition.from
-      if (end <= start) continue
-      const texts = cue.text.split(/\s+/)
-      const each = (end - start) / texts.length
-      chunks.push({ start, end, words: texts.map((text, index) => ({ text, start: start + index * each, end: start + (index + 1) * each })) })
-    }
+// The subtitles as the film shows them: each chunk of the board's track with the index of its key word
+// and its look, plain over footage and a pill over motion graphics. A chunk belongs to the shot playing
+// at its middle, and is left out where its words are already on screen: on the logo beat and the end
+// card, under a headline that says them, and on a shot with "subtitles": false. null with no track.
+function subtitleTrack(board, timed) {
+  if (!board.subtitles?.on) return null
+  const chunks = board.subtitles.chunks.flatMap((chunk) => {
+    const middle = (chunk.start + chunk.end) / 2
+    const shot = timed.find(item => middle < item.out) ?? timed.at(-1)
+    const text = chunk.words.map(word => word.text).join(' ')
+    if (!shot.subtitles || shot.part === 'logo' || shot.part === 'end' || (shot.super && repeats(text, shot.super))) return []
+    const marked = chunk.words.findIndex(word => word.key)
+    const key = marked >= 0 ? marked : chunk.words.reduce((longest, word, index) => (word.text.length > chunk.words[longest].text.length ? index : longest), 0)
+    return [{ start: chunk.start, end: chunk.end, words: chunk.words.map(({ text, start, end }) => ({ text, start, end })), key, look: shot.kind === 'motion' ? 'pill' : 'plain' }]
+  })
+  return { chunks }
+}
+
+// A board's checks, with the share of each brand colour in its hook's newest picture, else its frame.
+// Each open check is a "check:" warning too, so verify.mjs prints it; an allow that names no check is
+// a problem.
+async function boardChecks(shots, { brief, size, total, browser, videoDir, problems, warnings }) {
+  const hooks = new Set((shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)).map(shot => shot.label))
+  const looked = []
+  for (const shot of shots) {
+    looked.push({ ...shot, colours: hooks.has(shot.label) && brief.brand.length ? await colourShares(browser, newestPicture(videoDir, shot.label) ?? shot.thumb, brief.brand) : null })
   }
-  return chunks.length ? { on: true, chunks: chunks.sort((a, b) => a.start - b.start), off } : null
+  const { checks, problems: wrong } = checkBoard({ shots: looked, brief, size, total })
+  problems.push(...wrong)
+  for (const check of checks.filter(item => !item.kept)) warnings.push(`check: shot ${check.n}: ${check.text}  (${check.label})`)
+  return checks
+}
+
+// The newest picture made for a shot, in any round, as a data: URL; null with none.
+function newestPicture(videoDir, label) {
+  const dir = join(videoDir, GENERATED_DIR)
+  if (!existsSync(dir)) return null
+  let newest = null
+  for (const file of readdirSync(dir).filter(name => name.endsWith('.json'))) {
+    let record
+    try { record = JSON.parse(readFileSync(join(dir, file), 'utf8')) }
+    catch { continue }
+    if (record?.label !== label || !record.file?.endsWith('.png') || !existsSync(join(dir, record.file))) continue
+    if (!newest || String(record.created).localeCompare(String(newest.created)) > 0) newest = record
+  }
+  return newest ? `data:image/png;base64,${readFileSync(join(dir, newest.file)).toString('base64')}` : null
 }
 
 // How a 3D frame is drawn for its shot. A camera that frames an object takes the shot's size and

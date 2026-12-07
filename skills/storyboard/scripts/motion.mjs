@@ -13,7 +13,7 @@ import { readBoards, readBrief } from './board.mjs'
 // data-start for its data-duration. It loads its kit, fonts and screens by relative paths from where it
 // is: from its own folder, the Motion kit folder, or a folder on the brief's "Motion assets:" line, and
 // from nowhere else. Its <audio> elements other than the voice-over and music are its sound effects,
-// played in the animatic; elements with data-caption are cues of the board's caption track.
+// played in the animatic.
 //
 // The build renders each composition here, in the Chromium it draws frames with: its still at the
 // shot's poster moment for the board, and its first and last frames as PNGs, which a match with a
@@ -108,11 +108,10 @@ function seekScript() {
 // Renders one shot's composition, or says why it cannot: { found, problems, warnings, composition,
 // still }. composition is what the studio and the export need: { file, src, project, id, from, to,
 // range, duration (the part the shot plays), length (the whole composition), html, width, height,
-// backdrop, transparent, effects, captions, frames: { first, key, last } }, the frames as paths from the
+// backdrop, transparent, effects, frames: { first, key, last } }, the frames as paths from the
 // video folder; effects its sound effects, { src, start, duration, volume, mediaStart }, src from its
-// folder; captions its cues, { at, until, text }, in its own seconds. still is a data URL of the poster
-// moment: a JPEG for a motion shot, a PNG with the footage showing through for footage+motion. folders
-// are those it may load from, from motionFolders.
+// folder. still is a data URL of the poster moment: a JPEG for a motion shot, a PNG with the footage
+// showing through for footage+motion. folders are those it may load from, from motionFolders.
 export async function renderComposition(browser, { videoDir, shot, size, folders }) {
   const where = compositionOf(shot, videoDir)
   const { file, path } = where
@@ -179,7 +178,6 @@ export async function renderComposition(browser, { videoDir, shot, size, folders
         effects: [...document.querySelectorAll('audio[src]')]
           .filter(audio => !['voiceover', 'music'].includes(audio.getAttribute('data-audio-group')) && audio.id !== 'music')
           .map(audio => ({ src: audio.getAttribute('src'), start: number(audio, 'data-start', 0), duration: number(audio, 'data-duration', null), volume: number(audio, 'data-volume', 1), mediaStart: number(audio, 'data-playback-start', number(audio, 'data-media-start', 0)) })),
-        captions: [...document.querySelectorAll('[data-caption]')].map(cue => ({ at: number(cue, 'data-start', 0), until: number(cue, 'data-start', 0) + number(cue, 'data-duration', 0), text: (cue.getAttribute('data-caption') || cue.textContent).replace(/\s+/g, ' ').trim() })).filter(cue => cue.text && cue.until > cue.at),
       }
     }, where.range ? where.id : null)
   }
@@ -228,7 +226,6 @@ export async function renderComposition(browser, { videoDir, shot, size, folders
         transparent: read.transparent,
         backdrop: read.backdrop ? `#${read.backdrop.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}` : '#ffffff',
         effects: read.effects,
-        captions: read.captions,
       }
       still = dataUrl(join(videoDir, stillFile))
     }

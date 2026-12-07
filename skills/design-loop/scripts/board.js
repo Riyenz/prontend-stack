@@ -356,6 +356,18 @@ addEventListener('pagehide', function keepPanel() {
 });
 const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
+// The board's subtitles while it plays, drawn by subtitles.css as the exported film draws them: the
+// brief's display font, the key word in its first brand colour.
+const subtitle = element('div', 'subtitle');
+subtitle.hidden = true;
+subtitle.append(element('span', 'subtitle-text'));
+if (BOARD.subtitleStyle?.accent) subtitle.style.setProperty('--subtitle-accent', BOARD.subtitleStyle.accent);
+if (BOARD.subtitleStyle?.font) {
+  const face = document.createElement('style');
+  face.textContent = '@font-face { font-family: "Board display"; src: url("' + BOARD.subtitleStyle.font + '"); font-weight: 1 1000; font-display: block; }';
+  document.head.append(face);
+  subtitle.style.setProperty('--subtitle-font', '"Board display"');
+}
 const superText = element('div', 'board-super');
 const slate = element('div', 'board-slate');
 // The shot's clip plays over its frame, muted: the voice comes from its own audio, voAudio for a
@@ -373,7 +385,7 @@ const stillImage = element('img');
 stillImage.alt = '';
 stillLayer.append(stillImage);
 const voAudio = new Audio();
-deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, slate);
+deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, subtitle, slate);
 
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
@@ -400,7 +412,7 @@ variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 
 const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
 const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: render the whole film on this Mac, a draft or the final']] : [];
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or the script, a table of the beats'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
@@ -454,7 +466,7 @@ function renderInspector() {
 
 // A prompt note, from the Notes list or Note: its prompt shows on the Make tab, its fold open.
 document.addEventListener('studio:prompt', function onPrompt(event) {
-  if (BOARD.stage !== 'board') return;
+  if (BOARD.stage !== 'board' || isScriptKind(event.detail.kind) || (event.detail.kind === 'vo' && boardView === 'script')) return;
   if (event.detail.kind !== 'vo') openParts.add(event.detail.kind === 'start' ? 'picture' : 'motion');
   if (boardTab === 'make') renderInspector();
   else setTab('make');
@@ -574,7 +586,7 @@ function storyPane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'story';
   pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
-  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Motion graphics', motionStory(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Composition', motionStory(shot)));
   if (BOARD.stage !== 'concepts' && shot.kind !== 'motion') pane.append(block('Camera', cameraCard(shot)));
   if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
   if (BOARD.stage !== 'concepts') {
@@ -1014,8 +1026,20 @@ function takeJob(board) {
 }
 
 // What a new take costs: the direction once, then every line on its own row.
+// A take's price: the voice model's for its characters, and on a Mac with no speech-to-text of its
+// own, Atlas Cloud's for the word times, by the minute the lines take to say.
 function takeCost(board) {
-  return (BOARD.voice.lead + voiceShots(board).reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * BOARD.voice.pricePerThousand;
+  const shots = voiceShots(board);
+  const spoken = (BOARD.voice.lead + shots.reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * BOARD.voice.pricePerThousand;
+  const speech = BOARD.voice.speech ? shots.reduce(function add(total, shot) { return total + shot.voSeconds; }, 0) / 60 * BOARD.voice.speech.perMinute : 0;
+  return spoken + speech;
+}
+
+// Why the voice cannot be made yet, or null: its lines are read once the script is approved, so a
+// script round offers it only as a reason on its button.
+function voiceWait() {
+  if (BOARD.stage !== 'script') return null;
+  return roundState() === 'sent' ? 'Script approved · the voice comes with the next round' : 'Approve the script first';
 }
 
 // The board's lines as a take says them: each shot plays its line while the take says its words.
@@ -1023,7 +1047,7 @@ function useTake(board, picked) {
   board.take = picked.src;
   for (const shot of voiceShots(board)) {
     const line = picked.lines[shot.id];
-    shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src } : null;
+    shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src, words: line.words ?? [] } : null;
     shot.voiceStale = picked.stale;
   }
 }
@@ -1563,7 +1587,17 @@ function renderTimeline() {
   extras.append(spacer);
   // A take of the whole voice-over, while the board has none that says its words.
   const played = playedTake(board);
-  if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
+  const wait = voiceWait();
+  if (wait && voiceShots(board).length) {
+    const off = element('button', 'text-button board-voice-all');
+    off.type = 'button';
+    off.setAttribute('aria-disabled', 'true');
+    off.dataset.wait = 'true';
+    off.textContent = 'Voice-over · ' + wait.charAt(0).toLowerCase() + wait.slice(1);
+    off.title = 'The voice-over is read once the script is approved, so the lines it reads stay as they are. Approve script is the step bar\'s button';
+    extras.append(off);
+  }
+  else if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
     const all = element('button', 'text-button board-voice-all');
     all.type = 'button';
     all.textContent = 'Voice-over · one take · ' + money(takeCost(board));
@@ -1595,6 +1629,7 @@ function renderTimeline() {
     noteAtPlayhead();
   });
   extras.append(voice, note);
+  if (BOARD.stage !== 'concepts') extras.append(safeButton());
   const more = element('button', 'icon-button phone-only board-transport-more');
   more.type = 'button';
   more.id = 'board-transport-more';
@@ -1632,6 +1667,10 @@ function renderTimeline() {
       seek(item, Math.max(0, Math.min(item.total - 0.05, (event.clientX - box.left) / box.width * item.total)));
     });
     track.append(lane);
+    if (item === board) {
+      const voiceLane = voiceWordsLane(item);
+      if (voiceLane) track.append(voiceLane);
+    }
     tracks.append(track);
   }
   const ruler = element('div', 'board-ruler');
@@ -1766,6 +1805,38 @@ function shotBlock(shot) {
   const count = notes.pins.filter(function isOn(pin) { return pin.label === shot.label && !pin.approve; }).length;
   if (count) block.append(element('span', 'board-notes-count', String(count)));
   return block;
+}
+
+// The voice track under the shots: each line as a bar from its shot's start for as long as its cut
+// runs, and its words at their times from the take, on two rows so short words keep room. A line
+// with no take shows no bar.
+function voiceWordsLane(board) {
+  const shots = board.labels.map(function shotOf(label) { return BOARD.shots[label]; });
+  if (!shots.some(function voiced(shot) { return shot.voice; })) return null;
+  const lane = element('div', 'board-voice-lane');
+  lane.setAttribute('aria-label', 'The voice-over\'s words');
+  for (const shot of shots) {
+    const part = element('div', 'board-voice-part');
+    part.style.flexGrow = String(shot.duration);
+    if (shot.voice) {
+      const bar = element('span', 'board-voice-bar');
+      bar.style.width = Math.min(100, shot.voice.seconds / shot.duration * 100) + '%';
+      bar.dataset.over = String(shot.voice.seconds > shot.duration + 0.05);
+      part.append(bar);
+      const words = shot.voice.words ?? [];
+      words.forEach(function placeWord(item, index) {
+        const word = element('span', 'board-word', item.word);
+        word.dataset.row = String(index % 2);
+        word.style.left = item.start / shot.duration * 100 + '%';
+        const after = words[index + 2];
+        word.style.maxWidth = 'calc(' + ((after ? after.start : Math.max(item.end, shot.duration)) - item.start) / shot.duration * 100 + '% - 2px)';
+        word.title = item.word + ' at ' + shotTime(shot.in + item.start);
+        part.append(word);
+      });
+    }
+    lane.append(part);
+  }
+  return lane;
 }
 
 function playheadMark(board) {
@@ -2116,14 +2187,12 @@ function planVoice(board) {
   tickVoice();
 }
 
-// While it plays: the board's subtitles over every shot, a chunk at a time with the word being said
-// highlighted, none over a shot that turns them off, else the narrator's line; the super; and the
-// slate. At rest, the slate alone.
+// While it plays: the board's subtitles, else the narrator's line; the super; and the slate. At rest,
+// the slate alone.
 function renderPlayOverlays(shot) {
-  const track = playing && currentBoard().subtitles?.on ? currentBoard().subtitles : null;
-  if (track) caption.replaceChildren(...subtitleWords(track, playhead));
-  else caption.textContent = playing && shot?.vo ? shot.vo : '';
-  caption.dataset.track = String(Boolean(track));
+  const track = playing ? currentBoard().subtitles : null;
+  renderSubtitle(track ? track.chunks.find(function isOn(chunk) { return playhead >= chunk.start && playhead < chunk.end; }) : null);
+  caption.textContent = playing && !track && shot?.vo ? shot.vo : '';
   caption.hidden = !caption.textContent;
   superText.textContent = playing && shot?.super ? shot.super : '';
   superText.hidden = !superText.textContent;
@@ -2139,16 +2208,18 @@ function renderPlayOverlays(shot) {
   slate.hidden = !slate.textContent;
 }
 
-// The chunk of subtitles at a moment, a span a word, the one being said marked current; none inside a
-// shot that turns them off.
-function subtitleWords(track, at) {
-  if (track.off.some(function isOff([from, to]) { return at >= from && at < to; })) return [];
-  const chunk = track.chunks.find(function isOn(item) { return at >= item.start && at < item.end; });
-  return (chunk?.words ?? []).flatMap(function wordSpan(word, index) {
-    const span = element('span', 'board-caption-word', word.text);
-    span.dataset.current = String(at >= word.start && at < word.end);
-    return index ? [' ', span] : [span];
-  });
+// A chunk of subtitles, its key word in the brand colour, sized to the frame; none hides them.
+function renderSubtitle(chunk) {
+  subtitle.hidden = !chunk;
+  if (!chunk) return;
+  subtitle.style.setProperty('--frame', deviceWrap.clientWidth + 'px');
+  if (subtitle.dataset.start === String(chunk.start)) return;
+  subtitle.dataset.start = String(chunk.start);
+  subtitle.dataset.look = chunk.look;
+  subtitle.firstChild.replaceChildren(...chunk.words.flatMap(function wordOf(word, index) {
+    const text = index === chunk.key ? element('span', 'subtitle-key', word.text) : word.text;
+    return index ? [' ', text] : [text];
+  }));
 }
 
 function speak(shot) {
@@ -2253,107 +2324,19 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-// ---- The script view: the board as a script in plain words, a row a shot: the shot and its time,
-// what you see and what you hear. script.md keeps the film terms; the view shows them small.
+// ---- The script view is beats.js's beat table.
 
-function renderScript() {
-  const board = currentBoard();
-  const list = element('div', 'board-av');
-  const head = element('div', 'board-av-row board-av-head');
-  head.setAttribute('aria-hidden', 'true');
-  head.append(element('span', '', 'Shot'), element('span', '', 'What you see'), element('span', '', 'What you hear'));
-  list.append(head);
-  for (const label of board.labels) list.append(scriptRow(BOARD.shots[label]));
-  const words = board.labels.reduce(function sum(total, label) { return total + BOARD.shots[label].words; }, 0);
-  const total = element('p', 'board-av-total', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : '') + ' · the narrator reads ' + words + ' words in ' + boardSeconds(words / BOARD.pace));
-  scriptView.replaceChildren(element('h2', 'board-av-title', variantName(board.variant) + ' · Script'), list, total);
-  markScriptRow();
-}
-
-function scriptRow(shot) {
-  const row = element('article', 'board-av-row');
-  row.dataset.shot = shot.label;
-  row.dataset.over = String(shot.over > 0);
-  row.setAttribute('aria-current', String(shot.label === currentLabel()));
-  row.setAttribute('aria-label', 'Shot ' + shot.n + ', ' + (shot.beat || pretty(shot.id)));
-  row.tabIndex = 0;
-  const when = element('div', 'board-av-shot');
-  when.append(element('strong', 'board-av-number', String(shot.n)), element('span', 'board-av-time', shotTime(shot.in) + ' – ' + shotTime(shot.out) + ' · ' + boardSeconds(shot.duration)));
-  const see = element('div', 'board-av-see');
-  if (shot.thumb) {
-    const picture = element('img', 'board-av-thumb');
-    picture.src = shot.thumb;
-    picture.alt = '';
-    see.append(picture);
-  }
-  see.append(element('strong', 'board-av-name', shot.beat || pretty(shot.id)));
-  if (BOARD.stage !== 'concepts') see.append(kindTag(shot));
-  if (shot.plain && BOARD.stage !== 'concepts' && shot.kind !== 'motion') {
-    see.append(element('span', 'board-av-camera', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera')));
-    if (shot.plain.film) see.append(element('span', 'board-film', shot.plain.film));
-  }
-  if (shot.action) see.append(element('p', 'board-av-action', shot.action));
-  const chips = element('div', 'board-av-chips');
-  if (shot.super) chips.append(element('span', 'board-chip', 'On screen: ' + shot.super));
-  if (shot.realUI) chips.append(element('span', 'board-chip', 'Real app screen'));
-  if (shot.composition) chips.append(element('span', 'board-chip', shot.composition.file));
-  if (shot.n > 1 && shot.transitionIn && shot.transitionIn.type !== 'cut') {
-    const join = element('span', 'board-chip board-av-join', 'In: ' + shot.transitionIn.name);
-    join.dataset.type = shot.transitionIn.type;
-    chips.append(join);
-  }
-  if (chips.childElementCount) see.append(chips);
-  const hear = element('div', 'board-av-hear');
-  hear.append(shot.vo ? element('p', 'board-av-line', '“' + shot.vo + '”') : element('p', 'board-none', 'No narrator'));
-  if (shot.vo) hear.append(fitBar(shot));
-  if (shot.sfx) hear.append(element('p', 'board-av-sound', 'Sound: ' + shot.sfx.charAt(0).toLowerCase() + shot.sfx.slice(1)));
-  const noteButton = element('button', 'text-button board-av-note', 'Note');
-  noteButton.type = 'button';
-  noteButton.addEventListener('click', function onNote(event) {
-    event.stopPropagation();
-    showShot(shot.label);
-    noteScreen();
-  });
-  row.append(when, see, hear, noteButton);
-  const pick = function pick() {
-    showShot(shot.label);
-    if (!playing) playhead = shot.in;
-    renderTimeline();
-  };
-  row.addEventListener('click', pick);
-  row.addEventListener('keydown', function onKey(event) {
-    if (event.target !== row || event.key !== 'Enter') return;
-    event.preventDefault();
-    pick();
-  });
-  return row;
-}
-
-// The selected shot's row, and while the board plays the row on screen, kept in view.
-function markScriptRow() {
-  if (boardView !== 'script') return;
-  const label = playing ? playing.label : null;
-  for (const row of scriptView.querySelectorAll('.board-av-row[data-shot]')) {
-    row.setAttribute('aria-current', String(row.dataset.shot === currentLabel()));
-    const now = row.dataset.shot === label;
-    if (row.dataset.playing === String(now)) continue;
-    row.dataset.playing = String(now);
-    if (now) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
-}
-
-// The Make and Export views take the shot panel's room on a desktop, and a Make row's head opens it
-// again. Leaving them puts back a panel they folded.
+// The script, Make and Export views take the shot panel's room on a desktop, and a row opens it again.
+// Going back to the board puts back a panel they folded.
 let panelBeforeMake = null;
-const WIDE_VIEWS = ['make', 'export'];
 
 function setView(view) {
   if (view !== 'board') stopPlaying();
-  if (WIDE_VIEWS.includes(view) && panelBeforeMake === null && !phoneLayout()) {
+  if (view !== 'board' && panelBeforeMake === null && !phoneLayout()) {
     panelBeforeMake = imagePanelShown();
     setImagePanel(false, false);
   }
-  else if (!WIDE_VIEWS.includes(view) && panelBeforeMake !== null) {
+  else if (view === 'board' && panelBeforeMake !== null) {
     if (panelBeforeMake && !imagePanelShown()) setImagePanel(true, false);
     panelBeforeMake = null;
   }
@@ -2363,6 +2346,7 @@ function setView(view) {
   if (view === 'script') renderScript();
   if (view === 'make') renderMakeView();
   if (view === 'export') renderFilmView();
+  renderSafe();
   try { history.replaceState(null, '', stateHash() + viewHash()); }
   catch {}
   fit();
@@ -2383,6 +2367,7 @@ function renderMarks() {
 function renderBoard() {
   if (BOARD.stage === 'board') preloadVoice(currentBoard());
   renderStep();
+  renderChecks();
   renderInspector();
   renderTimeline();
   renderMarks();
@@ -2403,7 +2388,7 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && !clipVideo.hidden) { showClip(null); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
-  if (key === ' ' && !WIDE_VIEWS.includes(boardView)) { togglePlay(); return true; }
+  if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
   if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }

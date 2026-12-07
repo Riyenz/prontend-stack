@@ -19,7 +19,6 @@ body[data-board] #ratio { display: none; }
 .board-centre > .stage { flex: 1; }
 .board-script { display: none; flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; }
 body[data-board-view="script"] .board-centre > .stage { display: none; }
-body[data-board-view="script"] .board-script { display: block; }
 .board-views button[aria-pressed="true"] kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
 /* The view switch has no icons, so Board and Script stay at every width; a narrow bar drops its key
    hints instead, which keeps it on one row down to 900 px. */
@@ -42,8 +41,6 @@ body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { 
    above the bottom band a phone's app keeps for its own words. */
 /* Where the export burns them in: centred, above the bottom 360 px of 1920 and clear of the right 150 px
    of 1080, where a reel's buttons sit. */
-.board-caption[data-track="true"] { top: auto; bottom: 18.75%; left: 13.9%; right: 13.9%; padding: 0; background: none; color: var(--board-caption-text); font: 800 clamp(14px, 2.6vw, 30px)/1.15 var(--font); text-shadow: 0 2px 10px var(--board-caption); }
-.board-caption-word[data-current="true"] { color: var(--accent); }
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
 
 /* The shot, in the studio's right panel: its head, the Story and Make tabs, Approve pinned under them. */
@@ -244,45 +241,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-tick:first-child { transform: none; }
 .board-tick:last-child:not(:first-child) { transform: translateX(-100%); }
 
-/* The script: a row a shot in one grid, a full-width line under each row and a 24 px gutter between
-   columns, every cell free to wrap. In a narrow view each row's columns stack. */
-.board-script { container-type: inline-size; }
-.board-av-title { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
-.board-av { max-width: 1200px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); font-size: 13px; line-height: 1.45; }
-.board-av-row { display: grid; grid-template-columns: 136px minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px 24px; align-items: start; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-.board-av-row:last-child { border-bottom: 0; }
-.board-av-row > * { min-width: 0; overflow-wrap: anywhere; }
-.board-av-head { padding-top: 10px; padding-bottom: 10px; color: var(--text-3); font: 600 10.5px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
-.board-av-row[data-shot] { cursor: pointer; }
-.board-av-row[data-shot]:hover, .board-av-row[aria-current="true"] { background: var(--chrome-2); }
-.board-av-row[data-playing="true"] { background: var(--chrome-3); box-shadow: inset 3px 0 0 var(--selected); }
-.board-av-row:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
-.board-av-shot { display: grid; gap: 2px; }
-.board-av-number { font: 700 15px/1.3 var(--mono); }
-.board-av-time { color: var(--text-2); font: 500 12px/1.4 var(--font); font-variant-numeric: tabular-nums; }
-.board-av-see, .board-av-hear { display: grid; gap: 4px; justify-items: start; }
-.board-av-see > *, .board-av-hear > * { max-width: 100%; margin: 0; }
-.board-av-thumb { display: block; width: auto; max-width: min(100%, 288px); max-height: 180px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
-.board-av-name { font-size: 14px; font-weight: 650; }
-.board-av-camera, .board-av-sound { color: var(--text-2); }
-.board-av-action { margin-top: 4px; }
-.board-av-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.board-av-chips .board-chip { border: 1px solid var(--line); background: var(--chrome); color: var(--text-2); white-space: normal; }
-.board-av-line { font-size: 14px; }
-.board-av-hear .board-fit { width: 100%; max-width: 280px; margin: 2px 0 4px; }
-.board-av-hear .board-none { color: var(--text-3); }
-.board-av-note { justify-self: end; padding: 2px 0; font-size: 12px; }
-.board-av-total { max-width: 1200px; margin: 10px 0 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
-@container (max-width: 760px) {
-  .board-av-head { display: none; }
-  .board-av-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .board-av-shot { display: flex; grid-row: 1; align-items: baseline; gap: 10px; }
-  .board-av-note { grid-row: 1; grid-column: 2; }
-  .board-av-see, .board-av-hear { grid-column: 1 / -1; }
-  .board-av-see::before, .board-av-hear::before { color: var(--text-3); font: 600 10.5px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
-  .board-av-see::before { content: 'What you see'; }
-  .board-av-hear::before { content: 'What you hear'; margin-top: 8px; }
-}
+/* The script is a beat table: beats.css. */
 
 /* Clips and VO. */
 .board-still { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -334,8 +293,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-pass-mark { top: auto; bottom: 4px; right: 4px; }
   .board-block-short { display: block; overflow: hidden; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
   .board-playhead { top: 0; bottom: 22px; }
-  /* A script row's Note: a 44 px target round its word. */
-  .board-av-row > .board-av-note { min-width: 44px; justify-content: flex-end; }
   /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
   .board-round, .board-clip-row .board-round { width: 44px; height: 44px; }
   .board-clip-button { min-height: 44px; }

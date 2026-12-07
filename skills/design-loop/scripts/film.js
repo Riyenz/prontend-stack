@@ -195,7 +195,7 @@ function renderFilmView() {
     list.append(items);
   }
   else list.append(element('p', '', 'Every shot has its final clip or its motion graphics.'));
-  list.append(element('p', 'film-music', BOARD.music?.line ? BOARD.music.line + '.' : 'Music: ' + BOARD.music?.file + ', lowered under the voice.'));
+  if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
   parts.push(list);
   filmView.replaceChildren(...parts);
   const video = filmView.querySelector('.film-video');

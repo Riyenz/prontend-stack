@@ -1,27 +1,30 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 // How voice.mjs cuts one take of a board's whole voice-over into a clip per line. The voice model
 // reads every line in one go, so the lines share one tone, pace and level; the breaks between them
-// are pauses in that one recording. A breath inside a line can be longer than the pause between two
-// lines, so the longest pauses alone are not the breaks: each break is the pause nearest where it
-// should fall by the share of the characters before it, preferring longer pauses.
+// are pauses in that one recording, or none where a line runs into the next. A speech-to-text model
+// gives the time of each word, and the words are matched to the lines, so each break goes after its
+// line's last word: in the pause there, at its middle, or for a line that runs on with no pause, at
+// the quietest 10 ms where the two words meet. Neither the longest pauses nor each line's share of the
+// characters say where a break is: a breath inside a line can be longer than the pause between two,
+// and a line read fast ends long before its share.
 
-// A pause is quieter than PAUSE_DB for at least PAUSE_SECONDS. Measured on a real Gemini take, whose
-// pauses between lines ran 0.4 to 0.6 s and whose breaths inside a line up to 0.45 s.
+// A pause is quieter than PAUSE_DB for at least PAUSE_SECONDS. Measured on real Gemini takes, whose
+// pauses between lines ran 0.4 to 0.6 s and whose breaths inside a line up to 0.45 s. Silences closer
+// than JOIN_SECONDS count as one.
 const PAUSE_DB = -38
 const PAUSE_SECONDS = 0.12
-// The fallback looks for a silence this short, the gap between two words, near where a break falls.
-const GAP_SECONDS = 0.05
+const JOIN_SECONDS = 0.03
+// A run-on break is looked for this far either side of where the words meet, in windows of QUIET.
+const RUN_ON_REACH = 0.2
+const QUIET = 0.01
 // A cut starts LEAD before its first word and ends at the middle of the pause after its line, at
 // most TAIL after its last word: a short natural tail.
 const LEAD = 0.08
 const TAIL = 0.15
-// A cut is far off when its length misses its share of the take by more than both of these.
-const OFF_SECONDS = 1
-const OFF_SHARE = 0.5
 
 export function audioSeconds(file) {
   return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim())
@@ -36,59 +39,100 @@ export function pausesIn(file, seconds, min = PAUSE_SECONDS) {
 }
 
 const middle = pause => (pause.start + pause.end) / 2
+const round = value => Math.round(value * 1000) / 1000
 
-// Where each break between lines should fall, in seconds: the share of the characters before it.
-function expectedBreaks(sizes, seconds) {
-  const total = sizes.reduce((sum, size) => sum + size, 0)
-  let before = 0
-  return sizes.slice(0, -1).map((size) => {
-    before += size
-    return before / total * seconds
-  })
+// A word as the matching compares it: lower case, its letters and digits only.
+const bare = word => String(word).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
+const wordsOf = line => String(line).split(/\s+/).map(bare).filter(Boolean)
+
+// How alike two words are, 0 to 1: the same, or for longer ones the share of letter pairs in common.
+function alike(said, heard) {
+  if (said === heard) return 1
+  if (said.length < 3 || heard.length < 3) return 0
+  return heardMatch(said, heard)
 }
 
-// The breaks between n lines: n - 1 pauses, in order, that together sit nearest where the breaks
-// should fall, each pause's length counting for it. A small dynamic programme over the pauses. null
-// when there are fewer pauses than breaks.
-export function placeBreaks(pauses, sizes, seconds) {
-  const expected = expectedBreaks(sizes, seconds)
-  const need = expected.length
-  if (pauses.length < need) return null
-  const cost = (pause, at) => Math.abs(middle(pause) - at) - 2 * (pause.end - pause.start)
-  // best[i][j]: the lowest cost of the first j breaks among the first i pauses.
-  const best = Array.from({ length: pauses.length + 1 }, () => new Array(need + 1).fill(Infinity))
-  const took = Array.from({ length: pauses.length + 1 }, () => new Array(need + 1).fill(false))
-  for (const row of best) row[0] = 0
-  for (let i = 1; i <= pauses.length; i++) {
-    for (let j = 1; j <= need; j++) {
-      const skip = best[i - 1][j]
-      const take = best[i - 1][j - 1] + cost(pauses[i - 1], expected[j - 1])
-      took[i][j] = take < skip
-      best[i][j] = Math.min(take, skip)
+// Which heard word each word of the lines is, by a global alignment of the two lists, so a misheard
+// or merged word keeps the rest in place: an index into heard, or -1, for every word of the lines.
+export function alignWords(said, heard) {
+  const SKIP = -0.4
+  const score = Array.from({ length: said.length + 1 }, (_, i) => Array.from({ length: heard.length + 1 }, (_, j) => (i + j) * SKIP))
+  for (let i = 1; i <= said.length; i++) {
+    for (let j = 1; j <= heard.length; j++) {
+      score[i][j] = Math.max(score[i - 1][j - 1] + 2 * alike(said[i - 1], heard[j - 1]) - 1, score[i - 1][j] + SKIP, score[i][j - 1] + SKIP)
     }
   }
-  const breaks = []
-  for (let i = pauses.length, j = need; j > 0; i--) {
-    if (took[i][j]) {
-      breaks.unshift(pauses[i - 1])
+  const match = new Array(said.length).fill(-1)
+  for (let i = said.length, j = heard.length; i > 0 && j > 0;) {
+    if (score[i][j] === score[i - 1][j - 1] + 2 * alike(said[i - 1], heard[j - 1]) - 1) {
+      match[i - 1] = j - 1
+      i--
       j--
+    }
+    else if (score[i][j] === score[i - 1][j] + SKIP) i--
+    else j--
+  }
+  return match
+}
+
+// The breaks between lines from the words heard: [{ start, end, runOn }] in seconds, a pause, or for a
+// line that runs on, the one point quiet(from, to) finds. words are [{ word, start, end }]; lines
+// the lines as said; pauses the take's silences of PAUSE_SECONDS or more. Each break sits after its
+// line's last word: of the pauses from where that word starts to where the next line's first word
+// ends, the one nearest where the words meet, a longer one preferred. null when no word of a line
+// was heard.
+export function breaksFromWords(words, lines, pauses, quiet) {
+  const heard = words.map(item => bare(item.word))
+  const said = lines.map(wordsOf)
+  const match = alignWords(said.flat(), heard)
+  const breaks = []
+  let start = 0
+  for (let index = 0; index < lines.length - 1; index++) {
+    const own = match.slice(start, start + said[index].length).filter(at => at >= 0)
+    start += said[index].length
+    const next = match.slice(start, start + said[index + 1].length).filter(at => at >= 0)
+    if (!own.length || !next.length) return null
+    const last = Math.max(...own)
+    const first = Math.min(...next)
+    // Words heard between the two lines' own belong to one or the other: the break is where they meet
+    // in the best pause.
+    const options = []
+    for (let at = last; at < Math.max(first, last + 1); at++) {
+      const before = words[at]
+      const after = words[Math.min(at + 1, words.length - 1)]
+      const meet = (before.end + after.start) / 2
+      const near = pauses.filter(pause => pause.end > before.start && pause.start < after.end && pause.start >= (breaks.at(-1)?.end ?? 0))
+      for (const pause of near) options.push({ pause, cost: Math.abs(middle(pause) - meet) - 2 * (pause.end - pause.start) })
+      if (!near.length) options.push({ meet, cost: Infinity })
+    }
+    const best = options.filter(option => option.pause).sort((a, b) => a.cost - b.cost)[0]
+    if (best) breaks.push({ start: best.pause.start, end: best.pause.end, runOn: false })
+    else {
+      const meet = round(options[0].meet)
+      const point = quiet(round(Math.max(meet - RUN_ON_REACH, breaks.at(-1)?.end ?? 0)), round(meet + RUN_ON_REACH), meet)
+      breaks.push({ start: point, end: point, runOn: true })
     }
   }
   return breaks
 }
 
-// The fallback: each break where the share of the characters puts it, moved into the nearest silence
-// between words within a second, at least SHORTEST after the break before it.
-const SHORTEST = 0.3
-function shareBreaks(gaps, sizes, seconds) {
-  let after = 0
-  return expectedBreaks(sizes, seconds).map((at) => {
-    const near = gaps.filter(gap => middle(gap) >= after + SHORTEST && Math.abs(middle(gap) - at) <= 1).sort((a, b) => Math.abs(middle(a) - at) - Math.abs(middle(b) - at))[0]
-    const exact = Math.max(at, after + SHORTEST)
-    const pause = near ?? { start: exact, end: exact }
-    after = middle(pause)
-    return pause
-  })
+// The quietest QUIET-long stretch of a take between two times, as its middle: the decoded samples'
+// loudness, every 5 ms; of two as quiet, the one nearer meet.
+export function quietPoint(file) {
+  const rate = 16000
+  const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 28 })
+  const samples = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.length / 2))
+  const span = Math.round(QUIET * rate)
+  return (from, to, meet) => {
+    let best = null
+    for (let at = Math.max(0, Math.round(from * rate)); at + span <= Math.min(samples.length, Math.round(to * rate)); at += span / 2) {
+      let sum = 0
+      for (let index = at; index < at + span; index++) sum += samples[index] * samples[index]
+      const time = (at + span / 2) / rate
+      if (!best || sum < best.sum || (sum === best.sum && Math.abs(time - meet) < Math.abs(best.time - meet))) best = { sum, time }
+    }
+    return round(best ? best.time : meet)
+  }
 }
 
 // Each line's cut from its breaks: { from, to } in seconds of the take. speech is where the first
@@ -105,61 +149,142 @@ function cutsAt(breaks, speech, seconds) {
   })
 }
 
-const round = value => Math.round(value * 1000) / 1000
-
-// The lengths that are far off their share of the take, by line index.
-function farOff(cuts, sizes, seconds) {
-  const total = sizes.reduce((sum, size) => sum + size, 0)
-  return cuts.map((cut, index) => {
-    const expected = sizes[index] / total * seconds
-    const off = Math.abs(cut.to - cut.from - expected)
-    return off > OFF_SECONDS && off > OFF_SHARE * expected ? index : -1
-  }).filter(index => index >= 0)
+// Silences closer than JOIN_SECONDS as one, the long ones only.
+function joined(pauses) {
+  const out = []
+  for (const pause of pauses) {
+    const last = out.at(-1)
+    if (last && pause.start - last.end < JOIN_SECONDS) last.end = pause.end
+    else out.push({ ...pause })
+  }
+  return out.filter(pause => pause.end - pause.start >= PAUSE_SECONDS)
 }
 
-// How to cut a take of lines, sizes their lengths in characters: { cuts, by, note, expected }. by is
-// 'pauses' when the pauses between lines were found, or 'share' when there were fewer pauses than
-// breaks or a cut's length was far off its share, and the take was cut by the share of the characters
-// instead, inside the nearest silences; note says so in words. expected is each line's share of the
-// take in seconds.
-export function planCuts(file, sizes) {
+// How to cut a take of lines, as the voice says them, words the time of each word heard in it:
+// { cuts, by, note }. by is 'words'; note names the lines that run on into the next with no pause,
+// cut at their quietest point, to listen to. With no words the take is cut at its longest pauses, in
+// order, by 'pauses', and the note says so; with too few pauses for that it cannot be cut, and planCuts
+// throws.
+export function planCuts(file, lines, words) {
   const seconds = audioSeconds(file)
-  const total = sizes.reduce((sum, size) => sum + size, 0)
-  const expected = sizes.map(size => round(size / total * seconds))
-  const all = pausesIn(file, seconds)
+  const all = joined(pausesIn(file, seconds, JOIN_SECONDS))
   const lead = all.find(pause => pause.start <= 0.01)
   const tail = all.find(pause => pause.end >= seconds - 0.01 && pause !== lead)
   const speech = { start: lead ? lead.end : 0, end: tail ? tail.start : seconds }
   const inner = all.filter(pause => pause !== lead && pause !== tail)
-  const breaks = sizes.length > 1 ? placeBreaks(inner, sizes, seconds) : []
-  const cuts = breaks ? cutsAt(breaks, speech, seconds) : null
-  const off = cuts ? farOff(cuts, sizes, seconds) : []
-  if (cuts && !off.length) return { cuts, by: 'pauses', note: null, expected }
-  const gaps = pausesIn(file, seconds, GAP_SECONDS).filter(pause => pause.start > speech.start && pause.end < speech.end)
-  const why = cuts
-    ? `line ${off.map(index => index + 1).join(' and ')} came out far from ${off.length === 1 ? 'its' : 'their'} share of the take`
-    : `the take has ${inner.length} ${inner.length === 1 ? 'pause' : 'pauses'} for ${sizes.length - 1} ${sizes.length === 2 ? 'break' : 'breaks'} between lines`
-  return { cuts: cutsAt(shareBreaks(gaps, sizes, seconds), speech, seconds), by: 'share', note: `Cut by each line's share of the words, since ${why}. Listen to each line.`, expected }
+  if (lines.length < 2) return { cuts: cutsAt([], speech, seconds), by: words?.length ? 'words' : 'pauses', note: null }
+  const breaks = words?.length ? breaksFromWords(words, lines, inner, quietPoint(file)) : null
+  if (breaks) {
+    const runOn = breaks.map((item, index) => item.runOn ? index : -1).filter(index => index >= 0)
+    const numbers = runOn.map(index => index + 1)
+    const note = runOn.length === 1
+      ? `Line ${numbers[0]} runs into line ${numbers[0] + 1} with no pause, so it is cut at the quietest point between the two words. Listen to that cut.`
+      : runOn.length ? `Lines ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} run into the next with no pause, so they are cut at the quietest point between the words. Listen to those cuts.` : null
+    return { cuts: cutsAt(breaks, speech, seconds), by: 'words', note }
+  }
+  if (inner.length < lines.length - 1) throw new Error(`The take could not be cut: ${words ? 'the words heard did not match the lines' : 'no word times came back'}, and it has ${inner.length} ${inner.length === 1 ? 'pause' : 'pauses'} for ${lines.length - 1} breaks. Make another take.`)
+  const longest = [...inner].sort((a, b) => (b.end - b.start) - (a.end - a.start)).slice(0, lines.length - 1).sort((a, b) => a.start - b.start)
+  return { cuts: cutsAt(longest, speech, seconds), by: 'pauses', note: `Cut at the take's ${lines.length - 1} longest pauses, since ${words ? 'the words heard did not match the lines' : 'no word times came back'}. Listen to each line.` }
 }
 
-// What a speech-to-text model on this Mac hears in each cut, to check it holds its own line: whisper.cpp's
-// whisper-cli with a model from WHISPER_MODEL or ~/models/ggml-small.bin. null when either is missing,
-// so a Mac without them cuts the same, unchecked.
-export function hearCuts(files) {
-  const model = process.env.WHISPER_MODEL || join(homedir(), 'models', 'ggml-small.bin')
-  if (!existsSync(model) || spawnSync('whisper-cli', ['--help'], { stdio: 'ignore' }).error) return null
-  const work = mkdtempSync(join(tmpdir(), 'voice-check-'))
+// The whole take as a speech-to-text model on this Mac hears it: { by, words }, words [{ word, start,
+// end }] in seconds of the take; null when this Mac has none, or it heard nothing.
+export function hearTake(file) {
+  const speech = localSpeech()
+  if (!speech) return null
+  const work = mkdtempSync(join(tmpdir(), 'voice-words-'))
   try {
-    return files.map((file, index) => {
-      const wav = join(work, `${index}.wav`)
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-ar', '16000', '-ac', '1', wav])
-      const run = spawnSync('whisper-cli', ['-m', model, '-f', wav, '-l', 'auto', '-nt', '-np', '-otxt', '-of', join(work, String(index))], { encoding: 'utf8' })
-      return run.status === 0 && existsSync(join(work, `${index}.txt`)) ? readFileSync(join(work, `${index}.txt`), 'utf8').replace(/\s+/g, ' ').trim() : null
-    })
+    const wav = join(work, 'take.wav')
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-ar', '16000', '-ac', '1', wav])
+    const words = speech.words(wav, join(work, 'take'))
+    return words?.length ? { by: speech.by, words } : null
   }
   finally {
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+// The speech-to-text on this Mac: whisper.cpp's whisper-cli with a ggml model, from WHISPER_MODEL or
+// a usual place, else OpenAI's whisper. WHISPER_CLI names the whisper-cli to run, or "none" for none.
+// { by, words(wav, out) } or null.
+const GGML_MODELS = [join(homedir(), 'models', 'ggml-small.bin'), join(homedir(), 'models', 'ggml-base.bin'), join(homedir(), '.cache', 'hyperframes', 'whisper', 'models', 'ggml-small.bin')]
+export function localSpeech() {
+  const named = process.env.WHISPER_CLI
+  if (named === 'none') return null
+  const cpp = named || 'whisper-cli'
+  const model = process.env.WHISPER_MODEL || GGML_MODELS.find(file => existsSync(file))
+  if (model && existsSync(model) && !spawnSync(cpp, ['--help'], { stdio: 'ignore' }).error) {
+    return {
+      by: 'whisper-cli',
+      words(wav, out) {
+        const run = spawnSync(cpp, ['-m', model, '-f', wav, '-l', 'auto', '-ml', '1', '-sow', '-oj', '-np', '-of', out], { encoding: 'utf8' })
+        return run.status === 0 && existsSync(`${out}.json`) ? wordsOfWhisperCpp(JSON.parse(readFileSync(`${out}.json`, 'utf8'))) : null
+      },
+    }
+  }
+  if (!named && !spawnSync('whisper', ['--help'], { stdio: 'ignore' }).error) {
+    return {
+      by: 'whisper',
+      words(wav, out) {
+        const run = spawnSync('whisper', [wav, '--model', 'small', '--word_timestamps', 'True', '--output_format', 'json', '--output_dir', dirname(out)], { encoding: 'utf8' })
+        const json = join(dirname(out), `${basename(wav, '.wav')}.json`)
+        return run.status === 0 && existsSync(json) ? wordsOfWhisper(JSON.parse(readFileSync(json, 'utf8'))) : null
+      },
+    }
+  }
+  return null
+}
+
+const roundTime = value => Math.round(value * 100) / 100
+const hasLetters = text => /[\p{L}\p{N}]/u.test(text)
+
+// Words in order, each { word, start, end }; a token of punctuation alone joins the word before it.
+function wordList(tokens) {
+  const words = []
+  for (const { text, start, end } of tokens) {
+    const word = String(text ?? '').trim()
+    if (!word || /^[[(].*[\])]$/.test(word) || !Number.isFinite(start) || !Number.isFinite(end)) continue
+    if (!hasLetters(word)) {
+      if (words.length) words[words.length - 1].word += word
+      continue
+    }
+    words.push({ word, start: roundTime(start), end: roundTime(Math.max(start, end)) })
+  }
+  return words
+}
+
+// whisper-cli's JSON with -ml 1 -sow: a segment a word, its offsets in milliseconds.
+export function wordsOfWhisperCpp(json) {
+  return wordList((json?.transcription ?? []).map(item => ({ text: item.text, start: item.offsets?.from / 1000, end: item.offsets?.to / 1000 })))
+}
+
+// OpenAI whisper's JSON with --word_timestamps: segments, each with its words in seconds.
+export function wordsOfWhisper(json) {
+  return wordList((json?.segments ?? []).flatMap(segment => segment.words ?? []).map(item => ({ text: item.word, start: item.start, end: item.end })))
+}
+
+// Atlas Cloud's speech-to-text (Seed ASR) result: stt_result.words, each { text, start, end }, on the
+// prediction or in its first output. Times come in seconds; a list whose times run past the take by
+// tenfold is in milliseconds.
+export function wordsOfAtlas(prediction, seconds) {
+  const found = [prediction?.stt_result, prediction?.output?.stt_result, ...(prediction?.outputs ?? []).map(output => {
+    if (output && typeof output === 'object') return output.stt_result ?? output
+    try { return JSON.parse(output)?.stt_result ?? JSON.parse(output) }
+    catch { return null }
+  })].find(result => Array.isArray(result?.words))
+  if (!found) return null
+  const tokens = found.words.filter(item => (item.type ?? 'word') === 'word')
+  const scale = tokens.some(item => Number(item.end) > seconds * 10) ? 1000 : 1
+  return wordList(tokens.map(item => ({ text: item.text ?? item.word, start: Number(item.start) / scale, end: Number(item.end) / scale })))
+}
+
+// The words of a whole take shared out to its cuts, each word to the cut it starts in, its times from
+// the cut's start: [{ text, words }] in the order of cuts, each { from, to } in the take.
+export function wordsToCuts(words, cuts) {
+  return cuts.map(({ from, to }, index) => {
+    const own = words.filter(item => item.start >= from - 0.05 && (index === cuts.length - 1 || item.start < to)).map(item => ({ word: item.word, start: roundTime(Math.max(0, item.start - from)), end: roundTime(Math.max(0, item.end - from)) }))
+    return own.length ? { text: own.map(item => item.word).join(' '), words: own } : null
+  })
 }
 
 // The letter pairs of a text, its words run together: "On a clock" gives on, na, ac, cl, lo, oc, ck.

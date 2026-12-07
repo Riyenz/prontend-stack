@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
+import { MUSIC_LEVELS } from './board.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
 // to round while it stays the same:
@@ -10,10 +11,12 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 //   <video folder>/voice-takes/take-<n>.mp3          one take of a board's whole voice-over from
 //                                                    voice.mjs, with .json beside it: the text, model,
 //                                                    voice, cost and where each line was cut
-//   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut at its pauses
+//   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut after its last word
 //   <video folder>/voice-takes/use.json              the take each board plays, by variant
 //
-// Nothing is ever overwritten: a new file takes the next n. A clip belongs to the motion prompt and
+// Nothing is ever overwritten: a new file takes the next n. A try that failed keeps a .json named by
+// its time, <prefix>failed-<time>.json, with error in plain words and no media, and takes no n: the
+// studio lists it with the rest, and what was spent counts what Atlas Cloud reported for it. A clip belongs to the motion prompt and
 // start image it was made from, and a take to the words it says: when the shot changes, its old ones
 // stay on disk and the studio marks them as made from an earlier version. voice/<shot id>-<n>.mp3,
 // a line read on its own before takes, stays on disk and counts in what was spent, but never plays:
@@ -22,6 +25,7 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 export const CLIPS_DIR = 'clips'
 export const VOICE_DIR = 'voice'
 export const TAKES_DIR = 'voice-takes'
+export const MUSIC_DIR = 'music'
 const USE_FILE = 'use.json'
 
 // The n after the highest file in dir that starts with prefix and then a number.
@@ -61,7 +65,8 @@ export const readClips = videoDir => readRecords(videoDir, CLIPS_DIR, '.mp4')
 
 // A take as the storyboard reads it: { file, src, number, variant, voice, seconds, created, took, cost,
 // by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at }, at where its
-// cut starts in the take, in seconds. by is 'pauses' or 'share', how it was cut (take.mjs).
+// cut starts in the take, in seconds, and words its words timed from there. by is 'words' or 'pauses',
+// how it was cut (take.mjs).
 export function takeOf(record) {
   return {
     file: record.file,
@@ -76,7 +81,8 @@ export function takeOf(record) {
     by: record.cut ?? null,
     note: record.note ?? null,
     warnings: record.warnings ?? [],
-    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null })),
+    words: record.words?.by ?? null,
+    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null, words: line.words ?? [] })),
   }
 }
 
@@ -112,6 +118,23 @@ export function readTakes(videoDir) {
   return [...takes.values()].sort((a, b) => String(b.created).localeCompare(String(a.created)) || String(b.file).localeCompare(String(a.file), undefined, { numeric: true }))
 }
 
+// The music beds made for a video, kept beside its rounds so they outlive them: music/take-<n>.mp3
+// with music/take-<n>.json, its record, { n, file, model, prompt, seconds, price, at }, and
+// music/use.json, { use, level, startAt }: the take the film plays, how loud, a key of MUSIC_LEVELS,
+// and the second of it the film opens on. use is null with no take there to play.
+export function readMusic(videoDir) {
+  const takes = readJson(join(videoDir, MUSIC_DIR)).filter(record => Number.isInteger(record?.n) && typeof record.file === 'string' && existsSync(join(videoDir, MUSIC_DIR, record.file))).sort((a, b) => a.n - b.n)
+  let picked = {}
+  try { picked = JSON.parse(readFileSync(join(videoDir, MUSIC_DIR, USE_FILE), 'utf8')) ?? {} }
+  catch {}
+  return {
+    takes,
+    use: takes.some(take => take.n === picked.use) ? picked.use : null,
+    level: Object.hasOwn(MUSIC_LEVELS, picked.level) ? picked.level : 'normal',
+    startAt: Number(picked.startAt) > 0 ? Number(picked.startAt) : 0,
+  }
+}
+
 // The take each board plays, by variant: the one picked, else the newest. voice.mjs picks each new take.
 export function readUse(videoDir) {
   try { return JSON.parse(readFileSync(join(videoDir, TAKES_DIR, USE_FILE), 'utf8')) ?? {} }
@@ -143,7 +166,7 @@ export function takeStale(take, lines) {
 // file, name, took, take }, name the voice's and take the take's src. null otherwise.
 export function cutFor(take, id, spoken) {
   const line = take?.lines.find(item => item.shot === id && item.said === spoken)
-  return line ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: take.voice, took: take.took, take: take.src } : null
+  return line ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: take.voice, took: take.took, take: take.src, words: line.words ?? [] } : null
 }
 
 // A take as the studio lists it on the Voice card: its name, length, how it was cut, whether the
@@ -162,24 +185,70 @@ export function takeShown(take, lines) {
     note: take.note,
     warnings: take.warnings,
     stale: takeStale(take, lines),
-    lines: Object.fromEntries(take.lines.map(line => [line.shot, { src: line.src, seconds: line.seconds, at: line.at, said: line.said }])),
+    words: take.words,
+    lines: Object.fromEntries(take.lines.map(line => [line.shot, { src: line.src, seconds: line.seconds, at: line.at, said: line.said, words: line.words ?? [] }])),
   }
 }
 
-// What the video has cost so far, in US dollars: every picture, clip and take kept for it in any
-// round, and every line read on its own before takes, at what Atlas Cloud billed, else the estimate
-// made when it was sent. A take's cuts cost nothing of their own. The studio's Make view adds what
-// lands while it is open.
+// What the video has cost so far, in US dollars: every picture, clip and take made for it in any
+// round, failed ones too, and every line read on its own before takes, at what Atlas Cloud billed,
+// else the estimate made when it was sent. A take's cuts cost nothing of their own. The studio's Make
+// view adds what lands while it is open.
 export function spentOn(videoDir) {
   let total = 0
   for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3']]) {
     const folder = join(videoDir, dir)
     for (const record of readJson(folder)) {
-      if (!record?.file?.endsWith(media) || !existsSync(join(folder, record.file))) continue
+      if (!record?.file?.endsWith(media) || !(record.error || existsSync(join(folder, record.file)))) continue
       total += Number(record.cost ?? record.estimate ?? 0) || 0
     }
   }
   return Math.round(total * 10000) / 10000
+}
+
+// Keeps a try that failed: <prefix>failed-<time>.json in dir, with the error in plain words. fields are
+// what a record of the try holds before its media lands; its cost is what Atlas Cloud reported, else 0,
+// as a try that failed made nothing to bill.
+export function keepFailure(dir, prefix, media, fields, error) {
+  mkdirSync(dir, { recursive: true })
+  const created = new Date().toISOString()
+  const name = `${prefix}failed-${created.replace(/[:.]/g, '-')}`
+  const record = { file: `${name}${media}`, cost: 0, ...fields, error: String(error?.message ?? error), created }
+  writeFileSync(join(dir, `${name}.json`), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
+}
+
+// Every try at a video's pictures, clips and voice-over, failed ones too, newest first, as the Make
+// view lists them: { pictures, clips } by shot id and { takes } by board, each try { kind, name, model,
+// prompt, cost, reported, seconds, took, created, src, error }, src null for a failed one. cost is
+// what Atlas Cloud billed when reported, else the estimate.
+export function attemptsOf(videoDir) {
+  const out = { pictures: new Map(), clips: new Map(), takes: new Map() }
+  const add = (map, key, attempt) => {
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(attempt)
+  }
+  const tries = (dir, media) => readJson(join(videoDir, dir)).filter(record => record?.file?.endsWith(media) && (record.error || existsSync(join(videoDir, dir, record.file))))
+  const number = file => Number(/-(\d+)\.\w+$/.exec(file)?.[1]) || null
+  const named = (record, kind) => record.error ? `Failed ${kind.toLowerCase()}` : `${kind} ${number(record.file)}`
+  const base = record => ({
+    model: record.name ?? record.model ?? null,
+    cost: Number(record.cost ?? record.estimate) || 0,
+    reported: record.cost !== undefined && record.cost !== null,
+    created: record.created ?? null,
+    error: record.error ?? null,
+  })
+  for (const record of tries(GENERATED_DIR, '.png')) {
+    const id = String(record.label ?? '').split('--')[1]
+    if (id) add(out.pictures, id, { ...base(record), kind: 'picture', name: named(record, 'Picture'), prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
+  }
+  for (const record of tries(CLIPS_DIR, '.mp4')) {
+    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', name: named(record, record.pass === 'final' ? 'Final' : 'Preview'), prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+  }
+  for (const record of tries(TAKES_DIR, '.mp3')) {
+    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? number(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
+  }
+  for (const map of Object.values(out)) for (const list of map.values()) list.sort((a, b) => String(b.created).localeCompare(String(a.created)))
+  return out
 }
 
 // A shot's clips as the studio lists them, newest first. A clip made from another motion prompt is

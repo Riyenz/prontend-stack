@@ -183,7 +183,7 @@ for (const id of IDS) {
 assert.deepEqual(heads, ['Filmed look · made by the video model', 'Motion graphics · logo', 'Motion graphics · panel', 'Filmed look with graphics on top', 'Motion graphics · end'], 'motion graphics name their composition, and say "built from the app\'s screens" only for a shot that uses them')
 await page.click(`.board-block[data-shot="${L('logo')}"]`)
 await page.click('#board-tab-story')
-assert.deepEqual(await texts(page.locator('.board-pane .board-label')), ['What happens', 'Motion graphics', 'Narrator says'], 'a motion shot has no camera')
+assert.deepEqual(await texts(page.locator('.board-pane .board-label')), ['What happens', 'Composition', 'Narrator says'], 'a motion shot has no camera')
 assert.match(await page.locator('.board-motion').innerText(), /motion\/logo\.html · 2 seconds · its still at 0:01\.5/)
 await page.click('#board-tab-make')
 const makeTab = await page.locator('.board-pane').innerText()
@@ -195,9 +195,11 @@ assert.match(await page.locator('.board-pane').innerText(), /Ends on shot 2's fi
 await page.click(`.board-block[data-shot="${L('owner')}"]`)
 assert.match(await page.locator('.board-pane').innerText(), /Starts from shot 3's motion graphics|Needs|Picture/, 'a filmed shot after a cut keeps its picture step')
 await page.keyboard.press('v')
-assert.deepEqual(await texts(page.locator('.board-av-row[data-shot] .board-kind')), heads)
+// The beat table's Beat column names the kind short, its words in the tooltip.
+assert.deepEqual(await texts(page.locator('.beats-shot[data-shot] .board-kind')), ['Filmed', 'Motion', 'Motion', 'Filmed + graphics', 'Motion'])
+assert.deepEqual(await page.locator('.beats-shot[data-shot] .board-kind').evaluateAll(tags => tags.map(tag => tag.title)), heads)
 assert.deepEqual(await texts(page.locator('.board-av-join')), ['In: Match', 'In: Fade 0.4 s', 'In: Push 0.5 s'])
-assert.equal(await page.locator(`.board-av-row[data-shot="${L('logo')}"] .board-av-camera`).count(), 0)
+assert.equal(await page.locator(`.beats-shot[data-shot="${L('logo')}"] .beats-camera`).count(), 0)
 await page.keyboard.press('m')
 assert.deepEqual(await page.locator('.make-row').evaluateAll(rows => rows.map(row => row.dataset.kind)), ['footage', 'motion', 'motion', 'footage+motion', 'motion'])
 assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [1, 2])
@@ -408,12 +410,13 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     const tag = await view.evaluate(() => {
       const slate = document.querySelector('.board-slate')
       const chips = [...document.querySelectorAll('.board-marks .slate')]
-      return { text: slate.hidden ? '' : slate.textContent, kind: slate.dataset.kind, font: getComputedStyle(slate).fontFamily === getComputedStyle(document.body).fontFamily, chips: chips.filter(chip => chip.checkVisibility()).length }
+      return { text: slate.hidden ? '' : slate.textContent, kind: slate.dataset.kind, font: getComputedStyle(slate).fontFamily === getComputedStyle(document.body).fontFamily, chips: chips.filter(chip => getComputedStyle(chip).display !== 'none').length }
     })
     assert.deepEqual(tag, { text: `Shot 3 · ${await view.evaluate(id => shotTime(BOARD.shots[id].in) + ' – ' + shotTime(BOARD.shots[id].out), L('panel'))} · 2.5 s`, kind: 'rest', font: true, chips: 0 }, `${size} ${colorScheme}: one tag on the canvas, in the studio's type`)
     if (size === 'desktop') {
-      const panel = await view.locator('.board-inspector').innerText()
-      assert.equal(panel.split('Motion graphics · panel').length - 1, 1, 'the panel says the kind once')
+      const panel = `${await view.locator('.board-shot-head').innerText()}\n${await view.locator('.board-inspector').innerText()}`
+      assert.equal(panel.split('Motion graphics').length - 1, 1, 'the panel says the kind once')
+      assert.match(panel, /Motion graphics · panel/)
       assert.ok(!panel.includes('built from the app\'s screens'), 'a composition that shows no real screen does not say it is built from them')
     }
     const strip = await view.evaluate(() => {

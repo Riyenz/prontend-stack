@@ -1,0 +1,185 @@
+import { countWords, seconds } from './board.mjs'
+
+// The round's checks: what the reels got wrong before they were delivered, in plain words, each on
+// the shot it is about, so the studio lists them and opens the shot on a click, and verify.mjs prints
+// them. A shot keeps one open on purpose with "allow": { "<check id>": "why it stays" }, and the
+// studio shows it as kept, with the reason, and counts it no more.
+
+// Every check, by id, with its name in the list.
+export const CHECKS = {
+  'safe-zone': 'Text in a safe zone',
+  'off-centre': 'Headline off-centre',
+  'caption-long': 'Caption over 3 words',
+  'caption-repeats': 'Caption repeats the headline',
+  'price-twice': 'Price shown more than once',
+  'price-missing': 'No price on the end card',
+  'brand-hook': 'Brand colours in the hook',
+  'length': 'Length against the brief',
+  'voice-long': 'Voice line longer than its shot',
+}
+
+// Where TikTok's and Instagram Reels' buttons and text cover a 9:16 frame at 1080 x 1920, as measured
+// from screenshots of both apps for the past reels: the top bar, the caption and music at the bottom,
+// the like, comment and share buttons at the right from y 780 to 1560, and a margin at each side.
+// Text keeps out of them and is centred on x 540. Other 9:16 sizes scale them; 4:5, 1:1 and others
+// keep only the side margins, and no centre line.
+const REEL = { width: 1080, height: 1920, top: 270, bottom: 380, buttons: { x: 900, y: 780, to: 1560 }, side: 50 }
+export const ZONE_NAMES = { top: 'Top bar · tabs and search', bottom: 'Bottom bar · caption and music', buttons: 'Buttons · like, comment, share', left: 'Side margin', right: 'Side margin' }
+const ZONE_WORDS = { top: 'the top bar', bottom: 'the bottom bar', buttons: 'the buttons at the right', left: 'the side margin', right: 'the side margin' }
+
+// The zones of a frame [width, height] in pixels: { reel, zones: [{ id, name, x, y, w, h }], centre },
+// centre the x every text is centred on, or null.
+export function safeZones([width, height]) {
+  const side = Math.round(REEL.side * width / REEL.width)
+  const sides = [
+    { id: 'left', x: 0, y: 0, w: side, h: height },
+    { id: 'right', x: width - side, y: 0, w: side, h: height },
+  ]
+  const reel = Math.abs(width / height - 9 / 16) < 0.01
+  const named = zones => zones.map(zone => ({ ...zone, name: ZONE_NAMES[zone.id] }))
+  if (!reel) return { reel, zones: named(sides), centre: null }
+  const scale = height / REEL.height
+  const at = value => Math.round(value * scale)
+  return {
+    reel,
+    zones: named([
+      { id: 'top', x: 0, y: 0, w: width, h: at(REEL.top) },
+      { id: 'bottom', x: 0, y: height - at(REEL.bottom), w: width, h: at(REEL.bottom) },
+      { id: 'buttons', x: at(REEL.buttons.x), y: at(REEL.buttons.y), w: width - at(REEL.buttons.x), h: at(REEL.buttons.to - REEL.buttons.y) },
+      ...sides,
+    ]),
+    centre: width / 2,
+  }
+}
+
+// The zones as the studio draws them, in percent of the frame.
+export function safeZonesShown(size) {
+  const { reel, zones, centre } = safeZones(size)
+  const [width, height] = size
+  const percent = (value, whole) => Math.round(value / whole * 10000) / 100
+  return {
+    reel,
+    zones: zones.map(zone => ({ id: zone.id, name: zone.name, x: percent(zone.x, width), y: percent(zone.y, height), w: percent(zone.w, width), h: percent(zone.h, height) })),
+    centre: centre === null ? null : percent(centre, width),
+  }
+}
+
+const TEXT_NAMES = { super: 'headline', caption: 'caption' }
+// A box overlaps a zone by more than this many pixels each way, so a box that only touches one does not count.
+const TOUCH = 2
+
+function overlaps(box, zone) {
+  const across = Math.min(box.x + box.w, zone.x + zone.w) - Math.max(box.x, zone.x)
+  const down = Math.min(box.y + box.h, zone.y + zone.h) - Math.max(box.y, zone.y)
+  return across > TOUCH && down > TOUCH
+}
+
+const words = text => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []
+
+// Whether a caption says what the headline says: every word of it in the headline, or most of them.
+export function repeats(caption, headline) {
+  const said = new Set(words(headline))
+  const own = words(caption)
+  if (!own.length || !said.size) return false
+  const shared = own.filter(word => said.has(word)).length
+  return shared / own.length > 0.5
+}
+
+// A price on screen: the brief's Price, or an amount with a currency sign or a period such as /mo.
+const MONEY = /[₱$€£¥₹]\s?\d|\b\d[\d,.]*\s?(?:php|usd|eur|pesos?)\b|\d\s?\/\s?(?:mo|month|yr|year)\b/i
+function showsPrice(text, price) {
+  if (!text) return false
+  const amount = price ? /[₱$€£¥₹]?\s?\d[\d,.]*/.exec(price)?.[0].replace(/\s/g, '') : null
+  if (amount && text.replace(/\s/g, '').includes(amount)) return true
+  return MONEY.test(text)
+}
+
+const percentWords = share => `about ${Math.max(1, Math.round(share * 100))}%`
+
+// The checks of one board. shots are its timed shots in play order, each with texts, its #super and
+// #caption boxes in pixels as [{ id, box }], and colours, the share of its picture in each brand
+// colour by hex, or null when it has no picture to look at. Returns [{ id, label, n, text, kept }],
+// kept the shot's reason for keeping it, and problems, each an allow that names no check.
+export function checkBoard({ shots, brief, size, total }) {
+  const found = []
+  const problems = []
+  const add = (shot, id, text, more = {}) => found.push({ id, name: CHECKS[id], label: shot.label, n: shot.n, text, kept: shot.allow?.[id] ?? null, ...more })
+  // A text's box in percent of the frame, for the studio to outline over the safe zones.
+  const shown = box => ({ x: box.x / size[0] * 100, y: box.y / size[1] * 100, w: box.w / size[0] * 100, h: box.h / size[1] * 100 })
+  const { zones, centre } = safeZones(size)
+  const upright = size[0] <= size[1]
+  const hooks = shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)
+  const priced = []
+  for (const shot of shots) {
+    for (const id of Object.keys(shot.allow ?? {})) {
+      if (!CHECKS[id]) problems.push(`${shot.label}: allow names "${id}", which is no check. The checks: ${Object.keys(CHECKS).join(', ')}`)
+    }
+    for (const { id, box } of shot.texts ?? []) {
+      const hit = zones.filter(zone => overlaps(box, zone))
+      if (hit.length) add(shot, 'safe-zone', `The ${TEXT_NAMES[id]} reaches into ${listWords([...new Set(hit.map(zone => ZONE_WORDS[zone.id]))])}.`, { zones: hit.map(zone => zone.id), box: shown(box) })
+    }
+    const headline = (shot.texts ?? []).find(text => text.id === 'super')
+    if (headline && upright) {
+      const off = Math.round(headline.box.x + headline.box.w / 2 - size[0] / 2)
+      if (Math.abs(off) > size[0] * 0.01) add(shot, 'off-centre', `The headline sits ${Math.abs(off)} px ${off < 0 ? 'left' : 'right'} of the centre line${centre === null ? '' : ` at x ${centre}`}.`, { box: shown(headline.box) })
+    }
+    if (shot.caption && countWords(shot.caption) > 3) add(shot, 'caption-long', `The caption has ${countWords(shot.caption)} words: “${shot.caption}”. Keep it to one phrase of 3.`)
+    if (shot.caption && shot.super && repeats(shot.caption, shot.super)) add(shot, 'caption-repeats', `The caption “${shot.caption}” says what the headline “${shot.super}” says. Drop the caption here.`)
+    if (showsPrice(shot.super, brief.price) || showsPrice(shot.caption, brief.price)) priced.push(shot)
+    if (shot.over > 0) add(shot, 'voice-long', `The voice line takes ${seconds(shot.voSeconds)} in a ${seconds(shot.duration)} shot, ${seconds(shot.over)} too long.`)
+  }
+  for (const shot of priced.slice(1)) add(shot, 'price-twice', `The price shows again: shot ${priced[0].n} shows it already.`)
+  const end = shots.find(shot => shot.part === 'end') ?? (shots.some(shot => shot.part) ? null : shots[shots.length - 1])
+  if (/\bads?\b|advert/i.test(brief.type ?? '') && end && !priced.includes(end)) add(end, 'price-missing', `This ${brief.type} ends with no price on the end card.`)
+  for (const shot of hooks) {
+    const named = brief.brand.filter(colour => [colour.name, colour.hex].filter(Boolean).some(word => [shot.start, shot.motion, shot.action].some(text => String(text ?? '').toLowerCase().includes(word))))
+    const seen = brief.brand.filter(colour => (shot.colours?.[colour.hex] ?? 0) >= 0.03)
+    if (named.length) add(shot, 'brand-hook', `The hook names the brand's ${listWords(named.map(colour => colour.name ?? colour.hex))}. Keep the brand colours for after the hook.`)
+    else if (seen.length) add(shot, 'brand-hook', `The hook's picture is ${listWords(seen.map(colour => `${percentWords(shot.colours[colour.hex])} ${colour.name ?? colour.hex}`))}. Keep the brand colours for after the hook.`)
+  }
+  if (brief.length && shots.length && Math.abs(total - brief.length) > 0.5) add(shots[shots.length - 1], 'length', `The video runs ${seconds(total)}; the brief asks for ${seconds(brief.length)}.`)
+  const order = new Map(shots.map((shot, index) => [shot.label, index]))
+  found.sort((a, b) => order.get(a.label) - order.get(b.label) || Object.keys(CHECKS).indexOf(a.id) - Object.keys(CHECKS).indexOf(b.id))
+  return { checks: found, problems }
+}
+
+function listWords(items) {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+// The share of a picture in each brand colour, by hex: a pixel counts for a colour when it is near it.
+// src is a data: URL; browser a launched Chromium. Pictures are read at 96 px across, which is plenty.
+export async function colourShares(browser, src, brand) {
+  if (!src || !brand.length) return null
+  const page = await browser.newPage()
+  try {
+    await page.setContent('<canvas></canvas>')
+    return await page.evaluate(async ({ src, colours }) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const width = 96
+      const height = Math.max(1, Math.round(image.naturalHeight / image.naturalWidth * width))
+      const canvas = document.querySelector('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0, width, height)
+      const { data } = context.getImageData(0, 0, width, height)
+      const rgb = colours.map(hex => [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16)))
+      const counts = colours.map(() => 0)
+      for (let at = 0; at < data.length; at += 4) {
+        rgb.forEach(([r, g, b], index) => {
+          if (Math.hypot(data[at] - r, data[at + 1] - g, data[at + 2] - b) < 48) counts[index]++
+        })
+      }
+      return Object.fromEntries(colours.map((hex, index) => [hex, counts[index] / (width * height)]))
+    }, { src, colours: brand.map(colour => colour.hex) })
+  }
+  catch {
+    return null
+  }
+  finally {
+    await page.close()
+  }
+}

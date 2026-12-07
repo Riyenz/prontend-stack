@@ -129,6 +129,13 @@ Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald gree
 - **Voice** is the direction the voice model reads before each line: who speaks, how, at what
   pace. **Voice name:** picks another Gemini voice than Leda. **Say `<word>`: `<spoken>`** spells a
   word the way the voice must say it, such as a URL or a brand; the script keeps the written word.
+  A **Say as:** line with a list under it does the same for many, one a row, `- leafy.app: leafy
+  dot app` or `- $3.99 → three ninety-nine`. Only the voice text changes: the script, the headline
+  and the caption keep the written words, and the beat table shows « Said as: … » under the line.
+- **Price** is the price as the screen shows it, `Price: $3.99/mo`; the checks look for it on an
+  ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
+  emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
+  table and each subtitle's key word, and the checks keep them out of the hook.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
@@ -142,9 +149,14 @@ Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald gree
 - **Motion assets:** folders, from the repo's root and split by commas, that a composition loads
   from besides its own folder and the Motion kit, such as `videos/shared/fonts`. The studio serves
   nothing else of the repo.
-- **Music:** the music bed, a file in the video folder, such as `Music: music/bed.mp3`. The film
-  lays it under the voice, lowered and ducked while the narrator speaks. With no line the film has
-  no music, and the Export view says so.
+- **Music:** a music bed, a file in the video folder, such as `Music: music/bed.mp3`, for when no
+  music take is picked. The film plays the take `music/use.json` picks (`{ use, level, startAt }`,
+  beside `music/take-<n>.mp3` and its `.json`), else this file, at its level (quiet, normal or
+  loud), dipping while the narrator speaks and always clearly heard. With neither, the film has no
+  music, and the Export view says so.
+- **Display font:** the font file the subtitles are set in, from the repo's root, such as
+  `Display font: assets/fonts/Display.woff2`: the brand's display face, at its boldest weight.
+  Without it they take the system's bold sans.
 
 For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
@@ -165,11 +177,29 @@ them: write the script from the picked concept and take that part from the other
 ## 3. Script round
 
 `round-1/` holds one board, the picked concept as an A/V script: every shot with its `kind`,
-`size`, `angle`, `move`, `action`, `vo`, `super`, `sfx`, `duration` and `transitionIn`, no frames
-yet. A motion shot has no camera: leave out `size`, `angle` and `move`. The studio shows
-it as the A/V script and plays it as cards. Here the timing is settled: verify says per shot how
-long the VO takes to say at 2.5 words a second and how far it runs past the shot. Cut words or
-lengthen the shot; never ask the voice to read faster.
+`part`, `beat`, `size`, `angle`, `move`, `action`, `vo`, `super` with its `headlines` and `accent`,
+`caption`, `sfx`, `duration` and `transitionIn`, no frames yet. A motion shot has no camera: leave
+out `size`, `angle` and `move`. The studio's Script view (key V) shows it as a beat
+table, the way the reels were planned: a row a shot with its time, its part of the video (Hook,
+Logo beat, Product, End card or Other), its picture, the narrator's line, the headline with its
+accent words in the brand colour, the caption, on or off, and the sound. A click on a row opens the
+shot. Every cell has Note: it comes under `## Notes on the script` with a `Field:` line naming the
+shot's field and board file; change that field in the next round and say in `brief.md` what changed.
+Here the timing is settled: verify says per shot how long the VO takes to say at 2.5 words a second
+and how far it runs past the shot. Cut words or lengthen the shot; never ask the voice to read
+faster. The voice-over waits for the approved script: the timeline's voice button says « approve the
+script first » and makes nothing.
+
+**Copy rules.** Read every line aloud before you write it in:
+
+- A line makes plain sense said aloud, to someone who never saw the brief. Reread a Taglish or
+  mixed-language line for its plain meaning in each language; a word that reads fine in one can say
+  something else in the other.
+- No slogan-like lines: say what happens or what the viewer gets, not a tagline.
+- A caption is one phrase of 3 words or fewer, and none where the headline already says the line.
+- Each headline comes with three options in `headlines`, the one used first; `super` is one of
+  them and `accent` the words in it the brand colour marks. The beat table offers the other two; a
+  click on one is a note to use it.
 
 The user approves the script in the studio with Approve script (key F). It sends the approval as
 a line after the `Round:` line, like a pick, with any new notes, then the next step:
@@ -277,6 +307,24 @@ studio asks first on an older round (« You're on round 4. Round 5 is newer. Sen
 anyway? »), and its Next line then says so and that the new round's `changes.json` names `"from":
 "round-4"`: write it before you build, so the lock check compares with round 4 and not round 5.
 
+**Safe zones.** Safe zones (key O, or its button in the timeline's head) draw over the frame where
+TikTok's and Reels' buttons and text cover a 9:16 video, at 1080 x 1920: the top bar, 270 px; the
+caption and music at the bottom, 380 px; the like, comment and share buttons at the right, 180 px
+wide from y 780 to 1560; 50 px at each side; and the centre line, x 540. Other 9:16 sizes scale
+them; 4:5 and 1:1 keep only the side margins. Keep every headline and caption out of them, and
+centre each headline on the line. Draw `#caption` where the caption goes, as `#super` for the
+headline.
+
+**Checks.** The build checks each board for what the reels got wrong, and prints each as a
+`check:` line naming its shot: text in a safe zone; a headline off-centre; a caption over 3 words or
+saying what the headline says; the price shown more than once, or missing on an ad's end card; the
+brand colours in the hook, by name in its prompts or in its picture; the length against the brief;
+a voice line longer than its shot. The step bar counts them, « 2 things to check », and opens their
+list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
+user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
+`"allow": { "caption-long": "The client's own line" }`; the list shows it as kept with the reason,
+and say so in `brief.md`.
+
 **What changed.** verify compares each frame with the round before and stores the changed areas,
 and every shot lists what changed since then, field by field. The studio shows them under
 « Changes from round N » and with Show changes (key H).
@@ -296,13 +344,18 @@ and every shot lists what changed since then, field by field. The studio shows t
 - `size` (ECU, CU, MCU, MS, MWS, WS, EWS), `angle`, `move`: one camera move and its speed, such as
   `push-in, slow` or `static`. verify knows the moves and fails a shot that names two.
 - `action`: one line, what happens. `beat`: the shot's job in the story.
+- `part`: `hook`, `logo`, `product`, `end` or `other`, the shot's part of the video, which the beat
+  table names and the checks read: the hook's colours, the end card's price.
 - `kind`: `footage`, the default, made by the video model; `motion`, a composition with nothing to
   make; or `footage+motion`, footage with a composition over it. `poster`: the second of a motion
   shot's composition its still shows, half its length by default.
 - `transitionIn`: how the shot before cuts into this one, such as `{ "type": "fade", "seconds":
   0.4 }`; left out, a cut. See [Transitions](#transitions).
 - `vo`: the line as written. `say`: how the voice says it, when that differs and no Say line
-  covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`.
+  covers it. `super`: the headline, on-screen text, 8 words or fewer, 1 s for every 3 words, with
+  `headlines`, its three options, and `accent`, the words of it in the brand colour. `caption`: a
+  short phrase under the picture, 3 words or fewer, or none. `sfx`.
+- `allow`: `{ "<check id>": "why it stays" }`, a check kept open on purpose; see the checks below.
 - `start`: the start frame for the image model, without the Look or subjects (they are added).
   `end`: an end frame, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
@@ -379,14 +432,20 @@ fix; a composition that runs longer or shorter than its shot is a `timing:` line
 
 ### Subtitles
 
-A board's subtitles are one track over the whole film, kept in its board file next to `shots`:
-`"subtitles": { "on": true, "chunks": [{ "start": 2.1, "end": 3.3, "words": [{ "text": "Everyone",
-"start": 2.1, "end": 2.7 }, ...] }] }`, in seconds of the board, a chunk one phrase of at most 3
-words, each word timed from the voice-over. A shot with `"subtitles": false` shows none while it
-plays. With none in the board file, the cues the compositions mark with `data-caption` make the
-track, their words spread evenly. The animatic draws the chunk at the playhead over every shot, the
-word being said highlighted; the film burns it in the same way, centred, above the bottom 360 px of
-1920 and clear of the right 150 px, where a reel's buttons sit.
+A board's subtitles are one track through the whole voice-over, kept in its board file next to
+`shots`: `"subtitles": { "on": true, "chunks": [{ "start": 2.1, "end": 3.3, "words": [{ "text":
+"Everyone", "start": 2.1, "end": 2.7, "key": true }, ...] }] }`, in seconds of the board, a chunk
+one phrase of 2 or 3 words, each word timed from the voice-over. `key` marks the one word set in the
+brand colour; with none marked, it is the chunk's longest.
+
+They pause where the words are already on screen. A chunk belongs to the shot playing at its middle,
+and shows nothing on a shot whose `part` is `logo` or `end`, under a `super` that says the same
+words, or on a shot with `"subtitles": false`. A headline that says something else shows with them.
+
+The animatic draws them as the film burns them in, from one stylesheet, as the reels do: the brief's
+Display font at its boldest, about 76 px on a 1080-wide frame, centred with the text's middle at 74 %
+of the height, clear of the sides' 150 px and wrapping to 2 lines at most. Over footage they are white
+with a soft shadow and no box; over motion graphics, dark on a white rounded pill.
 
 ### Transitions
 
@@ -446,7 +505,16 @@ shots » and « Make finals for 4 shots », counting only the shots with a chose
 ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
 for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
 $1.20 so far · about $2.40 left to make everything », counted from every picture, clip and take the
-video has, at what Atlas Cloud billed. On a phone the rows are cards, and Make all opens a sheet.
+video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
+cards, and Make all opens a sheet.
+
+**Every take kept.** Every picture, clip and take of the voice-over is kept, failed ones included: a
+failed one keeps a `.json` named by its time, `<prefix>failed-<time>.json`, with `error` in plain
+words and no media, and takes no number. It costs what Atlas Cloud reported for it, else nothing, but
+a take the voice read and that then failed to cut costs the voice. A cell with tries shows « 3 takes ·
+$0.84 », and the Voice head the board's takes; it opens their list, each with its model, what it
+cost, how long it is, how long it took, when, and what it made or why it failed, its prompt folded
+under it.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
 frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
@@ -501,14 +569,28 @@ Voice paragraph once, then "Read the lines after the colon in order as one conti
 nothing else, with a one-second pause between lines:" and the spoken lines, one a row in shot order.
 A real take of 16 s cost $0.04 and paused 0.4 to 0.6 s between lines. The take is trimmed of silence
 at its ends and evened to -16 LUFS once, kept as `voice-takes/take-<n>.mp3` with a `.json` of the
-text, model, voice, cost and where each line was cut, and cut into `voice/<shot id>-take<n>.mp3`:
-ffmpeg's silencedetect finds the pauses, and each break between two lines is the pause nearest where
-the characters before it put it, longer pauses preferred, so a breath inside a line is never taken
-for a break. When the take has too few pauses, or a cut comes out far from its share, it is cut by
-each line's share of the characters inside the nearest silences, and the job's result says so: listen
-to each line. With `whisper-cli` and `~/models/ggml-small.bin` (or `WHISPER_MODEL`) on the Mac, each
-cut is checked to hold its own line, and the result names a cut that may not. Each cut's measured
-length replaces the 2.5 words a second estimate in the timing; a shot with no line has no cut.
+text, model, voice, cost, every word's time and where each line was cut, and cut into
+`voice/<shot id>-take<n>.mp3`. The words are timed first: by `whisper-cli` with
+`~/models/ggml-small.bin` (or `WHISPER_MODEL`) when it is on the Mac, for free, else by Seed ASR 2.0
+on Atlas Cloud as part of the same job, at $0.002 a minute, under a cent a take, priced on the
+button. The heard words are matched to the lines, and each break goes after its line's last word:
+in the pause there, at its middle, as ffmpeg's silencedetect hears it, so a breath inside a line is
+never taken for a break and a line read fast or slow is cut where it ends, not at its share of the
+characters. A line that runs into the next with no pause is cut at the quietest 10 ms where the two
+words meet, and the job's result says « Lines 2 and 3 run into the next with no pause… Listen to
+those cuts. ». With no word times, the take is cut at its longest pauses and the result says so.
+Each cut is checked to hold its own line, and the result names a cut that may not. Each cut's
+measured length replaces the 2.5 words a second estimate in the timing; a shot with no line has no
+cut.
+
+**Word times.** The take's `.json` keeps each line's words, `lines[].words`, each `{ word, start,
+end }` in seconds from the start of its cut, and the timeline shows them under the voice track,
+each where it is said. Time a headline's change, a tap, a caption's swap or a cut to them, not to
+the 2.5 words a second estimate: « the headline lands on "tap", 1.4 s into the shot ». When the take
+says a line sooner or later than its shot allows, the beat table's Time column says « 3 s → 2.4 s to
+fit the voice », and Fit shots to the voice sends one note with every new length: « Fit shots to the
+voice: shot 1 (hook) 3 s → 2.4 s; … ». Apply it by setting each shot's `duration` to its new length;
+each voiced shot then runs from where its line starts in the take to where the next one starts.
 
 A new take replaces every line at once and is the one played; earlier takes stay, and the Voice
 card's « Take that plays » menu picks one, for nothing (`--use <n>`). When a line's words change, every
@@ -582,8 +664,9 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
 - A motion shot shows its composition, or its part of one; footage + motion lays the composition
   over the footage. Each composition renders first in its own folder, so it finds its kit.
 - The shots join with their transitions, as the animatic plays them; the voice-over is the take the
-  board plays, laid whole, or each shot's line when the words changed since; the `Music:` bed goes
-  under it, ducked; each composition's sound effects and the subtitles go in.
+  board plays, laid whole, or each shot's line when the words changed since; the music take, else
+  the `Music:` bed, goes under it at its level, dipping while the narrator speaks; each
+  composition's sound effects go in, and the subtitles are burnt in as the animatic draws them.
 - The sound is evened to about -15 LUFS and read back. `film-<quality>.json` keeps the length, the
   loudness, the HyperFrames version, a still a shot and what the film showed in place of what was
   missing.
@@ -609,7 +692,8 @@ line. `verify.mjs` checks every shot against the rules above, saves each frame's
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
 and stops, each 3D set draws live, and each composition loads with its timeline. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
-`prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
+`prompt:`, `layout:` and `check:` line, before the user sees the round, or keep a check in the
+shot's `allow` with why. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
 
 On the phone: the frame takes the height, and a tap on it plays or pauses. Under it a row of play,
