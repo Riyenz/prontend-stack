@@ -3,7 +3,8 @@
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
 // clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
-// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width.
+// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width; and
+// play.test.mjs: what the animatic plays on Result and on Blockout.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -179,7 +180,8 @@ await page.click('.board-block[data-shot="A-tour--hook"]')
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
-assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · Sketch$/)
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · SKETCH$/)
+assert.equal(await page.locator('#result-switch').isVisible(), false, 'no Blockout | Result switch while nothing is made')
 await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.board-live').getAttribute('data-shown'), 'false')
@@ -312,11 +314,11 @@ await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 const playingClip = await page.evaluate(() => ({ hidden: document.querySelector('.board-clip').hidden, src: document.querySelector('.board-clip').getAttribute('src'), slate: document.querySelector('.board-slate').textContent }))
 assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-final-1.mp4'])
-assert.match(playingClip.slate, /FINAL · Seedance 2\.0$/)
+assert.match(playingClip.slate, /CLIP · Seedance 2\.0$/)
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
 await page.keyboard.press('Escape')
 assert.equal(await page.evaluate(() => document.querySelector('.board-clip').hidden), true)
-ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and FINAL on the slate')
+ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate')
 
 // ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
@@ -355,3 +357,4 @@ assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
 
 await import('./phone.test.mjs')
+await import('./play.test.mjs')
