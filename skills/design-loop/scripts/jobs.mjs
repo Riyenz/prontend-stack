@@ -17,7 +17,7 @@ const SCRIPTS = {
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes' }
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
@@ -37,10 +37,12 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !isLabel(job.label) || !['draft', 'final'].includes(job.pass) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
     return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--pass', job.pass, ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
   },
-  // VO: { round, labels }, an empty list for every line with no clip yet.
+  // A take of a board's whole voice-over: { round, variant }, or with use a take's file, that take to
+  // play, which costs nothing. A page built before takes sends { round, labels }: its board's.
   voice(job, screenDir) {
-    if (!NAME.test(String(job.round)) || !Array.isArray(job.labels) || !job.labels.every(isLabel)) return null
-    return [SCRIPTS.voice, screenDir, '--round', job.round, ...job.labels.flatMap(label => ['--shot', label])]
+    const variant = job.variant ?? (Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : null)
+    if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
+    return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
   },
 }
 
@@ -61,7 +63,8 @@ export function runJob(kind, request, reply, { screenDir, cwd }) {
     if (!args) return reply(400, 'bad request')
     if (!existsSync(args[0])) return reply(404, `${args[0].split('/').pop()} is not here`)
     // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
-    if (existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
+    // Picking a take to play needs none.
+    if (!job.use && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
     run(args, reply, { screenDir, cwd })
   })
 }

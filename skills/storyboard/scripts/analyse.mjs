@@ -9,9 +9,9 @@ import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { clipsFor, readClips, readVoice, spentOn, voiceFor } from './media.mjs'
+import { clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { plainShot } from './plain.mjs'
-import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, videoModelChoices, VOICE_MODEL, voiceText } from './video-models.mjs'
+import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -48,13 +48,19 @@ export async function analyseRound(roundDir, browser) {
   }
   problems.push(...checkModelIds(boards.flatMap(board => board.shots), brief))
 
-  // The clips and VO made so far, by shot id. A VO clip of the words the voice reads now gives the
-  // shot's VO its measured length in place of the estimate.
+  // The clips made so far, by shot id, and each board's takes of its voice-over with the one it plays.
+  // A line the take says as the voice reads it now gives the shot's VO its measured length, its cut's,
+  // in place of the estimate.
   const clips = readClips(videoDir)
-  const voice = readVoice(videoDir)
-  const heard = shots => Object.fromEntries(shots.map(shot => [shot.id, voiceFor(shot.id, spokenLine(shot, brief), voice).voice?.seconds]).filter(([, value]) => Number.isFinite(value)))
-  if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so VO clips use "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
-  const timedBoards = boards.map(board => ({ board, timed: timeShots(board.shots, heard(board.shots)) }))
+  const takes = readTakes(videoDir)
+  const use = readUse(videoDir)
+  const voiceLines = shots => shots.filter(shot => shot.vo).map(shot => ({ id: shot.id, spoken: spokenLine(shot, brief) }))
+  const heard = (shots, take) => Object.fromEntries(shots.map(shot => [shot.id, cutFor(take, shot.id, spokenLine(shot, brief))?.seconds]).filter(([, value]) => Number.isFinite(value)))
+  if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
+  const timedBoards = boards.map((board) => {
+    const voice = takesFor(takes, use, board.variant)
+    return { board, voice, timed: timeShots(board.shots, heard(board.shots, voice.chosen)) }
+  })
 
   // The drawn frames, by label <variant>--<shot id>, as blockout reads them. A 3D frame is drawn for
   // its shot: from the shot's size and angle, with its real screenshot on the device's screen, and
@@ -72,7 +78,9 @@ export async function analyseRound(roundDir, browser) {
   const screens = []
   const boardsOut = []
   const pictures = {}
-  for (const { board, timed } of timedBoards) {
+  for (const { board, voice, timed } of timedBoards) {
+    const lines = voiceLines(board.shots)
+    const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => frames.has(`${board.variant}--${shot.id}`)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
       for (const shot of timed.filter(shot => !frames.has(`${board.variant}--${shot.id}`))) problems.push(`${board.variant}: shot ${shot.id} has no frame, while other shots have one. Draw ${board.variant}--${shot.id}.svg`)
@@ -167,7 +175,10 @@ export async function analyseRound(roundDir, browser) {
         clipSeconds: Object.fromEntries(PASSES.map(pass => [pass, clipSeconds(models[pass], shot.duration)])),
         prompts,
         spoken: spokenLine(shot, brief),
-        ...voiceFor(shot.id, spokenLine(shot, brief), voice),
+        // The shot's line in the take the board plays, while it says the words; and whether the words
+        // changed since that take.
+        voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
+        voiceStale: Boolean(shot.vo) && stale,
         clips: shotClips,
         oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
@@ -181,7 +192,7 @@ export async function analyseRound(roundDir, browser) {
       screens.push({ label, svg })
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   return {
@@ -200,7 +211,7 @@ export async function analyseRound(roundDir, browser) {
       size: shape(size),
       passes: Object.fromEntries(PASSES.map(pass => [pass, brief[pass] ?? PASS_MODELS[pass]])),
       models: videoModelChoices(),
-      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: voiceText(brief.voice.direction, '').length },
+      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
       boards: boardsOut,

@@ -56,8 +56,11 @@ A shot longer than the model's longest clip is split.
 ## The voice
 
 Gemini 2.5 Pro TTS (`google/gemini-2.5-pro-tts`) reads plain text, $0.08 for 1,000 characters,
-and returns a 24 kHz WAV. It takes its direction as words before the line, so each request is
-the brief's Voice paragraph, then "Say only the words after the colon, nothing else:", then the
-line as spoken. Without that last instruction it may read the direction aloud. Spell out what
-must be said differently from how it is written with a Say line: `Say clocktap.app: clocktap dot
-app`.
+and returns a 24 kHz WAV. It takes its direction as words before the lines. A board's whole
+voice-over is one request, so every line has the same read: the brief's Voice paragraph, then
+"Read the lines after the colon in order as one continuous voiceover, nothing else, with a
+one-second pause between lines:", then each line as spoken on a row of its own. Without "nothing
+else" it may read the direction aloud. A real take held pauses of 0.4 to 0.6 s between lines, and
+breaths inside a line up to 0.45 s, which is why the cutting places each break by where it should
+fall, not by the longest pauses alone. Spell out what must be said differently from how it is
+written with a Say line: `Say clocktap.app: clocktap dot app`.

@@ -67,8 +67,13 @@ if (from) {
 // The studio.
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
-// The round file, and the clips, VO and old stills it shows from beside it: they are too big to pack in.
-const media = Object.values(readBuiltBoard(htmlFile)?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src].filter(Boolean))
+// The round file, and the clips, takes of the voice-over and their cuts, and old stills it shows from
+// beside it: they are too big to pack in.
+const built = readBuiltBoard(htmlFile)
+const media = [
+  ...Object.values(built?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src]),
+  ...(built?.boards ?? []).flatMap(board => (board.takes ?? []).flatMap(take => [take.src, ...Object.values(take.lines).map(line => line.src)])),
+].filter(Boolean)
 const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href)])
 const page = await context.newPage()
 // A GL driver's performance note is the headless browser reading the live 3D canvas back to show
