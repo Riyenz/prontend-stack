@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
-import { clipSeconds, DEFAULT_VOICE, findVideoModel, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
+import { PART_KEYS, sourceParts } from './picture.mjs'
+import { clipRate, clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
 // one panel, and one generated clip later. A shot's frame is <variant>--<id>.svg or .scene.json next
@@ -22,9 +23,11 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // designed text on screen, and accent the words of it set in the brand colour; caption is the short
 // phrase under the voice, one at most 3 words, or none. part is the shot's place in the video, a key
 // of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
-// purpose, by its id, with the reason.
-const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+// purpose, by its id, with the reason. start and end are the picture prompt's parts, { scene, set,
+// people, ... } (picture.mjs), or a sentence, as older boards wrote them.
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative']
+const PICTURE_FIELDS = ['start', 'end']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues', 'cast', 'follows']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
 // the product and ends on a card.
@@ -195,6 +198,10 @@ export function readBrief(videoDir) {
     motionKit: field('motion kit')?.replace(/`/g, '') ?? null,
     hyperframes: field('hyperframes')?.replace(/`/g, '').split(/\s/)[0] ?? null,
     look: paragraph(text, 'look'),
+    peopleLook: field('people look'),
+    placesLook: field('places look'),
+    // The Brand colours line as written, which the hook's picture prompt names under Avoid.
+    brandLine: field('brand colou?rs?'),
     subjects,
   }
 }
@@ -272,7 +279,7 @@ export function readBoard(file) {
     }
     for (const key of Object.keys(raw)) {
       if (key === 'transition') say('has "transition", which moved to the next shot as "transitionIn": { "type": "fade", "seconds": 0.4 }. Write the cut into the shot it leads into')
-      else if (!TEXT_FIELDS.includes(key) && !OTHER_FIELDS.includes(key)) say(`has the field "${key}", which a shot does not have. Fields: ${[...OTHER_FIELDS, ...TEXT_FIELDS].join(', ')}`)
+      else if (!TEXT_FIELDS.includes(key) && !PICTURE_FIELDS.includes(key) && !OTHER_FIELDS.includes(key)) say(`has the field "${key}", which a shot does not have. Fields: ${[...OTHER_FIELDS, ...TEXT_FIELDS, ...PICTURE_FIELDS].join(', ')}`)
     }
     if (raw.kind !== undefined && !KINDS.includes(raw.kind)) say(`kind "${raw.kind}" is not one of ${KINDS.join(', ')}`)
     const kind = KINDS.includes(raw.kind) ? raw.kind : 'footage'
@@ -286,6 +293,17 @@ export function readBoard(file) {
     for (const key of TEXT_FIELDS) {
       if (raw[key] !== undefined && typeof raw[key] !== 'string') say(`${key} must be text`)
     }
+    for (const key of PICTURE_FIELDS) {
+      const value = raw[key]
+      if (value === undefined || typeof value === 'string') continue
+      if (!value || typeof value !== 'object' || Array.isArray(value)) say(`${key} is the picture prompt's parts, { "scene": ..., "set": ..., "people": ... }`)
+      else {
+        for (const part of Object.keys(value).filter(part => !PART_KEYS.includes(part))) say(`${key} has the part "${part}". Parts: ${PART_KEYS.join(', ')}`)
+        for (const part of PART_KEYS.filter(part => value[part] !== undefined && typeof value[part] !== 'string')) say(`${key}.${part} must be text`)
+      }
+    }
+    if (raw.cast !== undefined && !(Array.isArray(raw.cast) && raw.cast.every(id => typeof id === 'string'))) say('cast lists who is in the shot by their id in cast.json, such as ["mara", "ben"]')
+    if (raw.follows !== undefined && typeof raw.follows !== 'string') say('follows is the id of the shot this one continues from, such as "hook"')
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
@@ -296,6 +314,7 @@ export function readBoard(file) {
       id: String(raw.id ?? `shot-${index + 1}`),
       kind,
       ...Object.fromEntries(TEXT_FIELDS.map(key => [key, flat(raw[key])])),
+      ...Object.fromEntries(PICTURE_FIELDS.map(key => [key, pictureField(raw[key])])),
       duration: Number(raw.duration) || 0,
       part: Object.hasOwn(PARTS, raw.part ?? '') ? raw.part : null,
       headlines: Array.isArray(raw.headlines) ? raw.headlines.filter(line => typeof line === 'string').map(flat).filter(Boolean) : [],
@@ -304,8 +323,10 @@ export function readBoard(file) {
       // A motion shot's still shows its composition at poster, else halfway through.
       poster: kind === 'footage' ? null : Number(raw.poster) >= 0 && Number(raw.poster) <= Number(raw.duration) ? Number(raw.poster) : (Number(raw.duration) || 0) / 2,
       realUI: typeof raw.realUI === 'string' ? raw.realUI : null,
-      // A real screen with no start prompt is its own start image; a start prompt asks for a drawn one.
-      still: kind === 'motion' ? null : raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
+      // A real screen is its own start image, never redrawn by a picture model, which bends it.
+      still: kind === 'motion' ? null : raw.realUI ? 'frame' : raw.still ?? 'generate',
+      cast: Array.isArray(raw.cast) ? raw.cast.filter(id => typeof id === 'string') : [],
+      follows: typeof raw.follows === 'string' ? raw.follows : null,
       model: typeof raw.model === 'string' ? raw.model : null,
       clipSound: raw.clipSound === true,
       approved: raw.approved === true,
@@ -313,6 +334,20 @@ export function readBoard(file) {
     }
   }).filter(Boolean)
   return { variant, file, shots, problems }
+}
+
+// A start or end as the board keeps it: a sentence, the parts with words, or '' for none.
+function pictureField(value) {
+  if (typeof value === 'string') return flat(value)
+  const parts = value && typeof value === 'object' && !Array.isArray(value) ? sourceParts(value) : null
+  return parts && Object.values(parts).some(Boolean) ? Object.fromEntries(Object.entries(parts).filter(([, text]) => text)) : ''
+}
+
+// A start or end as one text, for the checks that read a prompt's words.
+export function pictureText(value, { avoid = true } = {}) {
+  if (!value) return ''
+  if (typeof value === 'string') return value
+  return Object.entries(value).filter(([key]) => avoid || key !== 'avoid').map(([, text]) => text).join(' ')
 }
 
 // Each shot's place on the timeline and how its voiceover fits: in and out in seconds, words, the
@@ -351,32 +386,6 @@ export function subjectsIn(text, subjects) {
   return subjects.filter(subject => mentions(text, subject.label))
 }
 
-// The prompt for the image model that draws a shot's start frame, sent with the frame's clean PNG:
-// the shot's own words, each named subject with its fixed features, the shared Look paragraph, and
-// for a drawn frame the layout and the rules from the blockout prompt. layoutParagraphs is null for
-// a shot with no drawn frame. band is the clear band for the super, in words, or null.
-export function startPrompt(shot, brief, { layoutParagraphs = null, band = null } = {}) {
-  if (shot.still !== 'generate') return null
-  return framePrompt(shot.start, shot, brief, { layoutParagraphs, band })
-}
-
-// The prompt for an end frame, for a shot whose ending matters: built as the start frame's is.
-export function endPrompt(shot, brief, options = {}) {
-  return shot.end && hasFootage(shot) ? framePrompt(shot.end, shot, brief, options) : null
-}
-
-function framePrompt(text, shot, brief, { layoutParagraphs, band }) {
-  if (!text) return null
-  const named = subjectsIn(text, brief.subjects).map(subject => `${subject.label}: ${subject.description.replace(/\.?$/, '.')}`)
-  const opening = [text.replace(/\.?$/, '.'), ...named].join(' ')
-  const rules = []
-  if (layoutParagraphs) rules.push(layoutParagraphs.rules)
-  if (shot.realUI) rules.push('The app screen is a real screenshot: keep it exactly as it is, sharp and flat to the camera, with every word and number unchanged.')
-  if (band) rules.push(`Keep ${band} plain and empty: text is set there in the edit.`)
-  return [opening, brief.look ?? NO_LOOK, layoutParagraphs?.layout, rules.join(' ')].filter(Boolean).join('\n\n')
-}
-
-export const NO_LOOK = '(No Look yet. Ask your agent to write a Look paragraph in brief.md: the medium, light, colour, lens and place, the same for every shot. Then rebuild this round.)'
 const LOCKED_SCREEN = 'The screen stays locked, with minimal subject motion.'
 
 // The prompt for the video model, sent with the approved start frame: the shot's motion, the locked
@@ -432,14 +441,16 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
   if (shot.super && !regionIds.has('super')) problems.push('the shot has a super, but its frame has no #super region: draw the clear band where the text goes')
   if (shot.caption && !regionIds.has('caption')) warnings.push('layout: the shot has a caption, but its frame has no #caption region: draw where the caption sits, so the checks can see it')
   if (shot.still === 'frame' && !shot.realUI) warnings.push('prompt: still is "frame", so the grey frame itself would be the start image. That suits only a real screenshot; use "generate"')
+  if (shot.realUI && shot.start) warnings.push('prompt: the shot starts from a real app screen, which a picture model would redraw and bend, so it is never sent to one and its start prompt is not used. Drop start, and make the shot motion graphics: the real screen moves in the edit')
+  if (isHook(shot) && shot.duration + CLIP_MARGIN > HOOK_CLIP[1]) warnings.push(`timing: the hook runs ${seconds(shot.duration)}, and a hook clip is ${HOOK_CLIP[0]} to ${HOOK_CLIP[1]} s. Split it into shorter shots`)
   for (const each of new Set(models.filter(Boolean))) {
-    const clip = clipSeconds(each, shot.duration)
-    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, longer than ${each.name}'s longest clip of ${Math.max(...each.durations)} s; split it, or pick another model`)
+    const clip = clipSeconds(each, shot.duration, { hook: isHook(shot) })
+    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, too long for ${each.name}'s longest clip of ${Math.max(...each.durations)} s with room to cut; split it, or pick another model`)
     if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
     if (shot.negative && !each.negative) warnings.push(`prompt: ${each.name} has no negative prompt, so negative is not sent. Say what you want instead`)
     if (shot.clipSound === true && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so clipSound does nothing on it`)
   }
-  const prompts = { start: shot.start, end: shot.end, motion: shot.motion, audio: shot.audio }
+  const prompts = { start: shot.realUI ? '' : pictureText(shot.start, { avoid: false }), end: pictureText(shot.end, { avoid: false }), motion: shot.motion, audio: shot.audio }
   for (const [name, text] of Object.entries(prompts)) {
     if (!text) continue
     const setting = toolSettingIn(text) ?? DURATION.exec(text)?.[0]
@@ -461,15 +472,37 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
     if (each.promptMax && motion && motion.length > each.promptMax) problems.push(`the motion prompt has ${motion.length} characters; ${each.name} takes ${each.promptMax}`)
   }
   for (const subject of brief.subjects) {
-    if (shot.motion && mentions(shot.motion, subject.label) && shot.start && !mentions(shot.start, subject.label) && shot.still === 'generate') warnings.push(`prompt: the motion prompt names ${subject.label}, but the start prompt does not, so the start frame may not show them`)
+    if (shot.motion && mentions(shot.motion, subject.label) && shot.start && !mentions(pictureText(shot.start), subject.label) && shot.still === 'generate') warnings.push(`prompt: the motion prompt names ${subject.label}, but the start prompt does not, so the start frame may not show them`)
   }
   return { problems, warnings }
 }
 
 // The models a shot's clips come from, by pass: the brief's Draft model, and the shot's own model,
-// else the brief's Final model. Each falls back to the pass's default.
+// else the brief's Final model. Each falls back to the pass's default. A preview is there to be cheap:
+// when the Draft model's clip of the shot would cost as much as the final's or more, the preview is made
+// on the model with the cheapest clip under the final's, and with none, null: the shot has no preview.
 export function passModels(shot, brief) {
-  return Object.fromEntries(PASSES.map(pass => [pass, findVideoModel((pass === 'final' && shot.model) || brief[pass] || PASS_MODELS[pass]) ?? findVideoModel(PASS_MODELS[pass])]))
+  const final = findVideoModel(shot.model || brief.final || PASS_MODELS.final) ?? findVideoModel(PASS_MODELS.final)
+  const draft = findVideoModel(brief.draft || PASS_MODELS.draft) ?? findVideoModel(PASS_MODELS.draft)
+  return { draft: previewModel(draft, final, shot), final }
+}
+
+// What a clip of the shot costs on a model, with sound on or off; Infinity when the model's clips are
+// too short for it.
+export function clipCost(model, shot, sound = shot.clipSound === true) {
+  const length = clipSeconds(model, shot.duration, { hook: isHook(shot) })
+  return length === null ? Infinity : clipRate(model, sound) * length
+}
+
+// The model a shot's preview is made on: the brief's, while it costs less than the final; else the
+// skill's own draft model, else the cheapest that does; null when none does. A shot with clipSound can
+// be made with sound or without, the studio's Clip sound switch, so its preview costs less both ways.
+function previewModel(wanted, final, shot) {
+  const sounds = shot.clipSound === true ? [true, false] : [false]
+  if (!sounds.every(sound => Number.isFinite(clipCost(final, shot, sound)))) return wanted
+  const cheaper = model => sounds.every(sound => clipCost(model, shot, sound) < clipCost(final, shot, sound) - 1e-9)
+  const cheapest = VIDEO_MODELS.filter(cheaper).sort((a, b) => clipCost(a, shot) - clipCost(b, shot))
+  return [wanted, findVideoModel(PASS_MODELS.draft)].find(cheaper) ?? cheapest[0] ?? null
 }
 
 export function checkModelIds(shots, brief) {
@@ -491,9 +524,10 @@ export function shotChanges(before, after, frameChanged) {
   const lines = []
   if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
-  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment' }
+  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from' }
+  const value = item => (Array.isArray(item) && !item.length ? null : JSON.stringify(item ?? null))
   for (const [key, name] of Object.entries(names)) {
-    if ((before[key] ?? null) !== (after[key] ?? null) && (before[key] || after[key])) lines.push(`${name} changed`)
+    if (value(before[key]) !== value(after[key]) && (before[key] || after[key])) lines.push(`${name} changed`)
   }
   if (JSON.stringify(before.headlines ?? []) !== JSON.stringify(after.headlines ?? [])) lines.push('headline options changed')
   const join = shot => JSON.stringify(shot.transitionIn ?? CUT)

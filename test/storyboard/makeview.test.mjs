@@ -36,6 +36,12 @@ const builtBoard = () => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(j
 const makeCss = readFileSync(join(skills, 'design-loop/scripts/make.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 assert.deepEqual(makeCss.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'make.css writes colours only as tokens')
 
+// Shot 2 here is a drawn close-up of the hand, not the real screen: a shot on the real screen is never
+// sent to a picture model.
+const round2Board = join(videoDir, 'round-2/A-tour.board.json')
+const round2Shots = JSON.parse(readFileSync(round2Board, 'utf8'))
+delete round2Shots.shots.find(shot => shot.id === 'tap-in').realUI
+writeFileSync(round2Board, JSON.stringify(round2Shots, null, 2))
 // Round 2 is a frames round, built first, so the tabs open on round 3 stay there.
 execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/video/round-2'], { cwd: repo, env: quiet, encoding: 'utf8' })
 // Round 3 is round 2 with every shot approved: the Make step. Its media are fixtures, each with a cost.

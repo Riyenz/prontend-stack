@@ -14,10 +14,11 @@ const SCRIPTS = {
   generate: script('../../blockout/scripts/generate.mjs'),
   clip: script('../../storyboard/scripts/clip.mjs'),
   voice: script('../../storyboard/scripts/voice.mjs'),
+  cast: script('../../storyboard/scripts/cast.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'cast.mjs': 'cast' }
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
@@ -25,11 +26,12 @@ export const JOBS = Object.keys(SCRIPTS)
 
 // The command line of one job from the studio, or null for a job it cannot be.
 const ARGS = {
-  // One Generate: { round, label, model, count }.
+  // One Generate: { round, label, model, count, follows }, follows the picture in generated/ of the shot
+  // a storyboard shot continues from, or none for its newest.
   generate(job, screenDir) {
     const [variant, screen] = String(job.label ?? '').split('--')
-    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count)) return null
-    return [SCRIPTS.generate, screenDir, '--round', job.round, '--variant', variant, ...(screen === undefined ? [] : ['--screen', screen]), '--model', job.model, '--count', String(job.count)]
+    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count) || (job.follows != null && !/^[\w.-]+\.png$/.test(String(job.follows)))) return null
+    return [SCRIPTS.generate, screenDir, '--round', job.round, '--variant', variant, ...(screen === undefined ? [] : ['--screen', screen]), '--model', job.model, '--count', String(job.count), ...(job.follows ? ['--follows', job.follows] : [])]
   },
   // One clip: { round, label, pass, still, sound }, still a file in generated/ or null, sound true or
   // false to override the shot's clipSound.
@@ -44,7 +46,17 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
     return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
   },
+  // A person's look: { round, person, model, count } makes options, { round, person, approve } approves
+  // one, a file in cast/.
+  cast(job, screenDir) {
+    if (!NAME.test(String(job.round)) || !/^[a-z0-9-]+$/.test(String(job.person))) return null
+    if (job.approve != null) return /^[\w.-]+\.png$/.test(String(job.approve)) ? [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--approve', job.approve] : null
+    if (!/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count)) return null
+    return [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--model', job.model, '--count', String(job.count)]
+  },
 }
+// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look.
+const keyless = (kind, job) => Boolean(job.use) || (kind === 'cast' && job.approve != null)
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
 // object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is
@@ -63,8 +75,7 @@ export function runJob(kind, request, reply, { screenDir, cwd }) {
     if (!args) return reply(400, 'bad request')
     if (!existsSync(args[0])) return reply(404, `${args[0].split('/').pop()} is not here`)
     // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
-    // Picking a take to play needs none.
-    if (!job.use && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
+    if (!keyless(kind, job) && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
     run(args, reply, { screenDir, cwd })
   })
 }
@@ -87,7 +98,7 @@ function run(args, reply, { screenDir, cwd }) {
       try { event = JSON.parse(line) }
       catch {}
       if (event?.type === 'error') failed = true
-      if (event?.type === 'result') console.log(`Generated ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))} with ${event.result.model}`)
+      if (event?.type === 'result' && event.result?.model) console.log(`Generated ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))} with ${event.result.model}`)
       response.write(`${line}\n`)
     }
   })

@@ -41,6 +41,11 @@ cpSync(join(here, 'video'), videoDir, { recursive: true })
 const boardFile = join(videoDir, 'round-2/A-tour.board.json')
 const setLive = extra => writeFileSync(boardFile, readFileSync(boardFile, 'utf8').replace('"vo": "The owner sees it live."', `"vo": "The owner sees it live.", ${extra}`))
 setLive('"audio": "Ambient noise: a quiet office, a keyboard."')
+// Shot 2 here is a drawn close-up of the hand, not the real screen: a shot on the real screen is never
+// sent to a picture model.
+const boardShots = JSON.parse(readFileSync(boardFile, 'utf8'))
+delete boardShots.shots.find(shot => shot.id === 'tap-in').realUI
+writeFileSync(boardFile, JSON.stringify(boardShots, null, 2))
 const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 for (const round of ['concepts', 'round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/video/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 // verify draws each shot's clean start frame, which a clip starts from.
@@ -102,6 +107,7 @@ const order = locator => locator.evaluate(item => [...item.children].slice(1).ma
   if (part.matches('.board-progress')) return 'progress'
   if (part.matches('details.board-more')) return 'fold'
   if (part.matches('.prompt-box')) return 'prompt'
+  if (part.matches('.board-parts')) return 'parts'
   return part.className
 }).filter(kind => !/board-step-note|board-picture-caption/.test(kind)))
 async function showMake(page, label) {
@@ -274,8 +280,8 @@ await saves.first().click()
 assert.equal((await downloading).suggestedFilename(), 'round-2-A-tour--end-2.png')
 assert.equal(await pictureCard.locator('#result-download:visible').count(), 0, 'no loose Download link')
 assert.doesNotMatch(await pictureCard.innerText(), /so far|Generated \d/, 'no count line and no done line')
-// The order: the pictures, the model and How many, the button, then the fold.
-assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'fold'])
+// The order: the pictures, the model and How many, the button, the prompt's parts, then the fold.
+assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'parts', 'fold'])
 assert.deepEqual(await order(card(page, 'Voice')), ['result', 'button', 'prompt'])
 assert.deepEqual(await order(card(page, 'Moving clip')), ['settings', 'button', 'fold'])
 // The button says what How many and the model make, with the price, at once.
@@ -420,7 +426,7 @@ assert.equal(await pill(clipPage, 'Picture'), 'Ready ✓')
 assert.equal(await card(clipPage, 'Picture').locator('button').count(), 0, 'a real screen needs no picture made')
 // Shot 3 has sound cues, for the edit: its clips are priced and made silent, with no sound setting.
 const [draftModel, finalModel] = await clipPage.evaluate(() => ['draft', 'final'].map(pass => passModel(BOARD.shots['A-tour--live'], pass).id))
-const price = (id, sound, seconds = 4) => clipPage.evaluate(amount => money(amount), clipRate(findVideoModel(id), sound) * seconds)
+const price = (id, sound, seconds = 5) => clipPage.evaluate(amount => money(amount), clipRate(findVideoModel(id), sound) * seconds)
 const clipDetail = pass => words(card(clipPage, 'Moving clip').locator(`.board-clip-button[data-pass="${pass}"] .detail`))
 assert.ok((await clipDetail('draft')).endsWith(await price(draftModel, false)), await clipDetail('draft'))
 assert.ok((await clipDetail('final')).endsWith(await price(finalModel, false)), await clipDetail('final'))
@@ -438,13 +444,13 @@ await clipPage.waitForFunction(() => /taking longer than usual · 16 min/.test(d
 await clipPage.evaluate(() => { window.samePage = true })
 mock.state.mode = 'ok'
 await clipPage.waitForFunction(() => window.samePage && [...document.querySelectorAll('.board-step-state')].at(-1).textContent === 'Preview made', null, { timeout: 30000 })
-assert.match(await words(card(clipPage, 'Moving clip').locator('.board-poster')), /^Preview · 4 s .+ · plays in the animatic$/)
+assert.match(await words(card(clipPage, 'Moving clip').locator('.board-poster')), /^Preview · 5 s .+ · plays in the animatic$/)
 assert.match(await words(card(clipPage, 'Moving clip').locator('.board-clip-button[data-pass="final"]')), /^Make the final /)
 const silentRequest = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body)).at(-1)
 assert.equal(silentRequest[findVideoModel(draftModel).audio], false, 'a shot with sound cues sends sound off')
 assert.doesNotMatch(silentRequest.prompt, /Ambient noise/, 'and no cues in the prompt')
 const silentRecord = JSON.parse(readFileSync(join(videoDir, 'clips/live-draft-1.json'), 'utf8'))
-assert.deepEqual([silentRecord.sound, silentRecord.estimate], [false, Math.round(clipRate(findVideoModel(draftModel), false) * 4 * 10000) / 10000], 'priced silent')
+assert.deepEqual([silentRecord.sound, silentRecord.estimate], [false, Math.round(clipRate(findVideoModel(draftModel), false) * 5 * 10000) / 10000], 'priced silent')
 assert.equal(await clipPage.evaluate(() => window.samePage), true)
 ok('making a clip: Making… with "Making the preview with <model> · about N left" and its over-time line, then Preview made with a poster that plays in the animatic, in the same page; a shot with sound cues is priced and made silent')
 
@@ -456,10 +462,13 @@ execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.
 await followed
 await clipPage.waitForSelector('body[data-ready="true"]')
 await clipPage.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+// With sound, Kling's preview would cost more than Seedance's final, so it moves to a cheaper model.
+const soundDraft = await clipPage.evaluate(() => passModel(BOARD.shots['A-tour--live'], 'draft').id)
+for (const on of [true, false]) assert.ok(clipRate(findVideoModel(soundDraft), on) < clipRate(findVideoModel(finalModel), on), `the preview costs less than the final, sound ${on ? 'on' : 'off'}`)
 const sound = card(clipPage, 'Moving clip').locator('.board-sound')
 assert.deepEqual([await sound.innerText(), await sound.getAttribute('aria-pressed')], ['Clip sound: on', 'true'])
 assert.ok(await sound.evaluate(button => button.closest('.board-settings').nextElementSibling.matches('.board-choice')), 'the setting sits right above the buttons')
-const soundPrices = async on => [await clipDetail('draft'), await clipDetail('final'), await words(card(clipPage, 'Moving clip').locator('.board-step-hint'))].join(' | ') === [`${(await clipDetail('draft')).replace(/\$[\d.]+$/, '')}${await price(draftModel, on)}`, `${(await clipDetail('final')).replace(/\$[\d.]+$/, '')}${await price(finalModel, on)}`, `A preview costs ${await price(draftModel, on)}, the final ${await price(finalModel, on)}.`].join(' | ')
+const soundPrices = async on => [await clipDetail('draft'), await clipDetail('final'), await words(card(clipPage, 'Moving clip').locator('.board-step-hint'))].join(' | ') === [`${(await clipDetail('draft')).replace(/\$[\d.]+$/, '')}${await price(soundDraft, on)}`, `${(await clipDetail('final')).replace(/\$[\d.]+$/, '')}${await price(finalModel, on)}`, `A preview costs ${await price(soundDraft, on)}, the final ${await price(finalModel, on)}.`].join(' | ')
 assert.ok(await soundPrices(true), 'with sound, both buttons and the line')
 await sound.click()
 assert.deepEqual([await sound.innerText(), await sound.getAttribute('aria-pressed')], ['Clip sound: off', 'false'])
@@ -468,11 +477,11 @@ await sound.click()
 await card(clipPage, 'Moving clip').locator('.board-clip-button[data-pass="draft"]').click()
 await clipPage.waitForFunction(() => jobs.size === 0 && [...document.querySelectorAll('.board-step-state')].at(-1).textContent === 'Preview made', null, { timeout: 30000 })
 const soundRequest = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body)).at(-1)
-assert.equal(soundRequest[findVideoModel(draftModel).audio], true, 'a shot with clipSound sends sound on')
+assert.equal(soundRequest[findVideoModel(soundDraft).audio], true, 'a shot with clipSound sends sound on')
 assert.match(soundRequest.prompt, /Ambient noise: a quiet office, a keyboard\.$/, 'with its cues')
 const soundRecord = JSON.parse(readFileSync(join(videoDir, 'clips/live-draft-2.json'), 'utf8'))
-assert.deepEqual([soundRecord.sound, soundRecord.estimate], [true, Math.round(clipRate(findVideoModel(draftModel), true) * 4 * 10000) / 10000], 'priced with sound')
-ok(`clipSound: "Clip sound: on" right above the buttons; the toggle moves both prices and the line (${await price(draftModel, true)} → ${await price(draftModel, false)} for the preview); the clip sends sound on with its cues, priced with sound`)
+assert.deepEqual([soundRecord.sound, soundRecord.estimate], [true, Math.round(clipRate(findVideoModel(soundDraft), true) * 5 * 10000) / 10000], 'priced with sound')
+ok(`clipSound: "Clip sound: on" right above the buttons; the toggle moves both prices and the line (${await price(soundDraft, true)} → ${await price(soundDraft, false)} for the preview); the clip sends sound on with its cues, priced with sound`)
 await clipPage.context().close()
 
 // ---- Jobs side by side: a picture on shot 1, the voice-over from shot 2, and pictures on shots 4 and
