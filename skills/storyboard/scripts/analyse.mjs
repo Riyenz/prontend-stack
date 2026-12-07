@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { layout, place, rules, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
@@ -8,6 +8,7 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
+import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { clipsFor, readClips, readVoice, spentOn, voiceFor } from './media.mjs'
 import { plainShot } from './plain.mjs'
@@ -153,6 +154,8 @@ export async function analyseRound(roundDir, browser) {
       }
       shotsOut[label] = {
         ...shot,
+        // The headline and caption as drawn, for the checks: [{ id, box }] in pixels.
+        texts: regions.filter(region => region.id === 'super' || region.id === 'caption').map(region => ({ id: region.id, box: region.box })),
         label,
         variant: board.variant,
         n: index + 1,
@@ -181,7 +184,8 @@ export async function analyseRound(roundDir, browser) {
       screens.push({ label, svg })
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed })
+    const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, checks })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   return {
@@ -205,9 +209,43 @@ export async function analyseRound(roundDir, browser) {
       spent: spentOn(videoDir),
       boards: boardsOut,
       pictures,
-      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),
+      // Where the apps' buttons and text cover the frame, in percent, for the studio's overlay; and the
+      // brand colours, the first of which marks a headline's accent words.
+      safe: safeZonesShown(size),
+      brand: brief.brand,
+      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, texts: _texts, ...shot }]) => [label, shot])),
     },
   }
+}
+
+// A board's checks, with the share of each brand colour in its hook's newest picture, else its frame.
+// Each open check is a "check:" warning too, so verify.mjs prints it; an allow that names no check is
+// a problem.
+async function boardChecks(shots, { brief, size, total, browser, videoDir, problems, warnings }) {
+  const hooks = new Set((shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)).map(shot => shot.label))
+  const looked = []
+  for (const shot of shots) {
+    looked.push({ ...shot, colours: hooks.has(shot.label) && brief.brand.length ? await colourShares(browser, newestPicture(videoDir, shot.label) ?? shot.thumb, brief.brand) : null })
+  }
+  const { checks, problems: wrong } = checkBoard({ shots: looked, brief, size, total })
+  problems.push(...wrong)
+  for (const check of checks.filter(item => !item.kept)) warnings.push(`check: shot ${check.n}: ${check.text}  (${check.label})`)
+  return checks
+}
+
+// The newest picture made for a shot, in any round, as a data: URL; null with none.
+function newestPicture(videoDir, label) {
+  const dir = join(videoDir, GENERATED_DIR)
+  if (!existsSync(dir)) return null
+  let newest = null
+  for (const file of readdirSync(dir).filter(name => name.endsWith('.json'))) {
+    let record
+    try { record = JSON.parse(readFileSync(join(dir, file), 'utf8')) }
+    catch { continue }
+    if (record?.label !== label || !record.file?.endsWith('.png') || !existsSync(join(dir, record.file))) continue
+    if (!newest || String(record.created).localeCompare(String(newest.created)) > 0) newest = record
+  }
+  return newest ? `data:image/png;base64,${readFileSync(join(dir, newest.file)).toString('base64')}` : null
 }
 
 // How a 3D frame is drawn for its shot. A camera that frames an object takes the shot's size and

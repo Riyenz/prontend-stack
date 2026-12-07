@@ -17,6 +17,13 @@ const PROMPT_KINDS = {
   end: { head: 'End picture prompt', name: 'end picture prompt', field: 'end' },
   negative: { head: 'What to keep out', name: 'keep-out prompt', field: 'negative' },
   vo: { head: 'Narrator line', name: 'narrator line', field: 'vo' },
+  // The beat table's cells, a note on one field of the shot each; the picture is the frame itself.
+  time: { head: 'Time', name: 'time', field: 'duration', script: true, ask: 'What should change in its time?' },
+  part: { head: 'Beat', name: 'beat', field: 'part', script: true, ask: 'What should change in this beat?' },
+  picture: { head: 'Picture', name: 'picture', field: null, script: true, ask: 'What should change in the picture?' },
+  headline: { head: 'Headline', name: 'headline', field: 'super', script: true, ask: 'What should change in the headline?' },
+  caption: { head: 'Caption', name: 'caption', field: 'caption', script: true, ask: 'What should change in the caption?' },
+  sound: { head: 'Sound', name: 'sound', field: 'sfx', script: true, ask: 'What should change in the sound?' },
 };
 const BLOCKOUT_PROMPT = { head: 'Prompt', name: 'prompt', field: null };
 // A blockout's text layer has a box per layer for its words, at Text and logo: its kind is 'text:' and
@@ -46,6 +53,11 @@ function promptKind(kind) {
     return { head, name: head.toLowerCase(), place: 'Text layer · ' + head, field: null, ask: 'What should change in these words?' };
   }
   return BOARD ? PROMPT_KINDS[kind] : BLOCKOUT_PROMPT;
+}
+
+// A note on a cell of the beat table, other than the narrator's line, which is a prompt too.
+function isScriptKind(kind) {
+  return Boolean(BOARD && PROMPT_KINDS[kind]?.script);
 }
 
 function isTextKind(kind) {
@@ -267,10 +279,11 @@ function buildPromptEditor() {
   return { box, quote, field, remove };
 }
 
-// Opens the note under a prompt box, for a new note or a saved one. Another note open is kept.
-function openPromptNote({ label, kind, quote, pin }) {
+// Opens the note under a prompt box, for a new note or a saved one, text what a new one starts with.
+// Another note open is kept.
+function openPromptNote({ label, kind, quote, pin, text }) {
   closeNote(true);
-  promptEditor = { label, kind, quote: quote ?? '', text: pin?.text ?? '', pin: pin ?? null };
+  promptEditor = { label, kind, quote: quote ?? '', text: pin?.text ?? text ?? '', pin: pin ?? null };
   const { quote: quoted, field, remove } = promptEditorBox;
   quoted.textContent = promptEditor.quote;
   quoted.hidden = !promptEditor.quote;
@@ -319,7 +332,10 @@ function deletePromptNote() {
 // note, and the box flashes.
 function revealPrompt(pin) {
   document.dispatchEvent(new CustomEvent('studio:prompt', { detail: { kind: pin.prompt } }));
-  if (phoneLayout()) setSheet('image');
+  if (isScriptKind(pin.prompt) || (pin.prompt === 'vo' && boardView === 'script')) {
+    if (phoneLayout()) setSheet(null);
+  }
+  else if (phoneLayout()) setSheet('image');
   else if (!imagePanelShown()) setImagePanel(true, true);
   openPromptNote({ label: pin.label, kind: pin.prompt, quote: pin.quote, pin });
   const text = [...document.querySelectorAll('.prompt-text[data-prompt]')].find(function isIt(box) { return box.dataset.prompt === pin.prompt && box.dataset.label === pin.label && box.isConnected; });
@@ -373,7 +389,7 @@ function promptNoteRow(pin, numbered, onClick) {
 // The message's lines for prompt notes: "Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make
 // it two warm pendant lights.", with the field to change, then what to do with them.
 function promptNoteLines(picked) {
-  const pins = picked.pins.filter(function isPrompt(pin) { return isPromptPin(pin) && !isTextKind(pin.prompt); }).sort(byPlace);
+  const pins = picked.pins.filter(function isPrompt(pin) { return isPromptPin(pin) && !isTextKind(pin.prompt) && !isScriptKind(pin.prompt); }).sort(byPlace);
   if (!pins.length) return [];
   const lines = ['', '## Prompt notes', ''];
   for (const pin of pins) {
@@ -386,6 +402,26 @@ function promptNoteLines(picked) {
   lines.push('', BOARD
     ? 'Apply a prompt note to that field of the shot in the next round, not to its frame or scene, and say in brief.md what changed. A picture, clip or voice made from the old words stays as it is; make a new one only when the user presses its button.'
     : 'Apply a prompt note where its words come from: the Style paragraph in brief.md, or a region\'s label. Build the round again so the prompt changes, and say in brief.md what changed. Generate nothing until the user presses Generate.');
+  return lines;
+}
+
+// The message's lines for notes on the beat table's cells: "Shot 3 (Reminder) · headline, on “Never
+// miss”: shorter.", with the field to change, or for the picture the frame, then what to do with them.
+function scriptNoteLines(picked) {
+  const pins = picked.pins.filter(function isScript(pin) { return isScriptKind(pin.prompt); }).sort(byPlace);
+  if (!pins.length) return [];
+  const lines = ['', '## Notes on the script', ''];
+  for (const pin of pins) {
+    const shot = BOARD.shots[pin.label];
+    const { name } = splitLabel(pin.label);
+    if (!shot) continue;
+    const kind = promptKind(pin.prompt);
+    lines.push('- Pin ' + pinNumber(pin) + ', Shot ' + shot.n + ' (' + (shot.beat || pretty(shot.id)) + ') · ' + kind.name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push(kind.field
+      ? '  Field: "' + kind.field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.'
+      : '  Frame: ' + (shot.drawn ? FOLDER + '/' + ROUND + '/' + pin.label + '.*' : 'none yet; the shot\'s action in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json') + '.');
+  }
+  lines.push('', 'Apply each to that field of the shot in the next round, keeping the copy rules of the storyboard skill, and say in brief.md what changed. A new headline comes with its three options.');
   return lines;
 }
 

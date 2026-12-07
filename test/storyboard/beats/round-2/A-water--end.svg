@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" font-family="system-ui, sans-serif" font-size="40" fill="#4d4d4d">
+  <rect width="1080" height="1920" fill="#f2f2f2"/>
+  <g id="card"><rect width="1080" height="1920" fill="#e6e6e6"/><text x="70" y="340">Pale card</text></g>
+  <g id="logo"><circle cx="540" cy="700" r="140" fill="#c4c4c4"/><text x="495" y="710">Logo</text></g>
+  <g id="super"><rect x="190" y="900" width="700" height="220" fill="#dddddd"/><text x="230" y="1020">Headline</text></g>
+  <g id="caption"><rect x="340" y="1240" width="400" height="100" fill="#d4d4d4"/><text x="470" y="1305">Caption</text></g>
+</svg>

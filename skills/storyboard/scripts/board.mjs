@@ -18,9 +18,17 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 // Fields a shot may have. Text fields are plain sentences; the rest say what they hold.
 // say is the VO as the voice reads it, when that differs from the written line: numbers and names
-// spelled out as spoken. The script, captions and the timing keep vo.
-const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'duration', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+// spelled out as spoken. The script, captions and the timing keep vo. super is the headline, the
+// designed text on screen, and accent the words of it set in the brand colour; caption is the short
+// phrase under the voice, one at most 3 words, or none. part is the shot's place in the video, a key
+// of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
+// purpose, by its id, with the reason.
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
+const OTHER_FIELDS = ['id', 'part', 'headlines', 'allow', 'duration', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+
+// The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
+// the product and ends on a card.
+export const PARTS = { hook: 'Hook', logo: 'Logo beat', product: 'Product', end: 'End card', other: 'Other' }
 
 // Camera moves, by kind, with the words that name them. One move per shot. The studio draws the kind
 // as an arrow on the frame and plays it in the animatic.
@@ -96,7 +104,7 @@ export function readBrief(videoDir) {
   const length = lengthText ? Number(/(\d+(?:\.\d+)?)/.exec(lengthText)?.[1]) || null : null
   const subjects = []
   for (const [, label, description] of text.matchAll(/^[\s>*_-]*subject\s+([\w][\w-]*)[*_]*\s*:[*_]*\s*(.+)$/gim)) subjects.push({ label, description: flat(description) })
-  const say = [...text.matchAll(/^[\s>*_-]*say\s+(.+?)[*_]*\s*:[*_]*\s*(.+)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() }))
+  const say = [...text.matchAll(/^[\s>*_-]*say\s+(?!as[*_]*\s*:)(.+?)[*_]*\s*:[*_]*\s*(.+)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() })).concat(sayAsList(text))
   return {
     exists: Boolean(text),
     output: readOutputSizes(videoDir)[0] ?? null,
@@ -106,9 +114,44 @@ export function readBrief(videoDir) {
     voice: { direction: paragraph(text, 'voice'), name: field('voice name')?.split(/\s/)[0] ?? null },
     say,
     type: field('type'),
+    price: field('price'),
+    brand: brandColours(field('brand colou?rs?')),
     look: paragraph(text, 'look'),
     subjects,
   }
+}
+
+// The "Say as:" list: under that line, one item a word, "- clocktap.app: clocktap dot app", how the
+// voice says a web address, a number or a name. Only the voice reads it; the script keeps the word.
+function sayAsList(text) {
+  const lines = text.split('\n')
+  const start = lines.findIndex(line => /^[\s>*_-]*say as[*_]*\s*:[*_]*\s*$/i.test(line))
+  if (start < 0) return []
+  const items = []
+  for (const line of lines.slice(start + 1)) {
+    const item = /^\s*[-*+]\s+(.+)$/.exec(line)
+    if (!item) {
+      if (line.trim()) break
+      if (items.length) break
+      continue
+    }
+    const pair = /^`?(.+?)`?\s*(?::\s|→|=)\s*(.+)$/.exec(item[1].trim())
+    if (pair) items.push({ word: pair[1].trim(), spoken: pair[2].trim() })
+  }
+  return items
+}
+
+// "Brand colours: emerald #10b981, mint #d1fae5": each colour with its name, { name, hex }. The checks
+// look for them where the brand must not show yet, such as the hook.
+function brandColours(line) {
+  if (!line) return []
+  return line.split(/[,;]/).map((part) => {
+    const hex = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(part)?.[0]
+    if (!hex) return null
+    const full = hex.length === 4 ? `#${[...hex.slice(1)].map(digit => digit + digit).join('')}` : hex
+    const name = part.replace(hex, '').replace(/[()`*_]/g, '').trim().toLowerCase()
+    return { name: name || null, hex: full.toLowerCase() }
+  }).filter(Boolean)
 }
 
 // A paragraph that opens with "Key:" and runs to a blank line, a heading or a list item.
@@ -162,10 +205,16 @@ export function readBoard(file) {
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
+    if (raw.part !== undefined && !Object.hasOwn(PARTS, raw.part)) say(`part is one of ${Object.keys(PARTS).join(', ')}`)
+    if (raw.headlines !== undefined && !(Array.isArray(raw.headlines) && raw.headlines.every(line => typeof line === 'string' && line.trim()))) say('headlines is a list of the headline options offered, such as ["One tap", "In with one tap", "Tap. You\'re in."]')
+    if (raw.allow !== undefined && !(raw.allow && typeof raw.allow === 'object' && !Array.isArray(raw.allow) && Object.values(raw.allow).every(reason => typeof reason === 'string' && reason.trim()))) say('allow names a check by its id with why it stays, such as { "caption-repeats": "the end card says the address twice on purpose" }')
     return {
       id: String(raw.id ?? `shot-${index + 1}`),
       ...Object.fromEntries(TEXT_FIELDS.map(key => [key, flat(raw[key])])),
       duration: Number(raw.duration) || 0,
+      part: Object.hasOwn(PARTS, raw.part ?? '') ? raw.part : null,
+      headlines: Array.isArray(raw.headlines) ? raw.headlines.filter(line => typeof line === 'string').map(flat).filter(Boolean) : [],
+      allow: raw.allow && typeof raw.allow === 'object' && !Array.isArray(raw.allow) ? Object.fromEntries(Object.entries(raw.allow).filter(([, reason]) => typeof reason === 'string').map(([id, reason]) => [id, flat(reason)])) : {},
       realUI: typeof raw.realUI === 'string' ? raw.realUI : null,
       // A real screen with no start prompt is its own start image; a start prompt asks for a drawn one.
       still: raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
@@ -274,6 +323,10 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
   }
   if (shot.super && countWords(shot.super) > 8) warnings.push(`copy: the super has ${countWords(shot.super)} words; keep it to 8 or fewer`)
   if (shot.super && countWords(shot.super) / shot.duration > 3) warnings.push(`copy: the super has ${countWords(shot.super)} words for a ${seconds(shot.duration)} shot; give it 1 s for every 3 words`)
+  if (shot.headlines.length && shot.headlines.length !== 3) warnings.push(`copy: headlines has ${shot.headlines.length} ${shot.headlines.length === 1 ? 'option' : 'options'}; offer 3`)
+  if (shot.headlines.length && shot.super && !shot.headlines.includes(shot.super)) warnings.push('copy: the super is none of the headlines offered; put it in headlines, or pick one of them')
+  if (shot.accent && !shot.super) warnings.push('copy: accent is set, but the shot has no super for it to mark')
+  else if (shot.accent && !shot.super.toLowerCase().includes(shot.accent.toLowerCase())) warnings.push(`copy: accent "${shot.accent}" is not in the super "${shot.super}"; it names words of the super`)
   if (!drawn) return { problems, warnings }
 
   // A drawn shot is ready to generate: it carries every prompt, and they keep to the rules.
@@ -282,6 +335,7 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
   if (!shot.motion) problems.push('no motion prompt: write "The camera [one move, speed] as [subject] [one action]."')
   if (shot.realUI && !regionIds.has('screen')) problems.push(`realUI is set, but the frame has no #screen region for ${shot.realUI} to fill`)
   if (shot.super && !regionIds.has('super')) problems.push('the shot has a super, but its frame has no #super region: draw the clear band where the text goes')
+  if (shot.caption && !regionIds.has('caption')) warnings.push('layout: the shot has a caption, but its frame has no #caption region: draw where the caption sits, so the checks can see it')
   if (shot.still === 'frame' && !shot.realUI) warnings.push('prompt: still is "frame", so the grey frame itself would be the start image. That suits only a real screenshot; use "generate"')
   for (const each of new Set(models.filter(Boolean))) {
     const clip = clipSeconds(each, shot.duration)
@@ -342,10 +396,11 @@ export function shotChanges(before, after, frameChanged) {
   const lines = []
   if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
-  const names = { beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
+  const names = { part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
   for (const [key, name] of Object.entries(names)) {
     if ((before[key] ?? null) !== (after[key] ?? null) && (before[key] || after[key])) lines.push(`${name} changed`)
   }
+  if (JSON.stringify(before.headlines ?? []) !== JSON.stringify(after.headlines ?? [])) lines.push('headline options changed')
   if (frameChanged) lines.push('frame redrawn')
   if (!before.approved && after.approved) lines.push('approved, now locked')
   if (before.approved && !after.approved) lines.push('unlocked')

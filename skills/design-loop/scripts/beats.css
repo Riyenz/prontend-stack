@@ -1,0 +1,102 @@
+/* The storyboard's script as a beat table, with beats.js, and the safe zones and the checks list, with
+   checks.js. They take viewer.css's and board.css's tokens, light and dark, and write no colour of
+   their own; a headline's accent words take the brief's first brand colour, set as --brand-accent,
+   for their underline only, so the words keep the text's contrast. The table scrolls inside itself
+   when the view is narrow; on a phone each shot is a card, with every target 44 px or more. */
+
+/* ---- The beat table. */
+.board-script { display: none; flex-direction: column; gap: 12px; }
+body[data-board-view="script"] .board-script { display: flex; }
+.beats-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
+.beats-title { margin: 0; font-size: 15px; font-weight: 650; }
+.beats-scroll { flex: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.beats-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
+.beats-table col[data-kind="time"] { width: 104px; }
+.beats-table col[data-kind="part"] { width: 148px; }
+.beats-table col[data-kind="picture"] { width: 132px; }
+.beats-table col[data-kind="vo"] { width: 26%; }
+.beats-table thead th { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; }
+.beats-row > td { position: relative; padding: 16px 16px 44px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.beats-shot:last-child .beats-row > td, .beats-shot:last-child .beats-notes > td { border-bottom: 0; }
+.beats-row { cursor: pointer; }
+.beats-row:hover > td, .beats-shot[aria-current="true"] .beats-row > td { background: var(--chrome-2); }
+.beats-shot[data-playing="true"] .beats-row > td:first-child { box-shadow: inset 3px 0 0 var(--selected); }
+.beats-row:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
+.beats-body { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.beats-body > * { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+.beats-time { font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.beats-part { font-size: 13.5px; font-weight: 650; }
+.beats-sub { color: var(--text-2); font-size: 12px; }
+.beats-none { color: var(--text-2); }
+.beats-kind { margin-top: 2px; white-space: normal; }
+.beats-thumb { display: block; width: auto; max-width: 100%; max-height: 132px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.beats-cell .prompt-text { padding: 0; border: 0; background: none; color: var(--text); font-size: 13.5px; line-height: 1.45; white-space: normal; }
+.beats-cell .board-fit { width: 100%; max-width: 240px; }
+.beats-said { color: var(--text-2); font-size: 12px; }
+.beats-headline { font-size: 14px; font-weight: 650; line-height: 1.35; }
+.beats-accent { text-decoration: underline; text-decoration-color: var(--brand-accent, var(--text)); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.beats-options { display: grid; gap: 2px; justify-items: start; margin-top: 4px; }
+.beats-option { min-height: 32px; padding: 4px 8px; margin-left: -8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.beats-option:hover { background: var(--chrome-3); }
+.beats-on { padding: 1px 8px; border-radius: 999px; background: var(--chrome-3); color: var(--text); font-size: 11.5px; font-weight: 650; }
+.beats-caption { font-weight: 600; }
+.beats-sound { color: var(--text); }
+/* Note sits at the foot of every cell, its target 44 px though its word is small. */
+.beats-note.text-button { position: absolute; bottom: 0; left: 8px; min-width: 44px; min-height: 44px; padding: 0 8px; }
+.beats-notes > td { padding: 0 16px 14px; border-bottom: 1px solid var(--line); }
+.beats-notes[hidden] { display: none; }
+.beats-notes .prompt-notes { max-width: 640px; }
+.beats-total { flex: none; margin: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+
+/* ---- The safe zones over the frame. */
+.safe-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.safe-zone { position: absolute; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--board-warn) 55%, transparent); background: color-mix(in srgb, var(--board-warn) 10%, transparent); pointer-events: auto; }
+.safe-zone[data-hit="true"] { background: color-mix(in srgb, var(--board-warn) 22%, transparent); border-color: var(--board-warn); }
+body[data-annotate="true"] .safe-zone { pointer-events: none; }
+.safe-label { position: absolute; top: 6px; left: 6px; max-width: calc(100% - 12px); padding: 3px 8px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); opacity: 0; transition: opacity 120ms; }
+.safe-zone[data-zone="left"] .safe-label, .safe-zone[data-zone="right"] .safe-label { top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); white-space: nowrap; max-width: none; }
+.safe-zone:hover .safe-label, .safe-zone:focus-visible .safe-label { opacity: 1; }
+.safe-zone:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
+.safe-centre { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--board-warn) 70%, transparent); }
+.safe-text { position: absolute; box-sizing: border-box; border: 2px dashed var(--board-warn); border-radius: 2px; }
+.board-safe { display: inline-flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .safe-label { transition: none; } }
+
+/* ---- The checks: a count after the step bar's sentence, and their list under the bar. */
+.step-detail:has(.step-checks:not([hidden])) .step-now { flex: 0 1 auto; }
+.step-checks.text-button { flex: none; align-self: center; min-height: 32px; margin-right: auto; padding: 0 6px; color: var(--text); font-size: 13px; font-weight: 600; }
+.step-checks[data-open="true"] { color: var(--board-warn); text-decoration-color: currentColor; }
+.step-checks[hidden] { display: none; }
+.checks-panel { position: fixed; z-index: 40; top: 108px; right: 16px; width: min(440px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
+.checks-panel[hidden] { display: none; }
+.checks-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 8px 16px; background: var(--chrome); }
+.checks-title { margin: 0; font-size: 14px; font-weight: 650; }
+.checks-title:focus { outline: none; }
+.checks-list { display: grid; gap: 2px; margin: 0; padding: 0 8px 8px; list-style: none; }
+.checks-open { display: grid; gap: 2px; width: 100%; min-height: 44px; padding: 10px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; line-height: 1.4; text-align: left; cursor: pointer; }
+.checks-open:hover { background: var(--chrome-2); }
+.checks-where { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.checks-name { font-weight: 650; }
+.checks-item[data-kept="true"] .checks-name, .checks-item[data-kept="true"] .checks-text { color: var(--text-2); }
+.checks-kept { color: var(--text-2); font-size: 12px; font-style: italic; }
+
+/* ---- On a phone: each shot a card, its picture beside its time and beat, the rest under them. */
+@media (max-width: 700px) {
+  .board-script { padding: 14px 12px 20px; }
+  .beats-scroll { overflow: visible; border: 0; background: none; }
+  .beats-table, .beats-table tbody, .beats-table tr, .beats-table td { display: block; width: auto; min-width: 0; }
+  .beats-table thead, .beats-table colgroup { display: none; }
+  .beats-shot { margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); overflow: hidden; }
+  .beats-row { display: grid !important; grid-template-columns: 96px minmax(0, 1fr); }
+  .beats-row > td { padding: 12px 12px 48px; border-bottom: 1px solid var(--line); }
+  .beats-row > td[data-kind="picture"] { grid-row: 1 / span 2; grid-column: 1; padding-right: 0; border-bottom: 0; }
+  .beats-row > td[data-kind="time"], .beats-row > td[data-kind="part"] { grid-column: 2; }
+  .beats-row > td:nth-child(n + 4) { grid-column: 1 / -1; }
+  .beats-row > td:nth-child(n + 4)::before { content: attr(data-name); display: block; margin-bottom: 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  .beats-row > td:last-child { border-bottom: 0; }
+  .beats-shot:last-child .beats-row > td { border-bottom: 1px solid var(--line); }
+  .beats-shot:last-child .beats-row > td:last-child { border-bottom: 0; }
+  .beats-note.text-button { left: 4px; font-size: 13px; }
+  .beats-option { min-height: 44px; }
+  .checks-panel { position: fixed; right: 8px; left: 8px; top: auto; bottom: 8px; width: auto; max-height: 70vh; }
+}
