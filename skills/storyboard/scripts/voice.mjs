@@ -4,7 +4,7 @@ import { join, relative } from 'node:path'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
-import { nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
+import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
 import { audioSeconds, hearTake, heardMatch, planCuts, wordsOfAtlas, wordsToCuts } from './take.mjs'
 import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
@@ -70,7 +70,7 @@ async function makeTake() {
   const number = reserveTake()
   const file = `take-${number}.mp3`
   const recordFile = join(takesDir, `take-${number}.json`)
-  const made = { file, take: number, round, variant, voice: board.voice.name, model: board.voice.model, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text) }
+  const about = { round, variant, voice: board.voice.name, model: board.voice.model, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text) }
   say('status', { text: `Reading ${lines.length} ${lines.length === 1 ? 'line' : 'lines'} in one take with ${board.voice.name}` })
   let prediction
   let heard
@@ -104,8 +104,10 @@ async function makeTake() {
     const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
     if (heard?.error) warnings.push(`No word times: ${heard.error}`)
     record = {
-      ...made,
-      estimate: round4(made.estimate + (heard?.estimate ?? 0)),
+      file,
+      take: number,
+      ...about,
+      estimate: round4(about.estimate + (heard?.estimate ?? 0)),
       ...costOf(prediction, heard),
       seconds: round3(audioSeconds(join(takesDir, file))),
       cut: plan.by,
@@ -128,9 +130,12 @@ async function makeTake() {
       rmSync(join(takesDir, file), { force: true })
       fail('Cancelled. Nothing was saved.')
     }
-    // The take that failed stays listed, with what it cost: the voice model's price once it read it.
-    const failed = { ...made, ...(prediction ? { ...costOf(prediction, heard), prediction: prediction.id } : {}), error: error.message, created: new Date().toISOString(), took: Math.round((Date.now() - started) / 100) / 10 }
-    writeFileSync(recordFile, `${JSON.stringify(failed, null, 2)}\n`)
+    // The take that failed stays listed, under its time and with no number: once the voice model read
+    // it, it cost what Atlas Cloud reported, else its estimate.
+    rmSync(recordFile, { force: true })
+    rmSync(join(takesDir, file), { force: true })
+    const spent = prediction ? { cost: costOf(prediction, heard).cost ?? round4(about.estimate + (heard?.estimate ?? 0)), prediction: prediction.id } : {}
+    keepFailure(takesDir, 'take-', '.mp3', { ...about, ...spent, took: Math.round((Date.now() - started) / 100) / 10 }, error)
     fail(error.message)
   }
   writeUse(videoDir, variant, file)

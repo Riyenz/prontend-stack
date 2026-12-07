@@ -13,9 +13,9 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 //   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut after its last word
 //   <video folder>/voice-takes/use.json              the take each board plays, by variant
 //
-// Nothing is ever overwritten: a new file takes the next n. A try that failed keeps its .json, with
-// error in plain words and no media, under the number it would have had: the studio lists it with
-// the rest, and what was spent counts it. A clip belongs to the motion prompt and
+// Nothing is ever overwritten: a new file takes the next n. A try that failed keeps a .json named by
+// its time, <prefix>failed-<time>.json, with error in plain words and no media, and takes no n: the
+// studio lists it with the rest, and what was spent counts what Atlas Cloud reported for it. A clip belongs to the motion prompt and
 // start image it was made from, and a take to the words it says: when the shot changes, its old ones
 // stay on disk and the studio marks them as made from an earlier version. voice/<shot id>-<n>.mp3,
 // a line read on its own before takes, stays on disk and counts in what was spent, but never plays:
@@ -187,12 +187,15 @@ export function spentOn(videoDir) {
   return Math.round(total * 10000) / 10000
 }
 
-// Keeps a try that failed: its .json beside where its media would be, with the error in plain words.
-// fields are what a record of the try holds before its media lands.
-export function keepFailure(dir, file, fields, error) {
+// Keeps a try that failed: <prefix>failed-<time>.json in dir, with the error in plain words. fields are
+// what a record of the try holds before its media lands; its cost is what Atlas Cloud reported, else 0,
+// as a try that failed made nothing to bill.
+export function keepFailure(dir, prefix, media, fields, error) {
   mkdirSync(dir, { recursive: true })
-  const record = { file, ...fields, error: String(error?.message ?? error), created: new Date().toISOString() }
-  writeFileSync(join(dir, file.replace(/\.\w+$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
+  const created = new Date().toISOString()
+  const name = `${prefix}failed-${created.replace(/[:.]/g, '-')}`
+  const record = { file: `${name}${media}`, cost: 0, ...fields, error: String(error?.message ?? error), created }
+  writeFileSync(join(dir, `${name}.json`), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
 }
 
 // Every try at a video's pictures, clips and voice-over, failed ones too, newest first, as the Make
@@ -206,7 +209,8 @@ export function attemptsOf(videoDir) {
     map.get(key).push(attempt)
   }
   const tries = (dir, media) => readJson(join(videoDir, dir)).filter(record => record?.file?.endsWith(media) && (record.error || existsSync(join(videoDir, dir, record.file))))
-  const number = file => Number(/(\d+)\.\w+$/.exec(file)?.[1]) || null
+  const number = file => Number(/-(\d+)\.\w+$/.exec(file)?.[1]) || null
+  const named = (record, kind) => record.error ? `Failed ${kind.toLowerCase()}` : `${kind} ${number(record.file)}`
   const base = record => ({
     model: record.name ?? record.model ?? null,
     cost: Number(record.cost ?? record.estimate) || 0,
@@ -216,13 +220,13 @@ export function attemptsOf(videoDir) {
   })
   for (const record of tries(GENERATED_DIR, '.png')) {
     const id = String(record.label ?? '').split('--')[1]
-    if (id) add(out.pictures, id, { ...base(record), kind: 'picture', name: `Picture ${number(record.file)}`, prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
+    if (id) add(out.pictures, id, { ...base(record), kind: 'picture', name: named(record, 'Picture'), prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
   }
   for (const record of tries(CLIPS_DIR, '.mp4')) {
-    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', name: `${record.pass === 'final' ? 'Final' : 'Preview'} ${number(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', name: named(record, record.pass === 'final' ? 'Final' : 'Preview'), prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
-    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: `Take ${record.take ?? number(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
+    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? number(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
   }
   for (const map of Object.values(out)) for (const list of map.values()) list.sort((a, b) => String(b.created).localeCompare(String(a.created)))
   return out

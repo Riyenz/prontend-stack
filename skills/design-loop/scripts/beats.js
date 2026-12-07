@@ -192,10 +192,14 @@ function pictureCellOf(shot) {
   const picture = element('img', 'beats-thumb');
   picture.src = shot.thumb;
   picture.alt = 'Shot ' + shot.n + '\'s frame';
-  if (!shot.plain || BOARD.stage === 'concepts') return [picture];
-  const camera = element('span', 'beats-sub', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera'));
-  if (shot.plain.film) camera.title = shot.plain.film;
-  return [picture, camera];
+  const parts = [picture];
+  if (shot.plain && BOARD.stage !== 'concepts') {
+    const camera = element('span', 'beats-sub', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera'));
+    if (shot.plain.film) camera.title = shot.plain.film;
+    parts.push(camera);
+  }
+  if (shot.realUI) parts.push(element('span', 'board-chip beats-kind', 'Real app screen'));
+  return parts;
 }
 
 // The narrator's line, to select and quote; how it fits the shot; and how the voice says it, where

@@ -78,7 +78,9 @@ function tryRow(attempt) {
     pill.dataset.tone = 'error';
     top.append(pill);
   }
-  const facts = [attempt.model, attempt.seconds ? boardSeconds(attempt.seconds) + ' long' : null, attempt.took ? 'took ' + boardSeconds(attempt.took) : null, (attempt.reported ? '' : 'about ') + money(attempt.cost), whenWords(attempt.created)].filter(Boolean);
+  // A try that failed before it made anything costs nothing, and shows no price.
+  const price = attempt.error && !attempt.cost ? null : (attempt.reported ? '' : 'about ') + money(attempt.cost);
+  const facts = [attempt.model, attempt.seconds ? boardSeconds(attempt.seconds) + ' long' : null, attempt.took ? 'took ' + boardSeconds(attempt.took) : null, price, whenWords(attempt.created)].filter(Boolean);
   item.append(top, element('p', 'takes-facts', facts.join(' · ')));
   if (attempt.error) item.append(element('p', 'takes-error', attempt.error));
   else if (attempt.kind === 'picture') {

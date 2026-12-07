@@ -119,19 +119,21 @@ async function cleanPng(browser, svg, size) {
   return readFileSync(pngFile)
 }
 
-// One image, kept with its .json; one that fails keeps its .json alone, with the error and its price,
-// so the studio lists it and counts it in what was spent.
+// One image, kept with its .json. One that fails keeps a .json alone, <prefix>failed-<time>.json, with
+// the error, so the storyboard's studio lists it; it takes no number, and costs nothing, as it made
+// nothing to bill.
 async function generateOne(body, number) {
   try {
     return await drawOne(body, number)
   }
   catch (error) {
-    const file = `${resultPrefix(round, label)}${number}.png`
-    const dir = join(imageDir, GENERATED_DIR)
-    if (!cancel.signal.aborted && !existsSync(join(dir, file))) {
+    if (!cancel.signal.aborted) {
+      const dir = join(imageDir, GENERATED_DIR)
+      const created = new Date().toISOString()
+      const name = `${resultPrefix(round, label)}failed-${created.replace(/[:.]/g, '-')}-${number}`
       mkdirSync(dir, { recursive: true })
-      const failed = { file, round, label, model: model.id, name: model.name, prompt, size, estimate: estimatePrice(model, size, prompt), error: String(error?.message ?? error), created: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 }
-      writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(failed, null, 2)}\n`, { flag: 'wx' })
+      const failed = { file: `${name}.png`, round, label, model: model.id, name: model.name, prompt, size, estimate: estimatePrice(model, size, prompt), cost: 0, error: String(error?.message ?? error), created, seconds: Math.round((Date.now() - started) / 100) / 10 }
+      writeFileSync(join(dir, `${name}.json`), `${JSON.stringify(failed, null, 2)}\n`, { flag: 'wx' })
     }
     throw error
   }

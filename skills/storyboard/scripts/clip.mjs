@@ -98,7 +98,7 @@ try {
 catch (error) {
   // A clip the model was asked for and that failed stays listed in the studio, with its price.
   if (asked && !cancel.signal.aborted && !record) {
-    keepFailure(dir, `${shot.id}-${pass}-${nextNumber(dir, `${shot.id}-${pass}-`)}.mp4`, { shot: shot.id, label, round, pass, model: model.id, name: model.name, prompt: shot.prompts.motion, seconds, start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) }, estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000, took: Math.round((Date.now() - started) / 100) / 10 }, error)
+    keepFailure(dir, `${shot.id}-${pass}-`, '.mp4', { shot: shot.id, label, round, pass, model: model.id, name: model.name, prompt: shot.prompts.motion, seconds, start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) }, estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000, took: Math.round((Date.now() - started) / 100) / 10 }, error)
   }
   fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error?.message || error)
 }

@@ -10,8 +10,8 @@ body[data-board-view="script"] .board-script { display: flex; }
 .beats-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
 .beats-title { margin: 0; font-size: 15px; font-weight: 650; }
 .beats-scroll { flex: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
-.beats-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
-.beats-table col[data-kind="time"] { width: 104px; }
+.beats-table { width: 100%; min-width: 1000px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
+.beats-table col[data-kind="time"] { width: 140px; }
 .beats-table col[data-kind="part"] { width: 148px; }
 .beats-table col[data-kind="picture"] { width: 132px; }
 .beats-table col[data-kind="vo"] { width: 26%; }
