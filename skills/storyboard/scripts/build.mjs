@@ -38,7 +38,10 @@ export async function buildRound(roundDir, { browser } = {}) {
   // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model.
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
-  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board, modules })
+  // The round's step: the ideas, the script, the frames, or with every shot approved and locked, Make.
+  const locked = Object.values(result.board.shots).every(shot => shot.approved)
+  const step = result.board.stage === 'board' ? (locked ? 'make' : 'frames') : result.board.stage
+  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
 }
 

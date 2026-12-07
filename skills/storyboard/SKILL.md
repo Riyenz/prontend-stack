@@ -19,7 +19,8 @@ supers, in time. The shot panel has two tabs. Story says the shot in plain words
 the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
 closer », the film terms small under them), what the narrator says and whether it fits, the text on
 screen, the sound and what comes next. Make has the three steps that make it, each with its state
-and price: 1 Voice, 2 Picture (the start frame), 3 Moving clip. Approve sits under both. The
+and price: 1 Voice, 2 Picture (the start frame), 3 Moving clip. In a board round Approve this shot
+sits under both. The
 Picture step shows only what it has: a picture an earlier round made is shown marked « Made in
 Round 3 » while the sketch is the same, and « Made from the old sketch » with « Make a new one » once
 the sketch is redrawn; with none it says « Not made yet ». The script view is a row a shot: the shot
@@ -28,25 +29,29 @@ action, the text on screen and the real app screen) and what you hear (the narra
 whether it fits, and the sound); a row click picks the shot, and while the board plays the row on
 screen is marked. The studio uses plain words for people who do not work in video; script.md,
 verify and this skill keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
-or on a moment of the video (key N). On the concepts page each concept's tab has a Pick check at
-its right end, and the shot panel a Pick button; key K picks the concept on screen. A line at the
-top of the left panel, or under the top bar on a phone, names the step and what to do next, such
-as « Step 2 of 4 · Script — read it, add notes, or approve it to get the frames. » The step's
-main action sits at the foot of the shot panel and as the third button of the phone's bar: Pick on
-the concepts, Approve script in a script round, Approve shot in a board round, and Final once
-every shot is approved. The user keeps one tab open for the whole loop: it moves to each new round
-by itself.
+or on a moment of the video (key N).
+
+A step bar under the top bar shows where the video is: « ✓ Idea — ✓ Script — ● Frames — ○ Make —
+○ Export », one sentence of what to do now, and at its right end the step's one primary, the only
+filled red button (key F): Use idea A on the concepts, Approve script in a script round, Approve
+frames in a board round, and Export in the Make step. Each opens a short confirm, then sends its
+line with any new notes. Send notes, in the Notes section, sends notes alone for another round of
+the same step, and shows only while there are new ones. A done step links to its newest round. On
+a phone the bar folds to « Step 3 of 5 · Frames », which opens it, and the primary is the last
+button of the bar at the foot. The user keeps one tab open for the whole loop: it moves to each
+new round by itself.
 
 ```
 1 Understand → brief.md
-→ 2 Concepts (three ways in, a card per beat) → user picks
-→ 3 Script round: the A/V script, timed, no frames → feedback
-→ 4 Board rounds: a frame and prompts per shot → feedback, approve shots … → user says "final"
-→ 5 Final: start frames + shots.md + script.md → hand on, or make the clips
+→ 2 Concepts, the Idea step: three ways in, a card per beat → Use idea
+→ 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
+→ 4 Board rounds, the Frames step: a frame and prompts per shot → notes … → Approve frames
+→ Make: every shot locked; voice, picture and clip per shot, in the studio → Export
+→ 5 Final, the Export step: start frames + shots.md + script.md
 ```
 
-The user decides at 4 points: the concept, the script, the feedback on each round, and "final".
-Do not start the next stage before that decision.
+The user decides at 4 points: the concept, the script, the frames and the export. Notes in
+between make another round of the same step. Do not start the next step before that decision.
 
 ## Files
 
@@ -130,7 +135,7 @@ redrawn by a model.
 Three concepts in `concepts/`, each a board with 4 to 6 shots of `id`, `beat`, `duration` and a
 one-line `action`, and nothing else: three ways into the same message, such as the problem, the
 outcome and a straight tour. The studio shows each as cards on a timeline. The user picks one, in
-chat or from the studio as a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Next: build
+chat or with Use idea in the studio, which sends a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Next: build
 round-1 as the A/V script of the picked concept` ([The pick](../design-loop/SKILL.md#the-pick)). Act
 on it without asking again. A note on another concept, such as « take the hook from A », means mix
 them: write the script from the picked concept and take that part from the other.
@@ -143,8 +148,8 @@ it as the A/V script and plays it as cards. Here the timing is settled: verify s
 long the VO takes to say at 2.5 words a second and how far it runs past the shot. Cut words or
 lengthen the shot; never ask the voice to read faster.
 
-The user approves the script in the studio with Approve script (key A). Send then carries the
-approval as a line after the `Round:` line, like a pick, with any notes, then the next step:
+The user approves the script in the studio with Approve script (key F). It sends the approval as
+a line after the `Round:` line, like a pick, with any new notes, then the next step:
 
 ```
 Round: round-2 (.storyboard/branches/round-2.html)
@@ -206,11 +211,26 @@ Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#s
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
 round, add a line to `brief.md` that says what it changed.
 
-**Approve and lock.** Approve shot (key A) sends a note that asks for the shot to be locked as it
-is. Apply it by adding `"approved": true` to the shot and copying it, frame and all, to every
-later round unchanged. verify fails a round where an approved shot differs from the round before
-in any field or in its frame, and names what changed. To change a locked shot, the user asks to
-unlock it; take `approved` out first.
+**Approve and lock.** Approve this shot (key A) locks one shot while the user changes the others:
+it sends a note that asks for the shot to be locked as it is. Apply it by adding `"approved": true`
+to the shot and copying it, frame and all, to every later round unchanged. verify fails a round
+where an approved shot differs from the round before in any field or in its frame, and names what
+changed. To change a locked shot, the user asks to unlock it; take `approved` out first.
+
+**Approve frames.** Approve frames (key F) approves every shot at once and moves the video to Make:
+
+```
+Round: round-4 (.storyboard/branches/round-4.html)
+Approve frames: round-4 (A Rounds)
+
+Next: build round-5 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/branches, copy round-4/ to round-5/, set "approved": true on every shot, log the approval in brief.md, then build and check round-5.
+```
+
+Act on it without asking again. The lock check compares a round with the one before, so the
+approval needs a new round: copy it, set `approved` on every shot, and build. A round with every
+shot approved is the Make step. With notes, the Next line asks for two rounds: the first applies
+the notes, the second copies it and locks every shot. Log the approval in `changes.json` as
+`"pin": "pick"`.
 
 **What changed.** verify compares each frame with the round before and stores the changed areas,
 and every shot lists what changed since then, field by field. The studio shows them under
@@ -259,7 +279,9 @@ each model reads its prompt.
 
 ## Clips and VO
 
-These cost money. Run them only when the user presses the button or asks.
+These cost money. Run them only when the user presses the button or asks. They work in any board
+round; in the Make step the shot panel opens on its Make tab, and the step bar counts the shots
+with a clip and says what is left and about what it costs.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
 frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
@@ -308,7 +330,8 @@ sends nothing: pass that on.
 
 ## 5. Final
 
-On "final", or Final (key F) in the studio:
+On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
+the variant. A shot with no clip yet exports with its start frame and prompts:
 
 ```bash
 node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]

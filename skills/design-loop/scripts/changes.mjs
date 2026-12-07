@@ -40,15 +40,15 @@ const text = value => typeof value === 'string' ? value.trim() : ''
 const isBox = box => box && ['x', 'y', 'w', 'h'].every(side => Number.isFinite(box[side]))
 
 // The studio numbers pins from 1, so 0 is no pin: an agent writes it for a line of the message that
-// has none, the Pick line, or the Approve script line that takes its place in a script round, or else
-// the general note.
+// has none, the Pick line, or the Approve script or Approve frames line that takes its place in a
+// storyboard, or else the general note.
 const NAMED_PINS = ['pick', 'general', 'go back']
 function pinOf(entry, say) {
   const pin = entry?.pin
   if ((Number.isInteger(pin) && pin > 0) || NAMED_PINS.includes(pin)) return pin
   if (!Number.isInteger(pin)) return null
-  const named = /^(pick|approve script):/i.test(text(entry?.note)) ? 'pick' : 'general'
-  say(`pin is ${JSON.stringify(pin)}, read as "${named}"; pins start at 1. Write "pick" for the pick or the script's approval, "general" for the general note, or null for a note from chat`)
+  const named = /^(pick|approve script|approve frames):/i.test(text(entry?.note)) ? 'pick' : 'general'
+  say(`pin is ${JSON.stringify(pin)}, read as "${named}"; pins start at 1. Write "pick" for the pick or an approval of the script or the frames, "general" for the general note, or null for a note from chat`)
   return named
 }
 

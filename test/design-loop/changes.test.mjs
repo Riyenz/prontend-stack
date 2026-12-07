@@ -274,7 +274,7 @@ writeFileSync(join(hero, 'round-2/changes.json'), JSON.stringify({ round: 'round
   { pin: 'go back', note: 'Build from round 1', status: 'applied', change: 'Round 2 is built from round 1' },
 ] }))
 const heroBuilt = run('blockout/scripts/round.mjs', '.blockout/hero/round-2')
-assert.match(heroBuilt, /changes\.json: note 3: pin is 0, read as "pick"; pins start at 1\. Write "pick" for the pick or the script's approval, "general" for the general note, or null for a note from chat/)
+assert.match(heroBuilt, /changes\.json: note 3: pin is 0, read as "pick"; pins start at 1\. Write "pick" for the pick or an approval of the script or the frames, "general" for the general note, or null for a note from chat/)
 assert.match(heroBuilt, /changes\.json: note 4: pin is 0, read as "general"/)
 const heroOut = run('blockout/scripts/verify.mjs', '.blockout/hero/round-2')
 assert.match(heroOut, /^changes since round-1: A-hero--9x16 \(2 areas\), A-hero \(size\)$/m)

@@ -173,7 +173,7 @@ function toggleApprove(label) {
   }
   if (approval) return;
   addShotNote(label, { approve: true, text: 'Approve this shot: set "approved": true and copy it unchanged into every later round.' });
-  showToast('Shot ' + shot.n + ' approved. Send to agent to lock it.');
+  showToast('Shot ' + shot.n + ' approved. Send notes to lock it.');
 }
 
 // A model pick is a note too: the agent writes it into the board, which keeps the prompts and the
@@ -248,6 +248,8 @@ const pictureParts = {
 let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
 catch {}
+// The Make step is the voice, picture and clip of each shot: its panel opens on the Make tab.
+if (['make', 'sent'].includes(roundState())) boardTab = 'make';
 // The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
 let shownPane = '';
 const openParts = new Set();
@@ -287,7 +289,7 @@ document.querySelector('.screens-control .section-title').firstChild.textContent
 variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 'Board');
 
 const helpList = help.querySelector('dl');
-const approveHelp = { script: 'Approve script: the next round draws a frame and prompts for every shot. Press again to take it back', board: 'Approve the shot on screen, which locks it in the next rounds' }[BOARD.stage];
+const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
 for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or script view'], ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment'], [['M'], 'Copy how it moves, the prompt for the video model']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
@@ -389,27 +391,13 @@ function renderTabs(shot) {
   }
 }
 
-// The foot of the shot panel holds the round's main action: in concepts the studio's pick, as the Pick
-// check on the concept's tab and key K; in a script round the script's approval, key A; in a board
-// round the shot's approval, or Unlock on a locked shot.
+// The foot of the shot panel, in a board round: Approve this shot, which locks one shot while the
+// others change, or Unlock on a locked shot. The step bar's primary approves every shot at once.
 function renderFoot(shot) {
   shotFoot.replaceChildren();
-  shotFoot.hidden = !shot;
-  if (!shot) return;
-  if (BOARD.stage === 'board') {
-    shotFoot.append(approveButton(shot), element('p', 'board-foot-note', shot.approved ? 'Approved and locked: the next round keeps it exactly as it is.' : 'Approved shots stay exactly as they are in the next round.'));
-    return;
-  }
-  const action = mainAction();
-  if (!action) return;
-  const button = element('button', 'tool board-approve');
-  button.type = 'button';
-  button.id = 'board-approve';
-  button.setAttribute('aria-pressed', String(action.pressed));
-  button.title = action.title;
-  button.append(element('span', 'board-check', '✓'), element('span', 'label', action.text), element('kbd', '', action.key));
-  button.addEventListener('click', action.run);
-  shotFoot.append(button, element('p', 'board-foot-note', BOARD.stage === 'concepts' ? 'The next round writes the script from the concept you pick.' : 'The next round draws a frame and prompts for every shot of the script you approve.'));
+  shotFoot.hidden = !shot || BOARD.stage !== 'board';
+  if (shotFoot.hidden) return;
+  shotFoot.append(approveButton(shot), element('p', 'board-foot-note', shot.approved ? 'Approved and locked: the next round keeps it exactly as it is.' : 'Locks this shot while you change the others.'));
 }
 
 // What Approve says and does for a shot of a board round: { label, text, title, pressed, disabled },
@@ -852,6 +840,30 @@ function clipList(shot) {
   return list;
 }
 
+// The Make step's sentence: how many shots have a clip, then what is left to make, with the final
+// clip's price, and what it costs.
+function makeSentence() {
+  const shots = currentBoard().labels.map(function shotOf(label) { return BOARD.shots[label]; });
+  const left = shots.filter(function hasNoClip(shot) { return !clipToPlay(shot); });
+  const head = (shots.length - left.length) + ' of ' + shots.length + ' shots have a clip.';
+  const pictures = left.filter(function needsPicture(shot) { return !pictureStep(shot).done; });
+  const voices = shots.filter(function needsVoice(shot) { return voiceStep(shot).needed && !voiceStep(shot).done; });
+  if (!left.length && !voices.length) return head + ' Export when you are ready.';
+  const model = GENERATED ? modelChoice(pickedModel) : null;
+  const cost = left.reduce(function clipCost(total, shot) { return total + clipRate(passModel(shot, 'final'), shot) * shot.clipSeconds.final; }, 0)
+    + pictures.reduce(function pictureCost(total, shot) { return total + (model?.prices[shot.label] ?? 0); }, 0)
+    + voiceCost(voices);
+  const parts = [[pictures.length, 'picture'], [left.length, 'clip'], [voices.length, 'voice line']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); });
+  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(cost) + '. Then export.';
+}
+
+// What the export confirm adds about shots with no clip yet, or nothing when each has one.
+function exportGaps() {
+  const missing = currentBoard().labels.filter(function hasNoClip(label) { return !clipToPlay(BOARD.shots[label]); }).length;
+  if (!missing) return '';
+  return ' ' + (missing === 1 ? '1 shot has no clip yet: it exports with its start frame and prompts.' : missing + ' shots have no clip yet: they export with their start frame and prompts.');
+}
+
 function voiceCost(shots) {
   return shots.reduce(function sum(total, shot) { return total + (BOARD.voice.lead + shot.spoken.length) / 1000 * BOARD.voice.pricePerThousand; }, 0);
 }
@@ -985,9 +997,6 @@ function renderTimeline() {
     extras.append(runtime);
   }
   if (BOARD.stage !== 'concepts') {
-    // Shots are approved one by one once they have frames; a script is approved whole.
-    const approved = board.labels.filter(function isApproved(label) { return BOARD.shots[label].approved; }).length;
-    if (BOARD.stage === 'board') extras.append(element('span', 'board-pill' + (approved === board.labels.length ? ' ok' : ''), approved + ' of ' + board.labels.length + ' approved'));
     const over = board.labels.filter(function isOver(label) { return BOARD.shots[label].over > 0; }).length;
     if (over) extras.append(element('span', 'board-pill warn', over + (over === 1 ? ' narrator line runs over' : ' narrator lines run over')));
   }
@@ -1600,6 +1609,7 @@ function renderMarks() {
 }
 
 function renderBoard() {
+  renderStep();
   renderInspector();
   renderTimeline();
   renderMarks();
@@ -1621,7 +1631,6 @@ function boardKey(event) {
   if (key === ' ') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'board' ? 'script' : 'board'); return true; }
   if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'board') { toggleApprove(currentLabel()); return true; }
-  if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'script') return pickVariant(currentGroup);
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
   // E picks the picture model, which sits in the Make tab under the Picture step's fold.
   if (key.toLowerCase() === 'e' && !event.shiftKey && GENERATED && BOARD.stage === 'board') {

@@ -136,40 +136,31 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .ratio-custom input:focus { outline: none; border-color: var(--accent); }
 .ratio-custom .button { height: 28px; padding: 0 10px; }
 
-/* Tools and the main action. */
-.tool, .send, .final, .icon-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); white-space: nowrap; cursor: pointer; }
+/* Tools, and Send notes. */
+.tool, .send, .icon-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); white-space: nowrap; cursor: pointer; }
 .tool:hover, .icon-button:hover { background: var(--chrome-3); }
 .tool[aria-pressed="true"] { border-color: var(--accent); background: var(--chrome-3); }
 .tool[aria-pressed="true"] .icon { color: var(--accent-text); }
 .zoom { min-width: 54px; justify-content: center; font-variant-numeric: tabular-nums; }
-.send { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.send:hover { background: var(--accent-hover); }
-.send kbd { border-color: color-mix(in srgb, var(--on-accent) 40%, transparent); background: color-mix(in srgb, var(--shadow) 12%, transparent); color: var(--on-accent); font-family: var(--font); }
-.count { min-width: 18px; padding: 2px 6px; border-radius: 9px; background: var(--on-accent); color: var(--accent); font-size: 11px; font-weight: 700; text-align: center; }
+/* Send notes, at the foot of Notes once there is something new to send: outlined, as it asks for
+   another round of the same step. The step's primary is the one filled button. */
+.send-area { display: flex; flex-direction: column; gap: 8px; }
+.send { justify-content: center; width: 100%; height: 36px; border-color: var(--text-3); background: transparent; font-weight: 600; }
+.send:hover { background: var(--chrome-2); }
+.send[hidden] { display: none; }
+.send kbd { margin-left: 2px; }
+.count { min-width: 18px; padding: 2px 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; text-align: center; }
 .count:empty { display: none; }
-/* Final, Send and the line under them stay pinned at the foot of the review panel. */
-.send-panel { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 16px 20px 20px; border-top: 1px solid var(--line); background: var(--chrome); }
-.send-panel .send { justify-content: center; width: 100%; height: 36px; }
-/* Final sits above Send, outlined, so Send stays the main action. */
-.final { justify-content: center; width: 100%; height: 36px; border-color: var(--text-3); background: transparent; font-weight: 600; }
-.final:hover { background: var(--chrome-2); }
-.final[data-sent="true"] { border-color: var(--line); color: var(--text-2); }
-.final .label { min-width: 0; }
-/* The round's main action above Send, a pick in a UI or blockout round: outlined like Final, its check
-   filled with the accent once picked. */
-.main-action[hidden] { display: none; }
-.main-action kbd { margin-left: 2px; }
-.main-action[aria-pressed="true"] { border-color: var(--accent); }
-.main-action[aria-pressed="true"] .pick-disc { fill: var(--accent); stroke: var(--accent); }
-.main-action[aria-pressed="true"] .pick-tick { stroke: var(--on-accent); }
 .annotate { justify-content: flex-start; width: 100%; height: 36px; }
 .annotate kbd { margin-left: auto; }
-/* The pick, between Final and Send, as quiet as the line under Send, with a Clear link. */
+/* The pick to carry forward, above Send, as quiet as the line under Send, with a Clear link. */
 .pick-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
-.pick-line[hidden] { display: none; }
+.pick-line[hidden], .pick-line[data-picked="false"], .pick-line[data-picked="true"] #pick-this, .pick-line[data-picked="false"] #pick-clear { display: none; }
 .pick-line .text-button { align-self: center; padding: 0; }
 .send-status { margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .icon-button { justify-content: center; width: 32px; padding: 0; font-weight: 700; }
+/* K picks only where the Pick check shows, in a round with variants to pick between. */
+body:not([data-pickable="true"]) .pick-key { display: none; }
 /* Light or dark studio: the icon shows the mode a press gives, a moon in light and a sun in dark. */
 :root[data-theme="dark"] .theme-moon, :root:not([data-theme="dark"]) .theme-sun { display: none; }
 
@@ -180,6 +171,36 @@ body:not([data-rounds="true"]) .round-keys { display: none; }
 }
 @media (max-width: 1080px) {
   .topbar-center .label { display: none; }
+}
+
+/* The step bar under the top bar: the steps, the one done ones a link to their latest page; what to do
+   now, in one sentence; and the step's primary at the right end, the one filled red button of the page,
+   quiet once it went. */
+.step-strip { position: relative; z-index: 6; display: flex; flex: none; align-items: center; gap: 20px; min-height: 48px; padding: 6px 12px 6px 14px; border-bottom: 1px solid var(--line); background: var(--chrome); }
+.step-detail { display: flex; flex: 1; align-items: center; gap: 20px; min-width: 0; }
+.stepper { display: flex; flex: none; align-items: center; margin: 0; padding: 0; list-style: none; }
+.stepper li { display: flex; align-items: center; }
+.stepper li + li::before { content: ''; flex: none; width: 16px; height: 1px; margin: 0 4px; background: var(--line); }
+.stepper-step { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); font: inherit; font-size: 12px; white-space: nowrap; }
+button.stepper-step { cursor: pointer; }
+button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
+.stepper-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; }
+.stepper-mark .icon { width: 12px; height: 12px; stroke-width: 2; }
+.stepper li[data-state="done"] .stepper-step { color: var(--text-2); }
+.stepper li[aria-current] .stepper-step { color: var(--text); font-weight: 700; }
+.stepper li[data-state="current"] .stepper-mark { background: currentColor; box-shadow: inset 0 0 0 3px var(--chrome); }
+.step-now { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.step-primary { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.step-primary:hover { background: var(--accent-hover); }
+.step-primary[hidden] { display: none; }
+.step-primary kbd { border-color: color-mix(in srgb, var(--on-accent) 40%, transparent); background: color-mix(in srgb, var(--shadow) 12%, transparent); color: var(--on-accent); font-family: var(--font); }
+.step-primary .sent-icon, .bar-primary .sent-icon { display: none; }
+.step-primary[data-sent="true"] { border-color: var(--line); background: transparent; color: var(--text-2); cursor: default; }
+.step-primary[data-sent="true"] .sent-icon, .bar-primary[data-sent="true"] .sent-icon { display: block; }
+.step-primary[data-sent="true"] .next-icon, .step-primary[data-sent="true"] kbd, .bar-primary[data-sent="true"] .next-icon { display: none; }
+/* A narrower window keeps the current step's name and drops the others' and the key. */
+@media (min-width: 701px) and (max-width: 1080px) {
+  .stepper li:not([aria-current]) .label, .step-primary kbd { display: none; }
 }
 
 /* Shown on an older round: going back starts the next round from it. */
@@ -194,10 +215,6 @@ body:not([data-rounds="true"]) .round-keys { display: none; }
 .panel { display: flex; flex: none; flex-direction: column; min-height: 0; background: var(--chrome); }
 .panel[hidden] { display: none; }
 .review-panel { width: 296px; border-right: 1px solid var(--line); }
-/* The step line at the top of the review panel: the step the round is at and what to do next, quiet,
-   in the text colour once the main action is done. */
-.step-line { flex: none; margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: 12px; line-height: 1.45; }
-.step-line[data-done="true"] { color: var(--text); }
 .panel-scroll { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
 .panel-section { display: flex; flex: none; flex-direction: column; gap: 12px; min-width: 0; padding: 20px; border-bottom: 1px solid var(--line); }
 .panel-section:last-child { border-bottom: 0; }
@@ -569,7 +586,9 @@ body[data-result="shown"] #change-boxes { display: none; }
 .dialog dt { display: flex; gap: 4px; }
 .dialog dd { margin: 0; color: var(--text-2); line-height: 1.35; }
 /* Final's confirm panel: what will happen, the screens or sizes that go, and the notes with them. */
-.final-dialog h2 { margin-bottom: 14px; line-height: 1.35; }
+.final-dialog h2 { margin-bottom: 8px; line-height: 1.35; }
+.final-dialog .final-next { margin-bottom: 14px; color: var(--text); }
+.final-list-title[hidden], .final-screens[hidden] { display: none; }
 .final-list-title { margin: 0 0 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
 .final-screens { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; margin: 0 0 14px; padding: 0; overflow-y: auto; list-style: none; }
 .final-screens li { padding: 7px 10px; border-radius: 6px; background: var(--chrome-2); font-variant-numeric: tabular-nums; }

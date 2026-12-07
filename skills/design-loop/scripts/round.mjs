@@ -78,7 +78,8 @@ if (leftovers.length) {
 }
 
 const folder = relative(repoDir, designDir).split(sep).join('/')
-const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, repo: repoDir, round, folder, screen })
+// A round with one variant left is at Final, which the studio sees from the variants the lab sends.
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, repo: repoDir, round, folder, screen, step: round === 'concepts' ? 'concepts' : 'rounds' })
 
 const megabytes = (bytes / 1024 / 1024).toFixed(2)
 const images = inlinedAssets.length ? `, ${inlinedAssets.length} files inlined` : ''
