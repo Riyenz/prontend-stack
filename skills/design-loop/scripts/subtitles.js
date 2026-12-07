@@ -69,7 +69,6 @@ const SUBTITLE_STATES = {
   shown: 'With the voice, a phrase at a time',
   off: 'Off on this shot',
   card: 'None: the card says it',
-  headline: 'None: the headline says the line',
   unheard: 'Once the voice-over is made',
 };
 

@@ -16,7 +16,7 @@ import { builtCompositions, compositionOf, motionFolders, onSketch, renderCompos
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.mjs'
 import { plainShot } from './plain.mjs'
-import { cardsOf, handCutWords, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
+import { cardsOf, handCutWords, linePhrases, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
 import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_MUSIC_MODEL, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
@@ -304,9 +304,14 @@ export async function analyseRound(roundDir, browser) {
         : `cost: no model makes a preview of ${ids.join(', ')} for less than the final, so ${ids.length === 1 ? 'it has' : 'they have'} none: make the final  (${board.variant})`)
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    // Whether each shot shows subtitles; the logo beat and the end card say their words themselves.
+    // Whether each shot shows subtitles; the logo beat and the end card say their words themselves. And
+    // its line in phrases, as the subtitles split it, for the words under the voice track.
     const cards = cardsOf(timed)
-    for (const shot of timed) shotsOut[`${board.variant}--${shot.id}`].subtitleState = subtitleState(shotsOut[`${board.variant}--${shot.id}`], { card: cards.has(shot) })
+    for (const shot of timed) {
+      const shown = shotsOut[`${board.variant}--${shot.id}`]
+      shown.subtitleState = subtitleState(shown, { card: cards.has(shot) })
+      shown.phrases = linePhrases(shown).map(words => ({ text: words.map(word => word.text).join(' '), start: words[0].start, end: words[words.length - 1].end }))
+    }
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
     // The subtitle track, in the shape export burns in: { on, chunks }.
     const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total })

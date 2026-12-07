@@ -318,7 +318,8 @@ goes to that shot, 44 px targets and no sideways scroll; the ruler's labels that
 `play.test.mjs`, which can also run on its own, with fixture pictures and clips, so it spends
 nothing: a Make-step board of a shot with pictures only, one with a preview, one with a final and one
 with nothing, which opens on Result and plays the picture with its camera move, the preview, the final
-and the sketch, each told by its colour on screen and named on the slate; the picked picture in place
+and the sketch, each told by its colour on screen, the slate over the frame saying only the shot and
+the time; the picked picture in place
 of the newest; on Blockout every sketch; the timeline's cards as they play; and the switch never
 turning through the board, at 1440 x 900 and 390 x 844, light and dark. Last `make.test.mjs`, which
 can also run on its own: the Make tab against the mock with `inbox.mjs`, each step's states (Not
@@ -350,8 +351,9 @@ with a generic 5-shot ad reel: the script as a beat table, its columns, a row op
 a cell and the headline's other options in the message, Say as in the voice text only, and the voice
 off until the script is approved; the cards on a phone; each check catching its case, their count in
 the step bar and their list; the brand colours in a picture as they look, in Lab, a charcoal or black
-never a near-black teal; the safe zones over a 9:16 frame and a 4:5 one; the words under the voice
-track and Fit shots to the voice; every take kept, failed ones too, with what each cost; both themes.
+never a near-black teal; the safe zones over a 9:16 frame and a 4:5 one; the phrases under the voice
+track, as blocks that never overlap, cut short with an ellipsis and whole on hover or focus, at 1440,
+1024 and 390 px; Fit shots to the voice; every take kept, failed ones too, with what each cost; both themes.
 Then `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
 graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
 filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
@@ -388,8 +390,8 @@ also run on its own, with the Leafy reel and no Subtitles line, so they are on: 
 most from word times, broken at pauses; each word moved onto the film's timeline by its shot's cut,
 and never two phrases at once; the words as written, punctuation kept, not as Say as has the voice
 say them; a take cut by hand, its words heard once from the whole take; none on the logo beat, the
-end card, a shot whose headline says its line, or a shot turned off; the check for subtitles on a
-caption; the word being said marked within a frame of the voice; the Subtitles switch; the phrase
+end card or a shot turned off, and on under a headline that says the same words; the check for
+subtitles on a caption, and for a headline that says the whole line; the word being said marked within a frame of the voice; the Subtitles switch; the phrase
 at the playhead's time when paused, scrubbed, stepped to another shot or just opened, with the camera
 move's chip out of the picture; the super in the same frame-space layer, fitted to its box, paused as
 playing, the same at a 1440 px window and a phone as in a 1080 x 1920 render; their look and place

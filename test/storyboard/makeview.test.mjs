@@ -413,7 +413,7 @@ assert.deepEqual(await page.locator('.board-clip-button').evaluateAll(buttons =>
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--hook'].in + 0.5; renderTimeline() })
 await page.click('#board-play')
 await page.waitForFunction(() => playing?.label === 'A-tour--hook')
-assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · .* · CLIP · .* · MADE FROM AN EARLIER PICTURE$/)
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d(\.\d)?$/, 'the slate says the shot and the time; the card and the panel say the picture is earlier')
 assert.ok(await page.locator('.board-clip').evaluate(video => /hook-final-1\.mp4/.test(video.getAttribute('src'))), 'the old clip plays')
 await page.click('#board-play')
 if (shotsDir) {

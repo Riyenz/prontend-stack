@@ -1,8 +1,9 @@
 // What the animatic plays, with fixture pictures and clips, so nothing is spent: a Make-step board
 // whose shot 1 has two pictures and no clip, shot 2 a picture and a preview, shot 3 a final and shot
 // 4 nothing. It opens on Result, and on Result shot 1 plays its chosen picture with the camera move
-// over it, shot 2 its preview, shot 3 its final and shot 4 its sketch, each named on the slate; on
-// Blockout every shot plays its sketch; Play never turns the switch; the strip shows each shot as it
+// over it, shot 2 its preview, shot 3 its final and shot 4 its sketch; the slate, over the frame,
+// says only the shot and the time; paused on a picture, the picture shows only what the film shows,
+// the camera move's arrows over the sketch alone; on Blockout every shot plays its sketch; Play never turns the switch; the strip shows each shot as it
 // plays; at 1440 x 900 and 390 x 844, light and dark. Each layer is checked by its colour on screen.
 // Run: node test/storyboard/play.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -135,10 +136,10 @@ async function playShotMiddle(page, shot, phone) {
 }
 
 const ON_RESULT = [
-  [hook, /^Shot 1 · 0:0[12](\.\d)? · PICTURE · GPT Image 2$/, 'newest', 'picture'],
-  [tapIn, /^Shot 2 · 0:0[45](\.\d)? · PREVIEW · Kling 3\.0$/, 'preview', 'clips/tap-in-draft-1.mp4'],
-  [live, /^Shot 3 · 0:0[89](\.\d)? · CLIP · Seedance 2\.0$/, 'final', 'clips/live-final-1.mp4'],
-  [end, /^Shot 4 · 0:1[01](\.\d)? · SKETCH$/, null, null],
+  [hook, /^Shot 1 · 0:0[12](\.\d)?$/, 'newest', 'picture'],
+  [tapIn, /^Shot 2 · 0:0[45](\.\d)?$/, 'preview', 'clips/tap-in-draft-1.mp4'],
+  [live, /^Shot 3 · 0:0[89](\.\d)?$/, 'final', 'clips/live-final-1.mp4'],
+  [end, /^Shot 4 · 0:1[01](\.\d)?$/, null, null],
 ]
 
 for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
@@ -196,15 +197,25 @@ for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     assert.equal(await thumb(hook).getAttribute('src'), older, `${where}: the strip shows the picked picture`)
     const picked = await playShotMiddle(page, hook, phone)
     assert.deepEqual([picked.still === older, picked.colour], [true, 'older'], `${where}: the picked picture plays`)
+    // Paused on the picture: the film's picture alone, the slate a line over the frame.
+    const paused = () => page.evaluate(() => {
+      const frame = document.getElementById('device').getBoundingClientRect()
+      const slate = document.querySelector('.board-slate').getBoundingClientRect()
+      return { marks: document.querySelector('.board-marks').checkVisibility(), arrows: document.querySelectorAll('.board-marks path').length, above: slate.bottom <= frame.top, line: slate.height < 24 }
+    })
+    const rest = await paused()
+    assert.deepEqual([rest.marks, rest.above, rest.line], [false, true, true], `${where}: paused on the picture: ${JSON.stringify(rest)}`)
+    assert.ok(rest.arrows > 0, 'the hook has a camera move to hide')
 
     // Blockout: every shot plays its sketch, and the strip shows the sketches.
     if (phone) await page.keyboard.press('b')
     else await page.click('#show-blockout')
     assert.equal(await page.evaluate(() => resultMode), false)
+    assert.equal((await paused()).marks, true, `${where}: over the sketch, the camera move's arrows`)
     assert.deepEqual(await Promise.all([hook, tapIn, live, end].map(shot => thumb(shot).getAttribute('src'))), [hook, tapIn, live, end].map(shot => shot.thumb), `${where}: the strip on Blockout`)
     for (const shot of [hook, tapIn, live, end]) {
       const shown = await playShotMiddle(page, shot, phone)
-      assert.match(shown.slate, new RegExp(`^Shot ${shot.n} · .* · SKETCH$`), `${where}: shot ${shot.n} on Blockout`)
+      assert.match(shown.slate, new RegExp(`^Shot ${shot.n} · [\\d:.]+$`), `${where}: shot ${shot.n} on Blockout`)
       assert.deepEqual([shown.still, shown.clip, shown.colour, shown.mode], [null, null, null, false], `${where}: shot ${shot.n} plays its sketch on Blockout: ${JSON.stringify(shown)}`)
       if (!phone) assert.equal(shown.pressed, 'false', `${where}: the switch stays on Blockout`)
     }
@@ -219,12 +230,12 @@ for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
       await page.click('.board-play-move')
       await page.waitForTimeout(300)
       const own = await state(page)
-      assert.match(own.slate, / · SKETCH$/, `${where}: Play the camera move plays the sketch`)
+      assert.match(own.slate, /^Shot 1 · [\d:.]+$/, `${where}: Play the camera move plays the sketch`)
       assert.deepEqual([own.still, own.clip, own.mode], [null, null, true])
       await page.keyboard.press('Escape')
     }
     await page.context().close()
-    ok(`${where}: opens on Result; on Result the picture with its move, the preview, the final and the sketch, slated; the picked picture; on Blockout the sketches; the strip as it plays`)
+    ok(`${where}: opens on Result; on Result the picture with its move, the preview, the final and the sketch, slated over the frame; the picked picture, paused with no marks over it; on Blockout the sketches, the arrows over them; the strip as it plays`)
   }
 }
 
@@ -234,7 +245,7 @@ for (const mode of [true, false]) {
   await page.evaluate((on) => { setResultMode(on); stopPlaying(); playhead = 0; showShot('A-tour--hook') }, mode)
   await page.evaluate(() => {
     window.seen = []
-    window.sampler = setInterval(() => window.seen.push([playing?.label ?? null, document.querySelector('.board-slate').textContent.split(' · ')[2] ?? null, resultMode, document.getElementById('show-result').getAttribute('aria-pressed'), document.getElementById('result-switch').hidden]), 50)
+    window.sampler = setInterval(() => window.seen.push([playing?.label ?? null, playing?.label ? playedMedia(BOARD.shots[playing.label]).kind.toUpperCase() : null, resultMode, document.getElementById('show-result').getAttribute('aria-pressed'), document.getElementById('result-switch').hidden]), 50)
   })
   await page.click('#board-play')
   await page.waitForFunction(() => !playing, null, { timeout: 20000 })

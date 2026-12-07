@@ -29,20 +29,22 @@ body[data-board-view="script"] .board-centre > .stage { display: none; }
   body[data-board] .topbar kbd, body[data-board] .round-keys { display: none; }
 }
 
-/* The marks over the frame: camera move, slate, timecode. For people only; never in a PNG for a model. */
+/* The marks over a sketch: the camera move's arrows. For people only; never in a PNG for a model, and
+   never over a picture or a clip, which show what the film shows. */
 .board-marks { position: absolute; inset: 0; pointer-events: none; }
 .board-marks svg { display: block; width: 100%; height: 100%; }
-/* The frame's own slate is for its board PNG: the studio's slate, in its own type, stands in for it. */
+/* The frame's own slate is for its board PNG: the studio's slate, over the frame, stands in for it. */
 .board-marks .slate { display: none; }
-body[data-pins="hidden"] .board-slate[data-kind="rest"] { display: none; }
-body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { display: none; }
+body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks, body[data-result="shown"] .board-marks, .board-clip:not([hidden]) ~ .board-marks { display: none; }
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
 /* The words on the film, in the frame's own pixels, scaled with it: the super in the display font,
    fitted to its box by board.js, and the subtitles. */
 .board-frame-space { position: absolute; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; pointer-events: none; }
 body[data-looking="true"] .board-frame-space { display: none; }
 .board-super { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; padding: calc(var(--frame-width, 1080px) / 90) calc(var(--frame-width, 1080px) / 45); color: var(--board-caption-text); background: var(--board-caption); border-radius: calc(var(--frame-width, 1080px) / 60); font: 800 calc(var(--frame-width, 1080px) * 80 / 1080)/1.15 var(--board-display-font); overflow-wrap: anywhere; text-align: center; pointer-events: none; }
-.board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* The slate, "Shot 2 · 0:04.1", one line over the frame, before its size. */
+.board-slate { flex: none; margin-left: auto; color: var(--text-2); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board-slate:not([hidden]) + .strip-size { margin-left: 4px; }
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
 /* The camera move's words stay out of the picture, where the subtitles go: the shot panel says the
    move, and the marks show it. */
@@ -298,7 +300,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-pass-mark[data-pass="final"] { background: var(--board-ok); }
 .board-pass-mark[data-earlier="true"] { opacity: .6; }
 .board-earlier-mark { position: absolute; bottom: 4px; left: 4px; max-width: calc(100% - 32px); padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 600 10px/1.5 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.board-slate:not([data-kind="sketch"]) { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }
 
@@ -330,6 +331,8 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-thumb { height: 100%; min-height: 0; }
   .board-block-name, .board-block-meta { display: none; }
   .board-pass-mark { top: auto; bottom: 4px; right: 4px; }
+  /* "Earlier picture" takes the card's foot, so no half of the time shows beside it. */
+  .board-block:has(.board-earlier-mark) .board-block-short { visibility: hidden; }
   .board-block-short { display: block; overflow: hidden; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
   .board-playhead { top: 0; bottom: 22px; }
   /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
