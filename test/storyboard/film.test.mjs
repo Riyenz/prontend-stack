@@ -258,6 +258,7 @@ assert.equal(await exporter.evaluate(() => document.body.dataset.boardView), 'ex
 assert.deepEqual(await exporter.locator('.film-render .label').allTextContents(), ['Render draft', 'Render final'])
 assert.match(await exporter.locator('.film-empty').innerText(), /No film yet/)
 assert.equal(await exporter.locator('.film-music').innerText(), 'Music: take 1, normal, dipping while the narrator speaks.')
+assert.equal(await exporter.locator('.film-subtitles').innerText(), 'Subtitles: burned in.')
 assert.match(await exporter.locator('.film-missing').innerText(), /Nothing missing/)
 await exporter.click('.film-render[data-quality="draft"]')
 await exporter.waitForFunction(() => /^Rendering the draft: drawing frame/.test(document.querySelector('.film-progress-line')?.textContent ?? ''), null, { timeout: 120000 })
@@ -331,6 +332,10 @@ const onEndCard = await band(4.5)
 assert.ok(overFootage.coral > 15 && overFootage.white > 30 && overFootage.white < 1200, `plain white words over footage, the key word in coral: ${JSON.stringify(overFootage)}`)
 assert.ok(overGraphics.coral > 15 && overGraphics.white > 2000 && overGraphics.dark > 30, `dark words on a white pill over motion graphics: ${JSON.stringify(overGraphics)}`)
 assert.deepEqual(onEndCard, { coral: 0, white: 0, dark: 0 }, 'none on the end card')
+// Each shot's still is taken mid-line where its subtitles show, so the stills show them too.
+const cuts = board.boards.find(item => item.variant === 'A-cut').subtitles.chunks
+assert.deepEqual(record.stills.map(still => cuts.some(chunk => still.at > chunk.start && still.at < chunk.end)), [true, true, false], `stills at ${record.stills.map(still => still.at)}`)
+for (const still of record.stills.slice(0, 2)) assert.ok((await band(still.at)).coral > 15, `shot ${still.n}'s still shows its subtitle`)
 // The sound: the take laid whole from its first line on the first shot, the bed, the tick.
 const project = join(videoDir, 'final/film')
 assert.deepEqual(readdirSync(join(project, 'media')).sort(), ['01-open.mp4', '02-grow.mp4', '03-pop.mp4', 'display.ttf', 'music.wav', 'sounds.wav', 'voice.wav'])
@@ -361,7 +366,11 @@ assert.ok(Math.abs(unspoken - (source + gain)) < 1, `with no narrator the music 
 const otherHtml = readFileSync(join(other, 'index.html'), 'utf8')
 for (const file of ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4']) assert.ok(otherHtml.includes(`media/${file}`), file)
 assert.match(otherHtml, /"type":"dip","direction":null,"colour":"#[0-9a-f]{6}"/, 'the dip goes through its colour')
-ok('the other board\'s project: a final clip, a preview, a start picture held, a sketch and motion graphics, and the three lines of what is missing')
+// The final burns in the same subtitles: its project is the draft's but for the quality of its parts.
+const finalProject = join(repo, 'final-film')
+await writeProject(planFilm(result, 'A-cut', { videoDir, round: 'round-1' }), { result, browser, videoDir, dir: finalProject, quality: 'final', version: '0.8.231', say: () => {} })
+assert.equal(readFileSync(join(finalProject, 'index.html'), 'utf8'), readFileSync(join(project, 'index.html'), 'utf8'), 'the final\'s page is the draft\'s, subtitles and all')
+ok('the other board\'s project: a final clip, a preview, a start picture held, a sketch and motion graphics, and the three lines of what is missing; the final\'s project burns in the same subtitles')
 
 // The HyperFrames version: the brief's line, else a package.json beside the composition; and no music.
 const brief = readBrief(videoDir)

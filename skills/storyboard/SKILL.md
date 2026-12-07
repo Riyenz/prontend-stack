@@ -66,10 +66,11 @@ there that ignores it all):
   brief.md          what the video is for, the Look and Voice paragraphs, Facts, Left out, one line per round
   screens/          real app screenshots the shots use, copied in at stage 1
   concepts/         one <variant>.board.json per concept              → concepts.html
-  round-1/          <variant>.board.json, the script                  → round-1.html
+  round-1/          <variant>.board.json, the script, and cast.json   → round-1.html
   round-2/          copy of the round it builds on, then edited, with a frame per shot → round-2.html
   round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
   generated/        stills from Make the picture: <round>-<label>-<n>.png and .json
+  cast/             each person's looks, <id>-<n>.png and .json, and approved.json, from cast.mjs
   clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
                     use.json, the take each board plays
@@ -110,7 +111,7 @@ Voice: Say this warmly and clearly, like a friendly young Filipina barista telli
 
 Say clocktap.app: clocktap dot app
 
-Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald green apron over a white tee.
+Subject Phone: a black phone in a clear case, its screen dark.
 
 ## Facts (every super and VO claim traces here)
 - One tap on Clock in starts the shift (screens/clock-in.png).
@@ -123,9 +124,14 @@ Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald gree
   at it. **Length** is the target runtime; verify says when a board runs long or short.
 - **Look** is one paragraph every start-frame prompt opens with: light, palette, lens, texture.
   Write it once; never restyle a shot in its own prompt.
-- **Subject `<Label>`:** fixes how a person or product looks. Every prompt that names the label
-  carries the description, so Ana looks the same in every shot. Use the label, never "she" or
-  "the girl", in shot fields.
+- **Subject `<Label>`:** fixes how a product or a thing looks. Every prompt that names the label
+  carries the description. People who appear in more than one shot go in the cast instead, with a
+  look the studio makes and the user approves; see [The cast](#the-cast).
+- **People look:**, **Places look:** replace the skill's default look of people and places, which
+  every picture prompt carries once: premium commercial stock-photo people, well-groomed with
+  natural skin and closed-mouth smiles that show no teeth; lived-in, furnished, well-off places,
+  never bare walls. Write them only when the video needs another look. What belongs to one
+  project, such as a uniform or a shop's own counter, goes in the brief, never in this skill.
 - **Voice** is the direction the voice model reads before each line: who speaks, how, at what
   pace. **Voice name:** picks another Gemini voice than Leda. **Say `<word>`: `<spoken>`** spells a
   word the way the voice must say it, such as a URL or a brand; the script keeps the written word.
@@ -135,7 +141,8 @@ Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald gree
 - **Price** is the price as the screen shows it, `Price: $3.99/mo`; the checks look for it on an
   ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
   emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
-  table and each subtitle's key word, and the checks keep them out of the hook.
+  table and each subtitle's key word, the checks keep them out of the hook, and the hook's picture
+  prompt names them under Avoid, so the cut to the brand lands.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
@@ -173,6 +180,37 @@ studio, which sends a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Ne
 round-1 as the A/V script of the picked concept` ([The pick](../design-loop/SKILL.md#the-pick)). Act
 on it without asking again. A note on another concept, such as « take the hook from A », means mix
 them: write the script from the picked concept and take that part from the other.
+
+## The cast
+
+Everyone who appears in more than one shot is in the cast, so they look the same in every shot.
+Write it as soon as you know them, in the concepts or at the latest in the script round, in
+`cast.json` in the round folder, copied forward with the round:
+
+```json
+{ "cast": [
+  { "id": "mara", "name": "Mara", "look": "a woman in her 30s, round face, short dark curls, a mustard cardigan over a white tee, blue jeans" },
+  { "id": "theo", "name": "Theo", "look": "a man in his 60s, lean face, short grey beard, a navy work apron over a checked shirt" }
+] }
+```
+
+`look` is age, face, hair and outfit, in one line. Each shot names who is in it, `"cast":
+["mara", "theo"]`, by id. A shot that continues the moment of the shot before, the same place a
+beat later, says so with `"follows": "<shot id>"`: its picture is then sent with that shot's chosen
+picture, so the place, light and colours carry on.
+
+Each person gets one approved look, a still of their face and their whole outfit on a plain
+backdrop. The user makes it in the **Cast** at the top of the Make view: Make draws 2 to 4 options
+with the picture model picked, priced on the button, and Use this look under one approves it,
+which costs nothing. A person with no approved look says so in plain words, « No look yet », and
+every picture and clip button of a shot they are in says « Approve Mara's look first » until they
+have one. The looks are the video's, kept by person id in `cast/`, not by round. When no helper
+runs, the buttons copy the command; the user pressed the button, so run it:
+
+```bash
+node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara [--model <id>] [--count 2-4]
+node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara --approve mara-2.png
+```
 
 ## 3. Script round
 
@@ -276,10 +314,19 @@ prompt) is text to read and copy, not a field: Note in its head, or Note on this
 selected in it, is how the user asks for a change. It comes under `## Prompt notes` as
 `- Pin 2, Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make it two warm pendant
 lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or `vo`) and its
-board file. Change that field in the next round, not the frame or the scene, and say in `brief.md`
+board file. The picture prompt shows as its parts, each with its own Note: a note there names the
+part, such as `start.camera`. Change that part of `start`; when `start` is still one line, write
+it as parts first. Change that field in the next round, not the frame or the scene, and say in `brief.md`
 what changed. A picture or clip made from the old words stays as it is, and a changed narrator line
 marks the voice-over's take as older than the words; make a new one only when the user presses its
 button.
+
+**The prompt check.** round.mjs and verify check each picture prompt and print what they find as
+`prompt:` lines, which the studio shows in the shot's Picture step, one line each: the camera
+height, the time of day, the light, or indoors and outdoors said two ways; words from the sketch
+that a model would draw (mannequin, grey box, placeholder, proxy, label, fractions or percentages
+of the frame); a prompt over about 900 characters; and asking the model to draw text, a logo or
+an app screen. Clear every one before you show a round.
 
 **Approve and lock.** Approve this shot (key A) locks one shot while the user changes the others:
 it sends a note that asks for the shot to be locked as it is. Apply it by adding `"approved": true`
@@ -332,12 +379,16 @@ and every shot lists what changed since then, field by field. The studio shows t
 ## Writing a shot
 
 ```json
-{ "id": "tap-in", "beat": "One tap", "duration": 3, "size": "ECU", "angle": "high", "move": "static",
-  "realUI": "screens/clock-in.png", "action": "Ana's thumb taps Clock in.",
-  "vo": "One tap. She's in.", "super": "One tap", "sfx": "Soft tap",
-  "start": "Extreme close-up from above of the phone on Ana's palm, her thumb raised just above the screen",
-  "motion": "The camera holds still as Ana's thumb taps the screen once.",
-  "audio": "SFX: a soft tap." }
+{ "id": "handoff", "beat": "Hand back", "duration": 3, "size": "WS", "angle": "eye level", "move": "static",
+  "cast": ["mara", "theo"], "follows": "fix", "action": "Theo hands the bike back to Mara.",
+  "vo": "Back on the road by nine.", "sfx": "Shop bell",
+  "start": {
+    "scene": "Theo hands the mended bike back to Mara across the workbench",
+    "people": "Both smile, mouths closed",
+    "composition": "The bike between them, the workbench in front"
+  },
+  "motion": "The camera stays still as Mara takes the handlebars and nods.",
+  "audio": "SFX: a shop bell." }
 ```
 
 - `id`: kebab-case, kept for the shot's life; clips and VO hang on it. `duration` in seconds.
@@ -356,18 +407,44 @@ and every shot lists what changed since then, field by field. The studio shows t
   `headlines`, its three options, and `accent`, the words of it in the brand colour. `caption`: a
   short phrase under the picture, 3 words or fewer, or none. `sfx`.
 - `allow`: `{ "<check id>": "why it stays" }`, a check kept open on purpose; see the checks below.
-- `start`: the start frame for the image model, without the Look or subjects (they are added).
-  `end`: an end frame, only for a model that takes one. `motion`: the motion prompt. `audio`: the
+- `start`: the start frame for the image model, in parts; see [The picture prompt](#the-picture-prompt).
+  `end`: an end frame, in the same parts, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
 - `clipSound`: `true` to make the clip with sound, such as someone speaking on camera. The video
   model then gets the `audio` cues, and a model that charges more for sound is priced with it.
   Leave it out for a silent clip, the default.
-- `realUI`: a screenshot in the video folder. The shot then starts from the clean frame with the
-  real screen in it, and no image model redraws it, unless it has a `start` prompt.
+- `cast`: the ids of the people in the shot, from `cast.json`. `follows`: the id of an earlier
+  shot whose moment this one continues; its chosen picture goes with this one's sketch.
+- `realUI`: a screenshot in the video folder. The shot starts from the clean frame with the real
+  screen in it, and it is never sent to an image model, which would redraw the screen and bend it:
+  leave out `start`. For a shot that should move, make it motion graphics, with the real screen
+  moved in the edit.
 - `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
 - `continues`: the clip starts from the last frame of the shot before's clip.
 - `model`: the shot's final video model, when it must differ from the video's.
 - `approved`: locked; see above.
+
+### The picture prompt
+
+`start` is written in fixed parts, so each thing is said once and in its place:
+
+- `use`: what the picture is for, when more than the Look must be said.
+- `scene`: what happens, in one line, with the people by name.
+- `set`: the place and what is in it.
+- `people`: what the people do and how they look in this moment.
+- `composition`: where things sit in the frame.
+- `camera`: the framing and height; left out, the shot's `size` and `angle` in words.
+- `light`: the light of this shot, when it differs from the Look's.
+- `avoid`: what to keep out.
+
+The build joins them as one labelled line a part and adds, once each: the brief's Look; a line that
+reference 1 is the layout sketch; for each person in `cast`, « The woman in reference 2 is Mara:
+keep her face, hair and outfit exactly. »; for `follows`, the picture it continues from as the
+last reference; the default look of people and places, or the brief's; the caption band, named in
+Composition, « Keep the top centre plain and empty for the edit. »; and in Avoid, teeth, bare
+walls, text, logos and lit phone screens, and for the hook the brand's colours. Write none of these
+yourself. A `start` written as one line is read as `scene`. A shot with people is offered only the
+picture models that take every image it sends.
 
 Prompt rules, which verify checks:
 
@@ -488,7 +565,8 @@ gap before export or to check your work. They work in any board round. In the Ma
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
 clip and says what is left and about what it costs.
 
-**The Make view** (key M, or Make next to Board and Script) is a table of the board on screen: a row a
+**The Make view** (key M, or Make next to Board and Script) opens with the [Cast](#the-cast), a card
+a person with their approved look, name, shots and state, then a table of the board on screen: a row a
 shot, its sketch, number, name and length at its head, and three columns. Voice: the state of the
 shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
 line, and « Words changed since this take. » when a line changed; the column's head makes the one take
@@ -504,8 +582,8 @@ pictures for 5 shots » with the picture model and How many beside it, « Make p
 shots » and « Make finals for 4 shots », counting only the shots with a chosen picture. With rows
 ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
 for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
-$1.20 so far · about $2.40 left to make everything », counted from every picture, clip and take the
-video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
+$1.20 so far · about $2.40 left to make everything », counted from every picture, clip, take and look
+the video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
 cards, and Make all opens a sheet.
 
 **Every take kept.** Every picture, clip and take of the voice-over is kept, failed ones included: a
@@ -521,13 +599,23 @@ frame and start prompt with an image model, as blockout's [Generate](../blockout
 does; key E picks the model. A shot's chosen picture is the one the user clicked, in the Make tab or
 the Make view, else the newest; it is ringed, the canvas shows it on Result, and the clip starts from
 it. Each round file keeps its own choices. A shot whose real screen is its start image needs no
-still.
+still and is never sent. The picture goes with the images its prompt names: each person's approved
+look and, for a shot that `follows` another, that shot's chosen picture. Each picture that comes
+back is checked in the same job by a cheap vision model, Gemini 3.1 Flash Lite on Atlas Cloud, for
+about $0.001, which the button's price includes. What it finds shows on the picture in plain words,
+« Teeth showing », « Garbled or made-up text », « Extra or broken fingers », « Text in the caption
+band », « Something in the caption band », « A drawn phone screen ». It warns and never blocks:
+the user makes another or keeps it.
 
 **Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
 prompt to an image-to-video model, and the next shot's first frame as its end image when that shot
-matches into motion graphics. The studio calls a draft a preview. A draft is cheap, to judge
-timing and motion in the animatic; a final is the clip the edit uses. Both take the same prompt; each model gets its own fields, and
-the shortest length it takes that covers the shot, to trim in the edit.
+matches into motion graphics. The studio calls a draft a preview. A draft is cheap, to judge timing
+and motion in the animatic; a final is the clip the edit uses. Both take the same prompt; each model
+gets its own fields, and the shortest length it takes that covers the shot and a quarter second more,
+room to cut in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s. The price on each button
+follows. A preview always costs less than its final: where the brief's draft model would not, the
+shot's preview is made on the skill's draft model or the cheapest one that does, and verify says so in
+a `cost:` line; with none, the shot has no preview.
 
 | Pass | Model | Price a second | Lengths | Notes |
 |---|---|---|---|---|
@@ -642,9 +730,10 @@ node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
 
 It writes `final/`: per shot, the start frame as a clean PNG at the Output size and as a board PNG
 with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and the settings
-for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far;
-`script.md`, the A/V script with timecodes, each shot's kind, composition and way in; and
-`voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
+for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far, and
+the images each picture prompt names, in order, each person's approved look copied in as
+`look-<id>.png`; `script.md`, the A/V script with timecodes, each shot's kind, composition and way in;
+and `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
 beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
 still. It warns when the take is older than the words. It stops when verify would fail.
 
@@ -666,15 +755,16 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
 - The shots join with their transitions, as the animatic plays them; the voice-over is the take the
   board plays, laid whole, or each shot's line when the words changed since; the music take, else
   the `Music:` bed, goes under it at its level, dipping while the narrator speaks; each
-  composition's sound effects go in, and the subtitles are burnt in as the animatic draws them.
+  composition's sound effects go in, and the subtitles are burnt in as the animatic draws them,
+  in the draft and the final alike.
 - The sound is evened to about -15 LUFS and read back. `film-<quality>.json` keeps the length, the
-  loudness, the HyperFrames version, a still a shot and what the film showed in place of what was
-  missing.
+  loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
+  the film showed in place of what was missing.
 
 The Export view shows the render's progress in plain words, then the film with Download, a still a
 shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as "Shot 2
-has no final clip yet, so it shows its preview", with one line on the music. Make what the list
-names, then render the final.
+has no final clip yet, so it shows its preview", with one line on the music and one on the
+subtitles ("Subtitles: burned in"). Make what the list names, then render the final.
 
 ## Build, check, open
 

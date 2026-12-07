@@ -1,0 +1,35 @@
+{ "shots": [
+  { "id": "hook", "beat": "Hook", "duration": 3, "size": "MS", "angle": "eye level", "move": "push-in, slow", "cast": ["mara"],
+    "action": "Mara wheels her bike in with a flat tyre.", "vo": "Flat tyre before work?", "super": "Flat tyre?",
+    "start": {
+      "scene": "Mara wheels in a bike with a flat front tyre",
+      "set": "A narrow workshop, bikes on the walls",
+      "people": "Mara looks at the flat tyre, a little worried",
+      "composition": "Mara on the left, the door behind her",
+      "light": "Soft morning daylight through the door"
+    },
+    "motion": "The camera pushes in slowly as Mara steps inside with the bike." },
+  { "id": "fix", "beat": "The fix", "duration": 3, "size": "CU", "angle": "high", "move": "static", "cast": ["theo"],
+    "action": "Theo fits a new inner tube.", "vo": "Theo fixes it while you wait.",
+    "start": {
+      "scene": "Theo's hands fit a new inner tube to the front wheel on the workbench",
+      "people": "Theo works calmly, sleeves rolled",
+      "light": "Warm light from a work lamp and soft daylight"
+    },
+    "motion": "The camera holds still as Theo's hands seat the tyre on the rim." },
+  { "id": "handoff", "beat": "Hand back", "duration": 3, "size": "WS", "angle": "eye level", "move": "static", "cast": ["mara", "theo"], "follows": "fix",
+    "action": "Theo hands the bike back to Mara.", "vo": "Back on the road by nine.",
+    "start": {
+      "scene": "Theo hands the mended bike back to Mara across the workbench",
+      "people": "Both smile, mouths closed",
+      "composition": "The bike between them, the workbench in front"
+    },
+    "motion": "The camera stays still as Mara takes the handlebars and nods." },
+  { "id": "ride", "beat": "Ride off", "duration": 2, "size": "MS", "angle": "eye level", "move": "pan right, slow", "cast": ["mara"],
+    "action": "Mara rides off down the street.", "vo": "Book a repair today.", "super": "Book a repair",
+    "start": {
+      "scene": "Mara rides off down a quiet street at night",
+      "light": "Soft morning sun from behind"
+    },
+    "motion": "The camera pans slowly right as Mara rides away." }
+] }

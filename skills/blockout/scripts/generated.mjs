@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CHECK_MODEL } from './check.mjs'
 import { DEFAULT_MODEL, findModel, modelChoices } from './models.mjs'
 import { readTexts } from './text.mjs'
 
@@ -54,9 +55,10 @@ export function readResults(imageDir, round) {
 // What a blockout round packs for Generate: the models to pick from, each with its price for each
 // screen, the image's model, the round's results, the text layers set over them, and whether the brief
 // asks for words and a logo over the image. canvas and prompts are the round's, by label: each screen's
-// [width, height] and { text }.
+// [width, height] and { text, references, check }, references the images a storyboard shot sends after
+// its sketch, and check whether its pictures are checked, which adds the check's price.
 export function generatedFor(imageDir, round, { canvas, prompts }) {
-  const screens = Object.fromEntries(Object.entries(canvas).map(([label, size]) => [label, { size, prompt: prompts[label]?.text ?? '' }]))
+  const screens = Object.fromEntries(Object.entries(canvas).map(([label, size]) => [label, { size, prompt: prompts[label]?.text ?? '', references: 1 + (prompts[label]?.references?.length ?? 0), extra: prompts[label]?.check ? CHECK_MODEL.price : 0 }]))
   return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round), texts: readTexts(imageDir, round), words: briefWords(imageDir) }
 }
 

@@ -34,7 +34,7 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-missing h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .film-missing ul, .film-missing p { margin: 0; }
 .film-missing ul { padding-left: 18px; }
-.film-music { color: var(--text-2); }
+.film-music, .film-subtitles { color: var(--text-2); }
 
 @media (max-width: 700px) {
   .film-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }

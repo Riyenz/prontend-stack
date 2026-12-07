@@ -29,6 +29,10 @@ const BLOCKOUT_PROMPT = { head: 'Prompt', name: 'prompt', field: null };
 // A blockout's text layer has a box per layer for its words, at Text and logo: its kind is 'text:' and
 // the layer's id. A note there is on the text layer, about those words.
 const TEXT_KIND = 'text:';
+// A storyboard shot's picture prompt is built from parts, Use, Scene, Set, People, Composition, Camera,
+// Light and Avoid, each a line with its own Note: its kind is 'part:' and the part's key, its field that
+// part of the shot's start.
+const PART_KIND = 'part:';
 const QUOTE_FLASH_MS = 1600;
 
 // The note open under a prompt box: { label, kind, quote, text, pin }, pin the saved note it edits or null.
@@ -48,6 +52,11 @@ document.body.append(quoteButton);
 const promptEditorBox = buildPromptEditor();
 
 function promptKind(kind) {
+  if (String(kind).startsWith(PART_KIND)) {
+    const key = kind.slice(PART_KIND.length);
+    const head = pretty(key);
+    return { head, name: 'picture prompt, ' + head + ' part', place: 'Picture prompt · ' + head, field: 'start.' + key, ask: 'What should change in this part?' };
+  }
   if (isTextKind(kind)) {
     const head = pretty(kind.slice(TEXT_KIND.length));
     return { head, name: head.toLowerCase(), place: 'Text layer · ' + head, field: null, ask: 'What should change in these words?' };
@@ -348,7 +357,7 @@ function revealPrompt(pin) {
 // "Shot 1 · Picture prompt", or in a blockout "A Hero · Prompt": where the note is, in the Notes list.
 function promptPlace(pin) {
   const shot = BOARD?.shots[pin.label];
-  if (shot) return 'Shot ' + shot.n + ' · ' + promptKind(pin.prompt).head;
+  if (shot) return 'Shot ' + shot.n + ' · ' + (promptKind(pin.prompt).place ?? promptKind(pin.prompt).head);
   const { name, screen } = splitLabel(pin.label);
   return [variantName(name), screen === 'Default' ? '' : pretty(screen), promptKind(pin.prompt).place ?? promptKind(pin.prompt).head].filter(Boolean).join(' · ');
 }
@@ -399,8 +408,9 @@ function promptNoteLines(picked) {
     lines.push('- Pin ' + pinNumber(pin) + ', ' + subject + ' · ' + promptKind(pin.prompt).name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     lines.push(shot ? '  Field: "' + promptKind(pin.prompt).field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.' : '  Prompt of ' + FOLDER + '/' + ROUND + '/' + pin.label + '.*, from the Style paragraph in brief.md and the labels of the regions.');
   }
+  const onParts = pins.some(function isPart(pin) { return String(pin.prompt).startsWith(PART_KIND); });
   lines.push('', BOARD
-    ? 'Apply a prompt note to that field of the shot in the next round, not to its frame or scene, and say in brief.md what changed. A picture, clip or voice made from the old words stays as it is; make a new one only when the user presses its button.'
+    ? 'Apply a prompt note to that field of the shot in the next round, not to its frame or scene, and say in brief.md what changed.' + (onParts ? ' A field such as "start.camera" is that part of the shot\'s start; write start as parts first when it is one line. Words the skill adds to a part, such as a person\'s look or the default look of people and places, change in cast.json or brief.md.' : '') + ' A picture, clip or voice made from the old words stays as it is; make a new one only when the user presses its button.'
     : 'Apply a prompt note where its words come from: the Style paragraph in brief.md, or a region\'s label. Build the round again so the prompt changes, and say in brief.md what changed. Generate nothing until the user presses Generate.');
   return lines;
 }

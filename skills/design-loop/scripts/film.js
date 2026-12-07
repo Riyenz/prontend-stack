@@ -4,7 +4,7 @@
 // full-quality one to post; each starts only on its press, its progress in plain words with Cancel.
 // Done, the film plays here with Download, a still a shot that plays from it, its loudness against the
 // aim of about -15 LUFS and the HyperFrames version. Under it, in plain words, what the film shows in
-// place of what is still missing, and one line on the music bed.
+// place of what is still missing, one line on the music bed and one on the subtitles.
 
 const FILM_RENDERS = [
   { quality: 'draft', label: 'Render draft', hint: 'Quick, to check the cut', name: 'Draft' },
@@ -196,6 +196,7 @@ function renderFilmView() {
   }
   else list.append(element('p', '', 'Every shot has its final clip or its motion graphics.'));
   if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
+  list.append(element('p', 'film-subtitles', board.subtitles?.chunks.length ? 'Subtitles: burned in.' : 'Subtitles: none, since the board has no subtitles track yet.'));
   parts.push(list);
   filmView.replaceChildren(...parts);
   const video = filmView.querySelector('.film-video');

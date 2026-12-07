@@ -497,15 +497,23 @@ export async function renderFilm(dir, out, { version, quality, say, signal }) {
   return loudness(out, signal)
 }
 
-// A still a shot from the film, from the middle of it, as a small JPEG data URL.
+// A still a shot from the film, where stillAt says, as a small JPEG data URL.
 export async function filmStills(file, plan, signal) {
   const stills = []
   for (const shot of plan.shots) {
-    const at = shot.in + shot.duration / 2
+    const at = stillAt(shot, plan.subtitles?.chunks ?? [])
     const { stdout } = await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', fixed(at), '-i', file, '-frames:v', '1', '-vf', 'scale=240:-2', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '5', '-'], { signal, encoding: 'buffer', maxBuffer: 1 << 24 })
     stills.push({ label: shot.label, n: shot.n, at, src: `data:image/jpeg;base64,${stdout.toString('base64')}` })
   }
   return stills
+}
+
+// When a shot's still is taken: its middle, or with subtitles over it, the middle of the chunk nearest
+// its middle, so the still shows them as the film does.
+function stillAt(shot, chunks) {
+  const middle = shot.in + shot.duration / 2
+  const over = chunks.map(chunk => (chunk.start + chunk.end) / 2).filter(at => at >= shot.in && at < shot.in + shot.duration)
+  return over.length ? over.reduce((best, at) => (Math.abs(at - middle) < Math.abs(best - middle) ? at : best)) : middle
 }
 
 // The length of a media file in seconds.

@@ -36,6 +36,12 @@ const builtBoard = () => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(j
 const makeCss = readFileSync(join(skills, 'design-loop/scripts/make.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 assert.deepEqual(makeCss.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'make.css writes colours only as tokens')
 
+// Shot 2 here is a drawn close-up of the hand, not the real screen: a shot on the real screen is never
+// sent to a picture model.
+const round2Board = join(videoDir, 'round-2/A-tour.board.json')
+const round2Shots = JSON.parse(readFileSync(round2Board, 'utf8'))
+delete round2Shots.shots.find(shot => shot.id === 'tap-in').realUI
+writeFileSync(round2Board, JSON.stringify(round2Shots, null, 2))
 // Round 2 is a frames round, built first, so the tabs open on round 3 stay there.
 execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/video/round-2'], { cwd: repo, env: quiet, encoding: 'utf8' })
 // Round 3 is round 2 with every shot approved: the Make step. Its media are fixtures, each with a cost.
@@ -134,7 +140,7 @@ const money = amount => '$' + (amount < 0.1 ? (Math.round(amount * 1000) / 1000)
 // ---- It opens on the Make view by itself in the Make step, with the shot panel folded for the table.
 const page = await open()
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
-assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['board', 'false'], ['script', 'false'], ['make', 'true']])
+assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['board', 'false'], ['script', 'false'], ['make', 'true'], ['export', 'false']])
 assert.equal(await page.locator('#stage').isVisible(), false, 'the table takes the canvas\'s place')
 assert.equal(await page.locator('#board-timeline').isVisible(), false)
 assert.equal(await page.evaluate(() => document.body.dataset.imagePanel), 'hidden', 'the shot panel folds for the table')
@@ -234,7 +240,7 @@ for (const theme of ['light', 'dark']) {
   const card = await row(phone, 'hook').boundingBox()
   assert.ok(card.x >= 12 && card.x + card.width <= 378, `the card fits the screen: ${JSON.stringify(card)}`)
   const [roundName, views] = await Promise.all([phone.locator('#round-trigger').boundingBox(), phone.locator('.board-views').boundingBox()])
-  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script and Make: ${JSON.stringify([roundName, views])}`)
+  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script, Make and Export: ${JSON.stringify([roundName, views])}`)
   assert.equal(await phone.locator('#round-current').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the round\'s name is whole')
   await phoneFits(phone, `${theme} list`)
   await shoot(phone, `make-view-phone-${theme}.png`)

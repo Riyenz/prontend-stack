@@ -1080,14 +1080,20 @@ function modelPrice(model) {
 // screen too.
 function renderModelPicker() {
   if (!GENERATED) return;
-  const model = modelChoice(pickedModel);
+  const label = currentLabel();
+  // A shot that sends more images than the picked model takes shows the model it is made with.
+  const model = modelFor(label) ?? modelChoice(pickedModel);
   document.getElementById('model-name').textContent = model.name;
   modelTrigger.title = model.name + (modelPrice(model) ? ', ' + modelPrice(model) + ' an image on Atlas Cloud' : '') + ': ' + model.id + '. Pick another, key E' + (model.about ? '. About: ' + model.about : '');
   for (const row of modelList.children) {
+    const choice = modelChoice(row.dataset.id);
+    const fits = !label || modelFits(choice, label);
     row.setAttribute('aria-selected', String(row.dataset.id === model.id));
-    row.querySelector('.model-option-price').textContent = modelPrice(modelChoice(row.dataset.id));
+    row.setAttribute('aria-disabled', String(!fits));
+    row.dataset.fits = String(fits);
+    row.querySelector('.model-option-price').textContent = fits ? modelPrice(choice) : '';
+    row.querySelector('.model-option-hint').textContent = fits ? choice.hint : 'Takes ' + (choice.references ?? 1) + ' images at most. This shot sends ' + imagesSent(label) + ': its sketch and the looks it keeps.';
   }
-  const label = currentLabel();
   document.getElementById('model-foot').textContent = label ? 'Prices from Atlas Cloud for ' + sizeOf(label, 'image').join(' × ') + '.' : '';
   renderCostChange();
 }
@@ -1197,6 +1203,7 @@ function modelMenuKey(event) {
   if (key === 'ArrowDown' || key === 'ArrowUp') stepModel(key === 'ArrowUp' ? -1 : 1);
   else if (key === 'Home' || key === 'End') stepModel(key === 'Home' ? -Infinity : Infinity);
   else if (key === 'Enter' || key === ' ') {
+    if (modelList.querySelector('[data-id="' + CSS.escape(activeModel) + '"]')?.dataset.fits === 'false') return true;
     pickModel(activeModel);
     setModelMenu(false, true);
   }
@@ -1241,6 +1248,33 @@ function openGenerateMenu() {
 
 function modelChoice(id) {
   return GENERATED.models.find(function isModel(model) { return model.id === id; }) ?? GENERATED.models.find(function isDefault(model) { return model.id === GENERATED.model; }) ?? GENERATED.models[0];
+}
+
+// How many images a label's picture sends: its sketch, and for a storyboard shot each person's look and
+// the picture of the shot it continues from.
+function imagesSent(label) {
+  return 1 + (PROMPTS?.[label]?.references?.length ?? 0);
+}
+
+// Whether a model takes every image the label sends.
+function modelFits(model, label) {
+  return (model.references ?? 1) >= imagesSent(label);
+}
+
+// The model a label's pictures are made with: the one picked when it takes every image the label
+// sends, else the default, else the first that does; null when none does.
+function modelFor(label) {
+  const picked = modelChoice(pickedModel);
+  if (!label || modelFits(picked, label)) return picked;
+  return [modelChoice(GENERATED.model), ...GENERATED.models].find(function fits(model) { return modelFits(model, label); }) ?? null;
+}
+
+// What the picture check found on a picture, in plain words: { warnings, skipped }, skipped the line
+// for a check that could not run.
+function pictureCheck(result) {
+  const check = result?.check;
+  if (!check) return { warnings: [], skipped: '' };
+  return { warnings: check.warnings ?? [], skipped: check.error ? 'Not checked: the check did not run.' : '' };
 }
 
 // The n of a result's file, <round>-<label>-<n>.png.
@@ -1461,6 +1495,16 @@ function renderResults() {
     time.className = 'result-when';
     time.textContent = when.join(' · ');
     button.append(image, model, time);
+    // What the picture check found, a line under the picture: it warns and never blocks.
+    const check = pictureCheck(result);
+    if (check.warnings.length || check.skipped) {
+      const found = document.createElement('span');
+      found.className = 'result-check';
+      found.dataset.found = String(check.warnings.length > 0);
+      found.textContent = check.warnings.length ? '⚠ ' + check.warnings.join(' · ') : check.skipped;
+      button.append(found);
+      button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + found.textContent.replace('⚠ ', 'check: '));
+    }
     button.addEventListener('click', function onResultThumb() { setResultOnCanvas(BOARD || resultOnCanvas !== result || textOnCanvas ? result : null); });
     // Each result has its own download, on hover or focus, always on the one picked and on a phone.
     const save = document.createElement('button');
@@ -4035,7 +4079,7 @@ modelList.addEventListener('pointermove', function onModelHover(event) {
 });
 modelList.addEventListener('click', function onModelRow(event) {
   const row = event.target.closest('[role="option"]');
-  if (!row) return;
+  if (!row || row.dataset.fits === 'false') return;
   pickModel(row.dataset.id);
   setModelMenu(false, true);
 });

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { MUSIC_LEVELS } from './board.mjs'
+import { CAST_DIR } from './people.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
 // to round while it stays the same:
@@ -190,17 +191,17 @@ export function takeShown(take, lines) {
   }
 }
 
-// What the video has cost so far, in US dollars: every picture, clip and take made for it in any
-// round, failed ones too, and every line read on its own before takes, at what Atlas Cloud billed,
-// else the estimate made when it was sent. A take's cuts cost nothing of their own. The studio's Make
-// view adds what lands while it is open.
+// What the video has cost so far, in US dollars: every picture with its check, clip, take and person's
+// look made for it in any round, failed ones too, and every line read on its own before takes, at what
+// Atlas Cloud billed, else the estimate made when it was sent. A take's cuts cost nothing of their own.
+// The studio's Make view adds what lands while it is open.
 export function spentOn(videoDir) {
   let total = 0
-  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3']]) {
+  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3'], [CAST_DIR, '.png']]) {
     const folder = join(videoDir, dir)
     for (const record of readJson(folder)) {
       if (!record?.file?.endsWith(media) || !(record.error || existsSync(join(folder, record.file)))) continue
-      total += Number(record.cost ?? record.estimate ?? 0) || 0
+      total += (Number(record.cost ?? record.estimate ?? 0) || 0) + (Number(record.check?.cost) || 0)
     }
   }
   return Math.round(total * 10000) / 10000

@@ -37,10 +37,6 @@ body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { 
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
 .board-super { position: absolute; display: flex; align-items: center; justify-content: center; padding: 4px 8px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 6px; font: 800 clamp(13px, 2vw, 28px)/1.15 var(--font); text-align: center; pointer-events: none; }
 .board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
-/* The board's caption track goes over the frame, where the film sets it: a short phrase two thirds down,
-   above the bottom band a phone's app keeps for its own words. */
-/* Where the export burns them in: centred, above the bottom 360 px of 1920 and clear of the right 150 px
-   of 1080, where a reel's buttons sit. */
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
 
 /* The shot, in the studio's right panel: its head, the Story and Make tabs, Approve pinned under them. */
@@ -141,6 +137,33 @@ tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; 
 .board-step .result-model, .board-step .result-when { display: none; }
 .board-step .result-thumb img { margin-bottom: 0; }
 .board-picture-caption { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+/* What the picture check found, under the chosen picture and on each thumbnail: it warns, never blocks. */
+.board-picture-words { display: grid; gap: 2px; }
+.board-picture-check, body[data-board] .result-check { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 1.45; }
+.board-picture-check[data-found="true"], body[data-board] .result-check[data-found="true"] { color: var(--board-warn); }
+body[data-board] .result-check { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* The chosen picture says it in full under it. */
+body[data-board] .result-card[data-selected="true"] .result-check { display: none; }
+.make-check-line[data-tone="warn"] { color: var(--board-warn); font-weight: 600; }
+.board-real-screen { color: var(--text); }
+
+/* The picture prompt's check, one line each, and its parts, a labelled line each with its own Note. */
+.board-checks { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--board-warn) 9%, var(--chrome)); list-style: none; }
+.board-check { position: relative; padding-left: 16px; color: var(--board-warn); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.board-check::before { position: absolute; left: 0; content: '!'; font-weight: 700; }
+.board-parts { display: grid; gap: 10px; }
+.board-parts-title { margin: 0; color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.board-part { display: grid; gap: 4px; }
+.board-part-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.board-part-name { color: var(--text); font-size: 12px; font-weight: 650; }
+.board-part .prompt-text { padding: 8px 12px; font-size: 12.5px; line-height: 1.55; }
+
+/* Who is in the shot, under its title: a small face and a name each. */
+.board-faces { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.board-face { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 2px; border-radius: 999px; background: var(--chrome-2); color: var(--text-2); font-size: 11.5px; font-weight: 600; }
+.board-face-picture { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chrome-3); color: var(--text-3); font-size: 11px; overflow: hidden; }
+.board-face-picture img { width: 100%; height: 100%; object-fit: cover; object-position: 25% 20%; }
+.board-face[data-approved="false"] .board-face-picture { box-shadow: inset 0 0 0 1px var(--board-warn); color: var(--board-warn); }
 .board-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .board-choice .board-clip-button { width: 100%; min-width: 0; }
 .board-clip-button.primary .detail { color: var(--selected-text); opacity: 0.8; }
@@ -302,4 +325,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-choice { grid-template-columns: minmax(0, 1fr); }
   .board-settings .board-setting:first-child { flex: 1 1 100%; }
   .board-model-pick, .board-sound { height: 44px; }
+  .board-part .prompt-note-button { min-width: 44px; min-height: 44px; justify-content: flex-end; }
+  .board-looks-first { min-height: 44px; }
 }

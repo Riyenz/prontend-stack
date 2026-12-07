@@ -346,7 +346,7 @@ time; the animatic seeking each composition within a frame of the playhead and t
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
 from their last frame; the canvas tag, the kind said once, the chips clear of the cards and the
-menu's looping previews; the phone at 390 x 844; light and dark. Last `film.test.mjs`, which can also
+menu's looping previews; the phone at 390 x 844; light and dark. Then `film.test.mjs`, which can also
 run on its own, renders the whole film with HyperFrames on this Mac, at no cost: a 6 s board of a
 filmed shot and one composition played as two shots by range, the last the end card, with a take
 spoken with `say`, a music take and the subtitles in a display font from this Mac. It checks which
@@ -355,6 +355,13 @@ range, within a frame, and its sound effect in step; the Export view's Render dr
 helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
 music level and loudness of about -15 LUFS read back; and a board of a shot for each fallback, with
 what it says is missing.
+Last `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
+people in more than one shot: the cast and the Cast strip's states, making options and approving a
+look, the images each picture sends (each person's look and the picture of the shot it continues
+from), only the models that take that many images, the prompt parts joined, each prompt check and a
+clean prompt, the picture check's warnings against the mock, clip lengths, and the phone at 390 x 844
+and the desktop at 1440 x 900, light and dark. A shot that starts from a real app screen is never sent
+to a picture model.
 
 ## License
 
