@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { place, shape } from '../../blockout/scripts/prompt.mjs'
 import { renderSvg } from '../../blockout/scripts/render.mjs'
@@ -8,13 +8,15 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
+import { attemptsOf, clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionFile, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.mjs'
 import { plainShot } from './plain.mjs'
-import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
+import { localSpeech } from './take.mjs'
+import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -62,6 +64,8 @@ export async function analyseRound(roundDir, browser) {
   const clips = readClips(videoDir)
   const takes = readTakes(videoDir)
   const use = readUse(videoDir)
+  // Every try at each shot's picture and clip, and at each board's voice-over, failed ones too.
+  const attempts = attemptsOf(videoDir)
   const voiceLines = shots => shots.filter(shot => shot.vo).map(shot => ({ id: shot.id, spoken: spokenLine(shot, brief) }))
   const heard = (shots, take) => Object.fromEntries(shots.map(shot => [shot.id, cutFor(take, shot.id, spokenLine(shot, brief))?.seconds]).filter(([, value]) => Number.isFinite(value)))
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
@@ -237,6 +241,8 @@ export async function analyseRound(roundDir, browser) {
       }
       shotsOut[label] = {
         ...shot,
+        // The headline and caption as drawn, for the checks: [{ id, box }] in pixels.
+        texts: regions.filter(region => region.id === 'super' || region.id === 'caption').map(region => ({ id: region.id, box: region.box })),
         label,
         variant: board.variant,
         n: index + 1,
@@ -268,6 +274,7 @@ export async function analyseRound(roundDir, browser) {
         voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
         voiceStale: Boolean(shot.vo) && stale,
         clips: shotClips,
+        attempts: stage === 'concepts' ? null : { picture: attempts.pictures.get(shot.id) ?? [], clip: attempts.clips.get(shot.id) ?? [] },
         oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
         regions,
@@ -286,7 +293,8 @@ export async function analyseRound(roundDir, browser) {
         : `cost: no model makes a preview of ${ids.join(', ')} for less than the final, so ${ids.length === 1 ? 'it has' : 'they have'} none: make the final  (${board.variant})`)
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null })
+    const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   return {
@@ -312,14 +320,48 @@ export async function analyseRound(roundDir, browser) {
       clipMargin: CLIP_MARGIN,
       hookClip: HOOK_CLIP,
       cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label)),
-      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
+      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
       boards: boardsOut,
       pictures,
-      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),
+      // Where the apps' buttons and text cover the frame, in percent, for the studio's overlay; and the
+      // brand colours, the first of which marks a headline's accent words.
+      safe: safeZonesShown(size),
+      brand: brief.brand,
+      shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, texts: _texts, ...shot }]) => [label, shot])),
     },
   }
+}
+
+// A board's checks, with the share of each brand colour in its hook's newest picture, else its frame.
+// Each open check is a "check:" warning too, so verify.mjs prints it; an allow that names no check is
+// a problem.
+async function boardChecks(shots, { brief, size, total, browser, videoDir, problems, warnings }) {
+  const hooks = new Set((shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)).map(shot => shot.label))
+  const looked = []
+  for (const shot of shots) {
+    looked.push({ ...shot, colours: hooks.has(shot.label) && brief.brand.length ? await colourShares(browser, newestPicture(videoDir, shot.label) ?? shot.thumb, brief.brand) : null })
+  }
+  const { checks, problems: wrong } = checkBoard({ shots: looked, brief, size, total })
+  problems.push(...wrong)
+  for (const check of checks.filter(item => !item.kept)) warnings.push(`check: shot ${check.n}: ${check.text}  (${check.label})`)
+  return checks
+}
+
+// The newest picture made for a shot, in any round, as a data: URL; null with none.
+function newestPicture(videoDir, label) {
+  const dir = join(videoDir, GENERATED_DIR)
+  if (!existsSync(dir)) return null
+  let newest = null
+  for (const file of readdirSync(dir).filter(name => name.endsWith('.json'))) {
+    let record
+    try { record = JSON.parse(readFileSync(join(dir, file), 'utf8')) }
+    catch { continue }
+    if (record?.label !== label || !record.file?.endsWith('.png') || !existsSync(join(dir, record.file))) continue
+    if (!newest || String(record.created).localeCompare(String(newest.created)) > 0) newest = record
+  }
+  return newest ? `data:image/png;base64,${readFileSync(join(dir, newest.file)).toString('base64')}` : null
 }
 
 // How a 3D frame is drawn for its shot. A camera that frames an object takes the shot's size and

@@ -3,7 +3,8 @@
 // describe them, and the picture check's generateContent. It records every request so a test can check
 // what went out. mode 'failed' makes predictions fail, and 'hold' keeps them processing until the mode
 // changes back. state.audio, when set, is the audio from then on; state.check is what the picture check
-// finds, such as { teeth: true }.
+// finds, such as { teeth: true }. A generateAudio request with an audio_url is speech-to-text: it comes
+// back with stt_result, its words state.words, each { text, start, end, type } in seconds.
 import { createServer } from 'node:http'
 
 export const MOCK_KEY = 'mock-key-5b2e91'
@@ -11,9 +12,9 @@ export const MOCK_KEY = 'mock-key-5b2e91'
 // video is an MP4, audio a WAV and image a PNG the finished predictions give; lastFrame, when set, comes
 // back as a second output of a video whose request asked for return_last_frame. key is the one key it
 // accepts.
-export async function startMediaMock({ video, audio, image, lastFrame, key = MOCK_KEY }) {
+export async function startMediaMock({ video, audio, image, lastFrame, words = [], key = MOCK_KEY }) {
   const requests = []
-  const state = { mode: 'ok', check: {} }
+  const state = { mode: 'ok', words, check: {} }
   const predictions = new Map()
   const server = createServer(async (request, response) => {
     const chunks = []
@@ -50,6 +51,7 @@ export async function startMediaMock({ video, audio, image, lastFrame, key = MOC
       prediction.polls++
       if (state.mode === 'failed') return send(200, { code: 200, data: { id: polled, status: 'failed', error: 'The image did not pass review', outputs: [] } })
       if (prediction.polls < 2 || state.mode === 'hold') return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
+      if (prediction.kind === 'audio' && prediction.json.audio_url) return send(200, { code: 200, data: { id: polled, status: 'completed', outputs: [], stt_result: { text: state.words.map(item => item.text).join(' '), words: state.words } } })
       const outputs = prediction.kind === 'audio' ? [`${base}/outputs/line.wav`] : prediction.kind === 'image' ? [`${base}/outputs/picture.png`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
       return send(200, { code: 200, data: { id: polled, status: 'completed', outputs } })
     }

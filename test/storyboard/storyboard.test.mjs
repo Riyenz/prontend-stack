@@ -6,8 +6,10 @@
 // spent, and the export. Then phone.test.mjs: the studio on a phone, and the ruler at every width;
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
-// voice.test.mjs: the voice-over as one take, cut per shot; motion.test.mjs: motion graphics and
-// transitions; and cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check.
+// voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
+// table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
+// graphics and transitions; and cast.test.mjs: the cast, the picture prompt's parts and checks, and
+// the picture check.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -78,8 +80,8 @@ assert.equal(thenWords({ type: 'fade' }, null), 'The video ends')
 const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/design-loop/scripts', file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|var|class) (\w+)/gm)].map(match => match[1]))
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
-// board.js, motion.js, cast.js and make.js are one script: a name in two of them is a SyntaxError.
-const BOARD_SCRIPTS = ['board.js', 'motion.js', 'cast.js', 'make.js']
+// The storyboard's studio scripts are one script: a name in two of them is a SyntaxError.
+const BOARD_SCRIPTS = ['board.js', 'motion.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'make.js']
 const boardNames = BOARD_SCRIPTS.map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
@@ -290,26 +292,27 @@ await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
 assert.deepEqual(await page.evaluate(() => [playing?.until, playing?.sketch]), [3 - 0.02, true], 'the shot plays its own camera move, to its end')
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-camera-move.png') })
 await page.keyboard.press('Escape')
-// The script: a row a shot in plain words, a row click picks the shot, and while the board plays
-// the row on screen is marked.
+// The script: the beat table, a row a shot in plain words; a row click opens the shot, and while the
+// board plays the row on screen is marked. beats.test.mjs checks the table in full.
 await page.keyboard.press('v')
-const scriptRows = page.locator('.board-av-row[data-shot]')
+const scriptRows = page.locator('.beats-shot[data-shot]')
 assert.equal(await scriptRows.count(), 4)
-const hookRow = page.locator('.board-av-row[data-shot="A-tour--hook"]')
-assert.match(await hookRow.locator('.board-av-camera').textContent(), /^From the waist up, at eye level · camera slowly moves closer$/)
-assert.match(await hookRow.locator('.board-av-hear').textContent(), /^“.+”Fits: /)
-assert.doesNotMatch(await page.locator('.board-av').textContent(), /\bVO:|SFX|Super:/, 'no film shorthand in the studio\'s script')
-const tapInRow = page.locator('.board-av-row[data-shot="A-tour--tap-in"]')
-assert.deepEqual(await tapInRow.locator('.board-chip').allTextContents(), ['On screen: One tap', 'Real app screen'])
-await tapInRow.click()
+const hookRow = page.locator('.beats-shot[data-shot="A-tour--hook"]')
+assert.match(await hookRow.locator('td[data-kind="picture"] .beats-sub').textContent(), /^From the waist up, at eye level · camera slowly moves closer$/)
+assert.ok((await hookRow.locator('td[data-kind="vo"] .prompt-text').textContent()).length > 0 && await hookRow.locator('td[data-kind="vo"] .board-fit').count() === 1, 'the line and how it fits')
+assert.doesNotMatch(await page.locator('.board-script').textContent(), /\bVO:|SFX|Super:/, 'no film shorthand in the studio\'s script')
+const tapInRow = page.locator('.beats-shot[data-shot="A-tour--tap-in"]')
+assert.equal(await tapInRow.locator('td[data-kind="headline"] .beats-headline').textContent(), 'One tap')
+assert.deepEqual(await tapInRow.locator('td[data-kind="picture"] .board-chip').allTextContents(), ['Real app screen'])
+await tapInRow.locator('td[data-kind="part"]').click()
 assert.equal(await tapInRow.getAttribute('aria-current'), 'true')
 assert.equal(await page.locator('.board-count').textContent(), 'Shot 2 of 4')
 await page.keyboard.press('Space')
-await page.waitForFunction(() => document.querySelector('.board-av-row[data-playing="true"]')?.dataset.shot === 'A-tour--tap-in', null, { timeout: 3000 })
+await page.waitForFunction(() => document.querySelector('.beats-shot[data-playing="true"]')?.dataset.shot === 'A-tour--tap-in', null, { timeout: 3000 })
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'script', 'the script stays up while the board plays')
 await page.keyboard.press('Space')
-assert.equal(await page.locator('.board-av-row[data-playing="true"]').count(), 0)
-assert.equal(await hookRow.locator('.board-av-thumb').getAttribute('src'), await page.evaluate(() => BOARD.shots['A-tour--hook'].thumb), 'the script shows the frame the timeline shows')
+assert.equal(await page.locator('.beats-shot[data-playing="true"]').count(), 0)
+assert.equal(await hookRow.locator('.beats-thumb').getAttribute('src'), await page.evaluate(() => BOARD.shots['A-tour--hook'].thumb), 'the script shows the frame the timeline shows')
 // The view switch keeps its words in a narrow window; the bar drops its key hints and stays one row at 900 px.
 // On a phone, 390 px, the switch stays in the top bar, which fits the screen.
 for (const width of [900, 600, 390]) {
@@ -440,5 +443,6 @@ await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./makeview.test.mjs')
 await import('./voice.test.mjs')
+await import('./beats.test.mjs')
 await import('./motion.test.mjs')
 await import('./cast.test.mjs')

@@ -3230,7 +3230,7 @@ function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
 
@@ -3256,7 +3256,7 @@ function finalMessage(group, picked) {
   for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
   const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
   const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
   return lines.join('\n') + '\n';
 }
 

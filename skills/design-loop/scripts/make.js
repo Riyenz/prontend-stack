@@ -335,7 +335,7 @@ function pictureCell(shot) {
   }
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
-  cell.append(...[error].filter(Boolean), ...pictureCheckLine(chosen));
+  cell.append(...[error, takesButton(shot, 'picture')].filter(Boolean), ...pictureCheckLine(chosen));
   if (step.job) cell.append(progressRow(step.job));
   else if (step.looks) cell.append(looksButton(shot, step.looks, shot.label + ' picture'));
   else if (step.waits) cell.append(element('p', 'make-line', step.line));
@@ -394,7 +394,7 @@ function clipCell(shot) {
   if (played) cell.append(posterOf(shot, played));
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
-  cell.append(...[error].filter(Boolean));
+  cell.append(...[error, takesButton(shot, 'clip')].filter(Boolean));
   if (step.job) {
     cell.append(progressRow(step.job));
     return cell;
@@ -494,6 +494,8 @@ function takeActions() {
     button.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike';
     box.append(button);
   }
+  const tries = takesButton(null, 'voice');
+  if (tries) box.append(tries);
   return box;
 }
 

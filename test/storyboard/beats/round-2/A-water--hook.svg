@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" font-family="system-ui, sans-serif" font-size="40" fill="#4d4d4d">
+  <rect width="1080" height="1920" fill="#f2f2f2"/>
+  <g id="wall"><rect width="1080" height="1920" fill="#ebebeb"/><text x="70" y="340">White wall</text></g>
+  <g id="mia"><rect x="300" y="520" width="480" height="1100" rx="200" fill="#bdbdbd"/><text x="500" y="900">Mia</text></g>
+  <g id="fern"><ellipse cx="760" cy="1300" rx="190" ry="240" fill="#a6a6a6"/><text x="680" y="1300">Dry fern</text></g>
+  <g id="caption"><rect x="340" y="1600" width="400" height="110" fill="#dddddd"/><text x="470" y="1670">Caption</text></g>
+</svg>

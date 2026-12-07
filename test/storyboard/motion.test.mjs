@@ -195,9 +195,11 @@ assert.match(await page.locator('.board-pane').innerText(), /Ends on shot 2's fi
 await page.click(`.board-block[data-shot="${L('owner')}"]`)
 assert.match(await page.locator('.board-pane').innerText(), /Starts from shot 3's motion graphics|Needs|Picture/, 'a filmed shot after a cut keeps its picture step')
 await page.keyboard.press('v')
-assert.deepEqual(await texts(page.locator('.board-av-row[data-shot] .board-kind')), heads)
+// The beat table's Beat column names the kind short, its words in the tooltip.
+assert.deepEqual(await texts(page.locator('.beats-shot[data-shot] .board-kind')), ['Filmed', 'Motion', 'Motion', 'Filmed + graphics', 'Motion'])
+assert.deepEqual(await page.locator('.beats-shot[data-shot] .board-kind').evaluateAll(tags => tags.map(tag => tag.title)), heads)
 assert.deepEqual(await texts(page.locator('.board-av-join')), ['In: Match', 'In: Fade 0.4 s', 'In: Push 0.5 s'])
-assert.equal(await page.locator(`.board-av-row[data-shot="${L('logo')}"] .board-av-camera`).count(), 0)
+assert.equal(await page.locator(`.beats-shot[data-shot="${L('logo')}"] .beats-camera`).count(), 0)
 await page.keyboard.press('m')
 assert.deepEqual(await page.locator('.make-row').evaluateAll(rows => rows.map(row => row.dataset.kind)), ['footage', 'motion', 'motion', 'footage+motion', 'motion'])
 assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [1, 2])
