@@ -187,9 +187,9 @@ ok(`the totals: "${await page.locator('#make-totals').textContent()}", and the s
 // ---- Export stays the step's primary; its confirm names the shots with no final clip.
 assert.equal(await page.locator('#step-primary .label').textContent(), 'Export')
 await page.keyboard.press('f')
-assert.equal(await page.locator('#final-next').textContent(), 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1, 2 and 4 have no final clip yet: they export with their start frame and prompts.')
+assert.equal(await page.locator('#final-next').textContent(), 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1, 2 and 4 have no final clip yet: they export with their start frame and prompts. No music chosen: the film exports with the voice only.')
 await page.keyboard.press('Escape')
-ok('Export stays the primary, and its confirm names shots 1, 2 and 4, which export with their start frame and prompts')
+ok('Export stays the primary, and its confirm names shots 1, 2 and 4, which export with their start frame and prompts, and says no music is chosen')
 
 // ---- By key and by tab: M toggles the Make view, V the script; the tabs pick any. The shot panel comes
 // back as it was when the view is left.
@@ -248,7 +248,7 @@ for (const theme of ['light', 'dark']) {
   assert.equal(await phone.evaluate(() => document.body.dataset.sheet), 'make')
   await phone.waitForFunction(() => getComputedStyle(document.getElementById('make-sheet')).transform === 'none' || /, 0\)$/.test(getComputedStyle(document.getElementById('make-sheet')).transform))
   assert.deepEqual(await phone.locator('#make-sheet .make-all').evaluateAll(buttons => buttons.map(button => button.dataset.action)), ['voice', 'picture', 'draft', 'final'], 'each Make all with something to make')
-  assert.deepEqual(await phone.locator('#make-sheet h3').allTextContents(), ['Voice', 'Picture', 'Clip'])
+  assert.deepEqual(await phone.locator('#make-sheet h3').allTextContents(), ['Music', 'Voice', 'Picture', 'Clip'], 'the music first, then each column')
   assert.match(await phone.locator('#make-sheet .make-totals').textContent(), /^Spent \$\d+\.\d\d so far · /)
   const sheet = await phone.locator('#make-sheet').boundingBox()
   assert.ok(sheet.y > 0 && sheet.y + sheet.height <= 844, `the sheet fits: ${JSON.stringify(sheet)}`)

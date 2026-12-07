@@ -180,7 +180,7 @@ const STORYBOARD = [
     now: MAKE_SENTENCE,
     label: 'Export',
     short: 'Export',
-    confirm: ['Export the video?', 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1, 2, 3 and 4 have no final clip yet: they export with their start frame and prompts.', null, 'Export and copy'],
+    confirm: ['Export the video?', 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1, 2, 3 and 4 have no final clip yet: they export with their start frame and prompts. No music chosen: the film exports with the voice only.', null, 'Export and copy'],
     toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: /^Storyboard final from the storyboard studio\.\n\nVideo folder: \.storyboard\/video\nRound: round-3 \(\.storyboard\/video\/round-3\.html\)\nFinal export: round-3 \(A Tour\)\nVariant: A-tour\nShots:\n[\s\S]+\nNext: use the storyboard skill\. Apply any notes above as a new round first\. Then take A-tour in round-3 as final: run 5\. Final \(export each shot's clean start frame, its prompts, the shot list and the script\), and give the paths\. A shot with no final clip exports with its start frame and prompts\.\n$/,
     sent: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final.',

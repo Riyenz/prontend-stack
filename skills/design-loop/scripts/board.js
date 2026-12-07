@@ -46,8 +46,8 @@ let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
 let playing = null;
-// Sound in the animatic: each shot's line of the voice-over, and the browser's voice for a line with
-// none yet.
+// Sound in the animatic: each shot's line of the voice-over, the browser's voice for a line with none
+// yet, and the music under them, which music.js's musicOn also turns off.
 let voiceOn = true;
 try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
@@ -1876,7 +1876,7 @@ function renderTimeline() {
   const voice = element('button', 'text-button board-voice');
   voice.type = 'button';
   voice.textContent = voiceOn ? 'Sound: on' : 'Sound: off';
-  voice.title = 'The narrator\'s voice in the animatic, and the browser\'s voice for a line with none yet';
+  voice.title = 'The narrator\'s voice and the music in the animatic, and the browser\'s voice for a line with none yet';
   voice.setAttribute('aria-pressed', String(voiceOn));
   voice.addEventListener('click', function onVoice() {
     voiceOn = !voiceOn;
@@ -1893,12 +1893,12 @@ function renderTimeline() {
     setTransportMenu(false);
     noteAtPlayhead();
   });
-  extras.append(...[voice, subtitlesButton(board), note].filter(Boolean));
+  extras.append(...[voice, BOARD.stage === 'board' ? musicSwitch() : null, subtitlesButton(board), note].filter(Boolean));
   if (BOARD.stage !== 'concepts') extras.append(safeButton());
   const more = element('button', 'icon-button phone-only board-transport-more');
   more.type = 'button';
   more.id = 'board-transport-more';
-  more.setAttribute('aria-label', 'Sound, a note at this moment and the length');
+  more.setAttribute('aria-label', 'Sound, music, a note at this moment and the length');
   more.setAttribute('aria-controls', extras.id);
   more.setAttribute('aria-expanded', String(transportOpen));
   more.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg>';
@@ -2469,12 +2469,13 @@ function stopVoice() {
   catch {}
 }
 
-// Plays the board's voice from the playhead: stops what plays, and plans it again. A line due now
-// starts here, in the press or click that plays, not a frame later.
+// Plays the board's voice from the playhead, and the music under it: stops what plays, and plans it
+// again. A line due now starts here, in the press or click that plays, not a frame later.
 function planVoice(board) {
   stopVoice();
   playing.voice = voiceOn ? voicePlan(board, playhead, playing.until) : null;
   tickVoice();
+  planMusic(board);
 }
 
 // While it plays: the board's subtitles, else the narrator's line; the super; and the slate, "Shot 2 ·
@@ -2541,6 +2542,7 @@ function stopPlaying({ ended = false } = {}) {
   playing = null;
   document.body.dataset.playing = 'false';
   if (!ended) stopVoice();
+  stopMusic();
   showClip(null);
   showStill(null);
   moveFrame(screenSvg(), null, 0);
@@ -2565,6 +2567,7 @@ function tick(now) {
     return;
   }
   tickVoice();
+  tickMusic();
   const shot = shotAt(board, playhead);
   const media = playedMedia(shot);
   // A new shot, or the switch turned while it plays.

@@ -1,6 +1,7 @@
 // The storyboard's script view (key V) as a beat table, the way the reels were planned: a row a shot,
 // with its time, its part of the video, its picture, the narrator's line, the headline with its accent
-// words in the brand colour, the caption and the sound. Added after board.js in a storyboard round.
+// words in the brand colour, the caption and the sound; under it the film's music line, from music.js.
+// Added after board.js in a storyboard round.
 // Every cell has Note, a note on that field of the shot: it opens under the row, as a prompt note does
 // under a prompt, and reaches the agent under "## Notes on the script" with the field to change. A
 // click on a row opens the shot in the shot panel. On a phone the rows are cards.
@@ -49,7 +50,7 @@ function renderScript() {
   const words = board.labels.reduce(function sum(total, label) { return total + BOARD.shots[label].words; }, 0);
   const total = element('p', 'beats-total', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : '') + ' · the narrator reads ' + words + ' words in ' + boardSeconds(words / BOARD.pace));
   if (BOARD.brand?.length) scriptView.style.setProperty('--brand-accent', BOARD.brand[0].hex);
-  scriptView.replaceChildren(head, scroll, total);
+  scriptView.replaceChildren(head, scroll, total, musicRow(board));
   scroll.scrollLeft = left;
   scriptView.scrollTop = top;
   markScriptRow();

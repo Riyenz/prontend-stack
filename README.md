@@ -157,7 +157,11 @@ the video to Make, where each shot's voice, picture and clip are made, and Expor
 Make view (key M), which the Make step opens on, is a table of every shot's voice, picture and clip,
 each cell with its state and its own Make button; each column's Make all makes what is missing, or
 only for the rows ticked, asking first when it costs over $1, and the line under it says what was
-spent and about what is left. On a phone it is a list of cards, with Make all in a sheet.
+spent and about what is left. On a phone it is a list of cards, with Make all in a sheet. Its first
+card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
+avoid), a model with its price, up to 3 takes at once that land as small players, one chosen to play
+under the film, how loud it sits under the voice, and a file of your own. The animatic plays it from
+0:00, lower while the narrator speaks, as the exported film does.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini
 TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
@@ -381,8 +385,7 @@ look, the images each picture sends (each person's look and the picture of the s
 from), only the models that take that many images, the prompt parts joined, each prompt check and a
 clean prompt, the picture check's warnings against the mock, clip lengths, and the phone at 390 x 844
 and the desktop at 1440 x 900, light and dark. A shot that starts from a real app screen is never sent
-to a picture model.
-Last `subtitles.test.mjs`, which can
+to a picture model. Then `subtitles.test.mjs`, which can
 also run on its own, with the Leafy reel and no Subtitles line, so they are on: phrases of 3 words at
 most from word times, broken at pauses; each word moved onto the film's timeline by its shot's cut,
 and never two phrases at once; the words as written, punctuation kept, not as Say as has the voice
@@ -395,6 +398,13 @@ playing, the same at a 1440 px window and a phone as in a 1080 x 1920 render; th
 inside a 9:16 frame on a desktop and a phone, light and dark, white over footage and on a white pill
 over motion graphics; a phrase on two lines with a clear gap between them at 1080 x 1920, and the
 word being said, and the white ones, at 3:1 or more against their edge on a bright and a dark frame.
+Last `music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the
+board's music line, its row under the beat table and a note on it in the message; the Make view's
+music card in each state, two takes made at once against the mock and landing in place, one that
+fails, one chosen, the level, a file of your own, and the brief's Music: file when no take is chosen;
+every take kept; the Make sentence and the export confirm with no music; the animatic's music
+dipping while the narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light
+and dark.
 
 ## License
 

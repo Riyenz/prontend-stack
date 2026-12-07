@@ -1,0 +1,66 @@
+/* The film's music, with music.js: the Make view's music card above the shots, and the music row under
+   the script's beat table. They take viewer.css's and board.css's tokens, light and dark, and write no
+   colour of their own. On a desktop the card has the music line on the left and the takes, the level
+   and Make on the right; on a phone it is the first card, the takes and Make above the line, with
+   every target 44 px or more. */
+
+.music-card, .music-row { display: grid; flex: none; gap: 16px; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.music-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.music-head .make-pill { flex: none; }
+.music-title { margin: 0; font-size: 14px; font-weight: 650; }
+.music-hint { margin: 2px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.music-label { margin: 0 0 8px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.music-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 32px; }
+.music-side { display: grid; align-content: start; gap: 18px; min-width: 0; }
+
+/* The line: a part a row, its name, its words to select and Note, the notes on it under them. */
+.music-line { display: grid; }
+.music-part { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.music-part:first-child { padding-top: 0; border-top: 0; }
+.music-part-name { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.music-part .prompt-text { padding: 0; background: none; font-size: 13.5px; line-height: 1.45; white-space: normal; }
+.music-part .prompt-notes { grid-column: 2 / -1; }
+.music-note.text-button { min-height: 28px; padding: 0 4px; font-size: 12.5px; }
+.music-none { display: grid; gap: 8px; justify-items: start; }
+.music-none .music-hint { margin: 0; font-size: 13px; }
+
+/* The takes: a small player each, Play and the take, which a click chooses, ringed. */
+.music-take-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.music-tile { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); overflow: hidden; }
+.music-tile[data-chosen="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
+.music-play.icon-button { justify-content: center; width: 40px; height: auto; min-height: 44px; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; font-size: 11px; }
+.music-pick { display: grid; gap: 1px; justify-items: start; min-height: 44px; padding: 6px 14px 6px 10px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.music-pick:hover, .music-play.icon-button:hover { background: var(--chrome-3); }
+.music-pick:focus-visible, .music-play:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.music-pick strong { font-size: 13px; font-weight: 650; }
+.music-facts { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.music-takes > .music-none-button.text-button { margin-top: 6px; min-height: 28px; padding: 0 2px; color: var(--text-2); font-size: 12.5px; }
+.music-keeping { margin: 0; }
+
+.music-levels button { justify-content: center; min-width: 64px; }
+.music-make { display: grid; gap: 12px; justify-items: start; }
+.music-make .make-settings { margin: 0; }
+.music-make .board-progress { width: 100%; }
+.music-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.music-own.text-button, .music-buttons .takes-open { min-height: 32px; padding: 0 2px; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.board-music { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Under the beat table it keeps to the width of a line of reading. */
+.music-row { max-width: 860px; }
+
+@media (max-width: 700px) {
+  .music-card, .music-row { gap: 14px; padding: 14px 12px; border-radius: 12px; }
+  /* What is acted on comes first: the takes, how loud and Make, then the line they were made from. */
+  .music-body { grid-template-columns: minmax(0, 1fr); }
+  .music-body > .music-side:last-child { order: -1; }
+  .music-part { grid-template-columns: minmax(0, 1fr) auto; }
+  .music-part-name, .music-part .prompt-notes { grid-column: 1 / -1; }
+  .music-note.text-button, .music-own.text-button, .music-buttons .takes-open, .music-takes > .music-none-button.text-button { min-height: 44px; }
+  .music-take-list { display: grid; }
+  .music-play.icon-button { width: 44px; }
+  .music-pick { flex: 1; }
+  .music-level .segmented { width: 100%; }
+  .music-levels button { flex: 1; height: 44px; }
+  .music-make { justify-items: stretch; }
+  .music-buttons .board-main { flex: 1 1 100%; justify-content: center; }
+}
