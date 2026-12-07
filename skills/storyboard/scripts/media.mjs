@@ -131,9 +131,12 @@ export function takesFor(takes, use, variant) {
 }
 
 // Whether a take says other words than the board's lines now, { id, spoken } in shot order: a line
-// changed, came or went.
+// changed, came or went. A take with its cut points plays as one track, so it is older too once the
+// board's shots move; a take cut by hand has none, and its lines may be in any order.
 export function takeStale(take, lines) {
-  return take.lines.length !== lines.length || lines.some((line, index) => take.lines[index].shot !== line.id || take.lines[index].said !== line.spoken)
+  const said = line => take.lines.find(item => item.shot === line.id)?.said
+  if (take.lines.length !== lines.length || lines.some(line => said(line) !== line.spoken)) return true
+  return take.lines.every(line => typeof line.at === 'number') && lines.some((line, index) => take.lines[index].shot !== line.id)
 }
 
 // A shot's line in a take as the studio plays it, while the take says its words: { src, seconds, at,

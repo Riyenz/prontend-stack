@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { cutFor, readTakes, takeStale } from '../../skills/storyboard/scripts/media.mjs'
 import { audioSeconds, heardMatch, pausesIn, placeBreaks } from '../../skills/storyboard/scripts/take.mjs'
 import { takeText } from '../../skills/storyboard/scripts/video-models.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
@@ -55,6 +56,23 @@ assert.deepEqual(placeBreaks([{ start: 1.9, end: 2.4 }, { start: 3.5, end: 3.92 
 assert.equal(placeBreaks([{ start: 1, end: 1.5 }], [10, 10, 10], 6), null, 'fewer pauses than breaks')
 assert.ok(heardMatch('Ana clocks in with one tap.', 'On a clocks in with one tap.') > 0.6 && heardMatch('Live.', 'Try Clock Tap free.') < 0.5)
 ok('the take\'s text: the direction once, the lines one a row with the pause asked for; breaks by where they fall, preferring longer pauses')
+
+// A take cut by hand, as before voice.mjs made takes: each line a voice/ record whose take field names
+// the whole take in voice-takes/, made in any order. It reads as a take, with no cut points.
+const handDir = mkdtempSync(join(tmpdir(), 'storyboard-hand-'))
+mkdirSync(join(handDir, 'voice-takes'))
+mkdirSync(join(handDir, 'voice'))
+writeFileSync(join(handDir, 'voice-takes/whole-abc.mp3'), '')
+for (const [id, said, created] of [['a', 'First.', '2026-12-06T10:00:02.000Z'], ['b', 'Second.', '2026-12-06T10:00:01.000Z']]) {
+  writeFileSync(join(handDir, 'voice', `${id}-1.mp3`), '')
+  writeFileSync(join(handDir, 'voice', `${id}-1.json`), JSON.stringify({ file: `${id}-1.mp3`, shot: id, label: `A-x--${id}`, said, voice: 'Leda', seconds: 1, cost: 0.02, created, take: 'voice-takes/whole-abc.mp3' }))
+}
+const [hand] = readTakes(handDir)
+assert.deepEqual([hand.src, hand.variant, hand.cost, hand.lines.map(line => line.shot)], ['voice-takes/whole-abc.mp3', 'A-x', 0.04, ['b', 'a']])
+assert.equal(takeStale(hand, [{ id: 'a', spoken: 'First.' }, { id: 'b', spoken: 'Second.' }]), false, 'its lines in any order')
+assert.equal(takeStale(hand, [{ id: 'a', spoken: 'First!' }, { id: 'b', spoken: 'Second.' }]), true)
+assert.equal(cutFor(hand, 'a', 'First.').at, null, 'no cut points, so the animatic plays its cuts')
+ok('a take cut by hand: its voice/ records with a take field read as one take of the board, its lines in any order, its cost theirs')
 
 // Round 2 gets lines for the cutting to work at: an unusually short line, "Live.", and a breath
 // inside the last line; and a first shot of 1.2 s, shorter than its line, for the animatic to play
