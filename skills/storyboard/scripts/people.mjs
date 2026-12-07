@@ -102,13 +102,13 @@ export function approvedFile(looks, id) {
   return looks[id]?.approved ? `${CAST_DIR}/${looks[id].approved}` : null
 }
 
-// The cast as the studio shows it: each person with their look, the shots they are in by label, the
-// options made, newest first, and the approved one. An option made from an older description of the
+// The cast as the studio shows it: each person with their look and pronoun, the shots they are in by
+// label, the options made, newest first, and the approved one. An option made from an older description of the
 // person is stale: it shows, marked, and can still be approved.
 export function castShown(people, looks, shotsOf) {
   return people.map((person) => {
     const options = (looks[person.id]?.options ?? []).map(option => lookShown(option, person))
-    return { id: person.id, name: person.name, look: person.look, shots: shotsOf(person.id), options, approved: looks[person.id]?.approved ?? null }
+    return { id: person.id, name: person.name, look: person.look, pronoun: person.pronoun, shots: shotsOf(person.id), options, approved: looks[person.id]?.approved ?? null }
   })
 }
 

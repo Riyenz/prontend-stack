@@ -95,12 +95,10 @@ const good = roundStory()
 assert.equal(good.status, 0, good.stdout + good.stderr)
 const packed = JSON.parse(/^const PROMPTS = (.*);$/m.exec(readFileSync(join(videoDir, 'round-1.html'), 'utf8'))[1])
 assert.deepEqual(packed['A-ride--handoff'].references, [
-  { kind: 'cast', id: 'mara', name: 'Mara', file: null },
-  { kind: 'cast', id: 'theo', name: 'Theo', file: null },
   { kind: 'shot', label: 'A-ride--fix', n: 2 },
   { kind: 'note', file: NOTE },
-], 'the note image goes last, after each look and the shot it continues from')
-ok('a storyboard shot\'s referenceImages go to its picture after the cast\'s looks and the shot it continues from, so the note image is reference 5 here')
+], 'the note image goes last, after each approved look (none yet) and the shot it continues from')
+ok('a storyboard shot\'s referenceImages go to its picture after each approved look and the shot it continues from, so the note image is reference 3 here')
 writeFileSync(boardFile, JSON.stringify(withImages(['../secret.png'])))
 const bad = roundStory()
 assert.match(bad.stdout + bad.stderr, /A-ride\.board\.json: shot 3 \(handoff\): referenceImages lists images from studio notes/)

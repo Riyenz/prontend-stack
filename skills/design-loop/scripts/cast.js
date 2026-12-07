@@ -1,16 +1,23 @@
 // The storyboard's Cast, added after board.js in a board round and drawn at the top of make.js's Make
-// view: everyone who is in more than one shot, so each looks the same in every shot. A person's card
-// shows their approved look, their name, the shots they are in and where their look stands, in plain
-// words. Make draws 2 to 4 options of the look on the picture model picked, with its price; Use this
-// look under an option approves it, which costs nothing. The shots whose picture sends a person's look
-// wait for it, and their buttons say "Approve Mara's look first". cast.mjs does the work through the
-// helper, as a job of board.js's, and builds the round again quietly; what it sends lands in place.
+// view: everyone who is in more than one shot, so each looks the same in every shot. Folded, it is a
+// line a person, "Joy · no look yet · in shots 1, 2 and 3", which opens their card: their approved look,
+// their name, the shots they are in and where their look stands, in plain words. Make draws 2 to 4
+// options of the look on the picture model picked, with its price; Use this look under an option
+// approves it, and Pick from pictures you made approves a picture of their shots already made, both at
+// no cost. Pictures never wait for a look: a shot whose person has none says so in a calm line, and its
+// picture describes them in words. cast.mjs does the work through the helper, as a job of board.js's,
+// and builds the round again quietly; what it sends lands in place.
 
 const CAST_COUNTS = [2, 3, 4];
 const CAST_COUNT_KEY = 'prontend-studio:cast-count';
 let castCount = 2;
 try { castCount = CAST_COUNTS.includes(Number(localStorage.getItem(CAST_COUNT_KEY))) ? Number(localStorage.getItem(CAST_COUNT_KEY)) : 2; }
 catch {}
+
+// Whose card is open, and whose list of pictures made: a click on their line, or a link to them.
+const castOpen = new Set();
+const castPicking = new Set();
+const castPickingAll = new Set();
 
 // A person's jobs, Make and Use this look, share the board's line of jobs under this label.
 function castLabel(id) {
@@ -51,12 +58,49 @@ function castStrip() {
   const words = element('div', 'cast-words');
   const title = element('h3', 'cast-title', 'Cast');
   title.id = 'cast-title';
-  words.append(title, element('p', 'cast-hint', 'Each person\'s approved look goes with every picture of them, so they look the same in every shot.'));
-  head.append(words, ...[castSettings()].filter(Boolean));
+  words.append(title, element('p', 'cast-hint', 'An approved look goes with every picture of the person, so they look the same in every shot.'));
+  head.append(words, ...[castOpen.size ? castSettings() : null].filter(Boolean));
   const list = element('div', 'cast-list');
-  for (const person of cast) list.append(castCard(person));
+  for (const person of cast) {
+    const item = element('div', 'cast-item');
+    item.dataset.person = person.id;
+    item.append(castRow(person), ...(castOpen.has(person.id) ? [castCard(person)] : []));
+    list.append(item);
+  }
   section.append(head, list);
   return section;
+}
+
+// "Joy · no look yet · in shots 1, 2 and 3": a person's line, which opens and closes their card.
+function castRow(person) {
+  const state = castState(person);
+  const open = castOpen.has(person.id);
+  const row = element('button', 'cast-row');
+  row.type = 'button';
+  row.dataset.state = state.state;
+  row.dataset.focus = 'cast row ' + person.id;
+  row.setAttribute('aria-expanded', String(open));
+  const look = approvedLook(person);
+  const face = element('span', 'cast-row-face');
+  if (look) {
+    const image = element('img');
+    image.src = look.src;
+    image.alt = '';
+    face.append(image);
+  }
+  else face.append(element('span', 'cast-initial', person.name.charAt(0)));
+  const said = state.state === 'approved' ? 'look approved ✓' : state.pill.charAt(0).toLowerCase() + state.pill.slice(1);
+  const shots = castShots(person);
+  const words = element('span', 'cast-row-words', person.name + ' · ' + said + ' · ' + shots.charAt(0).toLowerCase() + shots.slice(1));
+  words.dataset.tone = state.tone;
+  row.append(face, words, element('span', 'cast-row-more', open ? 'Close' : 'Open'));
+  row.title = (open ? 'Close ' : 'Open ') + person.name + '\'s card';
+  row.addEventListener('click', function onRow() {
+    if (open) castOpen.delete(person.id);
+    else castOpen.add(person.id);
+    renderMakeView();
+  });
+  return row;
 }
 
 // How many options Make draws, and on which model: the picture model picked for the shots.
@@ -115,9 +159,88 @@ function castCard(person) {
   body.append(line);
   if (state.job) body.append(progressRow(state.job));
   else if (GENERATED) body.append(castMake(person, state));
+  const made = madePictures(person);
+  if (made.length && GENERATED) body.append(castPickMade(person));
   card.append(face, body);
   if (person.options.length) card.append(castOptions(person, state));
+  if (made.length && castPicking.has(person.id)) card.append(castMade(person, made, state));
   return card;
+}
+
+// The pictures made of the shots a person is in, one a file: each shot's chosen picture first, then by
+// shot this round's, newest first, and the takes of earlier rounds. [{ file, src, n, chosen }].
+function madePictures(person) {
+  const seen = new Set();
+  const chosen = [];
+  const others = [];
+  const shots = person.shots.map(function shotOf(label) { return BOARD.shots[label]; }).filter(Boolean);
+  for (const shot of shots) {
+    const picture = chosenPicture(shot);
+    if (!picture || seen.has(picture.file)) continue;
+    seen.add(picture.file);
+    chosen.push({ file: picture.file, src: picture.src, n: shot.n, chosen: true });
+  }
+  for (const shot of shots) {
+    const takes = (shot.attempts?.picture ?? []).filter(function isMade(attempt) { return !attempt.error && attempt.src; });
+    for (const picture of [...labelResults(shot.label), ...takes.map(function asPicture(attempt) { return { file: attempt.src.split('/').pop(), src: attempt.src }; })]) {
+      if (seen.has(picture.file)) continue;
+      seen.add(picture.file);
+      others.push({ file: picture.file, src: picture.src, n: shot.n, chosen: false });
+    }
+  }
+  return [...chosen, ...others];
+}
+
+// Pick from pictures you made: opens the list of them under the card.
+function castPickMade(person) {
+  const open = castPicking.has(person.id);
+  const button = element('button', 'tool quiet cast-pick-made', 'Pick from pictures you made');
+  button.type = 'button';
+  button.dataset.focus = 'cast pick ' + person.id;
+  button.setAttribute('aria-expanded', String(open));
+  button.title = 'Use a picture of ' + person.name + '\'s shots, already made, as their look. It costs nothing';
+  button.addEventListener('click', function onPick() {
+    if (open) castPicking.delete(person.id);
+    else castPicking.add(person.id);
+    renderMakeView();
+  });
+  return button;
+}
+
+// The pictures made of a person's shots, each with Use this look: the chosen ones, then Show all.
+function castMade(person, made, state) {
+  const box = element('div', 'cast-made');
+  const all = castPickingAll.has(person.id) || made.every(function isChosen(picture) { return picture.chosen; });
+  const list = element('ul', 'cast-options');
+  list.setAttribute('aria-label', 'Pictures made of ' + person.name + '\'s shots');
+  box.append(list);
+  if (!all) {
+    const more = element('button', 'text-button cast-made-all', 'Show all ' + made.length + ' pictures');
+    more.type = 'button';
+    more.dataset.focus = 'cast made all ' + person.id;
+    more.addEventListener('click', function onAll() {
+      castPickingAll.add(person.id);
+      renderMakeView();
+    });
+    box.append(more);
+  }
+  for (const picture of made.filter(function isShown(item) { return all || item.chosen; })) {
+    const item = element('li', 'cast-option cast-made-option');
+    item.dataset.file = picture.file;
+    const image = element('img');
+    image.src = picture.src;
+    image.alt = 'Shot ' + picture.n + ', ' + picture.file;
+    image.loading = 'lazy';
+    const use = element('button', 'tool cast-made-use', 'Use this look');
+    use.type = 'button';
+    use.dataset.focus = 'cast made ' + picture.file;
+    use.disabled = state.state === 'making';
+    use.setAttribute('aria-label', 'Use ' + picture.file + ' as ' + person.name + '\'s look');
+    use.addEventListener('click', function onUse() { useAsLook(person.id, picture.file); });
+    item.append(image, element('p', 'cast-option-words', 'Shot ' + picture.n + (picture.chosen ? ' · chosen' : '')), use);
+    list.append(item);
+  }
+  return box;
 }
 
 // Make 2 options · $0.08, Make 2 more, or Try again when the last didn't work.
@@ -144,7 +267,7 @@ function castOptions(person, state) {
     const image = element('img');
     image.src = option.src;
     image.alt = person.name + ', ' + option.file;
-    const about = element('p', 'cast-option-words', [option.name, option.cost === null || option.cost === undefined ? '' : money(option.cost)].filter(Boolean).join(' · '));
+    const about = element('p', 'cast-option-words', [option.name, option.cost ? money(option.cost) : ''].filter(Boolean).join(' · '));
     item.append(image, about);
     if (option.stale) item.append(element('p', 'cast-option-words cast-stale', 'From an older description'));
     const use = element('button', approved ? 'tool quiet cast-use' : 'tool cast-use', approved ? 'Using this look ✓' : 'Use this look');
@@ -159,9 +282,11 @@ function castOptions(person, state) {
   return list;
 }
 
-// The Make view, scrolled to a person's card, which flashes: where "Approve Mara's look first" leads.
+// The Make view, scrolled to a person's card, open, which flashes: where "Approve her look" leads.
 function showCastPerson(id) {
+  castOpen.add(id);
   if (boardView !== 'make') setView('make');
+  else renderMakeView();
   if (phoneLayout() && openSheet()) setSheet(null);
   const card = document.querySelector('.cast-card[data-person="' + CSS.escape(id) + '"]');
   if (!card) return;
@@ -214,17 +339,47 @@ function useLook(id, file) {
     done: 'Every picture of ' + person.name + ' is made with this look now.',
     expected: 4,
     offline: function offline(gone) { copyCast(person, command, 'Use ' + file + ' as ' + person.name + '\'s look', gone); },
-    land: function landApproval(event) {
-      if (!event.result?.approved) return;
-      person.approved = event.result.file;
-      // The shots that send the look send this one now.
-      for (const label of person.shots) {
-        for (const reference of PROMPTS[label]?.references ?? []) {
-          if (reference.kind === 'cast' && reference.id === person.id) reference.file = 'cast/' + event.result.file;
-        }
-      }
-    },
+    land: landApproval(person),
   });
+}
+
+// Use as Joy's look: a picture already made becomes the person's look, copied into the cast, at no cost.
+function useAsLook(id, file) {
+  const person = castPerson(id);
+  if (!person) return;
+  const command = 'cast.mjs ' + FOLDER + ' --round ' + ROUND + ' --person ' + id + ' --from-picture ' + file;
+  startJob({
+    label: castLabel(id),
+    kind: 'look',
+    model: { name: 'The studio' },
+    path: '/cast',
+    body: { round: ROUND, person: id, fromPicture: file },
+    what: person.name + '\'s look',
+    doing: 'Saving ' + person.name + '\'s look',
+    done: 'Every picture of ' + person.name + ' is made with this look now.',
+    expected: 4,
+    offline: function offline(gone) { copyCast(person, command, 'Use the picture ' + file + ' as ' + person.name + '\'s look', gone); },
+    land: landApproval(person),
+  });
+}
+
+// What lands when a look is approved: the look, a new option when it came from a picture, and the
+// shots of the person as the round was built again, whose pictures send it and name it now.
+function landApproval(person) {
+  return function landLook(event) {
+    const result = event.result;
+    if (!result?.approved) return;
+    if (event.shown && !person.options.some(function isSame(option) { return option.file === event.shown.file; })) person.options.unshift(event.shown);
+    person.approved = result.file;
+    castPicking.delete(person.id);
+    for (const [label, built] of Object.entries(result.shots ?? {})) {
+      const shot = BOARD.shots[label];
+      if (!shot || !built.prompt) continue;
+      shot.prompts.start = built.start;
+      shot.parts = built.parts;
+      PROMPTS[label] = built.prompt;
+    }
+  };
 }
 
 // With no helper, a message that asks the agent to run cast.mjs.

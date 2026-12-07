@@ -1,4 +1,4 @@
 { "cast": [
-  { "id": "mara", "name": "Mara", "look": "a woman in her 30s, round face, short dark curls, a mustard cardigan over a white tee, blue jeans and white trainers" },
-  { "id": "theo", "name": "Theo", "look": "a man in his 60s, lean face, short grey beard, a navy work apron over a checked shirt, rolled sleeves" }
+  { "id": "mara", "name": "Mara", "look": "a woman in her 30s, round face, short dark curls, a mustard cardigan over a white tee" },
+  { "id": "theo", "name": "Theo", "look": "a man in his 60s, lean face, short grey beard, a navy work apron over a checked shirt" }
 ] }

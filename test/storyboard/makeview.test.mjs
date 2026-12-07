@@ -152,7 +152,7 @@ ok('the Make view opens by itself in the Make step: a row per shot, the Voice, P
 const price = await prices(page)
 assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Not made', 'Not made'])
 assert.equal(await cell(page, 'hook', 'voice').locator('button').count(), 0, 'no Make in a voice cell: the Voice head makes the one take')
-assert.deepEqual(await pills(page, 'picture'), ['Made ✓', 'Made ✓', 'Ready ✓', 'Not made'])
+assert.deepEqual(await pills(page, 'picture'), ['Chosen ✓', 'Chosen ✓', 'Ready ✓', 'Not made'])
 assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => [thumb.dataset.file, thumb.getAttribute('aria-pressed')])), [['round-3-A-tour--hook-2.png', 'true'], ['round-3-A-tour--hook-1.png', 'false']], 'the made pictures, the newest chosen and ringed')
 assert.equal(await words(cell(page, 'live', 'picture')), 'Ready ✓ Uses the app screen')
 assert.equal(await cell(page, 'live', 'picture').locator('button').count(), 0, 'nothing to make for the app screen')
@@ -162,7 +162,7 @@ assert.deepEqual(await cell(page, 'hook', 'clip').locator('.board-main').evaluat
 assert.deepEqual([await cell(page, 'tap-in', 'clip').locator('.make-pass').textContent(), await cell(page, 'live', 'clip').locator('.make-pass').textContent()], ['P', 'F'], 'a poster marked P or F')
 assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
 assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
-ok('the cells: Not made with Make and its price, but for a voice; Made ✓ with the pictures, the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
+ok('the cells: Not made with Make and its price, but for a voice; Chosen ✓ with the pictures, the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
 
 // ---- Make all counts only what is missing: shot 2 has its preview and shot 3 its final; shot 4 has no
 // picture to start a clip from. The Voice head makes one take of every line.
@@ -354,7 +354,7 @@ ok('a cell\'s Cancel takes its job out of the line or stops it; the Voice head\'
 // ---- What comes back lands in its cell, with no reload: the picture, then the take, cut into every
 // voice cell.
 mock.state.mode = 'ok'
-await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Made ✓', null, { timeout: 30000 })
+await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Chosen ✓', null, { timeout: 30000 })
 assert.equal(await cell(page, 'end', 'picture').locator('.make-thumb[aria-pressed="true"]').count(), 1, 'the new picture is chosen')
 assert.deepEqual(await cell(page, 'end', 'clip').locator('.board-main').evaluateAll(buttons => buttons.map(button => button.dataset.pass)), ['draft', 'final'], 'shot 4 can make its clip now')
 await allButton(page, 'voice').click()

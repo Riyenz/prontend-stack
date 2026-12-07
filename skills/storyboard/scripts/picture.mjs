@@ -20,7 +20,8 @@ export const PARTS = [
 export const PART_KEYS = PARTS.map(([key]) => key)
 
 // The look of people and places, from what went wrong in past reels. brief.md's "People look:" and
-// "Places look:" lines replace them; its "Brand colours:" line keeps those colours out of a hook.
+// "Places look:" lines replace them; its "Brand colours:" line keeps those colours out of a hook, in
+// plain colour words worked out from each hex, never the brand's names for them.
 export const DEFAULT_PEOPLE = 'Premium stock-photo people: well-groomed, natural skin, closed-mouth smiles.'
 export const DEFAULT_PLACES = 'A lived-in, well-off place, furnished and never bare.'
 export const DEFAULT_AVOID = 'teeth showing, bare walls, text, logos, lit phone screens'
@@ -41,12 +42,13 @@ export function sourceParts(start) {
   return Object.fromEntries(PART_KEYS.map(key => [key, flat(start[key])]))
 }
 
-// The images that go with a shot's sketch, in order after it: each person's look, the picture of the
-// shot it continues from, then the images from studio notes the board names in referenceImages.
-// [{ kind: 'cast', id, name }, { kind: 'shot', label, n }, { kind: 'note', file }].
+// The images that go with a shot's sketch, in order after it: the approved look of each person who has
+// one, lookFile, the picture of the shot it continues from, then the images from studio notes the board
+// names in referenceImages. [{ kind: 'cast', id, name, file }, { kind: 'shot', label, n },
+// { kind: 'note', file }]. A person with no approved look yet sends none: the prompt describes them.
 export function shotReferences(people, followed, noteImages = []) {
   return [
-    ...people.map(person => ({ kind: 'cast', id: person.id, name: person.name })),
+    ...people.filter(person => person.lookFile).map(person => ({ kind: 'cast', id: person.id, name: person.name, file: person.lookFile })),
     ...(followed ? [{ kind: 'shot', label: followed.label, n: followed.n }] : []),
     ...noteImages.map(file => ({ kind: 'note', file })),
   ]
@@ -60,15 +62,16 @@ export function pictureParts(shot, text, { brief, people = [], followed = null, 
   const source = sourceParts(text) ?? {}
   const references = shotReferences(people, followed)
   const numberOf = item => references.indexOf(item) + 2
-  const castLines = references.filter(item => item.kind === 'cast').map((item) => {
-    const person = people.find(each => each.id === item.id)
-    return `The ${person.noun} in reference ${numberOf(item)} is ${person.name}: keep ${person.pronoun} face, hair and outfit exactly.`
+  const castLines = people.map((person) => {
+    const item = references.find(each => each.kind === 'cast' && each.id === person.id)
+    return item ? `The ${person.noun} in reference ${numberOf(item)} is ${person.name}: keep ${person.pronoun} face, hair and outfit exactly.` : `${person.name} is ${sentence(person.look)}`
   })
   const shotReference = references.find(item => item.kind === 'shot')
   const written = [source.scene, source.people].join(' ')
   const subjects = (brief.subjects ?? []).filter(subject => names(written, subject.label) && !people.some(person => person.name.toLowerCase() === subject.label.toLowerCase())).map(subject => `${subject.label}: ${sentence(subject.description)}`)
   const hasPeople = castLines.length > 0 || Boolean(source.people) || subjects.length > 0
-  const avoid = [source.avoid, DEFAULT_AVOID, hook && brief.brandLine ? `the brand's colours, ${brief.brandLine.replace(/\s*#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi, '')}` : ''].filter(Boolean).map(flat).join(', ')
+  const brandWords = hook ? [...new Set((brief.brand ?? []).map(colour => colourWords(colour.hex)))] : []
+  const avoid = [source.avoid, DEFAULT_AVOID, brandWords.length ? `the brand's colours, ${andWords(brandWords)}` : ''].filter(Boolean).map(flat).join(', ')
   const parts = {
     use: [sentence(source.use), sentence(brief.look ?? NO_LOOK), LAYOUT_LINE, shotReference ? `Reference ${numberOf(shotReference)} is the moment before: keep the same place, light and colours.` : ''],
     scene: [sentence(source.scene)],
@@ -81,6 +84,24 @@ export function pictureParts(shot, text, { brief, people = [], followed = null, 
   }
   return PARTS.map(([key, head]) => ({ key, head, text: parts[key].filter(Boolean).join(' ') }))
 }
+
+// A colour in plain words worked out from its hex, such as "deep green" or "dark teal": what an image
+// model reads, where the brand's own name for it, such as "night", would ask for something else.
+const HUES = [[15, 'red'], [40, 'orange'], [65, 'yellow'], [165, 'green'], [200, 'teal'], [250, 'blue'], [290, 'purple'], [335, 'pink'], [360, 'red']]
+export function colourWords(hex) {
+  const [r, g, b] = [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16) / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const light = (max + min) / 2
+  const chroma = max - min
+  const saturation = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * light - 1))
+  if (saturation < 0.15 || chroma < 0.06) return light < 0.12 ? 'black' : light < 0.35 ? 'dark grey' : light < 0.65 ? 'grey' : light < 0.9 ? 'light grey' : 'white'
+  const hue = (max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4) * 60
+  const shade = light < 0.18 ? 'dark ' : light < 0.32 ? (saturation >= 0.5 ? 'deep ' : 'dark ') : light > 0.8 ? 'pale ' : light > 0.65 ? 'light ' : ''
+  return shade + HUES.find(([upTo]) => hue < upTo)[1]
+}
+
+const andWords = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0])
 
 // The prompt the model gets: a labelled line a part that has words.
 export function joinParts(parts) {

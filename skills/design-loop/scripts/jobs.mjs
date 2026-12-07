@@ -64,17 +64,19 @@ const ARGS = {
     return [SCRIPTS.render, screenDir, '--round', job.round, '--variant', job.variant, '--quality', job.quality, ...pictures.flatMap(([label, file]) => ['--picture', `${label}=${file}`])]
   },
   // A person's look: { round, person, model, count } makes options, { round, person, approve } approves
-  // one, a file in cast/.
+  // one, a file in cast/, and { round, person, fromPicture } approves a picture made, a file in
+  // generated/.
   cast(job, screenDir) {
     if (!NAME.test(String(job.round)) || !/^[a-z0-9-]+$/.test(String(job.person))) return null
     if (job.approve != null) return /^[\w.-]+\.png$/.test(String(job.approve)) ? [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--approve', job.approve] : null
+    if (job.fromPicture != null) return /^[\w.-]+\.png$/.test(String(job.fromPicture)) ? [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--from-picture', job.fromPicture] : null
     if (!/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count)) return null
     return [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--model', job.model, '--count', String(job.count)]
   },
 }
-// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look,
-// rendering the film on this Mac.
-const keyless = (kind, job) => Boolean(job.use) || kind === 'render' || (kind === 'cast' && job.approve != null)
+// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
+// or a picture made as one, rendering the film on this Mac.
+const keyless = (kind, job) => Boolean(job.use) || kind === 'render' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
 // object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is

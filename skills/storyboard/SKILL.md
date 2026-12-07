@@ -142,7 +142,9 @@ Subject Phone: a black phone in a clear case, its screen dark.
   ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
   emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
   table and each subtitle's key word, the checks keep them out of the hook, and the hook's picture
-  prompt names them under Avoid, so the cut to the brand lands.
+  prompt keeps them out under Avoid, so the cut to the brand lands. Avoid describes each in plain
+  colour words worked out from its hex, such as « dark teal », never by its name: a colour called
+  night would keep a night scene from being night.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
@@ -199,17 +201,22 @@ Write it as soon as you know them, in the concepts or at the latest in the scrip
 beat later, says so with `"follows": "<shot id>"`: its picture is then sent with that shot's chosen
 picture, so the place, light and colours carry on.
 
-Each person gets one approved look, a still of their face and their whole outfit on a plain
-backdrop. The user makes it in the **Cast** at the top of the Make view: Make draws 2 to 4 options
-with the picture model picked, priced on the button, and Use this look under one approves it,
-which costs nothing. A person with no approved look says so in plain words, « No look yet », and
-every picture and clip button of a shot they are in says « Approve Mara's look first » until they
-have one. The looks are the video's, kept by person id in `cast/`, not by round. When no helper
-runs, the buttons copy the command; the user pressed the button, so run it:
+Each person gets one approved look, a still of their face and their whole outfit. The user picks it
+in the **Cast** at the top of the Make view, a line a person, « Joy · no look yet · in shots 1, 2
+and 3 », which opens their card: Make draws 2 to 4 options on a plain backdrop with the picture
+model picked, priced on the button, and Use this look under one approves it; or Pick from pictures
+you made, or Use as Joy's look on a picture of one of their shots, approves a picture already made.
+Approving costs nothing and sends nothing to Atlas Cloud. Nothing waits for a look: a shot's picture
+is made all the same, its prompt describing the person by their `look`, with a calm line under Make,
+« Joy's look isn't approved yet, so she may look different from shot to shot. Approve her look »,
+whose link opens her card. Once approved, every picture of them sends the look and names it. A clip
+needs only the chosen picture. The looks are the video's, kept by person id in `cast/`, not by
+round. When no helper runs, the buttons copy the command; the user pressed the button, so run it:
 
 ```bash
 node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara [--model <id>] [--count 2-4]
 node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara --approve mara-2.png
+node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara --from-picture round-3-A-ride--hook-2.png
 ```
 
 ## 3. Script round
@@ -333,9 +340,9 @@ sketch, `start` or `motion` prompt as the `About:` line says, not the compositio
 Read tool before you act on its note. When a note asks a picture to look like its image (the light,
 a pose, a place), you may send that image to the picture model too: add its path, from the video
 folder, to the shot's `referenceImages`, then name it in the shot's `start` by its number, such as
-`Reference 5 shows the lighting to match.` It goes after every other reference: 1 the sketch, then
-each person's look, then the picture of the shot it `follows`, then each `referenceImages` entry in
-order; export's `shots.md` lists them all in that order. Never send one to a model without saying
+`Reference 3 shows the lighting to match.` It goes after every other reference: 1 the sketch, then
+each person's approved look, then the picture of the shot it `follows`, then each `referenceImages`
+entry in order; export's `shots.md` lists them all in that order. Never send one to a model without saying
 so in the reply, and leave `notes-media/` as it is.
 
 **Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
@@ -596,17 +603,21 @@ gap before export or to check your work. They work in any board round. In the Ma
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
 clip and says what is left and about what it costs.
 
-**The Make view** (key M, or Make next to Board and Script) opens with the [Cast](#the-cast), a card
-a person with their approved look, name, shots and state, then a table of the board on screen: a row a
+**The Make view** (key M, or Make next to Board and Script) opens with the [Cast](#the-cast), folded
+to a line a person with their approved look, name, state and shots, then a table of the board on screen: a row a
 shot, its sketch, number, name and length at its head, and three columns. Voice: the state of the
 shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
 line, and « Words changed since this take. » when a line changed; the column's head makes the one take
 of every line.
-Picture: the state, the pictures made as small thumbnails, the chosen one ringed, and Make; a click
-on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is
-its start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays,
-marked P for a preview or F for the final, and Preview and Final, each with its price; a shot with no
-picture yet says « Choose a picture first ». A click on a row's head opens that shot's Make tab in the
+Picture: the state, « Chosen ✓ » with a picture chosen, « Made · pick one » with takes and none
+chosen, the pictures made as small thumbnails, the chosen one ringed, and Make; a click on a
+thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
+start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays, marked P
+for a preview or F for the final, and Preview and Final, each with its price; a shot with no picture
+yet says « Choose a picture first ». A clip made from another picture than the one chosen now is
+marked « Made from an earlier picture », with that picture small and its poster dimmed: Preview is
+the button to press, and the animatic plays the old clip, marked on the timeline and the slate,
+until the new one lands. A click on a row's head opens that shot's Make tab in the
 shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
 voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
 pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4

@@ -254,7 +254,7 @@ await page.evaluate((made) => {
   results.unshift(made)
   renderResults()
 }, picture)
-assert.equal(await pill(page, 'Picture'), 'Made ✓')
+assert.equal(await pill(page, 'Picture'), 'Chosen ✓')
 assert.equal(await pictureCard.locator('.result-thumb').count(), 1)
 assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Nano Banana 2.1 · 37 s · $0.061', 'the only picture is the chosen one: the clip starts from it')
 assert.equal(await pictureCard.locator('.result-thumb').getAttribute('aria-pressed'), 'true', 'and it is ringed')

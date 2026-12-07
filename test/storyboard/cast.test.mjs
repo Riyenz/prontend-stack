@@ -1,13 +1,14 @@
 // The cast, the picture prompt's parts and checks, and the picture check, on a generic board of a bike
 // repair shop: 4 shots, Mara in shots 1, 3 and 4, Theo in 2 and 3, and shot 3 continuing from shot 2.
 // The prompt parts joined in order, each person named by their reference; the prompt check catching each
-// case and passing a clean prompt; the picture check's words and price; the clip lengths. Then the studio
-// against inbox.mjs and the media mock, so no key is needed and nothing is spent: the Cast strip's states,
-// making 2 options and approving one, the shots that wait for a look saying so on their buttons, the
-// images each picture sends (the sketch, each person's look and the shot before's chosen picture), the
-// models a shot may use, the parts with their own Note, a check warning in the shot panel and one on a
-// picture. Last the phone at 390 x 844 and the desktop at 1440 x 900, light and dark. storyboard.test.mjs
-// runs it after makeview.test.mjs.
+// case and passing a clean prompt; the brand colours in plain colour words, never their names; the
+// picture check's words and price; the clip lengths. Then the studio against inbox.mjs and the media
+// mock, so no key is needed and nothing is spent: the Cast folded to a line a person; pictures that never
+// wait for a look, with a calm line whose link opens the person; making 2 options and approving one; a
+// picture already made used as a look, with no call to Atlas Cloud; the images each picture sends (the
+// sketch, each approved look and the shot before's chosen picture), the models a shot may use, the parts
+// with their own Note, a check warning in the shot panel and one on a picture. Last the phone at 390 x
+// 844 and the desktop at 1440 x 900, light and dark. storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/cast.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -20,7 +21,7 @@ import { checkCost, checkQuestion, checkWarnings, CHECK_MODEL } from '../../skil
 import { estimatePrice, findModel, modelChoices, MODELS } from '../../skills/blockout/scripts/models.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readCast } from '../../skills/storyboard/scripts/people.mjs'
-import { checkPrompt, joinParts, PART_KEYS, PROMPT_MAX } from '../../skills/storyboard/scripts/picture.mjs'
+import { checkPrompt, colourWords, joinParts, PART_KEYS, pictureParts, PROMPT_MAX } from '../../skills/storyboard/scripts/picture.mjs'
 import { clipSeconds, findVideoModel } from '../../skills/storyboard/scripts/video-models.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
@@ -58,21 +59,26 @@ assert.deepEqual(board.cast.map(person => [person.id, person.name, person.shots,
 ])
 const handoff = board.shots['A-ride--handoff']
 assert.deepEqual([handoff.cast, handoff.follows], [['mara', 'theo'], 'A-ride--fix'])
-assert.deepEqual(prompts['A-ride--handoff'].references, [{ kind: 'cast', id: 'mara', name: 'Mara', file: null }, { kind: 'cast', id: 'theo', name: 'Theo', file: null }, { kind: 'shot', label: 'A-ride--fix', n: 2 }])
+assert.deepEqual(prompts['A-ride--handoff'].references, [{ kind: 'shot', label: 'A-ride--fix', n: 2 }], 'no look is approved yet, so none goes with it')
 assert.deepEqual(handoff.parts.map(part => part.key), PART_KEYS, 'every part, in its order')
 assert.equal(handoff.prompts.start, joinParts(handoff.parts), 'the prompt is the parts joined')
 assert.deepEqual(handoff.prompts.start.split('\n').map(line => line.split(':')[0]), ['Use', 'Scene', 'Set', 'People', 'Composition', 'Camera', 'Avoid'], 'a labelled line a part with words')
-assert.match(handoff.prompts.start, /^People: The woman in reference 2 is Mara: keep her face, hair and outfit exactly\. The man in reference 3 is Theo: keep his face, hair and outfit exactly\./m)
-assert.match(handoff.prompts.start, /Reference 1 is the layout: .* Reference 4 is the moment before: keep the same place, light and colours\./)
+assert.match(handoff.prompts.start, /^People: Mara is a woman in her 30s, round face, short dark curls, .*\. Theo is a man in his 60s, lean face, .*\./m, 'a person with no look yet is described in words')
+assert.match(handoff.prompts.start, /Reference 1 is the layout: .* Reference 2 is the moment before: keep the same place, light and colours\./)
 assert.match(handoff.prompts.start, /closed-mouth smiles/, 'the skill\'s default look of people')
 assert.match(handoff.prompts.start, /never bare/, 'and of places')
 const hook = board.shots['A-ride--hook']
 assert.match(hook.prompts.start, /^Composition: .*Keep the top centre plain and empty for the edit\.$/m, 'the caption band, named in Composition')
-assert.match(hook.prompts.start, /^Avoid: .*the brand's colours, teal and orange\.$/m, 'a hook keeps the brand\'s colours out')
-assert.doesNotMatch(board.shots['A-ride--ride'].prompts.start, /teal and orange/, 'only the hook does')
+assert.match(hook.prompts.start, /^Avoid: .*the brand's colours, deep teal and dark blue\.$/m, 'a hook keeps the brand\'s colours out, in plain colour words')
+assert.doesNotMatch(hook.prompts.start.split('\n').find(line => line.startsWith('Avoid:')), /night/, 'the colour the brand calls night is never named: a night scene would avoid night')
+assert.doesNotMatch(board.shots['A-ride--ride'].prompts.start, /deep teal and dark blue/, 'only the hook does')
+assert.deepEqual(['#059669', '#0F2028', '#0b1020', '#f97316', '#fcc419', '#d1fae5', '#111111', '#f5f5f4'].map(colourWords), ['deep green', 'dark teal', 'dark blue', 'orange', 'yellow', 'pale green', 'black', 'white'])
+const nightHook = pictureParts({ size: 'MS', angle: 'eye level' }, { scene: 'A street market at night under strings of bulbs' }, { brief: { brand: [{ name: 'night', hex: '#0b1020' }] }, hook: true }).find(part => part.key === 'avoid').text
+assert.match(nightHook, /the brand's colours, dark blue\.$/)
+assert.doesNotMatch(nightHook, /night/)
 assert.deepEqual(prompts['A-ride--hook'].check, { band: { words: 'top centre', box: hook.superBox } }, 'the picture check knows where the caption goes')
 assert.deepEqual(readCast(join(here, 'cast/round-1')).problems, [])
-ok('the cast and the parts: who is in each shot, the images each picture sends, the parts in order joined as labelled lines, each person named by their reference, the default look, the caption band and the hook\'s brand colours')
+ok('the cast and the parts: who is in each shot, the images each picture sends, the parts in order joined as labelled lines, each person with no look yet described in words, the default look, the caption band, and the hook\'s brand colours in plain colour words, "night" as dark blue')
 
 // ---- The prompt check: each kind caught, a clean prompt passed, Avoid left out.
 const parts = fields => PART_KEYS.map(key => ({ key, head: key, text: fields[key] ?? '' }))
@@ -122,10 +128,9 @@ await painter.close()
 const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: readFileSync(join(mockMedia, 'line.wav')), image, lastFrame: image })
 const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const generate = (label, extra = []) => runScript('blockout/scripts/generate.mjs', ['.storyboard/bikes', '--round', '1', '--variant', 'A-ride', '--screen', label, ...extra], env)
-assert.match(generate('hook').out, /Approve Mara's look first: this shot sends it with the sketch/)
-assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Qwen Image 3\.0 takes 3 reference images, and this shot needs 4: its sketch, Mara's look, Theo's look, shot 2's picture\. Pick a model that takes more\./)
+assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Make shot 2's picture first: this shot continues from it, so it goes with the sketch\./)
 assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
-ok('the scripts refuse before anything is sent: a shot whose person has no approved look, and a model that takes fewer images than the shot sends')
+ok('the scripts refuse before anything is sent: a shot whose shot before has no picture; a look not approved yet stops nothing')
 
 // ---- A helper keeps running while the skills update: it reads jobs.mjs again once it changed, so a job
 // added since it started runs. One started before Cast answered "not found" to Make options.
@@ -171,19 +176,28 @@ const settle = page => page.waitForFunction(() => jobs.size === 0, null, { timeo
 const page = await open()
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
 assert.equal(await page.locator('#cast .cast-title').textContent(), 'Cast')
-assert.deepEqual(await page.locator('.cast-card .cast-name').allTextContents(), ['Mara', 'Theo'])
-assert.deepEqual(await page.locator('.cast-card .cast-pill').allTextContents(), ['No look yet', 'No look yet'])
+// Folded: a line a person, and no card until one is opened.
+assert.deepEqual(await page.locator('.cast-row-words').allTextContents(), ['Mara · no look yet · in shots 1, 3 and 4', 'Theo · no look yet · in shots 2 and 3'])
+assert.equal(await page.locator('.cast-card').count(), 0)
+assert.ok(await page.locator('#cast').evaluate(cast => cast.getBoundingClientRect().height) < 200, 'the folded Cast takes little of the page')
+// Pictures never wait for a look: Make with its price, and a calm line whose last words open the person.
+const firstHookPrice = await page.evaluate(() => picturePrice(BOARD.shots['A-ride--hook']))
+assert.equal(await words(cell(page, 'hook', 'picture').locator('.board-main')), `Make · ${money(firstHookPrice)}`)
+assert.equal(await words(cell(page, 'hook', 'picture').locator('.make-looks-line')), 'Mara\'s look isn\'t approved yet, so she may look different from shot to shot. Approve her look')
+assert.equal(await words(cell(page, 'fix', 'picture').locator('.make-looks-line')), 'Theo\'s look isn\'t approved yet, so he may look different from shot to shot. Approve his look')
+assert.deepEqual(await page.locator('.make-head[data-column="picture"] .make-looks-line').allTextContents(), ['Mara\'s and Theo\'s looks aren\'t approved yet, so they may look different from shot to shot. Approve their looks'], 'once in the column')
+assert.match(await words(page.locator('.make-all[data-action="picture"]')), /^Make pictures for 3 shots · /, 'Make all makes the pictures of the 3 shots that can start, shot 3 waiting for shot 2')
+assert.equal(await page.locator('.make-done', { hasText: 'look approved in the Cast' }).count(), 0)
+assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first', 'a clip never waits on a look: it starts from the chosen picture')
+await cell(page, 'hook', 'picture').locator('.board-looks-link').click()
+assert.equal(await page.evaluate(() => document.activeElement.dataset.person), 'mara', 'the link opens her card')
+assert.equal(await page.locator('.cast-row[aria-expanded="true"] .cast-row-words').textContent(), 'Mara · no look yet · in shots 1, 3 and 4')
+assert.equal(await castCard(page, 'mara').locator('.cast-pill').textContent(), 'No look yet')
 assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'No look yet. Make 2 to 4 options, then pick one with Use this look.')
 assert.equal(await words(castCard(page, 'mara').locator('.cast-shots')), 'In shots 1, 3 and 4')
+assert.equal(await castCard(page, 'mara').locator('.cast-pick-made').count(), 0, 'nothing made of her shots to pick from yet')
 const lookEach = board.castPrices['google/nano-banana-2.1/edit']
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 2 options · ${money(2 * lookEach)}`)
-assert.equal(await words(cell(page, 'hook', 'picture').locator('.board-looks-first')), 'Approve Mara\'s look first')
-assert.equal(await cell(page, 'hook', 'clip').locator('.board-looks-first').count(), 0, 'a clip never waits on a look: it starts from the chosen picture')
-assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first')
-assert.equal(await words(cell(page, 'handoff', 'picture').locator('.board-looks-first')), 'Approve Mara\'s and Theo\'s looks first')
-assert.equal(await page.locator('.make-all[data-action="picture"]').count(), 0, 'no Make all for pictures that wait for a look')
-await cell(page, 'handoff', 'picture').locator('.board-looks-first').click()
-assert.equal(await page.evaluate(() => document.activeElement.dataset.person), 'mara', 'the button leads to the first person\'s card')
 await page.locator('.cast-count button', { hasText: '3' }).click()
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 3 options · ${money(3 * lookEach)}`, 'How many moves the price')
 await page.locator('.cast-count button', { hasText: '2' }).click()
@@ -197,7 +211,7 @@ assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Try aga
 assert.ok(await castCard(page, 'mara').locator('.cast-make').evaluate(button => button.classList.contains('primary')))
 await page.unroute(/\/cast\?/)
 assert.deepEqual([generated().length, uploads().length], [0, 0], 'nothing was made or sent')
-ok('the Cast: a card a person with their shots, "No look yet" in plain words, Make with its price; shots that send a look say "Approve Mara\'s look first" on their picture and clip, which leads to her card')
+ok('the Cast folded to a line a person; pictures never wait for a look: Make with its price and "Mara\'s look isn\'t approved yet, so she may look different from shot to shot. Approve her look", once in the column too, whose link opens her card; Make all for pictures; a helper older than the page said plainly, with Try again')
 
 // Make 2 options of Mara: the look sheet and the cast prompt, on the picture model picked.
 await castCard(page, 'mara').locator('.cast-make').click()
@@ -225,10 +239,13 @@ assert.equal(await castCard(page, 'mara').locator('.cast-pill').textContent(), '
 assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'Every picture of Mara is made with this look.')
 assert.equal(await castCard(page, 'mara').locator(`.cast-option[data-file="${chosen}"] .cast-use`).textContent(), 'Using this look ✓')
 assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'cast/approved.json'), 'utf8')), { mara: chosen })
-assert.equal(await cell(page, 'hook', 'picture').locator('.board-looks-first').count(), 0, 'shot 1 can be made now')
-assert.equal(await words(cell(page, 'handoff', 'picture').locator('.board-looks-first')), 'Approve Theo\'s look first')
+assert.equal(await cell(page, 'hook', 'picture').locator('.make-looks-line').count(), 0, 'Mara has her look')
+assert.equal(await page.locator('.cast-row[data-state="approved"] .cast-row-words').textContent(), 'Mara · look approved ✓ · in shots 1, 3 and 4')
+assert.deepEqual(await page.locator('.make-head[data-column="picture"] .make-looks-line').allTextContents(), ['Theo\'s look isn\'t approved yet, so he may look different from shot to shot. Approve his look'])
+assert.equal(await page.evaluate(() => PROMPTS['A-ride--hook'].references.map(item => item.file).join()), `cast/${chosen}`, 'shot 1 sends her look now, with no reload')
+assert.match(await page.evaluate(() => BOARD.shots['A-ride--hook'].prompts.start), /^People: The woman in reference 2 is Mara: keep her face, hair and outfit exactly\./m)
 assert.equal(generated().length, 2, 'approving sends nothing to Atlas Cloud')
-ok('making and approving a look: 2 options from the look sheet with the cast prompt, Pick one, Use this look, Approved ✓ in place with no reload; approval costs nothing; shot 1 can be made, shot 3 waits for Theo')
+ok('making and approving a look: 2 options from the look sheet with the cast prompt, Pick one, Use this look, Approved ✓ in place with no reload; approval costs nothing; shot 1 sends her look and names it at once')
 
 // Shot 1's picture sends the sketch and Mara's look; the check finds teeth and words in the band.
 mock.state.check = { teeth: true, band: 'text' }
@@ -241,7 +258,7 @@ mock.state.check = {}
 const hookRequest = generated().at(-1)
 assert.equal(imagesOf(hookRequest).length, 2, 'the sketch and Mara\'s look')
 assert.deepEqual(uploads().slice(-2), ['round-1-A-ride--hook.png', chosen])
-assert.equal(hookRequest.prompt, hook.prompts.start)
+assert.equal(hookRequest.prompt, await page.evaluate(() => PROMPTS['A-ride--hook'].text), 'the prompt as built again with her look')
 const hookRecord = JSON.parse(readFileSync(join(videoDir, 'generated/round-1-A-ride--hook-1.json'), 'utf8'))
 assert.deepEqual(hookRecord.check.warnings, ['Teeth showing', 'Text in the caption band'])
 assert.deepEqual(hookRecord.references, [{ kind: 'cast', id: 'mara', file: `cast/${chosen}` }])
@@ -252,22 +269,43 @@ assert.match(JSON.parse(check.body).contents[0].parts[1].text, /the caption band
 assert.ok(hookRecord.check.cost > 0 && Math.abs(await page.evaluate(() => spentHere) - spentBefore - (hookRecord.cost ?? 0) - hookRecord.check.cost) < 1e-9, 'what was spent counts the check')
 ok('shot 1\'s picture: the sketch and Mara\'s look go up and to the model, the prompt as built; the picture check runs in the same job and its warnings show in the cell')
 
-// Theo, then shot 2, then shot 3, which sends both looks and shot 2's chosen picture.
-await castCard(page, 'theo').locator('.cast-make').click()
-await settle(page)
-await castCard(page, 'theo').locator('.cast-option').first().locator('.cast-use').click()
-await settle(page)
-const theoLook = JSON.parse(readFileSync(join(videoDir, 'cast/approved.json'), 'utf8')).theo
+// Shot 2's picture, made before Theo has a look: the sketch alone goes, and the prompt describes him.
 assert.equal(await words(cell(page, 'handoff', 'picture')), 'Not made Make shot 2\'s picture first: this shot continues from it, so it goes with the sketch.')
 await cell(page, 'fix', 'picture').locator('.board-main').click()
 await settle(page)
+const fixRequest = generated().at(-1)
+assert.equal(imagesOf(fixRequest).length, 1, 'the sketch alone')
+assert.match(fixRequest.prompt, /^People: Theo is a man in his 60s, lean face, short grey beard/m)
+assert.equal(await cell(page, 'fix', 'picture').locator('.make-pill').textContent(), 'Chosen ✓')
+assert.equal(await words(cell(page, 'fix', 'picture').locator('.make-use-look')), 'Use as Theo\'s look')
+// Theo's card lists the pictures made of his shots; one becomes his look with no call to Atlas Cloud.
+await page.locator('.cast-item[data-person="theo"] .cast-row').click()
+await castCard(page, 'theo').locator('.cast-pick-made').click()
+assert.deepEqual(await castCard(page, 'theo').locator('.cast-made-option').evaluateAll(items => items.map(item => [item.dataset.file, item.innerText.replace(/\s+/g, ' ').trim()])), [['round-1-A-ride--fix-1.png', 'Shot 2 · chosen Use this look']], 'each shot\'s chosen picture first')
+assert.equal(await castCard(page, 'theo').locator('.cast-made-all').count(), 0, 'no Show all when the chosen ones are all there is')
+await shoot(page, 'cast-pick-made-1440.png')
+const atlasCalls = mock.requests.length
+await castCard(page, 'theo').locator('.cast-made-use').click()
+await settle(page)
+assert.deepEqual(mock.requests.slice(atlasCalls).map(request => request.path).filter(path => path !== '/public/v1/balance'), [], 'nothing was made or sent: the studio only asked the balance after the job')
+const theoLook = JSON.parse(readFileSync(join(videoDir, 'cast/approved.json'), 'utf8')).theo
+assert.equal(theoLook, 'theo-1.png')
+const theoRecord = JSON.parse(readFileSync(join(videoDir, 'cast/theo-1.json'), 'utf8'))
+assert.deepEqual([theoRecord.from, theoRecord.cost, theoRecord.name], ['generated/round-1-A-ride--fix-1.png', 0, 'From shot 2'])
+assert.ok(readFileSync(join(videoDir, 'cast/theo-1.png')).equals(readFileSync(join(videoDir, 'generated/round-1-A-ride--fix-1.png'))), 'the picture itself is his look')
+assert.equal(await castCard(page, 'theo').locator('.cast-pill').textContent(), 'Approved ✓')
+assert.deepEqual([await cell(page, 'fix', 'picture').locator('.make-use-look').count(), await page.locator('.make-looks-line').count()], [0, 0], 'everyone has a look: no line, no Use as')
+// Shot 3 sends 4 images now: a model that takes 3 refuses before anything is sent.
+const beforeRefuse = mock.requests.length
+assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Qwen Image 3\.0 takes 3 reference images, and this shot needs 4: its sketch, Mara's look, Theo's look, shot 2's picture\. Pick a model that takes more\./)
+assert.equal(mock.requests.length, beforeRefuse)
 await cell(page, 'handoff', 'picture').locator('.board-main').click()
 await settle(page)
 const handoffRequest = generated().at(-1)
 assert.equal(imagesOf(handoffRequest).length, 4, 'the sketch, Mara, Theo and shot 2\'s picture')
 assert.deepEqual(uploads().slice(-4), ['round-1-A-ride--handoff.png', chosen, theoLook, 'round-1-A-ride--fix-1.png'])
 assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'generated/round-1-A-ride--handoff-1.json'), 'utf8')).references.map(item => item.file), [`cast/${chosen}`, `cast/${theoLook}`, 'generated/round-1-A-ride--fix-1.png'])
-ok('shot 3, which continues from shot 2, waits for shot 2\'s picture, then sends the sketch, both looks and shot 2\'s chosen picture, in the order its prompt names them')
+ok('a picture made becomes a look: shot 2\'s picture, made while Theo had no look, sends the sketch alone and describes him; Pick from pictures you made lists it and Use this look approves it with no call to Atlas Cloud; then shot 3 sends the sketch, both looks and shot 2\'s chosen picture, in the order its prompt names them, and a model that takes 3 images refuses it')
 
 // The models: shot 3 sends 4 images, so a model that takes 3 is not offered there; shot 1 may use it.
 await page.evaluate(() => pickModel('qwen-image-3.0/edit'))
@@ -315,9 +353,11 @@ await page.context().close()
 for (const colorScheme of ['light', 'dark']) {
   const phone = await open({ colorScheme, options: PHONE })
   assert.equal(await phone.evaluate(() => document.body.dataset.boardView), 'make')
-  assert.equal(await phone.locator('.cast-card').count(), 2)
+  assert.deepEqual(await phone.locator('.cast-row-words').allTextContents(), ['Mara · look approved ✓ · in shots 1, 3 and 4', 'Theo · look approved ✓ · in shots 2 and 3'])
+  await phone.locator('.cast-item[data-person="mara"] .cast-row').tap()
+  assert.equal(await phone.locator('.cast-card').count(), 1)
   assert.ok(await phone.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.make-view, .cast')].every(node => node.scrollWidth <= node.clientWidth + 1)), 'no sideways scroll')
-  const small = await phone.evaluate(() => [...document.querySelectorAll('.cast button, .board-looks-first')].filter(button => button.checkVisibility()).map(button => [button.textContent.trim(), button.getBoundingClientRect()]).filter(([, box]) => box.height < 44 || box.width < 44).map(([text]) => text))
+  const small = await phone.evaluate(() => [...document.querySelectorAll('.cast button, .board-looks-link, .make-use-look')].filter(button => button.checkVisibility()).map(button => [button.textContent.trim(), button.getBoundingClientRect()]).filter(([, box]) => box.height < 44 || box.width < 44).map(([text]) => text))
   assert.deepEqual(small, [], 'every Cast button is 44 px or more')
   await phone.locator('#cast').scrollIntoViewIfNeeded()
   await shoot(phone, `cast-phone-${colorScheme}.png`)

@@ -199,7 +199,7 @@ export async function analyseRound(roundDir, browser) {
       const move = shot.move ? parseMove(shot.move) : { kind: null, speed: null }
       // Who is in the shot, and the shot it continues from: their pictures go with its sketch.
       for (const id of shot.cast.filter(id => !castById.has(id))) say(`cast names "${id}", who is not in ${round}/cast.json`)
-      const people = shot.cast.map(id => castById.get(id)).filter(Boolean)
+      const people = shot.cast.map(id => castById.get(id)).filter(Boolean).map(person => ({ ...person, lookFile: approvedFile(looks, person.id) }))
       const followedAt = shot.follows ? timed.findIndex(item => item.id === shot.follows) : -1
       if (shot.follows && !(followedAt >= 0 && followedAt < index)) say(`follows "${shot.follows}", which is not a shot before it in ${board.variant}`)
       const followed = followedAt >= 0 && followedAt < index ? { label: `${board.variant}--${timed[followedAt].id}`, n: followedAt + 1 } : null
@@ -214,7 +214,7 @@ export async function analyseRound(roundDir, browser) {
       const promptCheck = startParts && drawn ? checkPrompt(startParts, { angle: shot.angle }) : []
       for (const line of promptCheck) warnings.push(`prompt: the picture prompt: ${line.text}  (${label})`)
       for (const line of endParts && drawn ? checkPrompt(endParts, { angle: shot.angle }) : []) warnings.push(`prompt: the end picture prompt: ${line.text}  (${label})`)
-      const references = shotReferences(people, followed, shot.referenceImages).map(item => (item.kind === 'cast' ? { ...item, file: approvedFile(looks, item.id) } : item))
+      const references = shotReferences(people, followed, shot.referenceImages)
       if (stage !== 'concepts' && hasFootage(shot) && models.draft?.id !== wantedDraft.id) movedPreviews.push({ id: shot.id, to: models.draft?.name ?? null })
       const prompts = stage === 'concepts'
         ? {}
