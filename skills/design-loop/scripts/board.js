@@ -371,7 +371,38 @@ const stillImage = element('img');
 stillImage.alt = '';
 stillLayer.append(stillImage);
 const voAudio = new Audio();
-deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, slate);
+// The words on the film, the super and the subtitles, laid out at the frame's own size in pixels and
+// scaled with the frame as one, so they wrap, fit and sit as in the film at any window width.
+const FRAME = BOARD.frame ?? [1080, 1920];
+const frameSpace = element('div', 'board-frame-space');
+Object.assign(frameSpace.style, { width: FRAME[0] + 'px', height: FRAME[1] + 'px' });
+frameSpace.append(superText);
+// The marks for people sit over the film's words.
+deviceWrap.append(stillLayer, clipVideo, frameSpace, marks, caption, slate);
+new ResizeObserver(function scaleFrameSpace() {
+  if (deviceWrap.clientWidth) frameSpace.style.transform = 'scale(' + deviceWrap.clientWidth / FRAME[0] + ')';
+}).observe(deviceWrap);
+// The shot's super on the frame, playing or paused, as the film has it: in its box, its type as
+// large as SUPER_TYPE frame pixels, smaller until it fits. Motion graphics carry their own words.
+const SUPER_TYPE = 80;
+const SUPER_LEAST = 32;
+function renderSuper(shot) {
+  superText.textContent = BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : '';
+  superText.hidden = !superText.textContent;
+  if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
+  else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
+  const key = superText.textContent + ' ' + superText.style.width + ' ' + superText.style.height;
+  if (superText.hidden || superText.dataset.fitted === key) return;
+  let size = SUPER_TYPE;
+  superText.style.fontSize = size + 'px';
+  // Hidden, as while looking at a picture, it has no size to fit: it is fitted when it shows.
+  if (!superText.clientHeight) return;
+  while (size > SUPER_LEAST && (superText.scrollHeight > superText.clientHeight || superText.scrollWidth > superText.clientWidth)) {
+    size -= 2;
+    superText.style.fontSize = size + 'px';
+  }
+  superText.dataset.fitted = key;
+}
 
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
@@ -2170,12 +2201,7 @@ function renderPlayOverlays(shot) {
   // The line under the frame, unless the subtitles say it over the frame.
   caption.textContent = playing && shot?.vo && !subtitlesShown(boardOf(playing.variant)) ? shot.vo : '';
   caption.hidden = !caption.textContent;
-  superText.textContent = playing && shot?.super ? shot.super : '';
-  superText.hidden = !superText.textContent;
-  if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
-  else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
-  // Motion graphics carry their own words on screen.
-  if (shot?.composition) superText.hidden = true;
+  renderSuper(playing ? shot : currentShot());
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
   slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
@@ -2322,6 +2348,7 @@ function viewHash() {
 function renderMarks() {
   const shot = currentShot();
   marks.innerHTML = shot && BOARD.stage !== 'concepts' ? shot.overlay : '';
+  if (!playing) renderSuper(shot);
   renderSubtitles();
 }
 

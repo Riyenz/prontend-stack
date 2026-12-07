@@ -310,7 +310,9 @@ headline.
 **Checks.** The build checks each board for what the reels got wrong, and prints each as a
 `check:` line naming its shot: text in a safe zone; a headline off-centre; a caption over 3 words or
 saying what the headline says; the price shown more than once, or missing on an ad's end card; the
-brand colours in the hook, by name in its prompts or in its picture; the length against the brief;
+brand colours in the hook, by name in its prompts or in its picture, where a pixel counts when it
+looks like the colour, close in Lab and as tinted, so a charcoal or black is never a near-black teal;
+the length against the brief;
 a voice line longer than its shot; a headline or caption where the subtitles go. The step bar counts them, « 2 things to check », and opens their
 list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
 user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
@@ -546,7 +548,11 @@ never taken for a break and a line read fast or slow is cut where it ends, not a
 characters. A line that runs into the next with no pause is cut at the quietest 10 ms where the two
 words meet, and the job's result says « Lines 2 and 3 run into the next with no pause… Listen to
 those cuts. ». With no word times, the take is cut at its longest pauses and the result says so.
-Each cut is checked to hold its own line, and the result names a cut that may not. Each cut's
+A cut ends before the next line's first word starts: a pause just after that word, as after a short
+« at » heard early, is never the break. Each cut is checked to hold its own line, and the result
+names a cut that may not. A cut in which a word another line says starts fails its check, « Shot 2's
+cut runs into shot 3's line: it holds "at". Cut it again at the pause before that word. », and the
+take is not `checked`. Each cut's
 measured length replaces the 2.5 words a second estimate in the timing; a shot with no line has no
 cut.
 
@@ -583,9 +589,12 @@ the whole take: the build hears it once with whisper-cli on this Mac, for nothin
 `voice-takes/words/<take>.json`. With no whisper-cli, it has no subtitles until a take is made in the
 studio.
 
-The animatic draws them in the frame, scaled with it, for the playhead's time, playing, paused,
-scrubbed or stepped to another shot, so a paused frame is the film's frame at that time. The camera
-move's words stay out of the picture, in the shot panel, and the marks show the move. The Subtitles
+The animatic lays them out at the frame's own pixels, with the shot's super, in one layer scaled with
+the frame, so both wrap and sit as in the film at any window width: the super in its box in the
+display font, as large as 80 px and smaller until it fits, playing or paused. It draws them for the
+playhead's time, playing, paused, scrubbed or stepped to another shot, so a paused frame is the
+film's frame at that time. The camera move's words stay out of the picture, in the shot panel, and
+the marks show the move. The Subtitles
 switch beside Sound shows or hides them for whoever watches, and while they show, the line under the
 frame does not. Each board in the round carries its
 track, `subtitles: { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }`, times in

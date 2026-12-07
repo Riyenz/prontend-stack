@@ -1,6 +1,6 @@
 // Subtitles in the animatic's frame, added after motion.js in a storyboard round: the voice-over's
 // words a phrase at a time, from each board's subtitles, the track export burns in (subtitles.mjs),
-// drawn inside the frame and scaled with it as they will be in the film. Over footage they are heavy
+// laid out in board.js's frameSpace, at the frame's own pixels, as they will be in the film. Over footage they are heavy
 // white type with a soft shadow; over motion graphics, dark type on a white pill. The word being said
 // is in the brand's colour. The frame shows the phrase at the playhead's time, playing, paused,
 // scrubbed or stepped to another shot, so a paused frame is the film's frame at that time.
@@ -27,10 +27,10 @@ if (BOARD.brand?.[0]) subsLayer.style.setProperty('--board-subs-said', BOARD.bra
 // The brief's display font, its file beside this round's page in the video's folder.
 if (BOARD.displayFont) {
   const face = element('style');
-  face.textContent = '@font-face { font-family: "Subtitles Display"; src: url(' + JSON.stringify(BOARD.displayFont.src) + '); font-weight: 100 900; font-display: block; }';
+  face.textContent = '@font-face { font-family: "Board Display"; src: url(' + JSON.stringify(BOARD.displayFont.src) + '); font-weight: 100 900; font-display: block; }';
   document.head.append(face);
 }
-deviceWrap.append(subsLayer);
+frameSpace.append(subsLayer);
 let subsChunk = null;
 
 function subtitlesShown(board) {

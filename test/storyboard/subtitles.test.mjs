@@ -326,7 +326,9 @@ async function measure(page) {
       foot: (text.bottom - frame.top) / frame.height,
       right: Math.max(text.right, ...words.map(word => word.right)) / frame.width - frame.left / frame.width,
       left: Math.min(text.left, ...words.map(word => word.left)) / frame.width - frame.left / frame.width,
-      size: Number.parseFloat(getComputedStyle(document.querySelector('.board-sub-word')).fontSize) / frame.width,
+      // Laid out at the frame's own pixels, and scaled with the frame as one.
+      size: Number.parseFloat(getComputedStyle(document.querySelector('.board-sub-word')).fontSize) / BOARD.frame[0],
+      scaled: Math.abs(frame.width - document.querySelector('.device-wrap').clientWidth) < 1,
       weight: style.fontWeight,
       colour: style.color,
       backing: style.backgroundColor,
@@ -340,12 +342,45 @@ async function measure(page) {
 }
 function inPlace(box, name) {
   assert.ok(Math.abs(box.shape - 16 / 9) < 0.01, `${name}: measured on the 9:16 frame, ${box.shape}`)
+  assert.equal(box.scaled, true, `${name}: their layer scaled to the frame`)
   assert.ok(Math.abs(box.centre - 0.5) < 0.005, `${name}: centred, at ${box.centre}`)
   assert.ok(box.middle >= 0.72 && box.middle <= 0.76, `${name}: their middle 73 to 76% down, at ${box.middle}`)
   assert.ok(box.foot <= 1540 / 1920, `${name}: clear of the bottom 380 px, foot at ${box.foot}`)
   assert.ok(box.right <= 900 / 1080 + 0.002 && box.left >= 180 / 1080 - 0.002, `${name}: inside x 180 to 900, ${box.left} to ${box.right}`)
   assert.equal(box.marked, EMERALD, `${name}: the word being said in the brand's emerald`)
   assert.equal(box.sideways, false, `${name}: no sideways scroll`)
+}
+// The super in the same layer: at a 1440 px window and a phone alike, it fits its box at the size and
+// on the lines a 1080 x 1920 render of the frame gives, paused as playing.
+const SUPERS = ['A-water--remind', 'A-water--water']
+async function supersOn(page) {
+  const out = []
+  for (const label of SUPERS) {
+    await page.evaluate(name => { stopPlaying(); showShot(name) }, label)
+    out.push(await page.evaluate(() => {
+      const lines = node => new Set([...(() => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects() })()].map(rect => Math.round(rect.top))).size
+      const shown = document.querySelector('.board-super')
+      const frame = document.querySelector('.device-wrap').getBoundingClientRect()
+      const box = shown.getBoundingClientRect()
+      // The frame at 1080 x 1920: the same layer at full size, outside the studio's layout.
+      const full = document.querySelector('.board-frame-space').cloneNode(true)
+      Object.assign(full.style, { position: 'fixed', left: '0px', top: '0px', transform: 'none', visibility: 'hidden' })
+      document.body.append(full)
+      const render = full.querySelector('.board-super')
+      const at1080 = { size: getComputedStyle(render).fontSize, lines: lines(render) }
+      full.remove()
+      return {
+        text: shown.textContent,
+        hidden: shown.hidden,
+        size: getComputedStyle(shown).fontSize,
+        lines: lines(shown),
+        at1080,
+        fits: shown.scrollHeight <= shown.clientHeight && shown.scrollWidth <= shown.clientWidth,
+        box: [(box.left - frame.left) / frame.width, (box.top - frame.top) / frame.height, box.width / frame.width].map(value => Math.round(value * 1000) / 1000),
+      }
+    }))
+  }
+  return out
 }
 async function placed(page, name) {
   await page.evaluate((at) => { stopPlaying(); playhead = at; startPlaying() }, subtitles.chunks[0].start + 0.45)
@@ -381,10 +416,22 @@ async function placed(page, name) {
   assert.notEqual(motion.boxShadow, 'none', `${name}: the pill's soft shadow`)
 }
 await placed(page, 'subtitles-desktop-light.png')
+const supersWide = await supersOn(page)
+for (const [index, item] of supersWide.entries()) {
+  const shot = round3.shots[SUPERS[index]]
+  assert.equal(item.text, shot.super, 'the super shows paused')
+  assert.equal(item.fits, true, `"${item.text}" fits its box`)
+  assert.deepEqual({ size: item.size, lines: item.lines }, item.at1080, `"${item.text}" at the size and on the lines of a 1080 x 1920 render`)
+  assert.deepEqual(item.box, [shot.superBox.x, shot.superBox.y, shot.superBox.w].map(value => Math.round(value * 10) / 1000), `"${item.text}" in its box`)
+}
 for (const [width, height, theme, name] of [[1440, 900, 'dark', 'subtitles-desktop-dark.png'], [390, 844, 'light', 'subtitles-phone-light.png'], [390, 844, 'dark', 'subtitles-phone-dark.png']]) {
   const other = await open({ width, height, theme })
   await other.waitForFunction(() => lineAudio.get('voice-takes/take-1.mp3')?.readyState >= 2)
   await placed(other, name)
+  const supers = await supersOn(other)
+  assert.deepEqual(supers.map(({ box: _box, ...rest }) => rest), supersWide.map(({ box: _box, ...rest }) => rest), `${name}: each super as at a 1440 px window`)
+  supers.forEach((item, index) => assert.ok(item.box.every((value, at) => Math.abs(value - supersWide[index].box[at]) <= 0.002), `${name}: "${item.text}" in its box, ${item.box}`))
+  await shoot(other, name.replace('subtitles', 'super'))
   if (width < 700) {
     await other.click('#board-transport-more')
     const size = await other.locator('.board-subs-switch').boundingBox()
@@ -392,6 +439,7 @@ for (const [width, height, theme, name] of [[1440, 900, 'dark', 'subtitles-deskt
   }
   await other.context().close()
 }
+ok(`supers in the frame's own pixels, paused too: ${supersWide.map(item => `"${item.text}" ${item.size} on ${item.lines} line${item.lines > 1 ? 's' : ''}`).join(', ')}, fitting their boxes, the same at a 1440 px window and a phone as in a 1080 x 1920 render`)
 ok('their look and place inside a 9:16 frame, desktop and phone, light and dark: centred on x 540, inside x 180 to 900, their middle 74% down, clear of the bottom 380 px; heavy white type 76 px at 1080 wide over footage, dark type on a white pill over motion graphics, the word being said in the brand\'s colour')
 
 assert.deepEqual(errors, [])

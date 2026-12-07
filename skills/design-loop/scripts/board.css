@@ -14,7 +14,7 @@
   --board-subs-pill: #ffffff;
   --board-subs-ink: #15171b;
   --board-subs-ink-mark: #c2410c;
-  --board-subs-font: "Subtitles Display", "Avenir Next", Futura, "Century Gothic", var(--font);
+  --board-display-font: "Board Display", "Avenir Next", Futura, "Century Gothic", var(--font);
 }
 :root[data-theme="dark"] {
   --board-warn: #f0975c;
@@ -41,7 +41,11 @@ body[data-board-view="script"] .board-centre > .stage { display: none; }
 .board-marks svg { display: block; width: 100%; height: 100%; }
 body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { display: none; }
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
-.board-super { position: absolute; display: flex; align-items: center; justify-content: center; padding: 4px 8px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 6px; font: 800 clamp(13px, 2vw, 28px)/1.15 var(--font); text-align: center; pointer-events: none; }
+/* The words on the film, in the frame's own pixels, scaled with it: the super in the display font,
+   fitted to its box by board.js, and the subtitles. */
+.board-frame-space { position: absolute; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; pointer-events: none; }
+body[data-looking="true"] .board-frame-space { display: none; }
+.board-super { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; padding: 12px 24px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 18px; font: 800 80px/1.15 var(--board-display-font); overflow-wrap: anywhere; text-align: center; pointer-events: none; }
 .board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
 /* The camera move's words stay out of the picture, where the subtitles go: the shot panel says the

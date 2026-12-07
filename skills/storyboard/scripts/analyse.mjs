@@ -280,6 +280,8 @@ export async function analyseRound(roundDir, browser) {
       pace: PACE,
       look: Boolean(brief.look),
       size: shape(size),
+      // The frame in pixels, [width, height], for the words drawn on it at its own size.
+      frame: size,
       passes: Object.fromEntries(PASSES.map(pass => [pass, brief[pass] ?? PASS_MODELS[pass]])),
       models: videoModelChoices(),
       transitions: TRANSITIONS,

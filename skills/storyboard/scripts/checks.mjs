@@ -156,14 +156,15 @@ function listWords(items) {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
-// The share of a picture in each brand colour, by hex: a pixel counts for a colour when it is near it.
-// src is a data: URL; browser a launched Chromium. Pictures are read at 96 px across, which is plenty.
+// The share of a picture in each brand colour, by hex: a pixel counts for a colour when it looks like
+// it, nearBrand's test. src is a data: URL; browser a launched Chromium. Pictures are read at 96 px
+// across, which is plenty.
 export async function colourShares(browser, src, brand) {
   if (!src || !brand.length) return null
   const page = await browser.newPage()
   try {
     await page.setContent('<canvas></canvas>')
-    return await page.evaluate(async ({ src, colours }) => {
+    const pixels = await page.evaluate(async (src) => {
       const image = new Image()
       image.src = src
       await image.decode()
@@ -174,16 +175,17 @@ export async function colourShares(browser, src, brand) {
       canvas.height = height
       const context = canvas.getContext('2d')
       context.drawImage(image, 0, 0, width, height)
-      const { data } = context.getImageData(0, 0, width, height)
-      const rgb = colours.map(hex => [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16)))
-      const counts = colours.map(() => 0)
-      for (let at = 0; at < data.length; at += 4) {
-        rgb.forEach(([r, g, b], index) => {
-          if (Math.hypot(data[at] - r, data[at + 1] - g, data[at + 2] - b) < 48) counts[index]++
-        })
-      }
-      return Object.fromEntries(colours.map((hex, index) => [hex, counts[index] / (width * height)]))
-    }, { src, colours: brand.map(colour => colour.hex) })
+      return Array.from(context.getImageData(0, 0, width, height).data)
+    }, src)
+    const labs = brand.map(colour => labOf([1, 3, 5].map(at => Number.parseInt(colour.hex.slice(at, at + 2), 16))))
+    const counts = brand.map(() => 0)
+    for (let at = 0; at < pixels.length; at += 4) {
+      const lab = labOf([pixels[at], pixels[at + 1], pixels[at + 2]])
+      labs.forEach((colour, index) => {
+        if (nearBrand(lab, colour)) counts[index]++
+      })
+    }
+    return Object.fromEntries(brand.map((colour, index) => [colour.hex, counts[index] / (pixels.length / 4)]))
   }
   catch {
     return null
@@ -191,4 +193,32 @@ export async function colourShares(browser, src, brand) {
   finally {
     await page.close()
   }
+}
+
+// A colour [r, g, b], 0 to 255, in CIE Lab under D65 daylight: [L, a, b], where a distance is about
+// as far apart as two colours look.
+export function labOf([red, green, blue]) {
+  const linear = value => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+  const [r, g, b] = [red, green, blue].map(linear)
+  const f = t => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116)
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047)
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722)
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+
+// Whether a pixel looks like a brand colour, both in Lab: within NEAR of it (delta E), and for a
+// colour with a hue, as tinted, at least half its chroma, and of much the same hue. A grey or a black
+// is never a tinted brand colour, however dark: a charcoal machine is no midnight teal.
+const NEAR = 12
+const TINTED = 4
+const HUE = 25
+export function nearBrand([l, a, b], [brandL, brandA, brandB]) {
+  if (Math.hypot(l - brandL, a - brandA, b - brandB) >= NEAR) return false
+  const chroma = Math.hypot(a, b)
+  const brandChroma = Math.hypot(brandA, brandB)
+  if (brandChroma < TINTED) return chroma < TINTED
+  if (chroma < Math.max(TINTED, brandChroma / 2)) return false
+  const turn = Math.abs(Math.atan2(b, a) - Math.atan2(brandB, brandA)) * 180 / Math.PI
+  return Math.min(turn, 360 - turn) <= HUE
 }

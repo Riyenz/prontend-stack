@@ -1,18 +1,18 @@
-/* Subtitles inside the animatic's frame, as the film burns them in, sized from the frame so they keep
-   their place and size at any width: over footage, heavy white type 76 px high on a frame 1080 wide,
+/* Subtitles inside the animatic's frame, as the film burns them in, in the frame's own pixels: over
+   footage, heavy white type 76 px high on a frame 1080 wide,
    in the brief's display font, with a soft shadow and no box; over motion graphics, dark type on a
    white pill. The word being said is in the brand's first colour. */
-.board-subs { position: absolute; inset: 0; z-index: 2; container-type: size; overflow: hidden; pointer-events: none; }
-.board-subs[hidden], body[data-looking="true"] .board-subs { display: none; }
+.board-subs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.board-subs[hidden] { display: none; }
 .board-subs-box { position: absolute; display: flex; align-items: center; justify-content: center; }
 .board-subs-line {
   display: inline-flex; flex-wrap: wrap; justify-content: center; column-gap: 0.24em; max-width: 100%;
-  color: var(--board-subs-text); font: 900 7.04cqw/1.08 var(--board-subs-font); letter-spacing: -0.01em; text-align: center;
+  color: var(--board-subs-text); font: 900 76px/1.08 var(--board-display-font); letter-spacing: -0.01em; text-align: center;
   text-shadow: 0 0.03em 0.14em color-mix(in srgb, var(--board-subs-edge) 60%, transparent), 0 0 0.05em color-mix(in srgb, var(--board-subs-edge) 45%, transparent);
 }
 .board-subs[data-over="motion"] .board-subs-line {
   padding: 0.14em 0.5em 0.18em; border-radius: 0.48em; background: var(--board-subs-pill); color: var(--board-subs-ink);
-  font-size: 5.9cqw; text-shadow: none; box-shadow: 0 0.08em 0.32em color-mix(in srgb, var(--board-subs-edge) 24%, transparent);
+  font-size: 64px; text-shadow: none; box-shadow: 0 0.08em 0.32em color-mix(in srgb, var(--board-subs-edge) 24%, transparent);
 }
 .board-sub-word { white-space: nowrap; }
 .board-sub-word[data-said="true"] { color: var(--board-subs-said, var(--board-subs-mark)); }
