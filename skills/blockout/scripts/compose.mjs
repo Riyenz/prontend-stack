@@ -5,12 +5,13 @@ import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { GENERATED_DIR, readBuiltRound, readRecords } from './generated.mjs'
 import { renderSvg } from './render.mjs'
-import { composedFile, composeText, readTextLayer, textFile } from './text.mjs'
+import { checkFile, composedFile, composeText, readTextLayer, textFile } from './text.mjs'
 
 // Sets the text layer of one screen of a built blockout round, <round>/<label>.text.json, over a result
 // the image model drew from it, at the image's exact size, and checks it: each text fits its region and
 // its line count, reads at 4.5:1 against the pixels under it (3:1 above 24 px), sits on a calm area,
-// and each logo exists and keeps its shape. Saves <round>-shots/<label>.text.png, prints one line per
+// and each logo exists and keeps its shape. Saves <round>-shots/<label>.text.png and, for the studio's
+// Text and logo step, what the check found as <label>.text.check.json beside it; prints one line per
 // layer and one per problem, and exits 1 on a problem. The result is the one --result names, else the
 // one the text file names, else the newest; it is written into the text file, so the studio and Final
 // set the text over the same image.
@@ -75,6 +76,8 @@ const png = composedFile(imageDir, round, label)
 mkdirSync(dirname(png), { recursive: true })
 const composed = await composeText(browser, { spec, size, regions, image: join(imageDir, GENERATED_DIR, record.file), repoDir, png })
 await browser.close()
+// What the check found, for the studio's Text and logo step, beside the composed image.
+writeFileSync(checkFile(imageDir, round, label), `${JSON.stringify({ result: record.file, checks: composed.checks, problems: composed.problems, warnings: composed.warnings }, null, 2)}\n`)
 
 console.log(`${show(png)}  ${size.join(' × ')}  over ${GENERATED_DIR}/${record.file}  in ${((Date.now() - started) / 1000).toFixed(1)} s`)
 for (const line of [...composed.lines, ...composed.warnings, ...composed.problems]) console.log(`  ${line}`)

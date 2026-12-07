@@ -14,6 +14,8 @@ export const TEXT_SUFFIX = '.text.json'
 export const textFile = (roundDir, label) => join(roundDir, `${label}${TEXT_SUFFIX}`)
 export const composedName = label => `${label}.text.png`
 export const composedFile = (imageDir, round, label) => join(imageDir, `${round}-shots`, composedName(label))
+// What compose.mjs found when it set the layer, beside the composed image, for the studio's Text and logo.
+export const checkFile = (imageDir, round, label) => join(imageDir, `${round}-shots`, `${label}.text.check.json`)
 
 // The fields of a layer and of its shade: a type, or the values it may take.
 const LAYER_FIELDS = {
@@ -415,6 +417,9 @@ export async function composeText(browser, { spec, size, regions, image, repoDir
   await context.close()
   for (const request of requests) problems.push(`network: the compose page asked for ${request}`)
 
+  // Each layer's results in a form the studio words for the user: { id, fits, lines, takes, contrast,
+  // needs, calm, logo }, logo 'kept', 'stretched' or 'missing' for a layer with a logo.
+  const checks = []
   const lines = layers.map((layer, index) => {
     const found = measured[index]
     const { contrast, needs, suggest, busy, busyAt } = pixels[index]
@@ -422,12 +427,18 @@ export async function composeText(browser, { spec, size, regions, image, repoDir
     const past = Object.entries(found.reach).filter(([, by]) => by > 0.5).map(([side, by]) => `${px(by)} ${{ left: 'left of', top: 'above', right: 'right of', bottom: 'below' }[side]} it`)
     if (past.length) problems.push(`overflow: ${layer.id} runs past ${region}, ${past.join(' and ')}. Make it smaller or shorter, or give it a larger region`)
     if (layer.lines && found.lines.length > layer.lines) problems.push(`lines: ${layer.id} sets on ${found.lines.length} lines at ${layer.size} px; it takes ${layer.lines}. Make it smaller or shorter`)
+    let logo = layer.logo === undefined ? null : 'missing'
     if (found.logo) {
       const [naturalWidth, naturalHeight] = found.logo.natural
       const [drawnWidth, drawnHeight] = found.logo.drawn
       if (!naturalWidth || !naturalHeight) problems.push(`logo: ${layer.logo} is not an image the browser can draw`)
-      else if (Math.abs(drawnWidth / drawnHeight - naturalWidth / naturalHeight) > naturalWidth / naturalHeight * 0.01) problems.push(`logo: ${layer.id} is drawn ${Math.round(drawnWidth)} × ${Math.round(drawnHeight)}, which stretches ${layer.logo} from its own shape, ${naturalWidth} × ${naturalHeight}. Give its height only`)
+      else if (Math.abs(drawnWidth / drawnHeight - naturalWidth / naturalHeight) > naturalWidth / naturalHeight * 0.01) {
+        logo = 'stretched'
+        problems.push(`logo: ${layer.id} is drawn ${Math.round(drawnWidth)} × ${Math.round(drawnHeight)}, which stretches ${layer.logo} from its own shape, ${naturalWidth} × ${naturalHeight}. Give its height only`)
+      }
+      else logo = 'kept'
     }
+    checks.push({ id: layer.id, fits: !past.length, lines: layer.text === undefined ? null : found.lines.length, takes: layer.lines ?? null, contrast: contrast === null ? null : round1(contrast), needs, calm: busy <= BUSY, logo })
     if (contrast !== null && contrast < needs) {
       const fix = suggest ? `${layer.shade ? 'Strengthen its shade' : 'Add a shade'}, such as ${JSON.stringify({ kind: layer.shade?.kind ?? 'gradient', color: suggest.color, opacity: suggest.opacity })}, which reaches ${round1(suggest.reaches)}:1, or switch to a brand colour that stands out from the image here` : 'No shade reaches it here: switch to a brand colour that stands out from the image, or move the text'
       problems.push(`contrast: ${layer.id} is ${round1(contrast)}:1 against the image under it, and needs ${needs}:1 at ${layer.size} px. ${fix}`)
@@ -440,12 +451,14 @@ export async function composeText(browser, { spec, size, regions, image, repoDir
     const read = contrast === null ? '' : `, contrast ${round1(contrast)}:1 (needs ${needs}:1)`
     return `${layer.id}: ${what} in ${region}${read}${layer.shade ? `, ${layer.shade.kind} shade` : ''}, ${busy > BUSY ? 'busy' : 'calm'} under it`
   })
-  return { problems, warnings, lines, layers: layers.map((layer, index) => ({ id: layer.id, region: layer.region, lines: measured[index].lines.length, ...pixels[index] })) }
+  return { problems, warnings, lines, checks, layers: layers.map((layer, index) => ({ id: layer.id, region: layer.region, lines: measured[index].lines.length, ...pixels[index] })) }
 }
 
-// The text layers of a round, by label, as the studio shows them under With text: the text file, the
-// composed PNG as a data: URL in src, the result it was set over, and each layer's id and region. A text
-// file with no composed image yet is left out; textWarnings says so.
+// The text layers of a round, by label, as the studio shows them under With text and in Text and logo:
+// the text file, the composed PNG as a data: URL in src, the result it was set over, each layer's id,
+// region, words, font, colour and logo file, and checks, what compose.mjs found when it set them, or
+// null when that is older than the composed image. A text file with no composed image yet is left out;
+// textWarnings says so.
 export function readTexts(imageDir, round) {
   const roundDir = join(imageDir, round)
   if (!existsSync(roundDir)) return {}
@@ -455,11 +468,14 @@ export function readTexts(imageDir, round) {
     const png = composedFile(imageDir, round, label)
     const { spec } = readTextLayer(join(roundDir, name))
     if (!spec || !existsSync(png)) continue
+    const check = checkFile(imageDir, round, label)
+    const checked = existsSync(check) && statSync(check).mtimeMs >= statSync(png).mtimeMs ? JSON.parse(readFileSync(check, 'utf8')) : null
     texts[label] = {
       file: `${round}/${name}`,
       png: `${round}-shots/${composedName(label)}`,
       result: spec.result,
-      layers: spec.layers.map(layer => ({ id: layer.id, region: layer.region })),
+      layers: spec.layers.map(layer => ({ id: layer.id, region: layer.region, text: layer.text ?? null, font: layer.text === undefined ? null : { family: layer.font, weight: layer.weight, size: layer.size }, color: layer.color ?? null, logo: layer.logo === undefined ? null : { file: layer.logo.split('/').pop(), height: layer.height ?? null } })),
+      checks: checked?.result === spec.result ? checked.checks : null,
       src: `data:image/png;base64,${readFileSync(png).toString('base64')}`,
     }
   }

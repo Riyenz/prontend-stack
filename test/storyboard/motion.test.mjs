@@ -317,7 +317,10 @@ assert.deepEqual(after.shown.map(item => [item.label, item.opacity]), [[L('owner
 await page.evaluate(() => composeMotion(null))
 ok('transitions play with both shots overlapping: the fade half in at its middle, the panel holding its last frame under it; the push sliding both; a match cutting on the same picture')
 
-// The hook's final clip ends on the cut: it plays a second in, so its last frame lands on shot 2.
+// The hook's final clip ends on the cut: it plays a second in, so its last frame lands on shot 2. Clips
+// play on Result, and the Frames step opens on the sketches.
+await page.keyboard.press('b')
+assert.equal(await page.evaluate(() => resultMode), true, 'B turns the switch to Result')
 const clipAt = await page.evaluate(async () => {
   const hook = BOARD.shots['A-reel--hook']
   stopPlaying()

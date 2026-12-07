@@ -1,28 +1,19 @@
 // The storyboard's Make view (key M), added after board.js in a board round: a table of the board on
 // screen, one row per shot and a column each for its voice, its picture and its clip, so many can be
-// made at once instead of shot by shot. Each cell shows its step's state, what was made and its own
-// Make button with its price; each column's head has Make all for what is missing, or for the rows
-// selected, and Cancel all for what it started. Every job is board.js's, side by side as in the shot
-// panel's Make tab, and lands in its cell as it comes back. Under the table, what was spent and what is
-// left; the step bar's Make sentence counts the same. A click on a row's head opens that shot's Make
+// made at once instead of shot by shot. Each cell shows its step's state and what was made, and a
+// picture or clip cell its own Make button with its price; the Picture and Clip heads have Make all
+// for what is missing, or for the rows selected, and Cancel all for what it started. The Voice head
+// makes one take of every line, the voice-over, and each voice cell plays its shot's line of it.
+// Every job is board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it
+// comes back. Under the table, what was spent and what is left; the step bar's Make sentence counts
+// the same. A click on a row's head opens that shot's Make
 // tab in the shot panel. On a phone the rows are cards and Make all opens a sheet. Nothing here runs
 // without a press: a batch over $1 asks first.
 
-// The four ways to make a column at once: { id, column, one, many, open(shot), price(shot),
-// start(shot, batch), command(shot), none(shots) }. open says whether the shot misses it and can start
-// it now: not made, not being made, and for a clip, with what it starts from.
+// The three ways to make a column of pictures or clips at once: { id, column, one, many, open(shot),
+// price(shot), command(shot), none(shots) }. open says whether the shot misses it and can start it now:
+// not made, not being made, and for a clip, with what it starts from.
 const MAKE_ALL = [
-  {
-    id: 'voice',
-    column: 'voice',
-    one: 'voice',
-    many: 'voices',
-    all: 'Make all voices',
-    open: function voiceOpen(shot) { return ['todo', 'failed'].includes(voiceStep(shot).state); },
-    price: function voicePrice(shot) { return voiceCost([shot]); },
-    command: function voiceCommand(shot) { return 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label; },
-    none: function voiceNone() { return 'Every line has its voice.'; },
-  },
   {
     id: 'picture',
     column: 'picture',
@@ -48,7 +39,7 @@ const MAKE_ALL = [
   }),
 ];
 const MAKE_COLUMNS = [
-  { kind: 'voice', title: 'Voice', hint: 'The narrator reads each line.' },
+  { kind: 'voice', title: 'Voice', hint: 'The narrator reads every line in one take.' },
   { kind: 'picture', title: 'Picture', hint: 'The first frame. Each clip starts from it.' },
   { kind: 'clip', title: 'Clip', hint: 'The shot moving: a quick preview, then the final.' },
 ];
@@ -98,17 +89,18 @@ function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every filmed shot has its final clip: { voices, pictures, finals, cost, made,
-// total, motion }, each a list of shots, including what is being made. Pictures count only for shots
-// with no final. made and total count filmed shots; motion says whether any shot is motion graphics.
+// What is left before every filmed shot has its final clip: { voiceOver, pictures, finals, cost, made,
+// total, motion }, voiceOver whether the board needs a take of its voice-over, the others lists of
+// shots, including what is being made. Pictures count only for shots with no final. made and total
+// count filmed shots; motion says whether any shot is motion graphics.
 function leftToMake() {
   const shots = boardShots();
-  const voices = shots.filter(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && !step.done; });
+  const voiceOver = shots.some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
   const clips = filmed(shots);
   const finals = clips.filter(function needsFinal(shot) { return !hasClip(shot, 'final'); });
   const pictures = finals.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
-  const cost = voiceCost(voices) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
-  return { voices, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
+  const cost = (voiceOver ? takeCost(currentBoard()) : 0) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
+  return { voiceOver, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
 }
 
 // "Spent $1.20 so far · about $2.40 left to make everything".
@@ -123,8 +115,8 @@ function totalsWords() {
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + ' have a final clip.';
-  if (!left.finals.length && !left.voices.length) return head + ' Export when you are ready.';
-  const parts = [[left.voices.length, 'voice'], [left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); });
+  if (!left.finals.length && !left.voiceOver) return head + ' Export when you are ready.';
+  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...[[left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
   return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '. Then export.';
 }
 
@@ -174,10 +166,6 @@ function runBatch(action, shots, total) {
     return;
   }
   if (!atlasReady(total)) return;
-  if (action.id === 'voice') {
-    makeVoice(shots.map(function labelOf(shot) { return shot.label; }), action.id);
-    return;
-  }
   for (const shot of shots) {
     if (action.id === 'picture') makePicture(shot.label, action.id);
     else makeClip(shot.label, action.pass, startImageFor(shot).still, action.id);
@@ -282,16 +270,16 @@ function errorLine(step) {
   return step.state === 'failed' && step.line ? element('p', 'board-step-note make-line', step.line) : null;
 }
 
+// A voice cell plays the shot's line of the take; the column's head makes the take.
 function voiceCell(shot) {
   const step = voiceStep(shot);
   const cell = makeCell(shot, 'voice', step);
   if (step.state === 'none') return cell;
   if (shot.voice) cell.append(take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice of shot ' + shot.n, function onPlay() { playVoice(shot); }));
-  const error = errorLine(step);
-  if (error) error.dataset.tone = 'error';
-  cell.append(...[error].filter(Boolean));
+  const line = ['failed', 'stale'].includes(step.state) && step.line ? element('p', 'board-step-note make-line', step.line) : null;
+  if (line) line.dataset.tone = 'error';
+  cell.append(...[line].filter(Boolean));
   if (step.job) cell.append(progressRow(step.job));
-  else cell.append(priceButton(shot.voice ? 'Make another' : 'Make', voiceCost([shot]), shot.voice ? 'quiet' : '', shot.label + ' voice', function onVoice() { makeVoice([shot.label]); }));
   return cell;
 }
 
@@ -454,9 +442,42 @@ function openShotMake(label) {
   else if (!imagePanelShown()) setImagePanel(true, false);
 }
 
+// The Voice column's head: one take of every line of the board, Make the voice-over or a New take with
+// its price, filled while the board has no take that says its words; while one is made, Making the
+// voice-over with Cancel.
+function takeActions() {
+  const box = element('div', 'make-actions');
+  const board = currentBoard();
+  const job = takeJob(board);
+  const played = playedTake(board);
+  if (!voiceShots(board).length) box.append(element('p', 'make-done', 'No shot has a narrator line.'));
+  else if (job) {
+    const line = element('p', 'make-batch');
+    line.dataset.action = 'voice';
+    const cancel = element('button', 'text-button', 'Cancel');
+    cancel.type = 'button';
+    cancel.dataset.focus = 'cancel voice';
+    cancel.addEventListener('click', function onCancel() { cancelJob(job.key); });
+    line.append(element('span', '', 'Making the voice-over · '), cancel);
+    box.append(line);
+  }
+  else {
+    const button = priceButton(played ? 'New take of the whole voice-over' : 'Make the voice-over', takeCost(board), played && !played.stale ? 'quiet' : '', 'all voice', function onTake() {
+      if (inbox && !atlasReady(takeCost(board))) return;
+      makeTake(board.variant, 'voice');
+    });
+    button.classList.add('make-all');
+    button.dataset.action = 'voice';
+    button.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike';
+    box.append(button);
+  }
+  return box;
+}
+
 // A column's Make all: its button with the total, or a line when nothing is left; and while a batch of
 // it runs, how many are being made, with Cancel all.
 function columnActions(kind) {
+  if (kind === 'voice') return takeActions();
   const box = element('div', 'make-actions');
   for (const action of MAKE_ALL.filter(function isColumn(item) { return item.column === kind; })) {
     const shots = openShots(action);
