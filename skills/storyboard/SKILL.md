@@ -14,8 +14,8 @@ back in the shot's place; see [Clips and VO](#clips-and-vo).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
 own views: the shots on a timeline under the frame, a shot panel, the script (key V), and the
-animatic (Space), which plays the frames, or the clips, with their camera moves, the VO and the
-supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
+animatic (Space), which plays each shot's clip, picture or frame with its camera move, the VO and
+the supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
 the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
 closer », the film terms small under them), what the narrator says and whether it fits, the text on
 screen, the sound and what comes next. Make has the three steps that make it, each with its state
@@ -199,7 +199,8 @@ motion graphics can stay a flat SVG. In a scene:
 The image model gets the clean render, with no labels, bands or marks. The animatic, and the
 shot's « Play the camera move », draw the set live and move the camera through the shot's `move`,
 so a push-in comes closer and a pan turns. « Look around the set » turns the view as the user
-drags; it snaps back when the shot plays. A shot with a clip plays the clip in the animatic.
+drags; it snaps back when the shot plays. On Result a shot with a clip or a picture plays that
+instead; see [Clips and VO](#clips-and-vo).
 
 **Marks.** The studio marks each frame for people: the shot's number at the top left, its time at
 the top right, the move in words at the bottom left, and the move drawn in red: a dashed box where
@@ -210,6 +211,15 @@ them.
 Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
 round, add a line to `brief.md` that says what it changed.
+
+**Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
+prompt) is text to read and copy, not a field: Note in its head, or Note on this beside words
+selected in it, is how the user asks for a change. It comes under `## Prompt notes` as
+`- Pin 2, Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make it two warm pendant
+lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or `vo`) and its
+board file. Change that field in the next round, not the frame or the scene, and say in `brief.md`
+what changed. A picture, clip or voice made from the old words stays as it is; make a new one only
+when the user presses its button.
 
 **Approve and lock.** Approve this shot (key A) locks one shot while the user changes the others:
 it sends a note that asks for the shot to be locked as it is. Apply it by adding `"approved": true`
@@ -260,7 +270,10 @@ and every shot lists what changed since then, field by field. The studio shows t
   covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`, `transition`.
 - `start`: the start frame for the image model, without the Look or subjects (they are added).
   `end`: an end frame, only for a model that takes one. `motion`: the motion prompt. `audio`: the
-  sound cues the video model gets. `negative`: only for a model with a negative prompt.
+  sound cues, for the edit. `negative`: only for a model with a negative prompt.
+- `clipSound`: `true` to make the clip with sound, such as someone speaking on camera. The video
+  model then gets the `audio` cues, and a model that charges more for sound is priced with it.
+  Leave it out for a silent clip, the default.
 - `realUI`: a screenshot in the video folder. The shot then starts from the clean frame with the
   real screen in it, and no image model redraws it, unless it has a `start` prompt.
 - `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
@@ -290,8 +303,9 @@ with a clip and says what is left and about what it costs.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
 frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
-does; key E picks the model. The user picks the still to start from by clicking it, so it shows on
-the canvas. A shot whose real screen is its start image needs no still.
+does; key E picks the model. On Result the canvas shows the shot's newest picture, and the user picks
+another by clicking it; the picture on the canvas is the still the clip starts from. A shot whose
+real screen is its start image needs no still.
 
 **Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
 prompt to an image-to-video model. The studio calls a draft a preview. A draft is cheap, to judge
@@ -304,13 +318,24 @@ the shortest length it takes that covers the shot, to trim in the edit.
 | Final | `bytedance/seedance-2.0/image-to-video` | $0.09 | 4–15 s | `last_image`; returns its last frame |
 
 Others the studio offers for a final: Kling 3.0 Pro, Veo 3.1, Wan 3.0 Prime, MiniMax H3 Max, with
-their limits in `scripts/video-models.mjs`. A shot has sound when it has `audio` cues. The clip
-starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
+their limits in `scripts/video-models.mjs`. Clips are made silent: the voice and the sound are laid
+in the edit, and `audio` cues are notes for it. A shot with `"clipSound": true` is made with sound,
+its cues in the prompt, and its Make tab shows « Clip sound: on », which the user can turn off for
+the next make; both buttons and the line under them, « A preview costs $0.21, the final $0.36. »,
+follow it. The clip starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
 still picked on the canvas; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
-the cost Atlas billed, and its last frame. The round is built again and the animatic plays the
-newest final, else the newest draft, marked F or P on the timeline and FINAL or PREVIEW on the slate. A clip made
-from an older motion prompt stays listed but no longer plays.
+the cost Atlas billed, and its last frame. The round is built again with it.
+
+**What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
+board: another shot or Play never turns it. It starts on Result in the Make step and once anything is
+made. On Result each shot plays, in order, its newest final; else its newest draft; else its chosen
+picture, the one picked on the canvas or else the newest, with the camera move played over it; else
+its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
+check the board as drawn, and « Play the camera move » always does. While it plays, the slate names
+what shows: CLIP, PREVIEW, PICTURE or SKETCH, with the model. The timeline's cards show the same: the
+clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
+motion prompt stays listed but no longer plays.
 
 **Make the voice** (Make tab, step 1), or **Voice for N lines** on the timeline, reads lines with
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
@@ -319,17 +344,27 @@ clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<
 and measured: the measured length replaces the 2.5 words a second estimate in the timing, and the
 animatic plays it (Sound: on). A line whose words change needs a new take.
 
-The studio runs these through `inbox.mjs` and shows the progress, a Cancel, and Atlas's error as it
-came. When no inbox runs, the button copies a message with the command instead. Run it:
+The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
+shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
+Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
+Atlas's error in a line and Try again. Jobs run side by side, one per shot and step, 4 at most; the
+rest wait in line and start by themselves. What comes back lands in its card at once, and the tab
+never reloads for it. When no inbox runs, the button copies a message with the command instead.
+Run it:
 
 ```bash
-node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>]
+node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
 node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--door]...
 ```
 
-Both build the round again when they finish. The API key comes from the `ATLASCLOUD_API_KEY`
-environment variable, or else the macOS Keychain item `atlascloud`, which the studio's Connect
-Atlas Cloud card at the top of the Make tab saves while `inbox.mjs` runs. Never ask the user for the
+Both build the round file again when they finish, quietly: `rounds.js` stays as it was, so an open
+tab keeps its shot, tab and scroll. A round you build moves an open tab only once nothing is being
+made; until then it says the round is ready. `--sound` overrides the shot's `clipSound` for one
+clip. The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS
+Keychain item `atlascloud`. A key in place is one quiet line at the top of the Make tab, « Atlas
+Cloud · $22.70 left », with ⋮ for Change key and Remove key on the Mac (never from the phone). The
+Connect Atlas Cloud card shows only when there is no key or Atlas Cloud refuses it, and saves the
+pasted key while `inbox.mjs` runs. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 

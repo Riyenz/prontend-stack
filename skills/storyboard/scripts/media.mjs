@@ -46,21 +46,32 @@ function readRecords(videoDir, dir, media) {
 export const readClips = videoDir => readRecords(videoDir, CLIPS_DIR, '.mp4')
 export const readVoice = videoDir => readRecords(videoDir, VOICE_DIR, '.mp3')
 
-// A shot's VO clip as the studio plays it: the newest made from the words the voice reads now, as
-// { src, seconds, file, voice }, and whether older ones say other words.
+// A shot's VO clip as the studio plays it: the newest made from the words the voice reads now, and
+// whether older ones say other words.
 export function voiceFor(id, spoken, voice) {
   const records = voice.get(id) ?? []
   const current = records.find(record => record.said === spoken)
   return {
-    voice: current ? { src: `${VOICE_DIR}/${current.file}`, seconds: current.seconds, file: current.file, name: current.voice } : null,
+    voice: current ? voiceShown(current) : null,
     voiceStale: !current && records.length > 0,
   }
+}
+
+// A VO clip's record as the studio has it: { src, seconds, file, name, took }, took the seconds it
+// took to make. voice.mjs sends the same with its result, so the open studio shows it at once.
+export function voiceShown(record) {
+  return { src: `${VOICE_DIR}/${record.file}`, seconds: record.seconds, file: record.file, name: record.voice, took: record.took ?? null }
 }
 
 // A shot's clips as the studio lists them, newest first. A clip made from another motion prompt is
 // stale: it shows, marked, but the animatic plays it only when the shot has no other.
 export function clipsFor(id, motion, clips) {
-  return (clips.get(id) ?? []).map(record => ({
+  return (clips.get(id) ?? []).map(record => clipShown(record, motion))
+}
+
+// A clip's record as the studio lists it; clip.mjs sends the same with its result.
+export function clipShown(record, motion) {
+  return {
     src: `${CLIPS_DIR}/${record.file}`,
     file: record.file,
     pass: record.pass,
@@ -74,6 +85,7 @@ export function clipsFor(id, motion, clips) {
     still: record.start?.kind === 'still' ? record.start.file ?? null : null,
     round: record.round ?? null,
     lastFrame: record.lastFrame ? `${CLIPS_DIR}/${record.lastFrame}` : null,
+    took: record.took ?? null,
     stale: record.prompt !== motion,
-  }))
+  }
 }

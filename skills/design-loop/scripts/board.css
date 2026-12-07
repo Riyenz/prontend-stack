@@ -99,43 +99,80 @@ tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; 
 
 /* Make: three numbered steps, each with its state, one main button with its price, and a fold for
    its prompt and settings. */
-.board-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.board-step { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--chrome); }
-.board-step-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.board-step-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+/* Make: one card per step, the same padding, where it stands in a pill at the top right: Not made
+   muted, Making… in the accent, Made ✓ in green, Didn't work in orange. */
+.board-steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.board-step { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); }
+.board-step-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.board-step-head h3 { margin: 3px 0 0; font-size: 14px; font-weight: 650; }
 .board-step-hint { margin: 2px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.4; }
 .board-step-number { display: grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--line); border-radius: 50%; color: var(--text-2); font: 650 12px/1 var(--font); }
-.board-step[data-state="done"] .board-step-number { border-color: var(--board-ok); background: var(--board-ok); color: var(--chrome); }
-.board-step-state { color: var(--text-3); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-.board-step[data-state="done"] .board-step-state { color: var(--board-ok); }
+.board-step[data-state="made"] .board-step-number, .board-step[data-state="ready"] .board-step-number { border-color: var(--board-ok); color: var(--board-ok); }
+.board-step-state { margin-top: 2px; padding: 3px 9px; border-radius: 999px; background: var(--chrome-2); color: var(--text-2); font-size: 11.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.board-step-state[data-tone="accent"] { background: color-mix(in srgb, var(--accent) 13%, var(--chrome)); color: var(--accent-text); }
+.board-step-state[data-tone="ok"] { background: color-mix(in srgb, var(--board-ok) 13%, var(--chrome)); color: var(--board-ok); }
+.board-step-state[data-tone="error"] { background: color-mix(in srgb, var(--board-warn) 13%, var(--chrome)); color: var(--board-warn); }
 .board-step[data-state="none"] .board-step-head { opacity: 0.7; }
-.board-take { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; background: var(--chrome-2); font-size: 12.5px; }
+.board-step-note[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
+.board-take { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--chrome-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .board-main { gap: 8px; }
 .board-main.primary, .board-clip-button.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
 .board-main.primary:hover, .board-clip-button.primary:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
+.board-main.quiet, .board-clip-button.quiet { border-color: transparent; background: var(--chrome-2); color: var(--text-2); }
+.board-main.quiet:hover, .board-clip-button.quiet:hover { background: var(--chrome-3); color: var(--text); }
 .board-main:disabled { opacity: 0.55; cursor: progress; }
 .board-price { font: 500 11.5px/1 var(--mono); opacity: 0.8; }
-.board-picture { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); cursor: pointer; }
-.board-picture img { display: block; width: 100%; height: auto; }
+/* The picture made: a thumbnail, no taller than 200 px whatever its shape, put on the canvas with a click. */
+.board-picture { position: relative; display: block; width: fit-content; max-width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); cursor: pointer; }
+.board-picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: 200px; }
 .board-picture[aria-pressed="true"] { border-color: var(--board-ok); box-shadow: 0 0 0 1px var(--board-ok); }
 .board-picture-old { cursor: default; }
-.board-picture-pick { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font-size: 12px; font-weight: 600; }
-.board-step .results { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
-.board-step #result-download { padding: 0; }
+.board-picture-pick { position: absolute; right: 6px; bottom: 6px; padding: 3px 8px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font-size: 12px; font-weight: 600; }
+/* The pictures made, each at its own ratio, the one on the canvas ringed; what made each is in its
+   tooltip, and one caption under them names the one picked. */
+.board-step .results { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.board-step .results[data-shape="tall"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.board-step .result-model, .board-step .result-when { display: none; }
+.board-step .result-thumb img { margin-bottom: 0; }
+.board-picture-caption { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .board-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .board-choice .board-clip-button { width: 100%; min-width: 0; }
 .board-clip-button.primary .detail { color: var(--selected-text); opacity: 0.8; }
-.board-more { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
-.board-more summary { color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; }
+/* Making: a thin bar that fills against the usual time, what is made and the time left, Cancel, and
+   the step Atlas Cloud is at. */
+.board-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
+.board-progress-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--chrome-3); }
+.board-progress-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 500ms linear; }
+.board-progress-line { margin: 0; color: var(--text); font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.board-progress-cancel { padding: 0; font-size: 12px; }
+.board-progress-stage { grid-column: 1 / -1; margin: 0; color: var(--text-3); font-size: 11.5px; }
+.board-progress-stage[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .board-progress-bar i { transition: none; } }
+/* The clip the animatic plays: a small poster with its pass, length and model. */
+.board-poster { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.board-poster:hover { background: var(--chrome-3); }
+.board-poster video { width: 96px; height: 60px; border-radius: 5px; background: var(--board-caption); object-fit: cover; pointer-events: none; }
+.board-poster-words { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 1.4; }
+.board-poster-words strong { font-size: 13px; font-weight: 650; }
+.board-poster-words span { color: var(--text-2); }
+/* A step's prompt and settings, folded under its result. */
+.board-more { display: grid; gap: 10px; }
+.board-more summary { width: fit-content; color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; }
 .board-more summary:hover { color: var(--text); }
-.board-more .prompt-text { flex: none; min-height: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; resize: vertical; }
-.board-more #prompt-text { height: 168px; }
+.board-more .prompt-text { font-size: 12.5px; }
+.board-more #prompt-text { max-height: 260px; overflow-y: auto; }
 .board-more .board-label { margin-top: 4px; }
-.board-settings { display: grid; gap: 10px; }
-.board-setting { display: grid; gap: 4px; }
+.prompt-box { display: grid; gap: 6px; min-width: 0; margin: 0; }
+.prompt-box .board-step-note { margin-top: 2px; }
+/* The settings that decide what the button makes and costs, on one line where they fit, right above it. */
+.board-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; min-width: 0; }
+.board-setting { display: grid; gap: 4px; min-width: 0; }
 .board-setting .count-switch { justify-self: start; }
+.board-sound { align-self: flex-end; }
+/* "Using another tool? Copy the prompt and set 9:16 1080 x 1920": quiet, inside the fold. */
+.board-other-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.board-other-tool .text-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-size: 12px; }
 .board-copy { display: inline-flex; align-items: center; gap: 6px; padding-left: 0; }
-.board-more #prompt-copy { padding: 0; }
 .board-model-pick { height: 30px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 8px; background: var(--chrome-2); color: var(--text); font: inherit; }
 .board-shot-foot { display: grid; flex: none; gap: 6px; padding: 12px 16px 14px 20px; border-top: 1px solid var(--line); background: var(--chrome); }
 .board-shot-foot[hidden] { display: none; }
@@ -239,6 +276,9 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 }
 
 /* Clips and VO. */
+.board-still { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.board-still[hidden] { display: none; }
+.board-still img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .board-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--board-caption); }
 .board-clip[hidden] { display: none; }
 .board-clip-button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 7px 10px; white-space: normal; text-align: left; }
@@ -248,12 +288,9 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-clip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-2); }
 .board-pass-tag { padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font: 600 10px/1.6 var(--mono); text-transform: uppercase; }
 .board-clip-row[data-pass="final"] .board-pass-tag { color: var(--board-ok); border-color: currentColor; }
-.board-job { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-2); }
-.board-job[data-state="error"] { color: var(--board-warn); }
-.board-job[data-state="done"] { color: var(--board-ok); }
 .board-pass-mark { position: absolute; bottom: 4px; right: 4px; padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 700 10px/1.5 var(--mono); }
 .board-pass-mark[data-pass="final"] { background: var(--board-ok); }
-.board-slate[data-pass="draft"], .board-slate[data-pass="final"] { font-weight: 700; }
+.board-slate:not([data-kind="sketch"]) { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }
 
@@ -288,4 +325,13 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-playhead { top: 0; bottom: 22px; }
   /* A script row's Note: a 44 px target round its word. */
   .board-av-row > .board-av-note { min-width: 44px; justify-content: flex-end; }
+  /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
+  .board-round, .board-clip-row .board-round { width: 44px; height: 44px; }
+  .board-clip-button { min-height: 44px; }
+  .board-more summary { box-sizing: border-box; min-height: 44px; padding-block: 12px; line-height: 20px; }
+  .board-step { padding: 14px; }
+  .board-step .board-actions > .board-main { flex: 1 1 100%; justify-content: center; }
+  .board-choice { grid-template-columns: minmax(0, 1fr); }
+  .board-settings .board-setting:first-child { flex: 1 1 100%; }
+  .board-model-pick, .board-sound { height: 44px; }
 }

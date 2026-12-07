@@ -3,7 +3,9 @@
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
 // clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
-// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width.
+// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width; play.test.mjs:
+// what the animatic plays on Result and on Blockout; and make.test.mjs: the Make tab, its jobs side
+// by side, and notes on a shot's prompts.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -69,9 +71,9 @@ assert.equal(thenWords('whip pan', 4), 'A quick blur across to shot 4')
 assert.equal(thenWords('fade out', null), 'Fades out to the end')
 // viewer.js and board.js share one global scope in the studio, so a name in both replaces one of them.
 const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/design-loop/scripts', file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|var|class) (\w+)/gm)].map(match => match[1]))
-const viewerNames = topNames('viewer.js')
-assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name viewer.js has')
-ok('plain words: framing, move and what comes next; board.js and viewer.js declare no name twice')
+const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
+assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
+ok('plain words: framing, move and what comes next; board.js declares no name the other studio scripts have')
 
 // ---- Passes and models: Kling for drafts (the brief's here), Seedance for finals, each in its own fields.
 const passes = passModels({}, brief)
@@ -145,7 +147,7 @@ writeFileSync(tapIn4File, JSON.stringify(tapIn4))
 assert.equal((await run('round.mjs', ['.storyboard/video/round-4'])).code, 0)
 const locked = await run('verify.mjs', ['.storyboard/video/round-4.html'])
 assert.equal(locked.code, 1)
-assert.match(locked.out, /A-tour--hook: is approved and locked, but changed since round-3: VO/)
+assert.match(locked.out, /A-tour--hook: is approved and locked, but changed since round-3: narrator line/)
 assert.match(locked.out, /A-tour--tap-in: #super covers the real screen\. Move the band to a clear part of the frame/)
 assert.match(locked.out, /the label of #counter, "wooden counter, seen from above", is long\. Name it in one to three words/)
 ok('lock: an approved shot copies forward; a change to it fails verify and names the field; a super over the real screen fails it, a long label warns')
@@ -158,7 +160,7 @@ cpSync(videoDir, olderDir, { recursive: true })
 cpSync(join(olderDir, 'round-3'), join(olderDir, 'round-5'), { recursive: true, filter: source => !source.endsWith('changes.json') })
 assert.equal((await run('round.mjs', ['.storyboard/older/round-5'])).code, 0)
 const byNumber = await run('verify.mjs', ['.storyboard/older/round-5.html'])
-assert.match(byNumber.out, /A-tour--hook: is approved and locked, but changed since round-4: VO/, 'with no from, round 5 is checked against round 4')
+assert.match(byNumber.out, /A-tour--hook: is approved and locked, but changed since round-4: narrator line/, 'with no from, round 5 is checked against round 4')
 writeFileSync(join(olderDir, 'round-5/changes.json'), `${JSON.stringify({ round: 'round-5', from: 'round-3' }, null, 2)}\n`)
 assert.equal((await run('round.mjs', ['.storyboard/older/round-5'])).code, 0)
 const byFrom = await run('verify.mjs', ['.storyboard/older/round-5.html'])
@@ -195,7 +197,8 @@ await page.click('.board-block[data-shot="A-tour--hook"]')
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
-assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · Sketch$/)
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · SKETCH$/)
+assert.equal(await page.locator('#result-switch').isVisible(), false, 'no Blockout | Result switch while nothing is made')
 await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.board-live').getAttribute('data-shown'), 'false')
@@ -211,13 +214,13 @@ assert.equal(await page.locator('#board-tab-make').getAttribute('aria-selected')
 assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3] of 3 done$/)
 assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
 assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
-// The Picture step says what it shows: a picture an earlier round made, marked by whether the
-// sketch has changed since, or that none is made yet.
+// The Picture step says where it stands in its pill: a picture an earlier round made from the same
+// sketch counts as made; one from an old sketch, or none, is not made yet.
 const pictureStepCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) })
 for (const [old, state, tag, button] of [
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'From the old sketch', 'Made from the old sketch', 'Make a new one'],
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Used', 'Made in Round 2 · the clip starts from it', 'Make another'],
-  [null, 'Not made yet', null, 'Make the picture'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'Not made', 'Made from the old sketch', 'Make a new one'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Made ✓', 'Made in Round 2 · the clip starts from it', 'Make another'],
+  [null, 'Not made', null, 'Make the picture'],
 ]) {
   await page.evaluate((picture) => {
     if (picture) BOARD.shots['A-tour--tap-in'].oldPicture = picture
@@ -297,7 +300,7 @@ assert.equal(audio.length, 4, 'every line with no clip yet')
 assert.ok(audio.every(body => body.model === 'google/gemini-2.5-pro-tts' && body.voice === 'Leda'))
 assert.ok(audio.some(body => body.text === `${brief.voice.direction} Say only the words after the colon, nothing else: Try Clock Tap free.`), JSON.stringify(audio))
 const again = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
-assert.match(again.out, /already has a clip of its words/)
+assert.match(again.out, /already has a voice/)
 const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-final-1.json'), 'utf8'))
 assert.equal(record.estimate, 0.36)
 assert.equal(record.start.kind, 'frame')
@@ -322,17 +325,20 @@ await page.waitForSelector('body[data-ready="true"]')
 assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
 await page.click('.board-block[data-shot="A-tour--live"]')
 await page.click('#board-tab-make')
-assert.match(await page.locator('.board-clip-row').first().textContent(), /Final.*Seedance 2\.0 · 4 s · ≈ \$0\.36.*in the animatic/)
+const clipCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Moving clip' }) })
+assert.equal(await clipCard.locator('.board-step-state').textContent(), 'Made ✓')
+assert.match(await clipCard.locator('.board-poster').textContent(), /^Final · 4 sSeedance 2\.0 · plays in the animatic$/)
+assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-final-1\.mp4, ≈ \$0\.36$/, 'the price stays out of the card')
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 const playingClip = await page.evaluate(() => ({ hidden: document.querySelector('.board-clip').hidden, src: document.querySelector('.board-clip').getAttribute('src'), slate: document.querySelector('.board-slate').textContent }))
 assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-final-1.mp4'])
-assert.match(playingClip.slate, /FINAL · Seedance 2\.0$/)
+assert.match(playingClip.slate, /CLIP · Seedance 2\.0$/)
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
 await page.keyboard.press('Escape')
 assert.equal(await page.evaluate(() => document.querySelector('.board-clip').hidden), true)
-ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and FINAL on the slate')
+ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate')
 
 // ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
@@ -371,3 +377,5 @@ assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
 
 await import('./phone.test.mjs')
+await import('./play.test.mjs')
+await import('./make.test.mjs')

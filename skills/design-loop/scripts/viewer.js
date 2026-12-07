@@ -268,6 +268,10 @@ const results = GENERATED?.results ?? [];
 // by label, the one key B brings back.
 let resultOnCanvas = null;
 const lastResult = {};
+// A storyboard's Blockout | Result switch is the whole board's, and board.js sets where it starts. On
+// Result each shot shows its chosen picture on the canvas and the animatic plays what was made; on
+// Blockout, the sketches. Another shot, or playing, keeps it.
+let resultMode = false;
 // By label, the text layer the agent set over a result with compose.mjs: { file, png, result, layers,
 // src }, file its text file and png the composed image from the image folder, result the generated image
 // under it, layers each { id, region }, and src the composed PNG as a data: URL.
@@ -713,11 +717,12 @@ function show(groupIndex, screenIndex) {
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
-  if (resultOnCanvas?.label !== label) resultOnCanvas = null;
+  if (resultOnCanvas?.label !== label) resultOnCanvas = resultMode ? chosenResult(label) : null;
   if (textOnCanvas && TEXTS[label] !== textOnCanvas) textOnCanvas = null;
   setRatioMenu(false, false);
   if (PROMPTS) {
-    promptText.value = currentPrompt();
+    setPromptText(promptText, label, 'start', currentPrompt());
+    setPromptNotes(document.getElementById('prompt-notes'), label, 'start');
     promptSize.replaceChildren(...(PROMPTS[label]?.size ?? '').split(', ').filter(Boolean).map(function makeChip(part) {
       const chip = document.createElement('span');
       chip.className = 'chip';
@@ -773,10 +778,11 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash();
 }
 
-// A note box, the copy box, the Final panel or a Generate under way, or a storyboard clip or VO, holds
-// the tab on this round until it ends: moving would cancel it.
+// A note box or a prompt's note, the copy box, the Final panel, a Generate under way, or a storyboard's
+// pictures, voices or clips being made, holds the tab on this round until it ends: moving would cancel
+// it. Jobs build their round quietly, so only a round the agent builds waits.
 function holdsRound() {
-  return Boolean(editor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy());
+  return Boolean(editor) || Boolean(promptEditor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy());
 }
 
 function followPendingRound() {
@@ -982,8 +988,7 @@ async function copyPrompt() {
     showToast('Copied the prompt for ' + currentLabel() + '. Send it with the clean PNG.');
     return;
   }
-  promptText.focus();
-  promptText.select();
+  getSelection().selectAllChildren(promptText);
   showToast('The browser blocked the clipboard. The prompt is selected: press ' + (SEND_KEY === '⌘↵' ? '⌘C' : 'Ctrl+C') + '.');
 }
 
@@ -1206,7 +1211,7 @@ function setGenerateMenu(menu, open, moveFocus) {
   const under = menu === countMenu ? document.getElementById('generate-row') : trigger;
   menu.style.top = under.offsetTop + under.offsetHeight + 6 + 'px';
   if (menu === countMenu) menu.style.left = under.offsetLeft + 'px';
-  else menu.style.right = document.getElementById('generate').clientWidth - trigger.offsetLeft - trigger.offsetWidth + 'px';
+  else menu.style.right = trigger.offsetParent.clientWidth - trigger.offsetLeft - trigger.offsetWidth + 'px';
   menu.scrollIntoView({ block: 'nearest' });
   if (moveFocus) (menu.querySelector('[aria-pressed="true"]') ?? menu.querySelector('button:not([hidden])'))?.focus();
 }
@@ -1224,8 +1229,9 @@ function resultNumber(file) {
   return Number(/-(\d+)\.png$/.exec(file)?.[1] ?? 0);
 }
 
+// "Result 2", in a storyboard "Picture 2": what the image model made.
 function resultName(file) {
-  return 'Result ' + resultNumber(file);
+  return (BOARD ? 'Picture ' : 'Result ') + resultNumber(file);
 }
 
 function resultByFile(file) {
@@ -1249,6 +1255,7 @@ function setResultOnCanvas(result) {
   resultOnCanvas = result;
   textOnCanvas = null;
   if (result) lastResult[result.label] = result.file;
+  if (BOARD) resultMode = Boolean(result);
   renderResults();
   renderPins();
   saveState();
@@ -1283,15 +1290,34 @@ function textSummary(text) {
   return text.layers.map(function idOf(layer) { return layer.id; }).join(', ') + (text.result ? ' over ' + resultName(text.result) : '');
 }
 
-// Key B: the blockout or the generated image last shown for it, else the newest.
+// The generated image chosen for a screen: the one last shown for it, else the newest.
+function chosenResult(label) {
+  return resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
+}
+
+// A storyboard's switch: Result puts the shot's chosen picture on the canvas, when it has one.
+function setResultMode(on) {
+  const chosen = on ? chosenResult(currentLabel()) : null;
+  if (chosen !== resultOnCanvas) setResultOnCanvas(chosen);
+  else {
+    resultMode = on;
+    renderResults();
+  }
+}
+
+// Key B: the blockout or the generated image chosen for it; in a storyboard, the switch.
 function toggleResult() {
   if (!GENERATED) return;
+  if (BOARD) {
+    setResultMode(!resultMode);
+    return;
+  }
   if (resultOnCanvas) {
     setResultOnCanvas(null);
     return;
   }
   const label = currentLabel();
-  const result = resultByFile(lastResult[label]) ?? labelResults(label)[0];
+  const result = chosenResult(label);
   if (result) setResultOnCanvas(result);
   else showToast('No generated image of ' + label + ' yet. Press I to generate one.');
 }
@@ -1323,14 +1349,12 @@ function renderResults() {
   document.body.dataset.result = onCanvas ? 'shown' : 'hidden';
   document.body.dataset.text = textOnCanvas ? 'shown' : 'hidden';
   document.getElementById('results-count').textContent = shown.length ? String(shown.length) : 'none yet';
-  // A storyboard shows its Download beside the Picture step's button; the studio has one on each result.
-  document.getElementById('result-download').hidden = !BOARD || !shown.length;
-  document.getElementById('result-download').disabled = !resultOnCanvas;
   document.getElementById('results-empty').hidden = shown.length > 0;
   document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
-  document.getElementById('result-switch').hidden = !shown.length && !text;
-  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!onCanvas));
-  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas) && !textOnCanvas));
+  // A storyboard's switch shows once anything in the board is made, and holds on every shot.
+  document.getElementById('result-switch').hidden = BOARD ? !boardMade() : !shown.length && !text;
+  document.getElementById('show-blockout').setAttribute('aria-pressed', String(BOARD ? !resultMode : !onCanvas));
+  document.getElementById('show-result').setAttribute('aria-pressed', String(BOARD ? resultMode : Boolean(resultOnCanvas) && !textOnCanvas));
   document.getElementById('show-text').hidden = !text;
   document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
   // With text sits apart above Results, which counts only what the model made, so a phone, which has
@@ -1364,17 +1388,15 @@ function renderResults() {
     time.textContent = when.join(' · ');
     button.append(image, model, time);
     button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result && !textOnCanvas ? null : result); });
-    card.append(button);
-    if (!BOARD) {
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.className = 'result-save';
-      save.title = 'Download result ' + resultNumber(result.file);
-      save.setAttribute('aria-label', save.title);
-      save.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
-      save.addEventListener('click', function onResultSave() { downloadResult(result); });
-      card.append(save);
-    }
+    // Each result has its own download, on hover or focus, always on the one picked and on a phone.
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'result-save';
+    save.title = 'Download ' + resultName(result.file).toLowerCase();
+    save.setAttribute('aria-label', save.title);
+    save.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
+    save.addEventListener('click', function onResultSave() { downloadResult(result); });
+    card.append(button, save);
     return card;
   }));
   document.dispatchEvent(new CustomEvent('studio:results'));
@@ -1469,12 +1491,17 @@ function exactCost(amount) {
   return '$' + (Math.round(amount * 1000) / 1000).toFixed(3);
 }
 
+// About how many seconds a model takes for an image: the time it took before on average, 30 s when it
+// has none.
+function pictureSeconds(model) {
+  const took = results.filter(function isModel(result) { return result.model === model.id && result.seconds > 0; }).map(function seconds(result) { return result.seconds; });
+  return took.length ? took.reduce(function add(sum, seconds) { return sum + seconds; }, 0) / took.length : 30;
+}
+
 // How far a run has got, for the track under its label: it fills towards the time this model took
-// before, 30 s when it has none, and slows as it nears the end, as no step says how long is left.
+// before, and slows as it nears the end, as no step says how long is left.
 function runProgress(job) {
-  const took = results.filter(function isModel(result) { return result.model === job.model.id && result.seconds > 0; }).map(function seconds(result) { return result.seconds; });
-  const expected = took.length ? took.reduce(function add(sum, seconds) { return sum + seconds; }, 0) / took.length : 30;
-  return 0.95 * (1 - Math.exp(-(Date.now() - job.started) / 1000 / expected));
+  return 0.95 * (1 - Math.exp(-(Date.now() - job.started) / 1000 / pictureSeconds(job.model)));
 }
 
 function renderGenerate() {
@@ -1518,23 +1545,23 @@ function renderGenerate() {
   document.getElementById('generate-text').textContent = line.text;
 }
 
-// Plain words for what failed, by what the message says; {model} is the model's name. Details shows
-// the message itself.
+// Plain words for what failed, by what the message says; {model} is the model's name and {thing} what
+// it makes. Details shows the message itself.
 const FAILURES = [
   [/\b402\b|insufficient balance/i, 'Not enough balance on Atlas Cloud.'],
   [/\b401\b|invalid token|check the api key/i, 'Atlas Cloud didn\'t accept the key.'],
   [/\b429\b|too many requests/i, 'Atlas Cloud is busy. Try again in a minute.'],
   [/disallowed|sensitive|safety|moderation|policy/i, '{model} refused the prompt.'],
   [/did not finish in/i, '{model} took too long.'],
-  [/ failed: /, '{model} couldn\'t make the image.'],
+  [/ failed: /, '{model} couldn\'t make the {thing}.'],
   [/could not reach|could not download|fetch failed|timed? ?out|ECONN|ENOTFOUND|EAI_AGAIN|socket|\b5\d\d\b/i, 'Atlas Cloud didn\'t answer.'],
   [/^the helper answered/i, 'Your agent\'s helper stopped with an error.'],
-  [/no image/i, 'No image came back.'],
+  [/no image|no video|no audio/i, 'No {thing} came back.'],
 ];
 
-function failureWords(text, model) {
+function failureWords(text, model, { thing = 'image', otherwise = 'Generate stopped with an error.' } = {}) {
   const found = FAILURES.find(function matches(failure) { return failure[0].test(text); });
-  return (found ? found[1] : 'Generate stopped with an error.').replace('{model}', model.name);
+  return (found ? found[1] : otherwise).replace('{model}', model.name).replace('{thing}', thing);
 }
 
 // A message as Details shows it, without anything shaped like a key, as atlas.mjs's scrubKeys has it:
@@ -1570,8 +1597,13 @@ async function copyGenerate(label, model, count, helperGone) {
 }
 
 // Key I, the button or Retry: sends the image on screen to the picked model, count times, and shows
-// each image as it comes back. Cancel or Esc stops it. The blockout stays when it fails.
+// each image as it comes back. Cancel or Esc stops it. The blockout stays when it fails. A storyboard
+// makes its pictures as jobs of the Make tab, side by side with its other jobs.
 async function generateImage() {
+  if (BOARD) {
+    makePicture(currentLabel());
+    return;
+  }
   if (!GENERATED || generating) return;
   const label = currentLabel();
   if (!label) return;
@@ -1610,7 +1642,7 @@ async function generateImage() {
     results.unshift(event.result);
     added.push(event.result);
     freshResults.add(event.result.file);
-    if (currentLabel() === event.result.label && !editor) setResultOnCanvas(event.result);
+    if (currentLabel() === event.result.label && !editor && !promptEditor) setResultOnCanvas(event.result);
     else renderResults();
   };
   try {
@@ -1647,7 +1679,7 @@ async function generateImage() {
   else {
     failure ??= added.length ? null : 'The helper ended with no image.';
     generateEnd = controller.signal.aborted ? { kind: 'cancelled', text: failure }
-      : failure ? { kind: 'error', text: keyFree(failure), summary: failureWords(failure, model), open: false }
+      : failure ? { kind: 'error', label, text: keyFree(failure), summary: failureWords(failure, model), open: false }
         : { kind: 'done', text: 'Generated ' + added.length + (added.length === 1 ? ' image' : ' images') + ' with ' + model.name + ' in ' + added[added.length - 1].seconds + ' s.', at: Date.now() };
     if (generateEnd.kind === 'done') showAdded(added[added.length - 1]);
     else freshResults.clear();
@@ -1672,9 +1704,10 @@ function showAdded(newest) {
 }
 
 // Connect Atlas Cloud, in a blockout round's Generate and a storyboard's Make tab. When a helper
-// appears, the studio asks it whether there is a key: with none, the card stands in for the Generate
-// row; with one, Generate's ⋯ menu has the balance, Change key and Remove key, and in a storyboard a
-// quiet line above its steps says so, with Change key and Remove. A key pasted into the card goes to the
+// appears, the studio asks it whether there is a key: with none, or one Atlas Cloud refuses, the card
+// stands in for the Generate row; with one, Generate's ⋯ menu has the balance, Change key and Remove
+// key, and in a storyboard a quiet line above its steps reads « Atlas Cloud · $22.83 left », with the
+// same menu behind ⋮ and no balance in it. A key pasted into the card goes to the
 // helper alone, in a POST body, which checks it with Atlas Cloud and saves it in the Keychain; then the
 // field is emptied. With no helper the card says how to start one.
 
@@ -1724,24 +1757,23 @@ function renderAtlas() {
   document.getElementById('atlas-line').hidden = !connectedLine;
   document.getElementById('atlas-confirm').hidden = !confirm;
   const fromEnv = atlasKey?.key === 'env';
-  // Served, as on a phone, the key is changed or removed on the Mac alone.
+  // Served, as on a phone, the key is changed or removed on the Mac alone. A storyboard's line shows
+  // the balance itself.
   const manage = !fromEnv && !SERVED;
-  atlasMore.hidden = !connected || !(atlasKey.balance || fromEnv || manage);
+  const balanceRow = Boolean(atlasKey?.balance) && !BOARD;
+  atlasMore.hidden = !connected || !(balanceRow || fromEnv || manage);
   if (atlasMore.hidden) setGenerateMenu(atlasMenu, false, false);
   if (!connected) return;
   const where = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
   atlasMore.title = 'Atlas Cloud account. ' + where;
-  document.getElementById('atlas-balance').hidden = !atlasKey.balance;
+  document.getElementById('atlas-balance').hidden = !balanceRow;
   document.getElementById('atlas-balance').textContent = atlasKey.balance ? 'Balance ' + balanceText(atlasKey.balance) : '';
   document.getElementById('atlas-menu-env').hidden = !fromEnv;
   document.getElementById('atlas-menu-change').hidden = !manage;
   document.getElementById('atlas-menu-remove').hidden = !manage;
   document.getElementById('atlas-menu-remove').disabled = Boolean(atlasBusy);
-  document.getElementById('atlas-status').textContent = 'Atlas Cloud connected' + (atlasKey.balance ? ' · balance ' + balanceText(atlasKey.balance) : '');
+  document.getElementById('atlas-status').textContent = 'Atlas Cloud · ' + (atlasKey.balance ? balanceText(atlasKey.balance) + ' left' : 'connected');
   document.getElementById('atlas-line').title = where;
-  document.getElementById('atlas-links').hidden = fromEnv || SERVED;
-  document.getElementById('atlas-env').hidden = !fromEnv;
-  document.getElementById('atlas-remove').disabled = Boolean(atlasBusy);
   document.getElementById('atlas-confirm-text').textContent = 'Remove the key …' + atlasKey.ending + ' from your Keychain? Generate stops until you connect again.';
   document.getElementById('atlas-confirm-remove').disabled = Boolean(atlasBusy);
 }
@@ -1905,14 +1937,14 @@ function cancelAtlasChange() {
   atlasChanging = false;
   atlasMessage = '';
   renderAtlas();
-  (BOARD ? document.getElementById('atlas-change') : atlasMore).focus();
+  atlasMore.focus();
 }
 
 // Remove asks first, in the panel, then deletes the Keychain item, and the card comes back.
 function setAtlasConfirm(open) {
   atlasConfirm = open;
   renderAtlas();
-  (open ? document.getElementById('atlas-confirm-cancel') : BOARD ? document.getElementById('atlas-remove') : atlasMore).focus();
+  (open ? document.getElementById('atlas-confirm-cancel') : atlasMore).focus();
 }
 
 async function removeAtlasKey() {
@@ -2222,6 +2254,7 @@ function commitNote() {
 
 // Esc and Cancel drop what was typed. Every other way out (a new pin, another tab, a new round) keeps it.
 function closeNote(keep) {
+  closePromptNote(keep);
   if (!editor) return;
   if (keep) commitNote();
   editor = null;
@@ -2251,6 +2284,10 @@ function jumpTo(pin) {
     return;
   }
   show(groupIndex, groups[groupIndex].screens.findIndex(function isPin(screen) { return screen.label === pin.label; }));
+  if (pin.prompt) {
+    revealPrompt(pin);
+    return;
+  }
   setDevice(pin.device);
   if (pin.layer === 'text') {
     if (!textOnCanvas) setTextOnCanvas(true);
@@ -2267,7 +2304,7 @@ function renderPins() {
   // the blockout on the blockout.
   const onCanvas = textOnCanvas ? textOnCanvas.result : resultOnCanvas?.file ?? null;
   const layer = textOnCanvas ? 'text' : null;
-  const pins = notes.pins.filter(function isShown(pin) { return pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas && (pin.layer ?? null) === layer; });
+  const pins = notes.pins.filter(function isShown(pin) { return !pin.prompt && pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas && (pin.layer ?? null) === layer; });
   if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
   drawn = pins.map(function drawPin(pin) {
     const badge = document.createElement('button');
@@ -2356,6 +2393,7 @@ function makeNoteRow(number, text, place, sent, onClick) {
 
 function renderNotes() {
   const rows = notes.pins.map(function makePinRow(pin) {
+    if (pin.prompt) return promptNoteRow(pin, true, function onRow() { jumpTo(pin); });
     return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? WORDS.whole + ' · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); });
   });
   if (notes.general) {
@@ -2368,6 +2406,7 @@ function renderNotes() {
   notesHint.textContent = annotating ? annotateHint() : phoneLayout() ? 'Tap Annotate, then tap a ' + WORDS.item + ' to note it.' : 'Press C, then click a ' + WORDS.item + ' to note it.';
   notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
+  renderPromptNotes();
   renderPins();
   fit();
 }
@@ -2719,10 +2758,10 @@ function makePictureAction(words, key) {
   return { kind: 'generate', label: words.label + price, short: words.short + price, title: (count === 1 ? 'One picture' : count + ' pictures') + ' with ' + modelChoice(pickedModel).name + ', as picked under Generate. Key ' + key, key, sent: false };
 }
 
-// The result Use this picture takes: the one on the canvas, else the one last shown, else the newest.
-function chosenResult() {
+// The result Use this picture takes: the one on the canvas, else the chosen one.
+function pictureToUse() {
   const label = currentLabel();
-  return (resultOnCanvas?.label === label ? resultOnCanvas : null) ?? resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
+  return (resultOnCanvas?.label === label ? resultOnCanvas : null) ?? chosenResult(label);
 }
 
 // What the step bar says while a send is out: who it went to and when, and what is being built, with a
@@ -2954,7 +2993,7 @@ function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
 
@@ -2980,7 +3019,7 @@ function finalMessage(group, picked) {
   for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
   const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
   const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
-  lines.push(...noteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
   return lines.join('\n') + '\n';
 }
 
@@ -2991,7 +3030,7 @@ function noteLines(picked) {
   let variant = null;
   let label = null;
   let device = null;
-  for (const pin of picked.pins.slice().sort(byPlace)) {
+  for (const pin of picked.pins.filter(function isOnFrame(pin) { return !isPromptPin(pin); }).sort(byPlace)) {
     const parts = splitLabel(pin.label);
     if (parts.name !== variant) {
       variant = parts.name;
@@ -3008,10 +3047,10 @@ function noteLines(picked) {
       device = pin.device;
       lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
-    const on = pin.layer === 'text' ? ', on the text layer over the generated image ' + pin.result : pin.result ? ', on the generated image ' + pin.result : '';
+    const on = pin.layer === 'text' ? ', on the text layer over the generated image ' + pin.result : pin.result ? (BOARD ? ', on the made picture ' : ', on the generated image ') + pin.result : '';
     lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + on + ': ' + pin.text.replace(/\n/g, '\n  '));
     if (pin.layer === 'text') lines.push(textLayerLine(pin));
-    else if (pin.result) lines.push('  Generated image: ' + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the blockout\'s region sits under it.');
+    else if (pin.result) lines.push((BOARD ? '  Made picture: ' : '  Generated image: ') + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the ' + (BOARD ? 'sketch' : 'blockout') + '\'s region sits under it.');
     if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
@@ -3051,6 +3090,7 @@ function renderNoteHint() {
 // Notes on a generated image ask for a change upstream of the image model: what the agent does with them.
 function generatedNoteLines(picked) {
   if (!picked.pins.some(function isOnResult(pin) { return pin.result && !isTextPin(pin); })) return [];
+  if (BOARD) return ['', 'Pins on a made picture are about what the picture model drew from the shot\'s sketch and its picture prompt. Change the sketch or the shot\'s "start" so the next picture gets them right. The made picture stays as it is; make a new one only when the user presses Make the picture.'];
   return ['', 'Pins on the generated image are about what the image model drew from this blockout. Change the blockout, the Style paragraph in brief.md or the labels so the next image gets them right, then generate again from the next round.'];
 }
 
@@ -3259,7 +3299,7 @@ function openPrimary(byKey) {
   toggleHelp(false);
   setRoundMenu(false, false);
   setRatioMenu(false, false);
-  const result = action.kind === 'picture' || action.kind === 'pictureFinal' ? chosenResult() : null;
+  const result = action.kind === 'picture' || action.kind === 'pictureFinal' ? pictureToUse() : null;
   // "This picture" is the one on the canvas behind the confirm.
   if (result && (resultOnCanvas !== result || textOnCanvas)) setResultOnCanvas(result);
   primaryChoice = { kind: action.kind, group, result };
@@ -3421,6 +3461,7 @@ function closeTopLayer() {
   else if (!help.hidden) toggleHelp(false);
   else if (atlasConfirm) setAtlasConfirm(false);
   else if (editor) closeNote(false);
+  else if (promptEditor) closePromptNote(false);
   else if (reframeShown()) clearReframe();
   else if (focusedChange) focusChange(null);
   else if (annotating) setAnnotating(false);
@@ -3482,12 +3523,13 @@ window.designLabRounds = function onRounds(manifest) {
   if (seenBuild === null) seenBuild = build;
   if (build !== seenBuild) {
     // The new page says it is ready. A tab held by a dialog or a Generate says so here, with Open, and
-    // moves once it is free.
+    // moves once it is free; one making a clip or a voice waits for it, as Open would stop it.
     writeSession(LANDED_KEY, { file: manifest.latest, from: HERE });
     if (!holdsRound()) goToRound(manifest.latest);
     else if (pendingRound !== manifest.latest) {
       pendingRound = manifest.latest;
-      showToast(placeName(manifest.latest, true) + ' is ready.', { label: 'Open ' + placeName(manifest.latest), run: function openLanded() { goToRound(manifest.latest); } });
+      if (BOARD && boardBusy()) showToast(placeName(manifest.latest, true) + ' is ready. It opens once nothing is being made.');
+      else showToast(placeName(manifest.latest, true) + ' is ready.', { label: 'Open ' + placeName(manifest.latest), run: function openLanded() { goToRound(manifest.latest); } });
     }
     return;
   }
@@ -3720,6 +3762,7 @@ zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
 document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
+wirePromptNoteButton(document.getElementById('prompt-note'), currentLabel, 'start');
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
 for (const id of ['generate-cancel', 'generate-status-cancel']) document.getElementById(id).addEventListener('click', function onGenerateCancel() { generating?.controller.abort(); });
 document.getElementById('generate-retry').addEventListener('click', function onRetry() { generateImage(); });
@@ -3763,8 +3806,6 @@ atlasField.addEventListener('input', function onAtlasInput() {
   renderAtlas();
 });
 document.getElementById('atlas-cancel').addEventListener('click', cancelAtlasChange);
-document.getElementById('atlas-change').addEventListener('click', changeAtlasKey);
-document.getElementById('atlas-remove').addEventListener('click', function onAtlasRemove() { setAtlasConfirm(true); });
 document.getElementById('atlas-confirm-cancel').addEventListener('click', function onAtlasKeep() { setAtlasConfirm(false); });
 document.getElementById('atlas-confirm-remove').addEventListener('click', removeAtlasKey);
 modelTrigger.addEventListener('click', function onModelTrigger() { setModelMenu(modelMenu.hidden, true); });
@@ -3787,8 +3828,15 @@ document.getElementById('generate-count').addEventListener('click', function onC
 });
 document.getElementById('image-hide').addEventListener('click', function onImageHide() { setImagePanel(false, true); });
 document.getElementById('image-rail').addEventListener('click', function onImageRail() { setImagePanel(true, true); });
-document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null); });
+document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() {
+  if (BOARD) setResultMode(false);
+  else if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null);
+});
 document.getElementById('show-result').addEventListener('click', function onShowResult() {
+  if (BOARD) {
+    setResultMode(true);
+    return;
+  }
   if (textOnCanvas) setTextOnCanvas(false);
   if (!resultOnCanvas) toggleResult();
 });

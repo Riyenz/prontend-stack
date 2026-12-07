@@ -294,7 +294,18 @@ with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the fram
 height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
 length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that
 goes to that shot, 44 px targets and no sideways scroll; the ruler's labels that never touch at 701,
-768 and 1440 px; durations that read "3 s"; and a desktop timeline as it was.
+768 and 1440 px; durations that read "3 s"; and a desktop timeline as it was. Then
+`play.test.mjs`, which can also run on its own, with fixture pictures and clips, so it spends
+nothing: a Make-step board of a shot with pictures only, one with a preview, one with a final and one
+with nothing, which opens on Result and plays the picture with its camera move, the preview, the final
+and the sketch, each told by its colour on screen and named on the slate; the picked picture in place
+of the newest; on Blockout every sketch; the timeline's cards as they play; and the switch never
+turning through the board, at 1440 x 900 and 390 x 844, light and dark. Last `make.test.mjs`, which
+can also run on its own: the Make tab against the mock with `inbox.mjs`, each step's states (Not
+made, Making…, Waiting in line, Made ✓, Didn't work) and what comes back landing in its card with no
+reload, three jobs side by side and a fifth waiting in line, silent clips and `clipSound`, the key's
+one line and ⋮, notes on each prompt and their lines in the message, the phone at 390 x 844, both
+themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt.
 
 ## License
 
