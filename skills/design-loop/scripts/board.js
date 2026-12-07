@@ -124,10 +124,44 @@ function passName(pass) {
 }
 
 // The clip the animatic plays for a shot: its newest final made from the motion prompt as it is, else
-// its newest draft. A clip of an older prompt only lists.
+// its newest draft; of those, one made from the shot's chosen picture first. A clip of an older prompt
+// only lists. A clip from an earlier picture plays, marked, until one from the chosen picture exists.
 function clipToPlay(shot) {
   const fresh = (shot.clips ?? []).filter(function isFresh(clip) { return !clip.stale; });
-  return fresh.find(function isFinal(clip) { return clip.pass === 'final'; }) ?? fresh[0] ?? null;
+  const current = fresh.filter(function isCurrent(clip) { return !fromEarlierPicture(shot, clip); });
+  const newest = function newest(clips) { return clips.find(function isFinal(clip) { return clip.pass === 'final'; }) ?? clips[0] ?? null; };
+  return newest(current) ?? newest(fresh);
+}
+
+// Whether a clip started from another picture than the one now chosen for its shot: the user picked or
+// made a new picture since, so a new clip is due.
+function fromEarlierPicture(shot, clip) {
+  if (!clip?.still) return false;
+  const picture = chosenPicture(shot);
+  return Boolean(picture) && picture.file !== clip.still;
+}
+
+// The picture a clip started from, as a small image's src: from this round's pictures, else from the
+// shot's takes. null when neither has it.
+function stillSrc(shot, file) {
+  if (!file) return null;
+  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.src?.endsWith('/' + file); })?.src ?? null;
+}
+
+// "Made from an earlier picture", with that picture small, under a clip the chosen picture replaced.
+function earlierPictureNote(shot, clip, className) {
+  const note = element('p', className);
+  note.dataset.earlier = 'true';
+  const src = stillSrc(shot, clip.still);
+  if (src) {
+    const image = element('img');
+    image.src = src;
+    image.alt = '';
+    note.append(image);
+  }
+  note.append(element('span', '', 'Made from an earlier picture'));
+  note.title = 'This clip starts from ' + clip.still + '. The chosen picture is newer: make a preview from it. The old clip plays until then, and stays in the takes.';
+  return note;
 }
 
 // A shot's chosen picture, { src, name, file, title }: the one picked, on the canvas or in the Make
@@ -184,8 +218,7 @@ function startImageFor(shot) {
     return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
   if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the sketch, with the real app screen in it. No picture to make.' };
-  const missing = missingLooks(shot);
-  if (missing.length) return { ready: false, still: null, text: looksFirst(missing) + ': the picture sends them, so everyone looks the same in every shot.', looks: missing };
+  // The chosen picture already shows the people, so a clip waits on nothing else.
   const picture = chosenPicture(shot);
   if (picture) return { ready: true, still: picture.file, text: 'Starts from ' + picture.title + ', ' + picture.file + '.' };
   return { ready: false, still: null, text: 'Needs the picture first, from step 2.' };
@@ -812,6 +845,7 @@ const STEP_PILLS = {
   ready: ['Ready ✓', 'ok'],
   none: ['Not needed', 'muted'],
   stale: ['Words changed', 'error'],
+  earlier: ['Earlier picture', 'muted'],
 };
 
 // Where a step stands: { needed, done, state, pill, tone, line }. state is a key of STEP_PILLS: ready
@@ -869,6 +903,7 @@ function clipStep(shot) {
   const done = played?.pass === 'final';
   const job = jobStep(shot, 'clip', done);
   if (job) return job;
+  if (played && fromEarlierPicture(shot, played)) return stepOf('earlier');
   if (played) return stepOf('made', { done, pill: done ? 'Made ✓' : 'Preview made' });
   const start = startImageFor(shot);
   if (!start.ready) return stepOf('blocked', { line: start.text });
@@ -878,7 +913,7 @@ function clipStep(shot) {
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
 function makeSteps(shot) {
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
-  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale'].includes(step.state); });
+  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale', 'earlier'].includes(step.state); });
   return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
 
@@ -1326,9 +1361,10 @@ function clipCard(shot, step) {
   const ends = matchEndLine(shot);
   if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
-  if (played) item.append(clipPoster(played));
+  if (played) item.append(clipPoster(played, fromEarlierPicture(shot, played)));
+  if (played && fromEarlierPicture(shot, played)) item.append(earlierPictureNote(shot, played, 'board-step-note board-earlier'));
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
-  if (others.length) item.append(clipList(others));
+  if (others.length) item.append(clipList(shot, others));
   item.append(...[stepLine(step)].filter(Boolean));
   const start = startImageFor(shot);
   if (step.job) item.append(progressRow(step.job));
@@ -1387,7 +1423,7 @@ function clipSettings(shot) {
 // Make a preview and Make the final. The one to make next is filled: the preview first, the final
 // once there is one, or the pass that didn't work.
 function clipChoice(shot, step, start) {
-  const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
+  const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale && !fromEarlierPicture(shot, clip); });
   const previewed = fresh.some(function isPreview(clip) { return clip.pass === 'draft'; });
   const finished = fresh.some(function isFinal(clip) { return clip.pass === 'final'; });
   const filled = step.state === 'failed' ? step.pass : !previewed && !finished ? 'draft' : previewed && !finished ? 'final' : null;
@@ -1411,10 +1447,11 @@ function clipChoice(shot, step, start) {
 
 // The clip the animatic plays, as a small poster with its pass, length and model; a click plays it on
 // the frame.
-function clipPoster(clip) {
+function clipPoster(clip, earlier = false) {
   const poster = element('button', 'board-poster');
   poster.type = 'button';
   poster.dataset.pass = clip.pass;
+  poster.dataset.earlier = String(earlier);
   const cost = clip.cost === null ? '' : ', ' + (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
   poster.title = 'Play this clip on the frame. ' + clip.file + cost;
   const video = element('video');
@@ -1456,7 +1493,7 @@ function finalModelPick(shot) {
 }
 
 // The other clips of the shot: older ones, and those of an older motion prompt, which no longer play.
-function clipList(clips) {
+function clipList(shot, clips) {
   const list = element('ul', 'board-clip-list');
   for (const clip of clips) {
     const item = element('li', 'board-clip-row');
@@ -1469,6 +1506,7 @@ function clipList(clips) {
     play.addEventListener('click', function onPlay() { previewClip(clip); });
     item.append(play, element('span', 'board-pass-tag', passName(clip.pass)), element('span', '', clip.name + ' · ' + clip.seconds + ' s'));
     if (clip.stale) item.append(element('span', 'board-tag', 'older prompt'));
+    else if (fromEarlierPicture(shot, clip)) item.append(element('span', 'board-tag', 'earlier picture'));
     item.title = clip.file + ', ' + new Date(clip.created).toLocaleString() + (cost ? ', ' + cost : '');
     list.append(item);
   }
@@ -1925,10 +1963,13 @@ function shotBlock(shot) {
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
+    const earlier = fromEarlierPicture(shot, clip);
     const mark = element('span', 'board-pass-mark', clip.pass === 'final' ? 'F' : 'P');
     mark.dataset.pass = clip.pass;
-    mark.title = passName(clip.pass) + ' clip, ' + clip.name + ', in the animatic';
+    mark.dataset.earlier = String(earlier);
+    mark.title = passName(clip.pass) + ' clip, ' + clip.name + ', in the animatic' + (earlier ? ': made from an earlier picture' : '');
     block.append(mark);
+    if (earlier) block.append(element('span', 'board-earlier-mark', 'Earlier picture'));
   }
   if (shot.changes.length && !(shot.changes.length === 1 && /^approved/.test(shot.changes[0]))) block.append(element('span', 'board-changed', ''));
   const count = notes.pins.filter(function isOn(pin) { return pin.label === shot.label && !pin.approve; }).length;
@@ -2327,7 +2368,8 @@ function renderPlayOverlays(shot) {
   if (shot?.composition) superText.hidden = true;
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
-  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
+  const earlier = media?.clip && fromEarlierPicture(shot, media.clip) ? ' · MADE FROM AN EARLIER PICTURE' : '';
+  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') + earlier : '';
   slate.dataset.kind = media ? media.kind : '';
   slate.hidden = !slate.textContent;
 }
