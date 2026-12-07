@@ -12,9 +12,12 @@ import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './v
 
 // Makes one shot's clip on Atlas Cloud: its start image and its motion prompt to the image-to-video
 // model of the pass, draft (cheap, to judge timing and motion in the animatic) or final (the clip the
-// edit uses). The start image is, in order: the last frame of the shot before's clip when the shot
-// continues it; the still named with --still; the clean frame when the shot's real screen is its
-// own start image; else the newest still made for the shot with Make the picture. The clip is kept as
+// edit uses). The start image is, in order: the last frame of the motion shot before when the shot
+// matches into it; the last frame of the shot before's clip when the shot continues it, or matches
+// into a filmed one; the still named with --still; the clean frame when the shot's real screen is its
+// own start image; else the newest still made for the shot with Make the picture. When the next shot
+// is motion graphics that the shot matches into, the clip ends on that composition's first frame, sent
+// as the model's end image, so the cut lands on the same picture. The clip is kept as
 // clips/<shot id>-<pass>-<n>.mp4 with a .json of how it was made and its cost, and its last frame as
 // -last.png, then the round is built again so the animatic plays it in place of the frame. The clip is
 // silent, as the voice and the sound are laid in the edit, unless the shot sets clipSound for sound made
@@ -33,6 +36,7 @@ if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFil
 const label = options.shot
 const shot = board.shots[label]
 if (!shot) fail(`No shot ${label} in ${round}. Its shots: ${Object.keys(board.shots).join(', ')}`)
+if (shot.kind === 'motion') fail(`Shot ${shot.n} is motion graphics, ${shot.composition?.file ?? `motion/${shot.id}.html`}: nothing to make. It plays live in the studio and is rendered with the film at export.`)
 if (!shot.drawn || !shot.prompts?.motion) fail(`Shot ${shot.n} has no frame or no motion prompt yet in ${round}.`)
 const pass = options.pass
 const model = findVideoModel(shot.models[pass])
@@ -41,7 +45,11 @@ const seconds = clipSeconds(model, shot.duration)
 const sound = options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
 if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot.`)
 
+const labels = board.boards.find(item => item.labels.includes(label)).labels
+const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null
+const next = board.shots[labels[labels.indexOf(label) + 1]] ?? null
 const start = startImage()
+const end = endImage()
 const key = readApiKey()
 if (!key) fail(NO_KEY)
 job.hideKey(key)
@@ -56,7 +64,12 @@ try {
   const png = start.png ?? await cleanFrame()
   say('status', { text: `Uploading the start image (${start.kind === 'still' ? start.file : start.kind}) to Atlas Cloud` })
   const image = await atlas.upload(png, `${round}-${label}-start.png`, 'image/png')
-  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true })
+  let endImage = null
+  if (end) {
+    say('status', { text: `Uploading the end image, shot ${next.n}'s first frame, to Atlas Cloud` })
+    endImage = await atlas.upload(end.png, `${round}-${label}-end.png`, 'image/png')
+  }
+  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true, endImage })
   say('status', { text: `Waiting for ${model.name}: a ${seconds} s ${pass} clip` })
   asked = true
   const prediction = await atlas.run('generateVideo', body, model.name)
@@ -82,6 +95,7 @@ try {
     seconds,
     shotSeconds: shot.duration,
     start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) },
+    ...(end ? { end: { kind: 'first frame', shot: next.id, file: end.file } } : {}),
     sound: sound && Boolean(model.audio),
     estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000,
     ...(cost === undefined ? {} : { cost }),
@@ -107,9 +121,13 @@ say('done', { files: [record.file] })
 
 // The image the clip starts from: { kind, file, png }, png left out when the clean frame is drawn later.
 function startImage() {
-  if (shot.continues) {
-    const labels = board.boards.find(item => item.labels.includes(label)).labels
-    const before = board.shots[labels[labels.indexOf(label) - 1]]
+  const match = shot.transitionIn?.type === 'match' && before
+  if (match && before.kind === 'motion') {
+    const file = before.composition?.frames.last
+    if (!file || !existsSync(join(videoDir, file))) fail(`Shot ${shot.n} matches out of shot ${before.n}'s motion graphics, but its last frame is not drawn. Build ${round} again with round.mjs.`)
+    return { kind: 'last frame', file, png: readFileSync(join(videoDir, file)) }
+  }
+  if (shot.continues || match) {
     if (!before) fail(`Shot ${shot.n} continues the shot before, but it is the first shot.`)
     const clip = before.clips.find(item => !item.stale && item.lastFrame && item.pass === pass) ?? before.clips.find(item => !item.stale && item.lastFrame)
     if (!clip) fail(`Shot ${shot.n} continues shot ${before.n}: make shot ${before.n}'s ${pass} clip first. Its last frame starts this one.`)
@@ -124,6 +142,16 @@ function startImage() {
   const still = readResults(videoDir, round).find(result => result.label === label)
   if (!still) fail(`Shot ${shot.n} has no still yet. Make one with Make the picture (key I) in the studio's Make tab, pick it, then make the clip.`)
   return { kind: 'still', file: still.file, png: readFileSync(join(videoDir, GENERATED_DIR, still.file)) }
+}
+
+// The image the clip ends on: the first frame of the next shot's motion graphics when that shot matches
+// into this one, { file, png }; else null.
+function endImage() {
+  if (next?.transitionIn?.type !== 'match' || next.kind !== 'motion') return null
+  if (!model.end) fail(`Shot ${shot.n} matches into shot ${next.n}, so its clip ends on that shot's first frame, but ${model.name} takes no end image. Pick a model that does, such as Kling 3.0 or Seedance 2.0.`)
+  const file = next.composition?.frames.first
+  if (!file || !existsSync(join(videoDir, file))) fail(`Shot ${shot.n} matches into shot ${next.n}, but its first frame is not drawn: write ${next.composition?.file ?? `motion/${next.id}.html`}, then build ${round} again with round.mjs.`)
+  return { file, png: readFileSync(join(videoDir, file)) }
 }
 
 // The shot's frame without labels or marks, at the video's size, from the round file: its real

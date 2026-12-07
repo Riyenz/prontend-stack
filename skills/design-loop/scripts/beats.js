@@ -15,9 +15,8 @@ const BEAT_COLUMNS = [
   { kind: 'caption', head: 'Caption' },
   { kind: 'sound', head: 'Sound' },
 ];
-// The parts of a video as board.mjs names them, and the motion graphics kinds a shot may carry.
+// The parts of a video as board.mjs names them.
 const PART_NAMES = { hook: 'Hook', logo: 'Logo beat', product: 'Product', end: 'End card', other: 'Other' };
-const SHOT_KINDS = { footage: 'Filmed', motion: 'Motion graphics', 'footage+motion': 'Filmed with graphics' };
 
 function renderScript() {
   const board = currentBoard();
@@ -183,7 +182,7 @@ function fitButton(board) {
 function partCell(shot) {
   const parts = [element('strong', 'beats-part', shot.n + ' · ' + (PART_NAMES[shot.part] ?? 'Other'))];
   if (shot.beat && shot.beat !== PART_NAMES[shot.part]) parts.push(element('span', 'beats-sub', shot.beat));
-  if (SHOT_KINDS[shot.kind]) parts.push(element('span', 'board-chip beats-kind', SHOT_KINDS[shot.kind]));
+  if (BOARD.stage !== 'concepts') parts.push(kindTag(shot, { short: true }));
   return parts;
 }
 
@@ -193,12 +192,18 @@ function pictureCellOf(shot) {
   picture.src = shot.thumb;
   picture.alt = 'Shot ' + shot.n + '\'s frame';
   const parts = [picture];
-  if (shot.plain && BOARD.stage !== 'concepts') {
-    const camera = element('span', 'beats-sub', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera'));
+  if (shot.plain && BOARD.stage !== 'concepts' && shot.kind !== 'motion') {
+    const camera = element('span', 'beats-sub beats-camera', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera'));
     if (shot.plain.film) camera.title = shot.plain.film;
     parts.push(camera);
   }
   if (shot.realUI) parts.push(element('span', 'board-chip beats-kind', 'Real app screen'));
+  if (shot.composition) parts.push(element('span', 'board-chip beats-kind', shot.composition.file));
+  if (shot.n > 1 && shot.transitionIn && shot.transitionIn.type !== 'cut') {
+    const join = element('span', 'board-chip beats-kind board-av-join', 'In: ' + shot.transitionIn.name);
+    join.dataset.type = shot.transitionIn.type;
+    parts.push(join);
+  }
   return parts;
 }
 

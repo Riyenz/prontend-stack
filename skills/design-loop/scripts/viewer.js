@@ -3234,7 +3234,7 @@ function noteLines(picked) {
       label = pin.label;
       device = null;
       const shot = BOARD?.shots[pin.label];
-      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.composition ? ', composition ' + shot.composition.file : shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
     }
     if (pin.device !== device) {
       device = pin.device;
@@ -3245,6 +3245,8 @@ function noteLines(picked) {
     if (pin.layer === 'text') lines.push(textLayerLine(pin));
     else if (pin.result) lines.push((BOARD ? '  Made picture: ' : '  Generated image: ') + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the ' + (BOARD ? 'sketch' : 'blockout') + '\'s region sits under it.');
     if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
+    // A storyboard adds what a note on motion graphics or a transition is about.
+    if (typeof boardPinLines === 'function') lines.push(...boardPinLines(pin));
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));

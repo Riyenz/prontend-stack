@@ -31,10 +31,10 @@ const MAKE_ALL = [
       pass,
       one: pass === 'draft' ? 'preview' : 'final',
       many: pass === 'draft' ? 'previews' : 'finals',
-      open: function clipOpen(shot) { return !jobOf(shot.label, 'clip') && Boolean(shot.clipSeconds[pass]) && startImageFor(shot).ready && !hasClip(shot, pass); },
+      open: function clipOpen(shot) { return shot.kind !== 'motion' && !jobOf(shot.label, 'clip') && Boolean(shot.clipSeconds[pass]) && startImageFor(shot).ready && !hasClip(shot, pass); },
       price: function clipPrice(shot) { return clipCost(shot, pass); },
       command: function clipCommand(shot) { const still = startImageFor(shot).still; return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --pass ' + pass + (still ? ' --still ' + still : ''); },
-      none: function clipNone(shots) { return shots.some(function waits(shot) { return !hasClip(shot, pass) && !startImageFor(shot).ready; }) ? 'The others need a picture chosen first.' : 'Every shot has its ' + (pass === 'draft' ? 'preview.' : 'final.'); },
+      none: function clipNone(shots) { return filmed(shots).some(function waits(shot) { return !hasClip(shot, pass) && !startImageFor(shot).ready; }) ? 'The others need a picture chosen first.' : 'Every shot has its ' + (pass === 'draft' ? 'preview.' : 'final.'); },
     };
   }),
 ];
@@ -80,20 +80,27 @@ function scopeShots() {
   return picked.length ? picked : shots;
 }
 
+// The shots the video model makes: motion graphics play live and are rendered at export.
+function filmed(shots) {
+  return shots.filter(function isFilmed(shot) { return shot.kind !== 'motion'; });
+}
+
 function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every shot has its final clip: { voiceOver, pictures, finals, cost, made, total },
-// voiceOver whether the board needs a take of its voice-over, the others lists of shots, including
-// what is being made. Pictures count only for shots with no final.
+// What is left before every filmed shot has its final clip: { voiceOver, pictures, finals, cost, made,
+// total, motion }, voiceOver whether the board needs a take of its voice-over, the others lists of
+// shots, including what is being made. Pictures count only for shots with no final. made and total
+// count filmed shots; motion says whether any shot is motion graphics.
 function leftToMake() {
   const shots = boardShots();
   const voiceOver = shots.some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
-  const finals = shots.filter(function needsFinal(shot) { return !hasClip(shot, 'final'); });
+  const clips = filmed(shots);
+  const finals = clips.filter(function needsFinal(shot) { return !hasClip(shot, 'final'); });
   const pictures = finals.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
   const cost = (voiceOver ? takeCost(currentBoard()) : 0) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
-  return { voiceOver, pictures, finals, cost, made: shots.length - finals.length, total: shots.length };
+  return { voiceOver, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
 }
 
 // "Spent $1.20 so far · about $2.40 left to make everything".
@@ -107,7 +114,7 @@ function totalsWords() {
 // as the totals under the Make view count it.
 function makeSentence() {
   const left = leftToMake();
-  const head = left.made + ' of ' + left.total + ' shots have a final clip.';
+  const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + ' have a final clip.';
   if (!left.finals.length && !left.voiceOver) return head + ' Export when you are ready.';
   const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...[[left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
   return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '. Then export.';
@@ -374,8 +381,10 @@ function clipCell(shot) {
     return cell;
   }
   const start = startImageFor(shot);
+  const ends = matchEndLine(shot);
+  if (ends) cell.append(element('p', 'make-line board-match-end', ends));
   if (!start.ready) {
-    cell.append(element('p', 'make-line', shot.continues ? 'Needs shot ' + (shot.n - 1) + '\'s clip first' : 'Choose a picture first'));
+    cell.append(element('p', 'make-line', shot.continues || builtJoin(shot).type === 'match' ? start.text.replace(/:.*$/, '') : 'Choose a picture first'));
     return cell;
   }
   const choice = element('div', 'make-choice');
@@ -417,7 +426,7 @@ function rowHead(shot) {
   picture.src = shot.thumb;
   picture.alt = '';
   const words = element('span', 'make-shot-words');
-  words.append(element('strong', '', shot.n + ' ' + (shot.beat || pretty(shot.id))), element('span', '', secondsWords(shot.duration)));
+  words.append(element('strong', '', shot.n + ' ' + (shot.beat || pretty(shot.id))), element('span', '', secondsWords(shot.duration)), kindTag(shot, { short: true }));
   open.append(picture, words);
   open.addEventListener('click', function onOpen() { openShotMake(shot.label); });
   inner.append(check, open);
@@ -644,8 +653,12 @@ function renderMakeView() {
     const row = element('tr', 'make-row');
     row.dataset.shot = shot.label;
     row.setAttribute('aria-current', String(shot.label === currentLabel()));
-    row.append(rowHead(shot), ...[voiceCell(shot), pictureCell(shot), clipCell(shot)].map(function inCell(cell) {
+    // A motion shot has nothing to make but its voice: one cell across the picture and the clip.
+    const cells = shot.kind === 'motion' ? [voiceCell(shot), motionMakeCell(shot)] : [voiceCell(shot), pictureCell(shot), clipCell(shot)];
+    row.dataset.kind = shot.kind ?? 'footage';
+    row.append(rowHead(shot), ...cells.map(function inCell(cell) {
       const td = element('td', 'make-td');
+      if (cell.dataset.kind === 'motion') td.colSpan = 2;
       td.append(cell);
       return td;
     }));

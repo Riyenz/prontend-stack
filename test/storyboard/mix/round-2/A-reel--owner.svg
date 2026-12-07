@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920" font-family="system-ui, sans-serif" font-size="44">
+  <rect width="1080" height="1920" fill="#e2e2e2"/>
+  <g id="shelf"><rect x="0" y="200" width="1080" height="520" fill="#cfcfcf"/><text x="60" y="280">Shelves</text></g>
+  <g id="mia"><ellipse cx="540" cy="780" rx="170" ry="210" fill="#b0b0b0"/><rect x="300" y="980" width="480" height="700" rx="60" fill="#a6a6a6"/><text x="490" y="800">Mia</text></g>
+  <g id="phone"><rect x="600" y="1180" width="150" height="280" rx="24" fill="#6f6f6f"/><text x="612" y="1330" font-size="38">Phone</text></g>
+</svg>

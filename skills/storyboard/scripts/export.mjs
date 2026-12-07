@@ -66,7 +66,7 @@ for (const label of board.labels) {
   console.log(relative(process.cwd(), join(finalDir, `${name}.start.png`)))
   if (shot.voice) copyFileSync(join(videoDir, shot.voice.src), join(finalDir, `${name}.voice.mp3`))
   sections.push(shotSection(shot, name))
-  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
+  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
 }
 await browser.close()
 
@@ -100,9 +100,14 @@ function shotSection(shot, name) {
   if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, cut ${name}.voice.mp3` : ''}`)
   if (shot.super) lines.push(`- Super, set in the edit: ${shot.super}`)
   if (shot.sfx) lines.push(`- SFX / music: ${shot.sfx}`)
-  if (shot.transition) lines.push(`- Out: ${shot.transition}`)
+  if (shot.n > 1) lines.push(`- In: ${shot.transitionIn.name}${shot.transitionIn.color ? `, through ${shot.transitionIn.color}` : ''}${shot.transitionIn.direction && shot.transitionIn.direction !== 'left' ? `, ${shot.transitionIn.direction}` : ''}`)
+  if (shot.composition) lines.push(`- ${shot.kind === 'motion' ? 'Motion graphics' : 'Graphics over the footage'}: ${shot.composition.file}, ${seconds(shot.composition.duration)}, rendered with the whole film`)
   if (shot.realUI) lines.push(`- Real UI: ${shot.realUI}`)
   if (shot.continues) lines.push('- Continues the shot before: its start frame is that clip\'s last frame')
+  if (shot.kind === 'motion') {
+    lines.push('', `Board: ${name}.board.png · Still: ${name}.start.png, the composition at ${seconds(shot.poster)}`, '', 'No model makes this shot: it is its composition, played in the film as it is.', '')
+    return lines.join('\n')
+  }
   lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png`, '')
   if (shot.prompts.start) lines.push('### Start frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.start, '')
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')

@@ -23,12 +23,86 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // phrase under the voice, one at most 3 words, or none. part is the shot's place in the video, a key
 // of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
 // purpose, by its id, with the reason.
-const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'part', 'headlines', 'allow', 'duration', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'start', 'end', 'motion', 'audio', 'negative']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
 // the product and ends on a card.
 export const PARTS = { hook: 'Hook', logo: 'Logo beat', product: 'Product', end: 'End card', other: 'Other' }
+
+// The kinds of shot. footage is made by the video model from a start picture. motion is motion
+// graphics: a HyperFrames composition the agent writes with the repo's motion kit, in
+// motion/<shot id>.html in the video folder; it costs nothing to make, plays live in the studio and
+// is rendered with the whole film at export. footage+motion is footage with a composition over it,
+// such as captions, a phone sliding in or the logo over its last second: both parts are kept.
+export const KINDS = ['footage', 'motion', 'footage+motion']
+export const hasFootage = shot => shot.kind !== 'motion'
+export const hasMotion = shot => shot.kind !== 'footage'
+
+// The join into a shot, kept on the later shot as transitionIn: { type, seconds }, with color for a
+// dip and direction for a push. A transition plays over the first seconds of the shot it leads into,
+// while the shot before keeps playing under it, so the shots keep their times. out and in are how the
+// shot before and the shot after move over the transition, from its start to its end: opacity 0 to
+// 1, x and y in percent of the frame, scale, each over span, a part of the transition (all of it when
+// left out). top is the shot drawn over the other. A dip shows its colour under both. The studio plays
+// them from this table, and the export writes them as GSAP tweens with ease. A match is a cut on the
+// same picture: a filmed clip ends on the next motion shot's first frame, or a filmed shot starts from
+// the motion shot before's last frame.
+export const TRANSITIONS = {
+  cut: { name: 'Cut', seconds: 0 },
+  fade: { name: 'Fade', seconds: 0.4, top: 'in', in: { opacity: [0, 1] } },
+  dip: { name: 'Dip', seconds: 0.6, colour: true, top: 'in', out: { opacity: [1, 0], span: [0, 0.5] }, in: { opacity: [0, 1], span: [0.5, 1] } },
+  push: { name: 'Push', seconds: 0.5, top: 'in', out: { x: [0, -100] }, in: { x: [100, 0] } },
+  zoom: { name: 'Zoom', seconds: 0.5, colour: true, top: 'out', out: { scale: [1, 2.4], opacity: [1, 0] }, in: { scale: [0.8, 1], opacity: [0, 1] } },
+  match: { name: 'Match', seconds: 0 },
+}
+export const TRANSITION_EASE = 'power2.inOut'
+// A push moves the picture this way: left, the default, brings the next shot in from the right.
+export const PUSH_DIRECTIONS = ['left', 'right', 'up', 'down']
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+export const CUT = { type: 'cut', seconds: 0, color: null, direction: null }
+
+// The transition into a shot as written, checked: { type, seconds, color, direction }, a cut when it
+// has none. say takes each problem.
+export function parseTransition(raw, say) {
+  if (raw === undefined) return CUT
+  const types = Object.keys(TRANSITIONS).join(', ')
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    say(`transitionIn is an object, such as { "type": "fade", "seconds": 0.4 }; type is one of ${types}`)
+    return CUT
+  }
+  for (const key of Object.keys(raw)) {
+    if (!['type', 'seconds', 'color', 'direction'].includes(key)) say(`transitionIn has "${key}", which it does not take: type, seconds, color (a dip) and direction (a push)`)
+  }
+  const kind = TRANSITIONS[raw.type]
+  if (!kind) {
+    say(`transitionIn's type "${raw.type}" is not one of ${types}`)
+    return CUT
+  }
+  let seconds = raw.seconds === undefined ? kind.seconds : Number(raw.seconds)
+  if (!kind.seconds && raw.seconds !== undefined && seconds !== 0) {
+    say(`a ${raw.type} takes no time: leave out seconds`)
+    seconds = 0
+  }
+  if (kind.seconds && !(seconds >= 0.1 && seconds <= 2)) {
+    say(`transitionIn's seconds is ${raw.seconds}: a ${raw.type} runs 0.1 to 2 seconds`)
+    seconds = kind.seconds
+  }
+  if (raw.color !== undefined && (raw.type !== 'dip' || !HEX.test(String(raw.color)))) say(raw.type === 'dip' ? `color "${raw.color}" is not a colour like "#eef9f7"` : 'color is for a dip only')
+  if (raw.direction !== undefined && (raw.type !== 'push' || !PUSH_DIRECTIONS.includes(raw.direction))) say(raw.type === 'push' ? `direction is one of ${PUSH_DIRECTIONS.join(', ')}` : 'direction is for a push only')
+  return {
+    type: raw.type,
+    seconds: Math.round(seconds * 100) / 100,
+    color: raw.type === 'dip' && HEX.test(String(raw.color)) ? String(raw.color).toLowerCase() : null,
+    direction: raw.type === 'push' ? (PUSH_DIRECTIONS.includes(raw.direction) ? raw.direction : 'left') : null,
+  }
+}
+
+// "Fade 0.4 s", "Match", "Cut": a transition as the strip and the notes name it.
+export function transitionName(transition) {
+  const kind = TRANSITIONS[transition.type]
+  return kind.seconds ? `${kind.name} ${transition.seconds} s` : kind.name
+}
 
 // Camera moves, by kind, with the words that name them. One move per shot. The studio draws the kind
 // as an arrow on the frame and plays it in the animatic.
@@ -93,7 +167,7 @@ export function timecode(seconds) {
 export const seconds = value => `${Math.round(value * 10) / 10} s`
 
 // What brief.md says that a board needs: the frame size from the Output line, the target Length in
-// seconds, the Draft model and Final model, the Look paragraph, each Subject's fixed description, and
+// seconds, the Draft model and Final model, the Motion kit and HyperFrames version, the Look paragraph, each Subject's fixed description, and
 // for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
 // line, a word the voice reads as written after the colon.
 export function readBrief(videoDir) {
@@ -116,6 +190,10 @@ export function readBrief(videoDir) {
     type: field('type'),
     price: field('price'),
     brand: brandColours(field('brand colou?rs?')),
+    // Motion graphics are built with the repo's own kit, such as .claude/skills/app-demo-3d, at the
+    // HyperFrames version it renders with.
+    motionKit: field('motion kit')?.replace(/`/g, '') ?? null,
+    hyperframes: field('hyperframes')?.replace(/`/g, '').split(/\s/)[0] ?? null,
     look: paragraph(text, 'look'),
     subjects,
   }
@@ -193,8 +271,14 @@ export function readBoard(file) {
       return null
     }
     for (const key of Object.keys(raw)) {
-      if (!TEXT_FIELDS.includes(key) && !OTHER_FIELDS.includes(key)) say(`has the field "${key}", which a shot does not have. Fields: ${[...OTHER_FIELDS, ...TEXT_FIELDS].join(', ')}`)
+      if (key === 'transition') say('has "transition", which moved to the next shot as "transitionIn": { "type": "fade", "seconds": 0.4 }. Write the cut into the shot it leads into')
+      else if (!TEXT_FIELDS.includes(key) && !OTHER_FIELDS.includes(key)) say(`has the field "${key}", which a shot does not have. Fields: ${[...OTHER_FIELDS, ...TEXT_FIELDS].join(', ')}`)
     }
+    if (raw.kind !== undefined && !KINDS.includes(raw.kind)) say(`kind "${raw.kind}" is not one of ${KINDS.join(', ')}`)
+    const kind = KINDS.includes(raw.kind) ? raw.kind : 'footage'
+    const transitionIn = parseTransition(raw.transitionIn, line => say(line))
+    if (index === 0 && transitionIn.type !== 'cut') say('the first shot has no shot before it to join: take out transitionIn')
+    if (raw.poster !== undefined && (kind === 'footage' || !(Number(raw.poster) >= 0) || Number(raw.poster) > Number(raw.duration))) say(kind === 'footage' ? 'poster is the moment of a motion shot\'s still; a filmed shot has none' : 'poster is the seconds into the shot of the moment its still shows, from 0 to its duration')
     if (!ID.test(String(raw.id ?? ''))) say('needs an id in lower case with dashes, such as "tap-in"')
     else if (seen.has(raw.id)) say(`the id "${raw.id}" is used twice`)
     seen.add(raw.id)
@@ -210,14 +294,18 @@ export function readBoard(file) {
     if (raw.allow !== undefined && !(raw.allow && typeof raw.allow === 'object' && !Array.isArray(raw.allow) && Object.values(raw.allow).every(reason => typeof reason === 'string' && reason.trim()))) say('allow names a check by its id with why it stays, such as { "caption-repeats": "the end card says the address twice on purpose" }')
     return {
       id: String(raw.id ?? `shot-${index + 1}`),
+      kind,
       ...Object.fromEntries(TEXT_FIELDS.map(key => [key, flat(raw[key])])),
       duration: Number(raw.duration) || 0,
       part: Object.hasOwn(PARTS, raw.part ?? '') ? raw.part : null,
       headlines: Array.isArray(raw.headlines) ? raw.headlines.filter(line => typeof line === 'string').map(flat).filter(Boolean) : [],
       allow: raw.allow && typeof raw.allow === 'object' && !Array.isArray(raw.allow) ? Object.fromEntries(Object.entries(raw.allow).filter(([, reason]) => typeof reason === 'string').map(([id, reason]) => [id, flat(reason)])) : {},
+      transitionIn: index === 0 ? CUT : transitionIn,
+      // A motion shot's still shows its composition at poster, else halfway through.
+      poster: kind === 'footage' ? null : Number(raw.poster) >= 0 && Number(raw.poster) <= Number(raw.duration) ? Number(raw.poster) : (Number(raw.duration) || 0) / 2,
       realUI: typeof raw.realUI === 'string' ? raw.realUI : null,
       // A real screen with no start prompt is its own start image; a start prompt asks for a drawn one.
-      still: raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
+      still: kind === 'motion' ? null : raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
       model: typeof raw.model === 'string' ? raw.model : null,
       clipSound: raw.clipSound === true,
       approved: raw.approved === true,
@@ -268,13 +356,13 @@ export function subjectsIn(text, subjects) {
 // for a drawn frame the layout and the rules from the blockout prompt. layoutParagraphs is null for
 // a shot with no drawn frame. band is the clear band for the super, in words, or null.
 export function startPrompt(shot, brief, { layoutParagraphs = null, band = null } = {}) {
-  if (shot.still === 'frame') return null
+  if (shot.still !== 'generate') return null
   return framePrompt(shot.start, shot, brief, { layoutParagraphs, band })
 }
 
 // The prompt for an end frame, for a shot whose ending matters: built as the start frame's is.
 export function endPrompt(shot, brief, options = {}) {
-  return shot.end ? framePrompt(shot.end, shot, brief, options) : null
+  return shot.end && hasFootage(shot) ? framePrompt(shot.end, shot, brief, options) : null
 }
 
 function framePrompt(text, shot, brief, { layoutParagraphs, band }) {
@@ -295,7 +383,7 @@ const LOCKED_SCREEN = 'The screen stays locked, with minimal subject motion.'
 // screen for a real UI shot, and its sound cues for a shot that makes its clip with sound (clipSound)
 // on a model that makes sound. Other clips are silent: their cues are for the edit.
 export function motionPrompt(shot, model) {
-  if (!shot.motion) return null
+  if (!shot.motion || !hasFootage(shot)) return null
   const parts = [shot.motion.replace(/\.?$/, '.')]
   if (shot.realUI && !/screen stays locked/i.test(shot.motion)) parts.push(LOCKED_SCREEN)
   if (shot.clipSound === true && shot.audio && model?.audio) parts.push(shot.audio.replace(/\.?$/, '.'))
@@ -327,6 +415,12 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
   if (shot.headlines.length && shot.super && !shot.headlines.includes(shot.super)) warnings.push('copy: the super is none of the headlines offered; put it in headlines, or pick one of them')
   if (shot.accent && !shot.super) warnings.push('copy: accent is set, but the shot has no super for it to mark')
   else if (shot.accent && !shot.super.toLowerCase().includes(shot.accent.toLowerCase())) warnings.push(`copy: accent "${shot.accent}" is not in the super "${shot.super}"; it names words of the super`)
+  if (shot.kind === 'motion') {
+    // Motion graphics are built, not generated: a video model's fields do nothing on them.
+    const unused = ['start', 'end', 'motion', 'negative', 'audio', 'realUI', 'model', 'clipSound', 'continues'].filter(key => shot[key])
+    if (unused.length) warnings.push(`prompt: ${unused.join(', ')} ${unused.length === 1 ? 'is' : 'are'} for a filmed shot, made by a video model. A motion shot is its composition, motion/${shot.id}.html: take ${unused.length === 1 ? 'it' : 'them'} out`)
+    return { problems, warnings }
+  }
   if (!drawn) return { problems, warnings }
 
   // A drawn shot is ready to generate: it carries every prompt, and they keep to the rules.
@@ -396,12 +490,14 @@ export function shotChanges(before, after, frameChanged) {
   const lines = []
   if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
-  const names = { part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
+  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment' }
   for (const [key, name] of Object.entries(names)) {
     if ((before[key] ?? null) !== (after[key] ?? null) && (before[key] || after[key])) lines.push(`${name} changed`)
   }
   if (JSON.stringify(before.headlines ?? []) !== JSON.stringify(after.headlines ?? [])) lines.push('headline options changed')
-  if (frameChanged) lines.push('frame redrawn')
+  const join = shot => JSON.stringify(shot.transitionIn ?? CUT)
+  if (join(before) !== join(after)) lines.push(`transition ${transitionName(before.transitionIn ?? CUT)} → ${transitionName(after.transitionIn ?? CUT)}`)
+  if (frameChanged) lines.push(after.kind === 'motion' ? 'motion graphics changed' : 'frame redrawn')
   if (!before.approved && after.approved) lines.push('approved, now locked')
   if (before.approved && !after.approved) lines.push('unlocked')
   return lines

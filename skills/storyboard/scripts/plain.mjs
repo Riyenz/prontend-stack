@@ -52,18 +52,19 @@ export function moveWords(kind, speed) {
   return `The camera ${kind === 'static' ? '' : pace}${MOVE_WORDS[kind]}`
 }
 
-// What follows the shot, from its transition: "Straight cut to shot 3".
-export function thenWords(transition, next) {
-  const to = next ? `shot ${next}` : null
-  const text = String(transition ?? '').trim().toLowerCase()
-  if (!text || /^(straight )?cut$|hard cut/.test(text)) return to ? `Straight cut to ${to}` : 'The video ends'
-  if (/whip/.test(text)) return to ? `A quick blur across to ${to}` : 'A quick blur, then the end'
-  if (/fade/.test(text)) return /in/.test(text) && !/out/.test(text) ? `Fades in to ${to ?? 'the end'}` : to ? `Fades out, then ${to}` : 'Fades out to the end'
-  if (/dissolve|mix|cross/.test(text)) return to ? `Melts into ${to}` : 'Melts away to the end'
-  if (/match/.test(text)) return to ? `Cuts to a matching moment in ${to}` : 'The video ends'
-  if (/smash/.test(text)) return to ? `A sudden cut to ${to}` : 'The video ends'
-  if (/wipe/.test(text)) return to ? `Wipes across to ${to}` : 'Wipes away to the end'
-  return to ? `${transition} to ${to}` : String(transition)
+// What follows the shot, from the next shot's transitionIn: "Straight cut to shot 3".
+const THEN_WORDS = {
+  cut: to => `Straight cut to ${to}`,
+  fade: to => `Fades into ${to}`,
+  dip: to => `Dips through a colour into ${to}`,
+  push: (to, direction) => `Slides ${direction} into ${to}`,
+  zoom: to => `Zooms through into ${to}`,
+  match: to => `Cuts on the same picture to ${to}`,
+}
+
+export function thenWords(into, next) {
+  if (!next) return 'The video ends'
+  return THEN_WORDS[into?.type ?? 'cut'](`shot ${next}`, into?.direction ?? 'left')
 }
 
 // A line of what changed since the round before, as board.mjs's shotChanges says it, in plain words.
@@ -75,7 +76,9 @@ const CHANGE_WORDS = [
   [/^angle/, 'camera height'],
   [/^super/, 'text on screen'],
   [/^SFX\/music/, 'sound'],
-  [/^transition/, 'what comes next'],
+  [/^transition (.+) → (.+)$/, 'the way in, $1 → $2'],
+  [/^kind/, 'kind of shot'],
+  [/^still moment/, 'still'],
   [/^start prompt/, 'picture prompt'],
   [/^end prompt/, 'end picture prompt'],
   [/^motion prompt/, 'how it moves'],
@@ -92,14 +95,15 @@ function changeWords(line) {
 }
 
 // The plain words the studio shows for a shot, and the film terms it shows small under them. size is
-// the shot size's short name, MS or CU, for the studio's framing picture.
-export function plainShot(shot, next) {
+// the shot size's short name, MS or CU, for the studio's framing picture. next is the next shot's
+// number, and into its transitionIn.
+export function plainShot(shot, next, into) {
   return {
     size: shotSize(shot.size),
     framing: framingWords(shot.size, shot.angle),
     move: moveWords(shot.moveKind, shot.moveSpeed),
     film: [shot.size, shot.angle, shot.move].filter(Boolean).join(' · '),
-    then: thenWords(shot.transition, next),
+    then: thenWords(into, next),
     changes: shot.changes.map(changeWords),
   }
 }
