@@ -1766,6 +1766,9 @@ function renderGenerate() {
 // Plain words for what failed, by what the message says; {model} is the model's name and {thing} what
 // it makes. Details shows the message itself.
 const FAILURES = [
+  [/^the helper answered 404\b/i, 'Your agent\'s helper is older than this page, so it can\'t make the {thing}. Ask your agent to restart its helper, then try again.'],
+  [/^the helper answered 400\b/i, 'Your agent\'s helper didn\'t take the request: it may be older than this page. Ask your agent to restart its helper, then try again.'],
+  [/^the helper answered/i, 'Your agent\'s helper stopped with an error.'],
   [/\b402\b|insufficient balance/i, 'Not enough balance on Atlas Cloud.'],
   [/\b401\b|invalid token|check the api key/i, 'Atlas Cloud didn\'t accept the key.'],
   [/\b429\b|too many requests/i, 'Atlas Cloud is busy. Try again in a minute.'],
@@ -1773,7 +1776,6 @@ const FAILURES = [
   [/did not finish in/i, '{model} took too long.'],
   [/ failed: /, '{model} couldn\'t make the {thing}.'],
   [/could not reach|could not download|fetch failed|timed? ?out|ECONN|ENOTFOUND|EAI_AGAIN|socket|\b5\d\d\b/i, 'Atlas Cloud didn\'t answer.'],
-  [/^the helper answered/i, 'Your agent\'s helper stopped with an error.'],
   [/no image|no video|no audio/i, 'No {thing} came back.'],
 ];
 

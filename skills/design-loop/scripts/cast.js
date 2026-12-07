@@ -114,16 +114,17 @@ function castCard(person) {
   if (state.state === 'failed') line.dataset.tone = 'error';
   body.append(line);
   if (state.job) body.append(progressRow(state.job));
-  else if (GENERATED) body.append(castMake(person));
+  else if (GENERATED) body.append(castMake(person, state));
   card.append(face, body);
   if (person.options.length) card.append(castOptions(person, state));
   return card;
 }
 
-// Make 2 options · $0.08, or Make 2 more.
-function castMake(person) {
-  const label = (person.options.length ? 'Make ' + castCount + ' more' : 'Make ' + castCount + ' options');
-  const button = mainButton(label, money(lookPrice() * castCount), person.options.length ? 'quiet' : 'primary');
+// Make 2 options · $0.08, Make 2 more, or Try again when the last didn't work.
+function castMake(person, state) {
+  const failed = state.state === 'failed';
+  const label = failed ? 'Try again' : person.options.length ? 'Make ' + castCount + ' more' : 'Make ' + castCount + ' options';
+  const button = mainButton(label, money(lookPrice() * castCount), person.options.length && !failed ? 'quiet' : 'primary');
   button.classList.add('cast-make');
   button.dataset.focus = 'cast make ' + person.id;
   button.title = castCount + ' options of ' + person.name + '\'s look with ' + modelChoice(pickedModel).name + ': the face and the whole outfit on a plain backdrop' + (inbox ? '' : '. No helper is running, so this copies a message for your agent');

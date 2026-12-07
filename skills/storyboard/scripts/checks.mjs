@@ -77,7 +77,7 @@ function overlaps(box, zone) {
 const words = text => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []
 
 // Whether a caption says what the headline says: every word of it in the headline, or most of them.
-function repeats(caption, headline) {
+export function repeats(caption, headline) {
   const said = new Set(words(headline))
   const own = words(caption)
   if (!own.length || !said.size) return false

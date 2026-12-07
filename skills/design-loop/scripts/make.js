@@ -58,10 +58,10 @@ const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
 
-// Whether the shot has a clip of the pass from its motion prompt as it is. A final is all a preview
-// would be for, so it counts for both.
+// Whether the shot has a clip of the pass from its motion prompt and its chosen picture as they are. A
+// final is all a preview would be for, so it counts for both.
 function hasClip(shot, pass) {
-  return shot.clips.some(function isMade(clip) { return !clip.stale && (clip.pass === pass || clip.pass === 'final'); });
+  return shot.clips.some(function isMade(clip) { return !clip.stale && !fromEarlierPicture(shot, clip) && (clip.pass === pass || clip.pass === 'final'); });
 }
 
 function clipCost(shot, pass) {
@@ -359,7 +359,7 @@ function pictureCheckLine(chosen) {
 }
 
 // The clip the animatic plays, as a small poster marked P or F; a click plays it in place, muted.
-function posterOf(shot, clip) {
+function posterOf(shot, clip, earlier = false) {
   if (!makePosters.has(clip.src)) {
     const video = element('video');
     video.muted = true;
@@ -374,6 +374,7 @@ function posterOf(shot, clip) {
   const poster = element('button', 'make-poster');
   poster.type = 'button';
   poster.dataset.pass = clip.pass;
+  poster.dataset.earlier = String(earlier);
   poster.dataset.focus = shot.label + ' poster';
   poster.title = 'Play the ' + passName(clip.pass).toLowerCase() + ' here: ' + clip.name + ', ' + clip.seconds + ' s';
   poster.setAttribute('aria-label', passName(clip.pass) + ' clip of shot ' + shot.n + ', ' + clip.seconds + ' seconds. Play it');
@@ -391,7 +392,9 @@ function clipCell(shot) {
   const step = clipStep(shot);
   const cell = makeCell(shot, 'clip', step);
   const played = clipToPlay(shot);
-  if (played) cell.append(posterOf(shot, played));
+  const earlier = Boolean(played) && fromEarlierPicture(shot, played);
+  if (played) cell.append(posterOf(shot, played, earlier));
+  if (earlier) cell.append(earlierPictureNote(shot, played, 'make-line make-earlier'));
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
   cell.append(...[error, takesButton(shot, 'clip')].filter(Boolean));
@@ -402,10 +405,6 @@ function clipCell(shot) {
   const start = startImageFor(shot);
   const ends = matchEndLine(shot);
   if (ends) cell.append(element('p', 'make-line board-match-end', ends));
-  if (start.looks) {
-    cell.append(looksButton(shot, start.looks, shot.label + ' clip'));
-    return cell;
-  }
   if (!start.ready) {
     cell.append(element('p', 'make-line', shot.continues || builtJoin(shot).type === 'match' ? start.text.replace(/:.*$/, '') : 'Choose a picture first'));
     return cell;
@@ -413,7 +412,8 @@ function clipCell(shot) {
   const choice = element('div', 'make-choice');
   for (const pass of ['draft', 'final']) {
     const seconds = shot.clipSeconds[pass];
-    const button = priceButton(passName(pass), clipCost(shot, pass), hasClip(shot, pass) ? 'quiet' : '', shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
+    const look = hasClip(shot, pass) ? 'quiet' : earlier && pass === 'draft' ? 'primary' : '';
+    const button = priceButton(passName(pass), clipCost(shot, pass), look, shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
     button.dataset.pass = pass;
     button.title = (pass === 'draft' ? 'A quick, cheap clip to judge the motion' : 'The clip the edit uses') + ': ' + passModel(shot, pass).name + (seconds ? ', a ' + seconds + ' s clip' : ', whose clips are too short for the shot');
     button.disabled = !seconds;

@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // What the studio asks a helper to run on this Mac: Generate in a blockout round, and in a storyboard
-// round Make a preview, Make the final and Make the voice, through the blockout skill's generate.mjs and
-// the storyboard skill's clip.mjs and voice.mjs; and the Connect Atlas Cloud card's key, through the
+// round Make a preview, Make the final, Make the voice and Render the film, through the blockout skill's
+// generate.mjs and the storyboard skill's clip.mjs, voice.mjs and render.mjs; and the Connect Atlas
+// Cloud card's key, through the
 // blockout skill's atlas.mjs. inbox.mjs, the helper an agent starts, and serve.mjs, the studio server,
 // both answer these with the functions here. A reply is reply(status, text, type), with reply.response
 // the Node response and reply.headers the headers every answer carries.
@@ -14,15 +15,24 @@ const SCRIPTS = {
   generate: script('../../blockout/scripts/generate.mjs'),
   clip: script('../../storyboard/scripts/clip.mjs'),
   voice: script('../../storyboard/scripts/voice.mjs'),
+  render: script('../../storyboard/scripts/render.mjs'),
   cast: script('../../storyboard/scripts/cast.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'cast.mjs': 'cast' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final', 'cast.mjs': 'cast' }
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
 export const JOBS = Object.keys(SCRIPTS)
+
+// This file as it is on disk now. The studio server and an agent's helper keep running while the skills
+// update, so each job reads it again once it changed: a job added since they started runs, with the
+// arguments the scripts take now. A helper started before Cast answered "not found" to Make options.
+export function jobsNow() {
+  const url = import.meta.url.split('?')[0]
+  return import(`${url}?v=${statSync(fileURLToPath(url)).mtimeMs}`)
+}
 
 // The command line of one job from the studio, or null for a job it cannot be.
 const ARGS = {
@@ -46,6 +56,13 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
     return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
   },
+  // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
+  // shot with no clip shows, by label, a file in generated/.
+  render(job, screenDir) {
+    const pictures = Object.entries(job.pictures ?? {})
+    if (!NAME.test(String(job.round)) || !NAME.test(String(job.variant)) || !['draft', 'final'].includes(job.quality) || typeof job.pictures !== 'object' || pictures.some(([label, file]) => !isLabel(label) || !/^[\w.-]+\.(?:png|jpe?g|webp)$/i.test(String(file)))) return null
+    return [SCRIPTS.render, screenDir, '--round', job.round, '--variant', job.variant, '--quality', job.quality, ...pictures.flatMap(([label, file]) => ['--picture', `${label}=${file}`])]
+  },
   // A person's look: { round, person, model, count } makes options, { round, person, approve } approves
   // one, a file in cast/.
   cast(job, screenDir) {
@@ -55,8 +72,9 @@ const ARGS = {
     return [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--model', job.model, '--count', String(job.count)]
   },
 }
-// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look.
-const keyless = (kind, job) => Boolean(job.use) || (kind === 'cast' && job.approve != null)
+// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look,
+// rendering the film on this Mac.
+const keyless = (kind, job) => Boolean(job.use) || kind === 'render' || (kind === 'cast' && job.approve != null)
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
 // object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is
@@ -98,7 +116,7 @@ function run(args, reply, { screenDir, cwd }) {
       try { event = JSON.parse(line) }
       catch {}
       if (event?.type === 'error') failed = true
-      if (event?.type === 'result' && event.result?.model) console.log(`Generated ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))} with ${event.result.model}`)
+      if (event?.type === 'result') console.log(`${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}`)
       response.write(`${line}\n`)
     }
   })

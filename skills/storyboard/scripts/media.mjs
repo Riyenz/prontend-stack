@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
+import { MUSIC_LEVELS } from './board.mjs'
 import { CAST_DIR } from './people.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
@@ -25,6 +26,7 @@ import { CAST_DIR } from './people.mjs'
 export const CLIPS_DIR = 'clips'
 export const VOICE_DIR = 'voice'
 export const TAKES_DIR = 'voice-takes'
+export const MUSIC_DIR = 'music'
 const USE_FILE = 'use.json'
 
 // The n after the highest file in dir that starts with prefix and then a number.
@@ -115,6 +117,23 @@ export function readTakes(videoDir) {
     }))
   }
   return [...takes.values()].sort((a, b) => String(b.created).localeCompare(String(a.created)) || String(b.file).localeCompare(String(a.file), undefined, { numeric: true }))
+}
+
+// The music beds made for a video, kept beside its rounds so they outlive them: music/take-<n>.mp3
+// with music/take-<n>.json, its record, { n, file, model, prompt, seconds, price, at }, and
+// music/use.json, { use, level, startAt }: the take the film plays, how loud, a key of MUSIC_LEVELS,
+// and the second of it the film opens on. use is null with no take there to play.
+export function readMusic(videoDir) {
+  const takes = readJson(join(videoDir, MUSIC_DIR)).filter(record => Number.isInteger(record?.n) && typeof record.file === 'string' && existsSync(join(videoDir, MUSIC_DIR, record.file))).sort((a, b) => a.n - b.n)
+  let picked = {}
+  try { picked = JSON.parse(readFileSync(join(videoDir, MUSIC_DIR, USE_FILE), 'utf8')) ?? {} }
+  catch {}
+  return {
+    takes,
+    use: takes.some(take => take.n === picked.use) ? picked.use : null,
+    level: Object.hasOwn(MUSIC_LEVELS, picked.level) ? picked.level : 'normal',
+    startAt: Number(picked.startAt) > 0 ? Number(picked.startAt) : 0,
+  }
 }
 
 // The take each board plays, by variant: the one picked, else the newest. voice.mjs picks each new take.

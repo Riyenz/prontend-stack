@@ -354,12 +354,22 @@ at the cuts, their menu and the note it sends; a note on a motion shot naming it
 time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
-from their last frame; the phone at 390 x 844; light and dark. Then `motion-notes.test.mjs`, which
+from their last frame; the canvas tag, the kind said once, the chips clear of the cards and the
+menu's looping previews; the phone at 390 x 844; light and dark. Then `motion-notes.test.mjs`, which
 can also run on its own: C holding a composition at the playhead, a pin and a box on it, the element
 under each named in plain words, the time inside the composition, pins shown only near their
 moment, the About graphics | footage switch on a filmed shot with graphics over it, the note's line,
-and the still with the box drawn in red, at 390 x 844 and 1440 x 900 in both themes. Last
-`cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
+and the still with the box drawn in red, at 390 x 844 and 1440 x 900 in both themes. Then
+`film.test.mjs`, which can also
+run on its own, renders the whole film with HyperFrames on this Mac, at no cost: a 6 s board of a
+filmed shot and one composition played as two shots by range, the last the end card, with a take
+spoken with `say`, a music take and the subtitles in a display font from this Mac. It checks which
+subtitles show, their key word and look, in the animatic and burnt into the film; the composition's
+range, within a frame, and its sound effect in step; the Export view's Render draft through the
+helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
+music level and loudness of about -15 LUFS read back; and a board of a shot for each fallback, with
+what it says is missing.
+Last `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
 people in more than one shot: the cast and the Cast strip's states, making options and approving a
 look, the images each picture sends (each person's look and the picture of the shot it continues
 from), only the models that take that many images, the prompt parts joined, each prompt check and a

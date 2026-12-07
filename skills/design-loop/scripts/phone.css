@@ -12,12 +12,14 @@
   .phone-only { display: flex; }
   kbd, .note-keys { display: none; }
 
-  /* The top bar: the round and its menu, a storyboard's Board and Script, then light or dark and ⋯. */
+  /* The top bar: the round and its menu, a storyboard's Board, Script, Make and Export, close-packed so the
+     round's name keeps its room, then light or dark and ⋯. */
   .topbar { flex-wrap: nowrap; gap: 4px; min-height: var(--phone-top); padding: env(safe-area-inset-top) calc(4px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); }
   .topbar-start { flex: 1; gap: 0; }
   .topbar-center > :not(.board-views), .brand, .screen-name, .crumb-sep, .round-keys, #round-prev, #round-next, #download, #help-button { display: none; }
   .topbar-center { flex: none; margin: 0; }
-  .board-views button { height: 44px; padding: 0 10px; }
+  .board-views { gap: 0; }
+  .board-views button { min-width: 44px; height: 44px; padding: 0 4px; }
   .topbar-end { flex: none; gap: 0; }
   .round-name { overflow: hidden; color: var(--text); font-size: 15px; font-weight: 650; text-overflow: ellipsis; }
   .round-switcher { position: static; flex: 0 1 auto; min-width: 0; }

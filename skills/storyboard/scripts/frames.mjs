@@ -115,14 +115,14 @@ export function shotMarks(shot, number, [width, height], { lens = 35, avoid = []
   const pad = Math.round(height / 45)
   const stroke = Math.max(2, Math.round(height / 220))
   const chipHeight = Math.round(font * 1.6)
-  const chip = (text, x, y, dark, align = 'left') => {
+  // Wide enough for the studio's sans-serif at 600, whose letters average under 0.6 em.
+  const chip = (text, x, y, dark, slate = false) => {
     const w = Math.round(text.length * font * 0.6 + font)
-    const left = align === 'right' ? x - w : x
-    return { box: [left, y, left + w, y + chipHeight], text, dark }
+    return { box: [x, y, x + w, y + chipHeight], text, dark, slate }
   }
-  const time = `${clockTime(shot.in)} – ${clockTime(shot.out)} · ${Math.round(shot.duration * 10) / 10} s`
   const move = shot.move ? parseMove(shot.move) : null
-  const chips = [chip(`Shot ${number}`, pad, pad, true), chip(time, width - pad, pad, false, 'right')]
+  // The slate: one tag with the shot and its time, as the studio's slate says it while it plays.
+  const chips = [chip(slateText(shot, number), pad, pad, true, true)]
   if (move?.kind) chips.push(chip(moveWords(move.kind, move.speed).replace(/^The camera/, 'Camera'), pad, height - pad - chipHeight, false))
   const meets = ([l, t, r, b], [ol, ot, or, ob]) => l < or + pad / 2 && r > ol - pad / 2 && t < ob + pad / 2 && b > ot - pad / 2
   for (const item of chips) {
@@ -206,12 +206,18 @@ export function overlaySvg({ chips, marks, font }, [width, height], screen = nul
   const cut = screen ? `<mask id="shot-marks-mask"><rect width="${width}" height="${height}" fill="#fff"/><rect x="${Math.round(screen.x - marks.stroke * 2)}" y="${Math.round(screen.y - marks.stroke * 2)}" width="${Math.round(screen.w + marks.stroke * 4)}" height="${Math.round(screen.h + marks.stroke * 4)}" fill="#000"/></mask>` : ''
   const paths = [...marks.solid.map(d => `<path d="${d}"/>`), ...marks.dashed.map(d => `<path d="${d}" stroke-dasharray="${marks.stroke * 3} ${marks.stroke * 2}"/>`)].join('')
   const camera = paths ? `<g fill="none" stroke="${RED}" stroke-width="${marks.stroke}" stroke-linecap="round" stroke-linejoin="round"${screen ? ' mask="url(#shot-marks-mask)"' : ''}><g stroke="#fff" stroke-width="${marks.stroke * 2.4}" opacity="0.7">${paths}</g>${paths}</g>` : ''
-  const chipSvg = chips.map(({ box: [l, t, r, b], text, dark }) => `<rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" rx="${Math.round(font / 4)}" fill="${dark ? INK : '#fff'}" fill-opacity="${dark ? 1 : 0.94}"/><text x="${l + font / 2}" y="${(t + b) / 2}" dominant-baseline="central" fill="${dark ? '#fff' : INK}">${xml(text)}</text>`).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${font}" font-weight="600">${cut}${camera}${chipSvg}</svg>`
+  // The studio shows its own slate over the frame, so it hides the one here, class slate; a board PNG keeps it.
+  const chipSvg = chips.map(({ box: [l, t, r, b], text, dark, slate }) => `<g${slate ? ' class="slate"' : ''}><rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" rx="${Math.round(font / 4)}" fill="${dark ? INK : '#fff'}" fill-opacity="${dark ? 1 : 0.94}"/><text x="${l + font / 2}" y="${(t + b) / 2}" dominant-baseline="central" fill="${dark ? '#fff' : INK}">${xml(text)}</text></g>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="${font}" font-weight="600" style="font-variant-numeric: tabular-nums">${cut}${camera}${chipSvg}</svg>`
 }
 
 const pt = ([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+// "Shot 3 · 0:05.2 – 0:06.6 · 1.4 s": a shot's slate at rest, in the studio and on its board PNG.
+export function slateText(shot, number = shot.n) {
+  return `Shot ${number} · ${clockTime(shot.in)} – ${clockTime(shot.out)} · ${Math.round(shot.duration * 10) / 10} s`
+}
 
 // "0:03" or "1:02.5": the time in the video, as the studio says it.
 function clockTime(seconds) {
