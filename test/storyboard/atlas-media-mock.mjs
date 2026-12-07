@@ -1,13 +1,15 @@
-// A stand-in for Atlas Cloud's video and audio APIs, for the storyboard tests: upload, generateVideo,
-// generateAudio, poll and the output URLs, as the docs at atlascloud.ai describe them. It records
-// every request so a test can check what went out. mode 'failed' makes predictions fail.
+// A stand-in for Atlas Cloud's video, audio and image APIs, for the storyboard tests: upload,
+// generateVideo, generateAudio, generateImage, poll and the output URLs, as the docs at atlascloud.ai describe them. It records
+// every request so a test can check what went out. mode 'failed' makes predictions fail, and 'hold'
+// keeps them processing until the mode changes back.
 import { createServer } from 'node:http'
 
 export const MOCK_KEY = 'mock-key-5b2e91'
 
-// video is an MP4 and audio a WAV the finished predictions give; lastFrame, when set, comes back as a
-// second output of a video whose request asked for return_last_frame.
-export async function startMediaMock({ video, audio, lastFrame }) {
+// video is an MP4, audio a WAV and image a PNG the finished predictions give; lastFrame, when set, comes
+// back as a second output of a video whose request asked for return_last_frame. key is the one key it
+// accepts.
+export async function startMediaMock({ video, audio, image, lastFrame, key = MOCK_KEY }) {
   const requests = []
   const state = { mode: 'ok' }
   const predictions = new Map()
@@ -21,14 +23,14 @@ export async function startMediaMock({ video, audio, lastFrame }) {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(json))
     }
-    const output = { '/outputs/clip.mp4': ['video/mp4', video], '/outputs/line.wav': ['audio/wav', audio], '/outputs/last.png': ['image/png', lastFrame] }[url.pathname]
+    const output = { '/outputs/clip.mp4': ['video/mp4', video], '/outputs/line.wav': ['audio/wav', audio], '/outputs/last.png': ['image/png', lastFrame], '/outputs/picture.png': ['image/png', image] }[url.pathname]
     if (output) {
       response.writeHead(200, { 'Content-Type': output[0] })
       return response.end(output[1])
     }
-    if (request.headers.authorization !== `Bearer ${MOCK_KEY}`) return send(401, { code: 401, msg: 'invalid token', data: null })
+    if (request.headers.authorization !== `Bearer ${key}`) return send(401, { code: 401, msg: 'invalid token', data: null })
     if (request.method === 'POST' && url.pathname === '/api/v1/model/uploadMedia') return send(200, { code: 200, data: { download_url: `${base}/media/${requests.length}.png` } })
-    const kind = { '/api/v1/model/generateVideo': 'video', '/api/v1/model/generateAudio': 'audio' }[url.pathname]
+    const kind = { '/api/v1/model/generateVideo': 'video', '/api/v1/model/generateAudio': 'audio', '/api/v1/model/generateImage': 'image' }[url.pathname]
     if (request.method === 'POST' && kind) {
       const id = `prediction-${predictions.size + 1}`
       predictions.set(id, { kind, json: JSON.parse(body.toString('utf8')), polls: 0 })
@@ -39,8 +41,8 @@ export async function startMediaMock({ video, audio, lastFrame }) {
       const prediction = predictions.get(polled)
       prediction.polls++
       if (state.mode === 'failed') return send(200, { code: 200, data: { id: polled, status: 'failed', error: 'The image did not pass review', outputs: [] } })
-      if (prediction.polls < 2) return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
-      const outputs = prediction.kind === 'audio' ? [`${base}/outputs/line.wav`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
+      if (prediction.polls < 2 || state.mode === 'hold') return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
+      const outputs = prediction.kind === 'audio' ? [`${base}/outputs/line.wav`] : prediction.kind === 'image' ? [`${base}/outputs/picture.png`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
       return send(200, { code: 200, data: { id: polled, status: 'completed', outputs } })
     }
     send(404, { code: 404, msg: 'not found', data: null })

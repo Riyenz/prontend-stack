@@ -20,7 +20,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // say is the VO as the voice reads it, when that differs from the written line: numbers and names
 // spelled out as spoken. The script, captions and the timing keep vo.
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'sfx', 'transition', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'duration', 'realUI', 'still', 'model', 'approved', 'continues']
+const OTHER_FIELDS = ['id', 'duration', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
 
 // Camera moves, by kind, with the words that name them. One move per shot. The studio draws the kind
 // as an arrow on the frame and plays it in the animatic.
@@ -160,6 +160,7 @@ export function readBoard(file) {
       if (raw[key] !== undefined && typeof raw[key] !== 'string') say(`${key} must be text`)
     }
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
+    if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
     return {
       id: String(raw.id ?? `shot-${index + 1}`),
@@ -169,6 +170,7 @@ export function readBoard(file) {
       // A real screen with no start prompt is its own start image; a start prompt asks for a drawn one.
       still: raw.still ?? (raw.realUI && !raw.start ? 'frame' : 'generate'),
       model: typeof raw.model === 'string' ? raw.model : null,
+      clipSound: raw.clipSound === true,
       approved: raw.approved === true,
       continues: raw.continues === true,
     }
@@ -241,12 +243,13 @@ export const NO_LOOK = '(No Look yet. Ask your agent to write a Look paragraph i
 const LOCKED_SCREEN = 'The screen stays locked, with minimal subject motion.'
 
 // The prompt for the video model, sent with the approved start frame: the shot's motion, the locked
-// screen for a real UI shot, and its sound cues when the model makes sound.
+// screen for a real UI shot, and its sound cues for a shot that makes its clip with sound (clipSound)
+// on a model that makes sound. Other clips are silent: their cues are for the edit.
 export function motionPrompt(shot, model) {
   if (!shot.motion) return null
   const parts = [shot.motion.replace(/\.?$/, '.')]
   if (shot.realUI && !/screen stays locked/i.test(shot.motion)) parts.push(LOCKED_SCREEN)
-  if (shot.audio && model?.audio) parts.push(shot.audio.replace(/\.?$/, '.'))
+  if (shot.clipSound === true && shot.audio && model?.audio) parts.push(shot.audio.replace(/\.?$/, '.'))
   return parts.join(' ')
 }
 
@@ -285,7 +288,7 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
     if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, longer than ${each.name}'s longest clip of ${Math.max(...each.durations)} s; split it, or pick another model`)
     if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
     if (shot.negative && !each.negative) warnings.push(`prompt: ${each.name} has no negative prompt, so negative is not sent. Say what you want instead`)
-    if (shot.audio && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so audio is not sent`)
+    if (shot.clipSound === true && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so clipSound does nothing on it`)
   }
   const prompts = { start: shot.start, end: shot.end, motion: shot.motion, audio: shot.audio }
   for (const [name, text] of Object.entries(prompts)) {
@@ -338,8 +341,8 @@ export function shotChanges(before, after, frameChanged) {
   if (!before) return ['new shot']
   const lines = []
   if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
-  if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `VO ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'VO added' : 'VO taken out')
-  const names = { beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
+  if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
+  const names = { beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', transition: 'transition', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image' }
   for (const [key, name] of Object.entries(names)) {
     if ((before[key] ?? null) !== (after[key] ?? null) && (before[key] || after[key])) lines.push(`${name} changed`)
   }

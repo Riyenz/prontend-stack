@@ -32,8 +32,9 @@ The video model already has the start image; the prompt says only what moves.
 - For a real screen, `board.mjs` adds "The screen stays locked, with minimal subject motion."
 - No size, ratio, resolution or length: the request sets them. No quoted words and no super
   text: the model would try to draw them.
-- Sound cues go in `audio`, as "SFX: a soft tap." or "Ambient noise: a quiet street.", and are
-  sent only to a model that makes sound.
+- Sound cues go in `audio`, as "SFX: a soft tap." or "Ambient noise: a quiet street.". They are
+  notes for the edit: clips are made silent, and the cues reach the model only for a shot with
+  `"clipSound": true`, on a model that makes sound.
 
 ## The models
 

@@ -206,6 +206,15 @@ Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#s
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
 round, add a line to `brief.md` that says what it changed.
 
+**Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
+prompt) is text to read and copy, not a field: Note in its head, or Note on this beside words
+selected in it, is how the user asks for a change. It comes under `## Prompt notes` as
+`- Pin 2, Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make it two warm pendant
+lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or `vo`) and its
+board file. Change that field in the next round, not the frame or the scene, and say in `brief.md`
+what changed. A picture, clip or voice made from the old words stays as it is; make a new one only
+when the user presses its button.
+
 **Approve and lock.** Approve shot (key A) sends a note that asks for the shot to be locked as it
 is. Apply it by adding `"approved": true` to the shot and copying it, frame and all, to every
 later round unchanged. verify fails a round where an approved shot differs from the round before
@@ -235,7 +244,10 @@ and every shot lists what changed since then, field by field. The studio shows t
   covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`, `transition`.
 - `start`: the start frame for the image model, without the Look or subjects (they are added).
   `end`: an end frame, only for a model that takes one. `motion`: the motion prompt. `audio`: the
-  sound cues the video model gets. `negative`: only for a model with a negative prompt.
+  sound cues, for the edit. `negative`: only for a model with a negative prompt.
+- `clipSound`: `true` to make the clip with sound, such as someone speaking on camera. The video
+  model then gets the `audio` cues, and a model that charges more for sound is priced with it.
+  Leave it out for a silent clip, the default.
 - `realUI`: a screenshot in the video folder. The shot then starts from the clean frame with the
   real screen in it, and no image model redraws it, unless it has a `start` prompt.
 - `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
@@ -277,8 +289,11 @@ the shortest length it takes that covers the shot, to trim in the edit.
 | Final | `bytedance/seedance-2.0/image-to-video` | $0.09 | 4–15 s | `last_image`; returns its last frame |
 
 Others the studio offers for a final: Kling 3.0 Pro, Veo 3.1, Wan 3.0 Prime, MiniMax H3 Max, with
-their limits in `scripts/video-models.mjs`. A shot has sound when it has `audio` cues. The clip
-starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
+their limits in `scripts/video-models.mjs`. Clips are made silent: the voice and the sound are laid
+in the edit, and `audio` cues are notes for it. A shot with `"clipSound": true` is made with sound,
+its cues in the prompt, and its Make tab shows « Clip sound: on », which the user can turn off for
+the next make; both buttons and the line under them, « A preview costs $0.21, the final $0.36. »,
+follow it. The clip starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
 still picked on the canvas; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
 the cost Atlas billed, and its last frame. The round is built again and the animatic plays the
@@ -292,17 +307,27 @@ clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<
 and measured: the measured length replaces the 2.5 words a second estimate in the timing, and the
 animatic plays it (Sound: on). A line whose words change needs a new take.
 
-The studio runs these through `inbox.mjs` and shows the progress, a Cancel, and Atlas's error as it
-came. When no inbox runs, the button copies a message with the command instead. Run it:
+The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
+shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
+Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
+Atlas's error in a line and Try again. Jobs run side by side, one per shot and step, 4 at most; the
+rest wait in line and start by themselves. What comes back lands in its card at once, and the tab
+never reloads for it. When no inbox runs, the button copies a message with the command instead.
+Run it:
 
 ```bash
-node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>]
+node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
 node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--door]...
 ```
 
-Both build the round again when they finish. The API key comes from the `ATLASCLOUD_API_KEY`
-environment variable, or else the macOS Keychain item `atlascloud`, which the studio's Connect
-Atlas Cloud card at the top of the Make tab saves while `inbox.mjs` runs. Never ask the user for the
+Both build the round file again when they finish, quietly: `rounds.js` stays as it was, so an open
+tab keeps its shot, tab and scroll. A round you build moves an open tab only once nothing is being
+made; until then it says the round is ready. `--sound` overrides the shot's `clipSound` for one
+clip. The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS
+Keychain item `atlascloud`. A key in place is one quiet line at the top of the Make tab, « Atlas
+Cloud · $22.70 left », with ⋮ for Change key and Remove key on the Mac (never from the phone). The
+Connect Atlas Cloud card shows only when there is no key or Atlas Cloud refuses it, and saves the
+pasted key while `inbox.mjs` runs. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 

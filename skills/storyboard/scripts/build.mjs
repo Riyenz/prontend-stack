@@ -4,16 +4,22 @@ import { generatedFor } from '../../blockout/scripts/generated.mjs'
 import { importMap } from '../../blockout/scripts/scene.mjs'
 import { screenPage } from '../../blockout/scripts/screens.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
+import { withRoundLock, writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
 
 // A broken board or frame keeps a round from being built; rule breaks build, and verify.mjs fails on them.
 const BLOCKING = /not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
 
 // Builds one storyboard round into Prontend Studio: every shot's frame, the timeline, the animatic,
-// the script, each shot's prompts, clips and VO, in one HTML file next to the round folder. round.mjs
-// runs it, and clip.mjs and voice.mjs after they save, so the round shows what they made.
-export async function buildRound(roundDir, { browser } = {}) {
+// the script, each shot's prompts, clips and voice, in one HTML file next to the round folder. round.mjs
+// runs it, and clip.mjs and voice.mjs after they save, so the round shows what they made: theirs are
+// quiet, so open tabs stay where they are, as the tab that made it shows it already. Builds of a round
+// run one at a time, each reading what the others saved.
+export async function buildRound(roundDir, { browser, quiet = false } = {}) {
+  return withRoundLock(dirname(roundDir), basename(roundDir), () => build(roundDir, { browser, quiet }))
+}
+
+async function build(roundDir, { browser, quiet }) {
   const own = !browser
   browser ??= await launchChromium()
   let result
@@ -38,7 +44,7 @@ export async function buildRound(roundDir, { browser } = {}) {
   // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model.
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
-  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board, modules })
+  const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), canvas, prompts, generated, board: result.board, modules, quiet })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
 }
 

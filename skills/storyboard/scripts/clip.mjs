@@ -7,7 +7,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
-import { CLIPS_DIR, nextNumber } from './media.mjs'
+import { CLIPS_DIR, clipShown, nextNumber } from './media.mjs'
 import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './video-models.mjs'
 
 // Makes one shot's clip on Atlas Cloud: its start image and its motion prompt to the image-to-video
@@ -16,13 +16,16 @@ import { clipRate, clipSeconds, findVideoModel, PASSES, videoRequest } from './v
 // continues it; the still named with --still; the clean frame when the shot's real screen is its
 // own start image; else the newest still made for the shot with Make the picture. The clip is kept as
 // clips/<shot id>-<pass>-<n>.mp4 with a .json of how it was made and its cost, and its last frame as
-// -last.png, then the round is built again so the animatic plays it in place of the frame.
+// -last.png, then the round is built again so the animatic plays it in place of the frame. The clip is
+// silent, as the voice and the sound are laid in the edit, unless the shot sets clipSound for sound made
+// with it, such as someone speaking on camera; --sound on or off overrides that for one clip.
 // It costs money each run: run it only when the user presses Make a preview or Make the final, or asks.
 
-const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> --pass draft|final [--still <file in generated/>] [--json]
-  e.g. node clip.mjs .storyboard/clocktap-demo --round 2 --shot A-shift--door --pass draft`, { shot: { type: 'string' }, pass: { type: 'string' }, still: { type: 'string' } })
+const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> --pass draft|final [--still <file in generated/>] [--sound on|off] [--json]
+  e.g. node clip.mjs .storyboard/clocktap-demo --round 2 --shot A-shift--door --pass draft`, { shot: { type: 'string' }, pass: { type: 'string' }, still: { type: 'string' }, sound: { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 if (!options.shot || !PASSES.includes(options.pass)) fail('Name the shot with --shot and the pass with --pass draft or --pass final.')
+if (options.sound !== undefined && !['on', 'off'].includes(options.sound)) fail('--sound is on or off.')
 
 const htmlFile = join(videoDir, `${round}.html`)
 const board = readBuiltBoard(htmlFile)
@@ -35,6 +38,7 @@ const pass = options.pass
 const model = findVideoModel(shot.models[pass])
 if (!model) fail(`The storyboard does not know the model ${shot.models[pass]}.`)
 const seconds = clipSeconds(model, shot.duration)
+const sound = options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
 if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot.`)
 
 const start = startImage()
@@ -51,7 +55,7 @@ try {
   const png = start.png ?? await cleanFrame()
   say('status', { text: `Uploading the start image (${start.kind === 'still' ? start.file : start.kind}) to Atlas Cloud` })
   const image = await atlas.upload(png, `${round}-${label}-start.png`, 'image/png')
-  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound: Boolean(shot.audio), lastFrame: true })
+  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true })
   say('status', { text: `Waiting for ${model.name}: a ${seconds} s ${pass} clip` })
   const prediction = await atlas.run('generateVideo', body, model.name)
   const [video, ...rest] = outputsOf(prediction)
@@ -76,8 +80,8 @@ try {
     seconds,
     shotSeconds: shot.duration,
     start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) },
-    sound: Boolean(shot.audio),
-    estimate: Math.round(clipRate(model, shot.audio) * seconds * 10000) / 10000,
+    sound: sound && Boolean(model.audio),
+    estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000,
     ...(cost === undefined ? {} : { cost }),
     ...(lastFrame ? { lastFrame } : {}),
     prediction: prediction.id,
@@ -85,9 +89,9 @@ try {
     took: Math.round((Date.now() - started) / 100) / 10,
   }
   writeFileSync(join(dir, file.replace(/\.mp4$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
-  say('result', { result: record })
+  say('result', { result: record, shown: clipShown(record, shot.prompts.motion) })
   say('status', { text: 'Building the round again with the clip' })
-  await buildRound(join(videoDir, round))
+  await buildRound(join(videoDir, round), { quiet: true })
 }
 catch (error) {
   fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error?.message || error)

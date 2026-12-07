@@ -31,10 +31,11 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !isLabel(job.label) || !/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count)) return null
     return [SCRIPTS.generate, screenDir, '--round', job.round, '--variant', variant, ...(screen === undefined ? [] : ['--screen', screen]), '--model', job.model, '--count', String(job.count)]
   },
-  // One clip: { round, label, pass, still }, still a file in generated/ or null.
+  // One clip: { round, label, pass, still, sound }, still a file in generated/ or null, sound true or
+  // false to override the shot's clipSound.
   clip(job, screenDir) {
-    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !['draft', 'final'].includes(job.pass) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still)))) return null
-    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--pass', job.pass, ...(job.still ? ['--still', job.still] : [])]
+    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !['draft', 'final'].includes(job.pass) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
+    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--pass', job.pass, ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
   },
   // VO: { round, labels }, an empty list for every line with no clip yet.
   voice(job, screenDir) {

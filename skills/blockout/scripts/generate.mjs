@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { repackGenerated } from '../../design-loop/scripts/studio.mjs'
+import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from './atlas.mjs'
 import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, resultPrefix } from './generated.mjs'
 import { findModel, MODELS, requestBody } from './models.mjs'
@@ -104,7 +104,7 @@ say('done', { files: saved })
 async function finish() {
   await browser.close().catch(() => {})
   // The round file shows every saved image, also after a cancel or a failure of the others.
-  if (saved.length) repackGenerated(imageDir, round, generatedFor(imageDir, round, built))
+  if (saved.length) await withRoundLock(imageDir, round, () => repackGenerated(imageDir, round, generatedFor(imageDir, round, built)))
 }
 
 // The image on screen without its labels: the round file's SVG, drawn at its exact size the way
