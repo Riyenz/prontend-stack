@@ -349,12 +349,19 @@ at the cuts, their menu and the note it sends; a note on a motion shot naming it
 time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
-from their last frame; the phone at 390 x 844; light and dark. Last `music.test.mjs`, which can also
-run on its own, on the same 5-shot reel: the board's music line, its row under the beat table and a
-note on it in the message; the Make view's music card in each state, two takes made at once against
-the mock and landing in place, one that fails, one chosen, the level, a file of your own; every take
-kept; the Make sentence and the export confirm with no music; the animatic's music dipping while the
-narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light and dark.
+from their last frame; the phone at 390 x 844; light and dark. Then `cast.test.mjs`, which can also
+run on its own, on a 4-shot board of a bike repair shop with two people in more than one shot: the
+cast and the Cast strip's states, making options and approving a look, the images each picture sends
+(each person's look and the picture of the shot it continues from), only the models that take that
+many images, the prompt parts joined, each prompt check and a clean prompt, the picture check's
+warnings against the mock, clip lengths, and the phone at 390 x 844 and the desktop at 1440 x 900,
+light and dark. A shot that starts from a real app screen is never sent to a picture model. Last
+`music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the board's
+music line, its row under the beat table and a note on it in the message; the Make view's music card
+in each state, two takes made at once against the mock and landing in place, one that fails, one
+chosen, the level, a file of your own; every take kept; the Make sentence and the export confirm with
+no music; the animatic's music dipping while the narrator speaks, within a frame; the Music switch;
+the phone at 390 x 844; light and dark.
 
 ## License
 

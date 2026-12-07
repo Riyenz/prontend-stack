@@ -36,10 +36,22 @@ export function findVideoModel(id) {
   return VIDEO_MODELS.find(model => model.id === id) ?? null
 }
 
-// The clip to ask the model for: the shortest length it accepts that covers the shot, which the editor
-// trims to the shot. null when the shot is longer than the model's longest clip.
-export function clipSeconds(model, shotSeconds) {
-  return model.durations.find(seconds => seconds >= shotSeconds - 1e-9) ?? null
+// A clip runs a little past its shot, so the edit has room to cut: CLIP_MARGIN seconds. A hook's clip
+// is HOOK_CLIP long, 4 to 5 s: the pain hook cuts fast, and a longer ask pays for footage the edit drops.
+export const CLIP_MARGIN = 0.25
+export const HOOK_CLIP = [4, 5]
+
+// A shot that is the hook: its part is hook, or its beat says so, such as "Hook" or "Pain hook".
+export function isHook(shot) {
+  return shot?.part === 'hook' || /\bhook\b/i.test(shot?.beat ?? '')
+}
+
+// The clip to ask the model for: the shortest length it accepts that covers the shot and its margin, at
+// least HOOK_CLIP's 4 s for a hook, which the editor trims to the shot. null when that is longer than
+// the model's longest clip.
+export function clipSeconds(model, shotSeconds, { hook = false } = {}) {
+  const wanted = Math.max(shotSeconds + CLIP_MARGIN, hook ? HOOK_CLIP[0] : 0)
+  return model.durations.find(seconds => seconds >= wanted - 1e-9) ?? null
 }
 
 // US dollars for a second of the model's clip, with sound on or off.

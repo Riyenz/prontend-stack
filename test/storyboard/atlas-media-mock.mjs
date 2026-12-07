@@ -1,9 +1,10 @@
 // A stand-in for Atlas Cloud's video, audio and image APIs, for the storyboard tests: upload,
-// generateVideo, generateAudio, generateImage, poll and the output URLs, as the docs at atlascloud.ai describe them. It records
-// every request so a test can check what went out. mode 'failed' makes predictions fail, and 'hold'
-// keeps them processing until the mode changes back. state.audio, when set, is the audio from then on.
-// A generateAudio request with an audio_url is speech-to-text: it comes back with stt_result, its words
-// state.words, each { text, start, end, type } in seconds.
+// generateVideo, generateAudio, generateImage, poll and the output URLs, as the docs at atlascloud.ai
+// describe them, and the picture check's generateContent. It records every request so a test can check
+// what went out. mode 'failed' makes predictions fail, and 'hold' keeps them processing until the mode
+// changes back. state.audio, when set, is the audio from then on; state.check is what the picture check
+// finds, such as { teeth: true }. A generateAudio request with an audio_url is speech-to-text: it comes
+// back with stt_result, its words state.words, each { text, start, end, type } in seconds.
 import { createServer } from 'node:http'
 
 export const MOCK_KEY = 'mock-key-5b2e91'
@@ -13,7 +14,7 @@ export const MOCK_KEY = 'mock-key-5b2e91'
 // accepts.
 export async function startMediaMock({ video, audio, image, lastFrame, words = [], key = MOCK_KEY }) {
   const requests = []
-  const state = { mode: 'ok', words }
+  const state = { mode: 'ok', words, check: {} }
   const predictions = new Map()
   const server = createServer(async (request, response) => {
     const chunks = []
@@ -37,6 +38,12 @@ export async function startMediaMock({ video, audio, image, lastFrame, words = [
       const id = `prediction-${predictions.size + 1}`
       predictions.set(id, { kind, json: JSON.parse(body.toString('utf8')), polls: 0 })
       return send(200, { code: 200, data: { id, status: 'created' } })
+    }
+    // The picture check: Gemini over Atlas Cloud's Gemini protocol, answering state.check, a clean picture
+    // unless a test says otherwise.
+    if (request.method === 'POST' && /^\/v1\/models\/[\w./-]+:generateContent$/.test(url.pathname)) {
+      const answer = { teeth: false, text: false, hands: false, band: 'empty', screen: false, ...state.check }
+      return send(200, { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(answer) }] } }], usageMetadata: { promptTokenCount: 1420, candidatesTokenCount: 48, totalTokenCount: 1468 } })
     }
     const polled = /^\/api\/v1\/model\/prediction\/(.+)$/.exec(url.pathname)?.[1]
     if (request.method === 'GET' && predictions.has(polled)) {

@@ -1,0 +1,52 @@
+/* The storyboard's Cast, with cast.js: a card a person at the top of the Make view, their approved look,
+   name, shots and state, Make with its price, and the options made, each with Use this look. It takes
+   viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a phone the
+   cards stack and every target is 44 px or more. */
+.cast { display: grid; flex: none; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.cast-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.cast-words { display: grid; gap: 2px; min-width: 0; max-width: 60ch; }
+.cast-title { margin: 0; font-size: 14px; font-weight: 650; }
+.cast-hint, .cast-model { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.cast-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; }
+.cast-count button { justify-content: center; width: 32px; padding: 0; font-variant-numeric: tabular-nums; }
+.cast-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+
+/* A person: their look on the left, what stands on the right, the options under both. */
+.cast-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px 14px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); transition: box-shadow 160ms ease-out; }
+.cast-card:focus { outline: none; }
+.cast-card[data-flash="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.cast-face { display: grid; place-items: center; width: 112px; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--chrome-2); overflow: hidden; }
+.cast-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cast-initial { color: var(--text-3); font-size: 28px; font-weight: 650; }
+.cast-body { display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; }
+.cast-body > * { max-width: 100%; }
+.cast-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.cast-names { display: grid; gap: 1px; min-width: 0; }
+.cast-name { margin: 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.cast-shots { margin: 0; color: var(--text-2); font-size: 12px; }
+.cast-pill { flex: none; margin-top: 0; }
+.cast-look { display: -webkit-box; margin: 0; overflow: hidden; color: var(--text-2); font-size: 12px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cast-line { margin: 0; color: var(--text); font-size: 12.5px; line-height: 1.45; }
+.cast-line[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
+.cast-body .board-progress { width: 100%; }
+.cast-make { margin-top: 4px; }
+
+.cast-options { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cast-option { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.cast-option img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: var(--chrome-2); box-shadow: 0 0 0 1px var(--line); }
+.cast-option[data-approved="true"] img { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--board-ok); }
+.cast-option-words { margin: 0; overflow: hidden; color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.cast-stale { color: var(--board-warn); }
+.cast-use { justify-content: center; }
+.cast-use:disabled { cursor: default; opacity: 1; }
+.cast-option[data-approved="true"] .cast-use { color: var(--board-ok); }
+
+@media (max-width: 700px) {
+  .cast { gap: 12px; padding: 12px; border-radius: 12px; }
+  .cast-count button { width: 44px; height: 44px; }
+  .cast-card { grid-template-columns: 88px minmax(0, 1fr); padding: 12px; border-radius: 12px; }
+  .cast-face { width: 88px; }
+  .cast-make, .cast-use { width: 100%; min-height: 44px; justify-content: center; }
+  .cast-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .cast-card { transition: none; } }
