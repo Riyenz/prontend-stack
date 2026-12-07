@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and VO from round to
 // round while it stays the same:
@@ -57,10 +58,29 @@ export function voiceFor(id, spoken, voice) {
   }
 }
 
-// A VO clip's record as the studio has it: { src, seconds, file, name, took }, took the seconds it
+// A VO clip's record as the studio has it: { src, seconds, file, name, took, cost }, took the seconds it
 // took to make. voice.mjs sends the same with its result, so the open studio shows it at once.
 export function voiceShown(record) {
-  return { src: `${VOICE_DIR}/${record.file}`, seconds: record.seconds, file: record.file, name: record.voice, took: record.took ?? null }
+  return { src: `${VOICE_DIR}/${record.file}`, seconds: record.seconds, file: record.file, name: record.voice, took: record.took ?? null, cost: record.cost ?? record.estimate ?? null }
+}
+
+// What the video has cost so far, in US dollars: every picture, clip and voice line kept for it in any
+// round, at what Atlas Cloud billed, else the estimate made when it was sent. The studio's Make view
+// adds what lands while it is open.
+export function spentOn(videoDir) {
+  let total = 0
+  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3']]) {
+    const folder = join(videoDir, dir)
+    if (!existsSync(folder)) continue
+    for (const file of readdirSync(folder).filter(name => name.endsWith('.json'))) {
+      let record
+      try { record = JSON.parse(readFileSync(join(folder, file), 'utf8')) }
+      catch { continue }
+      if (!record?.file?.endsWith(media) || !existsSync(join(folder, record.file))) continue
+      total += Number(record.cost ?? record.estimate ?? 0) || 0
+    }
+  }
+  return Math.round(total * 10000) / 10000
 }
 
 // A shot's clips as the studio lists them, newest first. A clip made from another motion prompt is

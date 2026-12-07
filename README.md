@@ -153,7 +153,11 @@ video (key N). The step bar walks the video through Idea, Script, Frames, Make a
 script round, Approve script approves the whole script, and the agent draws the frames from it
 without asking again. In a board round, Approve this shot (key A) locks one shot while you change
 the others, and verify fails a later round that changes it; Approve frames locks them all and moves
-the video to Make, where each shot's voice, picture and clip are made, and Export ends it.
+the video to Make, where each shot's voice, picture and clip are made, and Export ends it. The
+Make view (key M), which the Make step opens on, is a table of every shot's voice, picture and clip,
+each cell with its state and its own Make button; each column's Make all makes what is missing, or
+only for the rows ticked, asking first when it costs over $1, and the line under it says what was
+spent and about what is left. On a phone it is a list of cards, with Make all in a sheet.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini
 TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
@@ -308,7 +312,14 @@ can also run on its own: the Make tab against the mock with `inbox.mjs`, each st
 made, Making…, Waiting in line, Made ✓, Didn't work) and what comes back landing in its card with no
 reload, three jobs side by side and a fifth waiting in line, silent clips and `clipSound`, the key's
 one line and ⋮, notes on each prompt and their lines in the message, the phone at 390 x 844, both
-themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt.
+themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt. Last
+`makeview.test.mjs`, which can also run on its own: the Make view against the same mock, with fixture
+pictures, clips and a voice. It opens by itself in the Make step and by M or its tab; each cell's
+states and price; Make all per column for what is missing only, and for the rows selected; the
+confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
+waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
+the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
+the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark.
 
 ## License
 

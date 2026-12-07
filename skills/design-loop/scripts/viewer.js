@@ -46,7 +46,7 @@ const BOARD = __BOARD__;
 // agent does with the final variant, and the steps of the skill it runs for it. fromConcept is what
 // round 1 holds of a concept picked on the concepts page.
 const WORDS = BOARD
-  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
+  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no final clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
   : CANVAS
   ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
   : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
@@ -67,7 +67,7 @@ const LOOPS = {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
       script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
       frames: { step: 'Frames', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'final', now: 'Make the voice, a picture and a clip for each shot in its Make tab, then export.' },
+      make: { step: 'Make', primary: 'final', now: 'Make the voices, pictures and clips in the Make view, then export.' },
       sent: { step: 'Export', primary: null, now: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.' },
     },
     primaries: {
@@ -1371,15 +1371,18 @@ function renderResults() {
   // no switch, reaches it from the Image sheet.
   document.getElementById('text-result').hidden = !text;
   document.getElementById('text-result-card').replaceChildren(...text ? [makeTextCard(text)] : []);
+  // A storyboard rings each shot's chosen picture, which its clip starts from, and a click chooses one.
+  const ringed = BOARD ? chosenResult(currentLabel()) : null;
   document.getElementById('results').replaceChildren(...shown.map(function makeResultCard(result) {
+    const selected = BOARD ? result === ringed : resultOnCanvas === result && !textOnCanvas;
     const card = document.createElement('div');
     card.className = 'result-card';
-    card.dataset.selected = String(resultOnCanvas === result && !textOnCanvas);
+    card.dataset.selected = String(selected);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'result-thumb';
     button.dataset.file = result.file;
-    button.setAttribute('aria-pressed', String(resultOnCanvas === result && !textOnCanvas));
+    button.setAttribute('aria-pressed', String(selected));
     if (freshResults.has(result.file)) button.dataset.fresh = 'true';
     const when = [resultTime(result), result.cost === undefined ? '' : money(result.cost)].filter(Boolean);
     button.title = resultName(result.file) + ': ' + result.file + ', by ' + result.model + ' in ' + result.seconds + ' s' + (resultTime(result) ? ', at ' + resultTime(result) : '') + (result.cost === undefined ? '' : ', billed $' + Number(result.cost.toPrecision(3)));
@@ -1397,7 +1400,7 @@ function renderResults() {
     time.className = 'result-when';
     time.textContent = when.join(' · ');
     button.append(image, model, time);
-    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(resultOnCanvas === result && !textOnCanvas ? null : result); });
+    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(BOARD || resultOnCanvas !== result || textOnCanvas ? result : null); });
     // Each result has its own download, on hover or focus, always on the one picked and on a phone.
     const save = document.createElement('button');
     save.type = 'button';

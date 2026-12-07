@@ -264,7 +264,7 @@ assert.equal(await hookRow.locator('.board-av-thumb').getAttribute('src'), await
 // On a phone, 390 px, the switch stays in the top bar, which fits the screen.
 for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
-  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script'], `the view switch at ${width} px`)
+  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script', 'Make'], `the view switch at ${width} px`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
@@ -379,3 +379,4 @@ console.log('all checks passed')
 await import('./phone.test.mjs')
 await import('./play.test.mjs')
 await import('./make.test.mjs')
+await import('./makeview.test.mjs')

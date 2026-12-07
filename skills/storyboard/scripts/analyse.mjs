@@ -9,7 +9,7 @@ import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { clipsFor, readClips, readVoice, voiceFor } from './media.mjs'
+import { clipsFor, readClips, readVoice, spentOn, voiceFor } from './media.mjs'
 import { plainShot } from './plain.mjs'
 import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, videoModelChoices, VOICE_MODEL, voiceText } from './video-models.mjs'
 
@@ -202,6 +202,7 @@ export async function analyseRound(roundDir, browser) {
       models: videoModelChoices(),
       voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: voiceText(brief.voice.direction, '').length },
       from: previous ? basename(previous) : null,
+      spent: spentOn(videoDir),
       boards: boardsOut,
       pictures,
       shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),

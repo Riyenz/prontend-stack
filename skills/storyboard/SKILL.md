@@ -13,11 +13,12 @@ aloud, draw a shot's still and make its clip on Atlas Cloud, and the animatic pl
 back in the shot's place; see [Clips and VO](#clips-and-vo).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
-own views: the shots on a timeline under the frame, a shot panel, the script (key V), and the
-animatic (Space), which plays each shot's clip, picture or frame with its camera move, the VO and
-the supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
-the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
-closer », the film terms small under them), what the narrator says and whether it fits, the text on
+own views: the shots on a timeline under the frame, a shot panel, the script (key V), the Make view
+(key M), every shot's voice, picture and clip in one table, and the animatic (Space), which plays
+each shot's clip, picture or frame with its camera move, the VO and the supers, in time. The shot
+panel has two tabs. Story says the shot in plain words: what happens, the camera (a small picture,
+« From the waist up, at eye level », « The camera slowly moves closer », the film terms small under
+them), what the narrator says and whether it fits, the text on
 screen, the sound and what comes next. Make has the three steps that make it, each with its state
 and price: 1 Voice, 2 Picture (the start frame), 3 Moving clip. In a board round Approve this shot
 sits under both. The
@@ -46,7 +47,7 @@ new round by itself.
 → 2 Concepts, the Idea step: three ways in, a card per beat → Use idea
 → 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
 → 4 Board rounds, the Frames step: a frame and prompts per shot → notes … → Approve frames
-→ Make: every shot locked; voice, picture and clip per shot, in the studio → Export
+→ Make: every shot locked; voice, picture and clip per shot, in the studio's Make view → Export
 → 5 Final, the Export step: start frames + shots.md + script.md
 ```
 
@@ -297,15 +298,34 @@ each model reads its prompt.
 
 ## Clips and VO
 
-These cost money. Run them only when the user presses the button or asks. They work in any board
-round; in the Make step the shot panel opens on its Make tab, and the step bar counts the shots
-with a clip and says what is left and about what it costs.
+These cost money. Run nothing that costs money unless the user presses its button in the studio or
+asks you in words: never make a picture, a voice or a clip on your own, to try a prompt, to fill a
+gap before export or to check your work. They work in any board round. In the Make step the studio
+opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
+clip and says what is left and about what it costs.
+
+**The Make view** (key M, or Make next to Board and Script) is a table of the board on screen: a row a
+shot, its sketch, number, name and length at its head, and three columns. Voice: the step's state, a
+play row once made, « Not needed » for a shot with no line, and its own Make with its price.
+Picture: the state, the pictures made as small thumbnails, the chosen one ringed, and Make; a click
+on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is
+its start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays,
+marked P for a preview or F for the final, and Preview and Final, each with its price; a shot with no
+picture yet says « Choose a picture first ». A click on a row's head opens that shot's Make tab in the
+shot panel. Each column's head has **Make all**, for what is missing only: « Make all voices »,
+« Make pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
+shots » and « Make finals for 4 shots », counting only the shots with a chosen picture. With rows
+ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
+for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
+$1.20 so far · about $2.40 left to make everything », counted from every picture, clip and voice the
+video has, at what Atlas Cloud billed. On a phone the rows are cards, and Make all opens a sheet.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
 frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
-does; key E picks the model. On Result the canvas shows the shot's newest picture, and the user picks
-another by clicking it; the picture on the canvas is the still the clip starts from. A shot whose
-real screen is its start image needs no still.
+does; key E picks the model. A shot's chosen picture is the one the user clicked, in the Make tab or
+the Make view, else the newest; it is ringed, the canvas shows it on Result, and the clip starts from
+it. Each round file keeps its own choices. A shot whose real screen is its start image needs no
+still.
 
 **Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
 prompt to an image-to-video model. The studio calls a draft a preview. A draft is cheap, to judge
@@ -323,14 +343,14 @@ in the edit, and `audio` cues are notes for it. A shot with `"clipSound": true` 
 its cues in the prompt, and its Make tab shows « Clip sound: on », which the user can turn off for
 the next make; both buttons and the line under them, « A preview costs $0.21, the final $0.36. »,
 follow it. The clip starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
-still picked on the canvas; the clean frame for a real screen. It is saved as
+shot's chosen picture; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
 the cost Atlas billed, and its last frame. The round is built again with it.
 
 **What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
 board: another shot or Play never turns it. It starts on Result in the Make step and once anything is
 made. On Result each shot plays, in order, its newest final; else its newest draft; else its chosen
-picture, the one picked on the canvas or else the newest, with the camera move played over it; else
+picture, the one the user chose or else the newest, with the camera move played over it; else
 its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
 check the board as drawn, and « Play the camera move » always does. While it plays, the slate names
 what shows: CLIP, PREVIEW, PICTURE or SKETCH, with the model. The timeline's cards show the same: the
@@ -347,10 +367,11 @@ animatic plays it (Sound: on). A line whose words change needs a new take.
 The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
 shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
 Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
-Atlas's error in a line and Try again. Jobs run side by side, one per shot and step, 4 at most; the
-rest wait in line and start by themselves. What comes back lands in its card at once, and the tab
-never reloads for it. When no inbox runs, the button copies a message with the command instead.
-Run it:
+Atlas's error in a line and Try again; the Make view's cells show the same. Jobs run side by side,
+one per shot and step, 4 at most; the rest wait in line and start by themselves. What comes back
+lands in its card and its cell at once, and the tab never reloads for it. When no inbox runs, the
+button copies a message with the command instead, and Make all copies one with a command a shot. The
+user pressed the button, so run them:
 
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
@@ -371,7 +392,8 @@ sends nothing: pass that on.
 ## 5. Final
 
 On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
-the variant. A shot with no clip yet exports with its start frame and prompts:
+the variant. Its confirm names the shots with no final clip yet; each exports with its start frame
+and prompts:
 
 ```bash
 node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
