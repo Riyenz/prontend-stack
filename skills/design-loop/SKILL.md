@@ -26,7 +26,8 @@ behind a confirm that warns « You're on round 4. Round 5 is newer. Send from ro
 After a send the bar says who it went to and what is being built, « Sent to Yvann at 16:28 ·
 building round 4… », the tab moves when the round lands with « Round 4 is ready » (« Open round 4 »
 while a dialog or a Generate holds it), and after 3 minutes with no round it says « No new round
-yet. Your agent may have answered in its chat. » On a phone the bar folds to « Step 2 of 3 · Rounds
+yet. Your agent may have answered in its chat. » A tab moves forward only: an older round built
+again, such as round 3 while round 4 is open, leaves it where it is. On a phone the bar folds to « Step 2 of 3 · Rounds
 », which opens it, and the primary is the last button of the bar at the foot; the Notes sheet has
 the Pick button there.
 

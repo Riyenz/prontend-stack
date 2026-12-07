@@ -3521,6 +3521,9 @@ function isTyping(target) {
 window.designLabRounds = function onRounds(manifest) {
   const build = manifest.latest + '@' + manifest.built;
   if (seenBuild === null) seenBuild = build;
+  // A round before this one built again, such as round 3 while this is round 4, is not where the work
+  // goes on: the tab stays, and only the round list changes.
+  if (build !== seenBuild && roundRank(manifest.latest) < roundRank(HERE)) seenBuild = build;
   if (build !== seenBuild) {
     // The new page says it is ready. A tab held by a dialog or a Generate says so here, with Open, and
     // moves once it is free; one making a clip or a voice waits for it, as Open would stop it.
@@ -3552,6 +3555,11 @@ function isOlderRound() {
 function roundNumber(file) {
   const number = /^round-(\d+)\.html$/.exec(file)?.[1];
   return number ? Number(number) : null;
+}
+
+// Where a page comes in the loop: the concepts 0, round-<n> n.
+function roundRank(file) {
+  return roundNumber(file) ?? 0;
 }
 
 // The newest round's number, the total in "Round 3 of 3"; 0 with only concepts.
