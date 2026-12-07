@@ -17,13 +17,14 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // models Generate offers, the image's own, and the images already generated from this round, newest
 // first. The round's changes.json goes in too; warnings are its problems, for round.mjs to print.
 // board is null, or for a storyboard, its shots, timeline and models: the studio then adds
-// board.css and board.js, subtitles.css, the subtitles as the film draws them, motion.css and
-// motion.js, its motion graphics and transitions, motion-notes.css and motion-notes.js, notes on its
-// motion graphics, beats.css with beats.js, its script as a beat table, checks.js, the safe zones and
-// the round's checks, takes.js, every try at a picture, clip or voice-over, film.css and film.js, its
-// Export view, make.css and make.js, its Make view, and cast.css and cast.js, its Cast. modules is HTML
-// put after them: for a storyboard with 3D sets, the module scripts that draw them live. repo is the
-// repo the lab is in: the lab is registered with it for serve.mjs, the studio server, which serves
+// board.css and board.js, subtitles.css and subtitles.js, the subtitles as the animatic and the film
+// draw them (subtitle-draw.js draws them for both), motion.css and motion.js, its motion graphics and
+// transitions, motion-notes.css and motion-notes.js, notes on its motion graphics, beats.css with
+// beats.js, its script as a beat table, checks.js, the safe zones and the round's checks, takes.js,
+// every try at a picture, clip or voice-over, film.css and film.js, its Export view, make.css and
+// make.js, its Make view, and cast.css and cast.js, its Cast. modules is HTML put after them: for a
+// storyboard with 3D sets, the module scripts that draw them live. repo is the repo the lab is in: the
+// lab is registered with it for serve.mjs, the studio server, which serves
 // every lab built.
 // step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
 // the page carries it, and rounds.js lists it, so the studio names each round's step. quiet leaves
@@ -35,7 +36,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('phone.css')}`)
     .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}` : ''))
-    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
+    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))

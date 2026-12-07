@@ -1,4 +1,5 @@
 import { countWords, seconds } from './board.mjs'
+import { subtitleBox } from './subtitles.mjs'
 
 // The round's checks: what the reels got wrong before they were delivered, in plain words, each on
 // the shot it is about, so the studio lists them and opens the shot on a click, and verify.mjs prints
@@ -16,6 +17,7 @@ export const CHECKS = {
   'brand-hook': 'Brand colours in the hook',
   'length': 'Length against the brief',
   'voice-long': 'Voice line longer than its shot',
+  'subtitles-headline': 'Subtitles on a headline or caption',
 }
 
 // Where TikTok's and Instagram Reels' buttons and text cover a 9:16 frame at 1080 x 1920, as measured
@@ -97,8 +99,9 @@ function showsPrice(text, price) {
 const percentWords = share => `about ${Math.max(1, Math.round(share * 100))}%`
 
 // The checks of one board. shots are its timed shots in play order, each with texts, its #super and
-// #caption boxes in pixels as [{ id, box }], and colours, the share of its picture in each brand
-// colour by hex, or null when it has no picture to look at. Returns [{ id, label, n, text, kept }],
+// #caption boxes in pixels as [{ id, box }], subtitleState, whether it shows subtitles (subtitles.mjs),
+// and colours, the share of its picture in each brand colour by hex, or null when it has no picture to
+// look at. Returns [{ id, label, n, text, kept }],
 // kept the shot's reason for keeping it, and problems, each an allow that names no check.
 export function checkBoard({ shots, brief, size, total }) {
   const found = []
@@ -110,6 +113,9 @@ export function checkBoard({ shots, brief, size, total }) {
   const upright = size[0] <= size[1]
   const hooks = shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)
   const priced = []
+  // Where the subtitles go, when the brief has them: a shot that shows them, or will once its line is
+  // heard, keeps its texts out of their box.
+  const subtitles = brief.subtitles ? subtitleBox(size) : null
   for (const shot of shots) {
     for (const id of Object.keys(shot.allow ?? {})) {
       if (!CHECKS[id]) problems.push(`${shot.label}: allow names "${id}", which is no check. The checks: ${Object.keys(CHECKS).join(', ')}`)
@@ -117,6 +123,9 @@ export function checkBoard({ shots, brief, size, total }) {
     for (const { id, box } of shot.texts ?? []) {
       const hit = zones.filter(zone => overlaps(box, zone))
       if (hit.length) add(shot, 'safe-zone', `The ${TEXT_NAMES[id]} reaches into ${listWords([...new Set(hit.map(zone => ZONE_WORDS[zone.id]))])}.`, { zones: hit.map(zone => zone.id), box: shown(box) })
+    }
+    for (const { id, box } of subtitles && ['shown', 'unheard'].includes(shot.subtitleState) ? shot.texts ?? [] : []) {
+      if (overlaps(box, subtitles)) add(shot, 'subtitles-headline', `The subtitles land on the ${TEXT_NAMES[id]}: it reaches below y ${subtitles.y}, where they start. Move it up, or set "subtitles": false on this shot.`, { box: shown(box) })
     }
     const headline = (shot.texts ?? []).find(text => text.id === 'super')
     if (headline && upright) {
@@ -147,14 +156,15 @@ function listWords(items) {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
-// The share of a picture in each brand colour, by hex: a pixel counts for a colour when it is near it.
-// src is a data: URL; browser a launched Chromium. Pictures are read at 96 px across, which is plenty.
+// The share of a picture in each brand colour, by hex: a pixel counts for a colour when it looks like
+// it, nearBrand's test. src is a data: URL; browser a launched Chromium. Pictures are read at 96 px
+// across, which is plenty.
 export async function colourShares(browser, src, brand) {
   if (!src || !brand.length) return null
   const page = await browser.newPage()
   try {
     await page.setContent('<canvas></canvas>')
-    return await page.evaluate(async ({ src, colours }) => {
+    const pixels = await page.evaluate(async (src) => {
       const image = new Image()
       image.src = src
       await image.decode()
@@ -165,16 +175,17 @@ export async function colourShares(browser, src, brand) {
       canvas.height = height
       const context = canvas.getContext('2d')
       context.drawImage(image, 0, 0, width, height)
-      const { data } = context.getImageData(0, 0, width, height)
-      const rgb = colours.map(hex => [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16)))
-      const counts = colours.map(() => 0)
-      for (let at = 0; at < data.length; at += 4) {
-        rgb.forEach(([r, g, b], index) => {
-          if (Math.hypot(data[at] - r, data[at + 1] - g, data[at + 2] - b) < 48) counts[index]++
-        })
-      }
-      return Object.fromEntries(colours.map((hex, index) => [hex, counts[index] / (width * height)]))
-    }, { src, colours: brand.map(colour => colour.hex) })
+      return Array.from(context.getImageData(0, 0, width, height).data)
+    }, src)
+    const labs = brand.map(colour => labOf([1, 3, 5].map(at => Number.parseInt(colour.hex.slice(at, at + 2), 16))))
+    const counts = brand.map(() => 0)
+    for (let at = 0; at < pixels.length; at += 4) {
+      const lab = labOf([pixels[at], pixels[at + 1], pixels[at + 2]])
+      labs.forEach((colour, index) => {
+        if (nearBrand(lab, colour)) counts[index]++
+      })
+    }
+    return Object.fromEntries(brand.map((colour, index) => [colour.hex, counts[index] / (pixels.length / 4)]))
   }
   catch {
     return null
@@ -182,4 +193,32 @@ export async function colourShares(browser, src, brand) {
   finally {
     await page.close()
   }
+}
+
+// A colour [r, g, b], 0 to 255, in CIE Lab under D65 daylight: [L, a, b], where a distance is about
+// as far apart as two colours look.
+export function labOf([red, green, blue]) {
+  const linear = value => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+  const [r, g, b] = [red, green, blue].map(linear)
+  const f = t => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116)
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047)
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722)
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+
+// Whether a pixel looks like a brand colour, both in Lab: within NEAR of it (delta E), and for a
+// colour with a hue, as tinted, at least half its chroma, and of much the same hue. A grey or a black
+// is never a tinted brand colour, however dark: a charcoal machine is no midnight teal.
+const NEAR = 12
+const TINTED = 4
+const HUE = 25
+export function nearBrand([l, a, b], [brandL, brandA, brandB]) {
+  if (Math.hypot(l - brandL, a - brandA, b - brandB) >= NEAR) return false
+  const chroma = Math.hypot(a, b)
+  const brandChroma = Math.hypot(brandA, brandB)
+  if (brandChroma < TINTED) return chroma < TINTED
+  if (chroma < Math.max(TINTED, brandChroma / 2)) return false
+  const turn = Math.abs(Math.atan2(b, a) - Math.atan2(brandB, brandA)) * 180 / Math.PI
+  return Math.min(turn, 360 - turn) <= HUE
 }

@@ -17,4 +17,4 @@ Look: A bright, natural photo of a small shop in the morning, soft window light 
 
 Voice: Say this warmly and clearly, at a calm pace.
 
-- round-1: two boards. A-cut is the film: a filmed shot, then one film-long composition played as two shots by range, the last the end card. B-falls has a shot for each thing a filmed shot can show, and a subtitle over each, shown or left out.
+- round-1: two boards. A-cut is the film: a filmed shot, then one film-long composition played as two shots by range, the last the end card. B-falls has a shot for each thing a filmed shot can show, and no voice-over.

@@ -3,7 +3,8 @@
 // reaching the agent with the field to change, a headline's other options, Say as in the voice text
 // only), the cards on a phone; the voice off until the script is approved; the word times under the
 // voice track and Fit shots to the voice with every new length in one note; the safe zones over a
-// 9:16 frame and a 4:5 one; each check catching its case, its count in the step bar and its list; every
+// 9:16 frame and a 4:5 one; each check catching its case, its count in the step bar and its list; the
+// brand colours in a picture as they look, a charcoal machine never a near-black teal; every
 // take kept, failed ones too, with what each cost; both themes. Nothing is sent to Atlas Cloud.
 // Run: node test/storyboard/beats.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -15,7 +16,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBrief, spokenLine } from '../../skills/storyboard/scripts/board.mjs'
-import { CHECKS, checkBoard, safeZones, safeZonesShown } from '../../skills/storyboard/scripts/checks.mjs'
+import { CHECKS, checkBoard, colourShares, labOf, nearBrand, safeZones, safeZonesShown } from '../../skills/storyboard/scripts/checks.mjs'
 import { spentOn } from '../../skills/storyboard/scripts/media.mjs'
 import { takeText } from '../../skills/storyboard/scripts/video-models.mjs'
 
@@ -81,7 +82,8 @@ assert.equal(colours.checks[0].text, 'The hook\'s picture is about 21% emerald. 
 const kept = checkBoard({ ...base, shots: [shot(1, { part: 'hook', caption: 'Which plant needs water when', allow: { 'caption-long': 'The client asked for this line' } }), shot(2), shot(3, { part: 'end', super: '$3.99/mo' })] })
 assert.deepEqual([kept.checks[0].kept, kept.problems], ['The client asked for this line', []])
 assert.deepEqual(checkBoard({ ...base, shots: [shot(1, { allow: { 'no-such': 'x' } })] }).problems.length, 1)
-assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length'].sort())
+// subtitles.test.mjs checks the subtitles' own.
+assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline'].sort())
 ok(`each check catches its case: ${Object.values(CHECKS).join(', ')}; "allow" keeps one with its reason`)
 
 // ---- The rounds: round 1 the script, round 2 a frame per shot, round 3 round 2 with a take of the
@@ -130,6 +132,19 @@ ok('the rounds build: round 2\'s checks in the build\'s warnings; round 3 with e
 
 // ---- The studio.
 const browser = await launchChromium()
+
+// The brand colours in a picture, as they look: a near-black teal brand colour, such as a night
+// #0f2028, is never a charcoal machine, nor any grey or black, and is a teal one.
+const swatch = hex => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="${hex}"/></svg>`)}`
+const night = [{ name: 'night', hex: '#0f2028' }]
+for (const charcoal of ['#1c1f22', '#222222', '#26292c', '#111418', '#000000']) assert.deepEqual(await colourShares(browser, swatch(charcoal), night), { '#0f2028': 0 }, `${charcoal} is no night teal`)
+for (const teal of ['#0f2028', '#0d1a20', '#13303b']) assert.deepEqual(await colourShares(browser, swatch(teal), night), { '#0f2028': 1 }, `${teal} is night teal`)
+assert.equal(nearBrand(labOf([28, 31, 34]), labOf([15, 32, 40])), false, 'near in Lab, but grey')
+// A brighter brand colour still counts in its own shade, and a neutral one counts only greys.
+assert.deepEqual(await colourShares(browser, swatch('#37a24b'), [{ hex: '#2f9e44' }]), { '#2f9e44': 1 })
+assert.deepEqual(await colourShares(browser, swatch('#2a2a2a'), [{ hex: '#222222' }]), { '#222222': 1 })
+assert.deepEqual(await colourShares(browser, swatch('#0f2028'), [{ hex: '#222222' }]), { '#222222': 0 })
+ok('the brand colours in a picture as they look, in Lab: a near-black teal brand colour never counts charcoal, grey or black, and counts teal')
 const errors = []
 async function open(dir, round, { hash = '', width = 1440, height = 900, theme = 'light' } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 700 })
@@ -237,12 +252,13 @@ ok('on a phone: each shot a card with its fields named, no sideways scroll, ever
 // ---- Round 2: the checks in the step bar's sentence and their list; the safe zones on the frame.
 const frames = await open('beats', 'round-2', { hash: 'b=board' })
 const count = frames.locator('#step-checks')
-assert.equal(await text(count), '3 things to check')
+assert.equal(await text(count), '4 things to check')
 await count.click()
 const list = frames.locator('#checks-panel')
 assert.equal(await list.isVisible(), true)
-assert.deepEqual(await list.locator('.checks-name').allTextContents(), ['Text in a safe zone', 'Headline off-centre', 'Voice line longer than its shot'])
-assert.deepEqual(await list.locator('.checks-where').allTextContents(), ['Shot 1 · Dry fern', 'Shot 3 · Reminder', 'Shot 3 · Reminder'])
+// The reminder's caption sits where the subtitles go.
+assert.deepEqual(await list.locator('.checks-name').allTextContents(), ['Text in a safe zone', 'Headline off-centre', 'Voice line longer than its shot', 'Subtitles on a headline or caption'])
+assert.deepEqual(await list.locator('.checks-where').allTextContents(), ['Shot 1 · Dry fern', 'Shot 3 · Reminder', 'Shot 3 · Reminder', 'Shot 3 · Reminder'])
 await shoot(frames, 'checks-list.png')
 // A check on a text opens its shot with the safe zones on and the text outlined in the zone it is in.
 await list.locator('.checks-open').first().click()
@@ -273,7 +289,7 @@ assert.equal(await text(frames.locator('#board-safe')), 'Safe zones: on O')
 await count.click()
 await list.locator('.checks-open').nth(2).click()
 assert.equal(await frames.evaluate(() => currentLabel()), 'A-water--remind')
-ok('round 2: "3 things to check" in the step bar opens the list, each naming its shot; a click opens the shot, the safe zones on and the caption outlined in the bottom bar; zones at their places, labels on hover, O and the button toggle them')
+ok('round 2: "4 things to check" in the step bar opens the list, each naming its shot; a click opens the shot, the safe zones on and the caption outlined in the bottom bar; zones at their places, labels on hover, O and the button toggle them')
 await frames.context().close()
 
 const four = await open('four', 'round-2', { hash: 'b=board' })

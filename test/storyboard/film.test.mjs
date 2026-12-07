@@ -1,10 +1,10 @@
 // The whole film, on the film fixture: a 6 s board of a filmed shot and one film-long composition
 // played as two shots by range, the last the end card, joined by a fade, with a take of the voice-over
-// spoken with say, a music take, a sound effect in the composition and subtitles; and a board of a shot
-// for each thing a filmed shot can show. Its composition is a small one written for the test, its
-// display font one of this Mac's. Checks: which subtitles show, with their key word and look; in the
-// studio, the composition seeked at from + t in both of its shots, within a frame, its sound effect in
-// step under the Sound switch, and the subtitles drawn as the film draws them; the Export view at
+// spoken with say and its word times, a music take, a sound effect in the composition and subtitles;
+// and a board of a shot for each thing a filmed shot can show. Its composition is a small one written
+// for the test, its display font one of this Mac's. Checks: which subtitles show, with their look; in
+// the studio, the composition seeked at from + t in both of its shots, within a frame, its sound effect
+// in step under the Sound switch, and the subtitles drawn as the film draws them; the Export view at
 // 1440 x 900 and 390 x 844, light and dark, a draft rendered from its button through inbox.mjs with
 // HyperFrames, mid-render and done; the MP4's length, frames, burnt-in subtitles, music level and
 // loudness read back; the project of the other board with each fallback and what it says is missing;
@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { analyseRound } from '../../skills/storyboard/scripts/analyse.mjs'
-import { MUSIC_LEVELS, parseSubtitles, readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { MUSIC_LEVELS, readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { hyperframesVersion, loudness, musicBed, planFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -43,7 +43,8 @@ mkdirSync(join(repo, 'fonts'))
 copyFileSync('/System/Library/Fonts/Supplemental/Arial Black.ttf', join(repo, 'fonts/display.ttf'))
 // The mean level of a stretch of a sound file, in dB.
 const level = async (file, from, to) => Number(/mean_volume: (-?[\d.]+) dB/.exec((await exec('ffmpeg', ['-hide_banner', '-ss', String(from), '-t', String(to - from), '-i', file, '-af', 'volumedetect', '-f', 'null', '-'])).stderr)[1])
-const quiet = { PRONTEND_CACHE: process.env.PRONTEND_CACHE }
+// WHISPER_CLI=none: the take's word times are its own, as the voice model's speech-to-text sends them.
+const quiet = { PRONTEND_CACHE: process.env.PRONTEND_CACHE, WHISPER_CLI: 'none' }
 async function run(script, args) {
   try {
     const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...quiet }, encoding: 'utf8', maxBuffer: 1 << 26 })
@@ -64,24 +65,14 @@ const build = async () => {
 const filmCss = readFileSync(join(skills, 'design-loop/scripts/film.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 assert.deepEqual(filmCss.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'film.css writes colours only as tokens')
 
-// ---- The subtitles: one track through the voice-over, a chunk of at most 3 words, each word timed;
-// left out on the end card and the logo beat, under a headline that says them and on a shot that turns
-// them off; plain over footage, a pill over motion graphics; the key word the one marked, else the
-// longest.
-const problems = []
-assert.equal(parseSubtitles(undefined, line => problems.push(line)), null)
-parseSubtitles({ chunks: [{ start: 1, end: 2, words: [{ text: 'One', start: 1, end: 1.2 }, { text: 'two', start: 1.2, end: 1.4 }, { text: 'three', start: 1.4, end: 1.6 }, { text: 'four', start: 1.6, end: 2 }] }] }, line => problems.push(line))
-parseSubtitles({ chunks: [{ start: 1, end: 2, words: [] }] }, line => problems.push(line))
-assert.deepEqual(problems, ['subtitle chunk 1, "One two three four", is 4 words: a chunk is one phrase of at most 3 words', 'subtitle chunk 1 needs start, end and words, each word its text, start and end'])
+// ---- One film-long composition played as two shots by range.
 let board = await build()
 const L = id => `A-cut--${id}`
 const cut = board.boards.find(item => item.variant === 'A-cut')
-const shown = item => item.subtitles.chunks.map(chunk => [chunk.words.map(word => word.text).join(' '), chunk.words[chunk.key].text, chunk.look])
-assert.deepEqual(shown(cut), [['Doors open', 'open', 'plain'], ['Everyone clocks in', 'Everyone', 'pill']], 'none on the end card')
-assert.deepEqual(shown(board.boards.find(item => item.variant === 'B-falls')), [['Aprons ready', 'Aprons', 'plain'], ['Prices today', 'Prices', 'plain']], 'none under the headline that says them, on the shot that turns them off or on the logo beat; with a headline that says something else')
-assert.deepEqual([board.subtitleStyle.accent, board.subtitleStyle.font.slice(0, 21)], ['#e8590c', 'data:font/ttf;base64,'])
+assert.deepEqual(cut.subtitles, { on: true, chunks: [] }, 'no take yet, no words')
+assert.deepEqual([board.brand[0].hex, board.displayFont.family, board.displayFont.src.slice(0, 21)], ['#e8590c', null, 'data:font/ttf;base64,'], 'the display font from the repo\'s root, as a data: URL')
 assert.deepEqual(['grow', 'pop'].map(id => [board.shots[L(id)].composition.from, board.shots[L(id)].composition.to, board.shots[L(id)].composition.duration, board.shots[L(id)].composition.length]), [[0, 2, 2, 4], [2, 4, 2, 4]])
-ok('subtitles: chunks of at most 3 words, left out where the words are on screen, plain or a pill, a key word each; one film-long composition played as two shots by range')
+ok('one film-long composition played as two shots by range; the display font from the repo\'s root')
 
 // ---- What was made: a final clip for the filmed shot, a take of the voice-over, and for the other
 // board a final, a preview and a picture.
@@ -102,6 +93,7 @@ writeFileSync(join(videoDir, 'generated/round-1-B-falls--picture-1.json'), JSON.
 mkdirSync(join(videoDir, 'voice'))
 mkdirSync(join(videoDir, 'voice-takes'))
 const lines = [['open', 'Doors open at seven.'], ['grow', 'Everyone clocks in.'], ['pop', 'Done.']]
+const round = value => Math.round(value * 1000) / 1000
 const takeLines = []
 let at = 0.3
 const parts = []
@@ -110,7 +102,12 @@ for (const [id, said] of lines) {
   sayTake(wav, [said])
   await ffmpeg(['-i', wav, join(videoDir, `voice/${id}-take1.mp3`)])
   const seconds = Number((await exec('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(videoDir, `voice/${id}-take1.mp3`)])).stdout)
-  takeLines.push({ shot: id, said, file: `${id}-take1.mp3`, seconds, from: at })
+  // Its words spread over the speech, as the voice model's speech-to-text sends them back: say leads
+  // with 0.25 s of quiet and ends with 0.3 s.
+  const spoken = said.split(' ')
+  const each = (seconds - 0.55) / spoken.length
+  const words = spoken.map((word, index) => ({ word, start: round(0.25 + index * each), end: round(0.25 + (index + 1) * each) }))
+  takeLines.push({ shot: id, said, file: `${id}-take1.mp3`, seconds, from: at, words })
   parts.push(wav)
   at += seconds + 0.4
 }
@@ -118,8 +115,17 @@ for (const [id, said] of lines) {
 const inputs = ['-f', 'lavfi', '-t', '0.3', '-i', 'anullsrc=r=24000:cl=mono']
 parts.forEach(part => inputs.push('-i', part, '-f', 'lavfi', '-t', '0.4', '-i', 'anullsrc=r=24000:cl=mono'))
 await ffmpeg([...inputs, '-filter_complex', `${Array.from({ length: parts.length * 2 + 1 }, (_, index) => `[${index}:a]`).join('')}concat=n=${parts.length * 2 + 1}:v=0:a=1[take]`, '-map', '[take]', join(videoDir, 'voice-takes/take-1.mp3')])
-writeFileSync(join(videoDir, 'voice-takes/take-1.json'), JSON.stringify({ file: 'take-1.mp3', take: 1, variant: 'A-cut', voice: 'Kore', seconds: at, created: '2026-12-01T10:00:00.000Z', cost: 0, lines: takeLines }))
+writeFileSync(join(videoDir, 'voice-takes/take-1.json'), JSON.stringify({ file: 'take-1.mp3', take: 1, variant: 'A-cut', voice: 'Kore', seconds: at, created: '2026-12-01T10:00:00.000Z', cost: 0, words: { by: 'words' }, lines: takeLines }))
 board = await build()
+// The subtitles, from the take's words: a phrase of at most 3 words at a time, plain over footage and
+// on a pill over motion graphics, none on the end card.
+const track = board.boards.find(item => item.variant === 'A-cut').subtitles
+assert.deepEqual(track.chunks.map(chunk => [chunk.words.map(word => word.text).join(' '), chunk.over]), [['Doors open', 'footage'], ['at seven.', 'footage'], ['Everyone clocks in.', 'motion']], 'none on the end card')
+assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').labels.map(label => board.shots[label].subtitleState), ['shown', 'shown', 'card'])
+// The middle of each phrase, and the word being said then.
+const middles = track.chunks.map(chunk => ({ at: (chunk.start + chunk.end) / 2, chunk }))
+const saidAt = ({ at, chunk }) => chunk.words.filter(word => word.start <= at).at(-1)?.text ?? chunk.words[0].text
+ok('subtitles from the take\'s words: phrases of at most 3 words, plain over footage, on a pill over motion graphics, none on the end card')
 assert.equal(board.shots[L('open')].clips[0].pass, 'final')
 assert.ok(board.shots[L('grow')].voice && !board.boards.find(item => item.variant === 'A-cut').takes[0].stale, 'the take is fresh and cut per shot')
 assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').film.missing, [], 'the film has everything it needs')
@@ -211,42 +217,47 @@ const tick = await page.evaluate(async (label) => {
 assert.deepEqual({ ...tick, off: tick.off < 0.2 }, { src: 'demo/tick.wav', playing: true, off: true, mutedSilent: true }, JSON.stringify(tick))
 ok(`the composition's sound effect plays in step, ${Math.round(tick.off * 1000)} ms off, and not with the sound off`)
 
-// The subtitles in the animatic as the film draws them: the chunk at the playhead in the display font,
-// its key word in the brand colour, plain over footage and a pill over motion graphics, the text's
-// middle at 74 % of the frame, 0.0704 of its width high; none on the end card.
-const words = await page.evaluate(async () => {
+// The subtitles in the animatic as the film draws them: the phrase at the playhead in the display
+// font, the word being said in the brand colour, plain over footage and a pill over motion graphics,
+// the phrase's middle at 74 % of the frame, its type 0.0704 of the frame's width; none on the end card.
+const words = await page.evaluate(async (times) => {
   const at = async (t) => {
     stopPlaying()
     playhead = t
     startPlaying(t + 0.3)
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    playhead = t
+    renderSubtitles()
     const box = deviceWrap.getBoundingClientRect()
-    const shown = document.querySelector('.subtitle')
-    const text = shown.querySelector('.subtitle-text')
-    const style = getComputedStyle(text)
-    const where = text.getBoundingClientRect()
+    const shown = document.querySelector('.board-subs')
+    const line = shown.querySelector('.board-subs-line')
+    const style = getComputedStyle(line)
+    const where = line.getBoundingClientRect()
+    const said = shown.querySelector('.board-sub-word[data-said="true"]')
     const seen = shown.hidden
       ? null
       : {
-          text: text.textContent,
-          key: shown.querySelector('.subtitle-key').textContent,
-          accent: getComputedStyle(shown.querySelector('.subtitle-key')).color,
-          look: shown.dataset.look,
+          text: line.textContent,
+          said: said.textContent,
+          colour: getComputedStyle(said).color,
+          over: shown.dataset.over,
           middle: Math.round(((where.top + where.bottom) / 2 - box.top - deviceWrap.clientTop) / deviceWrap.clientHeight * 100),
-          size: Math.round(Number.parseFloat(style.fontSize) / deviceWrap.clientWidth * 1000) / 1000,
+          size: Math.round(Number.parseFloat(style.fontSize) / BOARD.frame[0] * 1000) / 1000,
           font: style.fontFamily.split(',')[0],
-          loaded: document.fonts.check('1000 12px "Board display"'),
+          loaded: document.fonts.check('900 12px "Board Display"'),
         }
     stopPlaying()
     return seen
   }
-  return [await at(0.7), await at(2.8), await at(4.5)]
-})
-const drawn = { accent: 'rgb(232, 89, 12)', middle: 74, size: 0.07, font: '"Board display"', loaded: true }
-assert.deepEqual(words, [{ ...drawn, text: 'Doors open', key: 'open', look: 'plain' }, { ...drawn, text: 'Everyone clocks in', key: 'Everyone', look: 'pill' }, null])
+  const seen = []
+  for (const time of times) seen.push(await at(time))
+  return seen
+}, [...middles.map(item => item.at), 5])
+const drawn = { colour: 'rgb(232, 89, 12)', middle: 74, font: '"Board Display"', loaded: true }
+assert.deepEqual(words, [...middles.map(item => ({ ...drawn, text: item.chunk.words.map(word => word.text).join(''), said: saidAt(item), over: item.chunk.over, size: item.chunk.over === 'motion' ? 0.059 : 0.07 })), null])
 await shoot(page, 'film-subtitles.png')
 await page.context().close()
-ok('subtitles in the animatic: the display font, the key word in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
+ok('subtitles in the animatic: the display font, the word being said in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
 
 // ---- The Export view, through inbox.mjs: Render draft runs HyperFrames on this Mac.
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
@@ -314,7 +325,7 @@ assert.ok(near(await pixel(3.2, 10, 10), '#d9f2ea'), 'shot 2 shows the first hal
 assert.ok(near(await pixel(5.5, 10, 10), '#1d2b4f'), 'shot 3 shows the second half, on navy')
 assert.ok(near(await pixel(5.5, 135, 240), '#f4c542'), 'its dot has popped')
 // The subtitles burnt in as the animatic draws them: white over footage, a white pill over the motion
-// graphics, the key word in coral, around 74 % of the height; none on the end card.
+// graphics, the word being said in coral, around 74 % of the height; none on the end card.
 const band = async (t) => {
   const { stdout } = await exec('ffmpeg', ['-loglevel', 'error', '-ss', String(t), '-i', film, '-frames:v', '1', '-vf', 'crop=270:60:0:325', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer', maxBuffer: 1 << 24 })
   const count = { coral: 0, white: 0, dark: 0 }
@@ -326,10 +337,10 @@ const band = async (t) => {
   }
   return count
 }
-const overFootage = await band(0.7)
-const overGraphics = await band(2.85)
-const onEndCard = await band(4.5)
-assert.ok(overFootage.coral > 15 && overFootage.white > 30 && overFootage.white < 1200, `plain white words over footage, the key word in coral: ${JSON.stringify(overFootage)}`)
+const overFootage = await band(middles[0].at)
+const overGraphics = await band(middles[2].at)
+const onEndCard = await band(5)
+assert.ok(overFootage.coral > 15 && overFootage.white > 30 && overFootage.white < 1200, `plain white words over footage, the word being said in coral: ${JSON.stringify(overFootage)}`)
 assert.ok(overGraphics.coral > 15 && overGraphics.white > 2000 && overGraphics.dark > 30, `dark words on a white pill over motion graphics: ${JSON.stringify(overGraphics)}`)
 assert.deepEqual(onEndCard, { coral: 0, white: 0, dark: 0 }, 'none on the end card')
 // Each shot's still is taken mid-line where its subtitles show, so the stills show them too.
@@ -360,7 +371,7 @@ assert.deepEqual(plan.shots.map(shot => [shot.id, shot.source.type, shot.source.
 assert.deepEqual(plan.missing, ['Shot 2 has no final clip yet, so it shows its preview', 'Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'])
 const other = join(repo, 'other-film')
 await writeProject(plan, { result, browser, videoDir, dir: other, quality: 'draft', version: '0.8.231', say: () => {} })
-assert.deepEqual(readdirSync(join(other, 'media')).sort(), ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4', 'display.ttf', 'music.wav', 'sounds.wav'])
+assert.deepEqual(readdirSync(join(other, 'media')).sort(), ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4', 'music.wav', 'sounds.wav'], 'no voice-over, so no subtitles and no font')
 const unspoken = await level(join(other, 'media/music.wav'), 1, 3)
 assert.ok(Math.abs(unspoken - (source + gain)) < 1, `with no narrator the music stays at ${gain} dB: ${unspoken} dB from ${source} dB`)
 const otherHtml = readFileSync(join(other, 'index.html'), 'utf8')

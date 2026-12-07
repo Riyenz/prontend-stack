@@ -25,6 +25,9 @@ const QUIET = 0.01
 // most TAIL after its last word: a short natural tail.
 const LEAD = 0.08
 const TAIL = 0.15
+// Speech-to-text times a word to about this much, so a break may sit this far into the next line's
+// first word and the cut still hold its own line only.
+const SLACK = 0.06
 
 export function audioSeconds(file) {
   return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim())
@@ -42,11 +45,11 @@ const middle = pause => (pause.start + pause.end) / 2
 const round = value => Math.round(value * 1000) / 1000
 
 // A word as the matching compares it: lower case, its letters and digits only.
-const bare = word => String(word).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
+export const bare = word => String(word).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
 const wordsOf = line => String(line).split(/\s+/).map(bare).filter(Boolean)
 
 // How alike two words are, 0 to 1: the same, or for longer ones the share of letter pairs in common.
-function alike(said, heard) {
+export function alike(said, heard) {
   if (said === heard) return 1
   if (said.length < 3 || heard.length < 3) return 0
   return heardMatch(said, heard)
@@ -78,9 +81,10 @@ export function alignWords(said, heard) {
 // The breaks between lines from the words heard: [{ start, end, runOn }] in seconds, a pause, or for a
 // line that runs on, the one point quiet(from, to) finds. words are [{ word, start, end }]; lines
 // the lines as said; pauses the take's silences of PAUSE_SECONDS or more. Each break sits after its
-// line's last word: of the pauses from where that word starts to where the next line's first word
-// ends, the one nearest where the words meet, a longer one preferred. null when no word of a line
-// was heard.
+// line's last word and before the next line's first word starts: of the pauses from where that word
+// starts to where the next line's starts, the one nearest where the words meet, a longer one
+// preferred. A pause just after the next line's first word, as after a short "at" heard early, is
+// not one: the cut would end on that word. null when no word of a line was heard.
 export function breaksFromWords(words, lines, pauses, quiet) {
   const heard = words.map(item => bare(item.word))
   const said = lines.map(wordsOf)
@@ -90,10 +94,14 @@ export function breaksFromWords(words, lines, pauses, quiet) {
   for (let index = 0; index < lines.length - 1; index++) {
     const own = match.slice(start, start + said[index].length).filter(at => at >= 0)
     start += said[index].length
-    const next = match.slice(start, start + said[index + 1].length).filter(at => at >= 0)
+    const nextAt = match.slice(start, start + said[index + 1].length)
+    const next = nextAt.filter(at => at >= 0)
     if (!own.length || !next.length) return null
     const last = Math.max(...own)
-    const first = Math.min(...next)
+    // The next line starts at its first word heard, or for words of its start that matched none, at
+    // as many words heard before it.
+    const first = Math.max(last + 1, Math.min(...next) - nextAt.findIndex(at => at >= 0))
+    const latest = words[Math.min(first, words.length - 1)].start + SLACK
     // Words heard between the two lines' own belong to one or the other: the break is where they meet
     // in the best pause.
     const options = []
@@ -101,7 +109,7 @@ export function breaksFromWords(words, lines, pauses, quiet) {
       const before = words[at]
       const after = words[Math.min(at + 1, words.length - 1)]
       const meet = (before.end + after.start) / 2
-      const near = pauses.filter(pause => pause.end > before.start && pause.start < after.end && pause.start >= (breaks.at(-1)?.end ?? 0))
+      const near = pauses.filter(pause => pause.end > before.start && pause.start < Math.min(after.end, latest) && pause.start >= (breaks.at(-1)?.end ?? 0))
       for (const pause of near) options.push({ pause, cost: Math.abs(middle(pause) - meet) - 2 * (pause.end - pause.start) })
       if (!near.length) options.push({ meet, cost: Infinity })
     }
@@ -109,7 +117,7 @@ export function breaksFromWords(words, lines, pauses, quiet) {
     if (best) breaks.push({ start: best.pause.start, end: best.pause.end, runOn: false })
     else {
       const meet = round(options[0].meet)
-      const point = quiet(round(Math.max(meet - RUN_ON_REACH, breaks.at(-1)?.end ?? 0)), round(meet + RUN_ON_REACH), meet)
+      const point = quiet(round(Math.max(meet - RUN_ON_REACH, breaks.at(-1)?.end ?? 0)), round(Math.max(meet, Math.min(meet + RUN_ON_REACH, latest))), meet)
       breaks.push({ start: point, end: point, runOn: true })
     }
   }
@@ -276,6 +284,26 @@ export function wordsOfAtlas(prediction, seconds) {
   const tokens = found.words.filter(item => (item.type ?? 'word') === 'word')
   const scale = tokens.some(item => Number(item.end) > seconds * 10) ? 1000 : 1
   return wordList(tokens.map(item => ({ text: item.text ?? item.word, start: Number(item.start) / scale, end: Number(item.end) / scale })))
+}
+
+// The words heard inside each cut that another line says, [[{ line, word }]] in the order of cuts,
+// line the other line's index: a cut holds a word that starts in it, more than SLACK before its end.
+// Speech-to-text times where a word starts well, and stretches where it ends to the next word. A
+// cut that holds one ends on the next line's first word, or starts before the last line's last: its
+// check fails.
+export function strayWords(words, lines, cuts) {
+  const said = lines.map(wordsOf)
+  const match = alignWords(said.flat(), words.map(item => bare(item.word)))
+  const lineOf = new Map()
+  let at = 0
+  said.forEach((line, index) => line.forEach(() => {
+    if (match[at] >= 0) lineOf.set(match[at], index)
+    at++
+  }))
+  return cuts.map(({ from, to }, index) => words.flatMap((item, heardAt) => {
+    const line = lineOf.get(heardAt)
+    return line !== undefined && line !== index && item.start >= from && item.start < to - SLACK ? [{ line, word: item.word }] : []
+  }))
 }
 
 // The words of a whole take shared out to its cuts, each word to the cut it starts in, its times from

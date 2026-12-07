@@ -4,6 +4,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { analyseRound } from './analyse.mjs'
 import { seconds, timecode } from './board.mjs'
 import { shotPngs } from './frames.mjs'
+import { subtitleBox } from './subtitles.mjs'
 import { findVideoModel } from './video-models.mjs'
 
 // Exports the final board of a round into <video folder>/final/: for each shot, its start frame as a
@@ -12,8 +13,8 @@ import { findVideoModel } from './video-models.mjs'
 // board's whole take, the one to lay down; shots.md with every shot's fields and its prompts ready to
 // send, with the settings for each tool on a line of their own, and the images each start-frame prompt
 // names after the start frame, each person's approved look copied in as look-<id>.png and each image
-// from a studio note under its own name; and script.md,
-// the A/V script with timecodes.
+// from a studio note under its own name; script.md, the A/V script with timecodes; and subtitles.json,
+// the subtitles to burn in, with where they sit, their font and colour.
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
@@ -48,7 +49,7 @@ if (problems.length) {
 const finalDir = join(videoDir, 'final')
 mkdirSync(finalDir, { recursive: true })
 for (const file of readdirSync(finalDir)) {
-  if (file.endsWith('.png') || file.endsWith('.mp3')) rmSync(join(finalDir, file))
+  if (file.endsWith('.png') || file.endsWith('.mp3') || file === 'subtitles.json') rmSync(join(finalDir, file))
 }
 // The take the board plays: in the edit it is laid down whole, and each shot's cut of it sits beside it.
 const take = board.takes.find(item => item.src === board.take) ?? null
@@ -75,12 +76,15 @@ for (const label of board.labels) {
 }
 await browser.close()
 
+const subtitles = board.subtitles.on && board.subtitles.chunks.length ? board.subtitles : null
+if (subtitles) writeFileSync(join(finalDir, 'subtitles.json'), `${JSON.stringify({ box: subtitleBox(result.size), font: result.brief.displayFont, said: result.brief.brand[0]?.hex ?? null, chunks: subtitles.chunks }, null, 2)}\n`)
 const look = result.brief.look ? `Look, in every start-frame prompt: ${result.brief.look}\n\n` : ''
-writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}${voiceOver()}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.\n\n${sections.join('\n')}`)
+writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}${voiceOver()}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.${subtitles ? ' Burn in subtitles.json\'s subtitles: each phrase in its box, white over footage and dark on a white pill over motion graphics, the word being said in its colour.' : ''}\n\n${sections.join('\n')}`)
 const words = board.labels.reduce((sum, label) => sum + result.shots[label].words, 0)
 writeFileSync(join(finalDir, 'script.md'), `# ${basename(videoDir)}: A/V script\n\n${board.labels.length} shots, ${seconds(board.total)}, ${words} words of VO at ${result.board.pace} words a second.\n\n| # | Time | Video | Audio |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n`)
 console.log(relative(process.cwd(), join(finalDir, 'shots.md')))
 console.log(relative(process.cwd(), join(finalDir, 'script.md')))
+if (subtitles) console.log(relative(process.cwd(), join(finalDir, 'subtitles.json')))
 
 // What shots.md says of the voice-over: the take to lay down, or that there is none yet.
 function voiceOver() {

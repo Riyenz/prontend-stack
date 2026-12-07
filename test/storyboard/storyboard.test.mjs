@@ -8,8 +8,9 @@
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
 // voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
-// graphics and transitions; film.test.mjs: the whole film, rendered from the Export view; and
-// cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check.
+// graphics and transitions; film.test.mjs: the whole film, rendered from the Export view;
+// cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check; and
+// subtitles.test.mjs: subtitles that follow the voice.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -81,7 +82,7 @@ const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/de
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
 // The storyboard's studio scripts are one script: a name in two of them is a SyntaxError.
-const BOARD_SCRIPTS = ['board.js', 'motion.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'film.js', 'make.js']
+const BOARD_SCRIPTS = ['board.js', 'motion.js', 'motion-notes.js', 'subtitle-draw.js', 'subtitles.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'film.js', 'make.js']
 const boardNames = BOARD_SCRIPTS.map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
@@ -413,7 +414,11 @@ ok('studio: the shot\'s final clip plays in its place in the animatic, marked F 
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
 assert.equal(exported.code, 0, exported.out)
 const finalDir = join(videoDir, 'final')
-assert.deepEqual(readdirSync(finalDir).sort(), ['01-hook.board.png', '01-hook.start.png', '01-hook.voice.mp3', '02-tap-in.board.png', '02-tap-in.start.png', '02-tap-in.voice.mp3', '03-live.board.png', '03-live.start.png', '03-live.voice.mp3', '04-end.board.png', '04-end.start.png', '04-end.voice.mp3', 'script.md', 'shots.md', 'voice-over.mp3'])
+assert.deepEqual(readdirSync(finalDir).sort(), ['01-hook.board.png', '01-hook.start.png', '01-hook.voice.mp3', '02-tap-in.board.png', '02-tap-in.start.png', '02-tap-in.voice.mp3', '03-live.board.png', '03-live.start.png', '03-live.voice.mp3', '04-end.board.png', '04-end.start.png', '04-end.voice.mp3', 'script.md', 'shots.md', 'subtitles.json', 'voice-over.mp3'])
+// The subtitles to burn in: where they sit, their font and colour, and the phrases on the film's timeline.
+const burnIn = JSON.parse(readFileSync(join(finalDir, 'subtitles.json'), 'utf8'))
+assert.deepEqual(Object.keys(burnIn), ['box', 'font', 'said', 'chunks'])
+assert.ok(burnIn.chunks.length && burnIn.chunks.every(chunk => chunk.words.length <= 3 && ['footage', 'motion'].includes(chunk.over)))
 const shotsMd = readFileSync(join(finalDir, 'shots.md'), 'utf8')
 assert.match(shotsMd, /> Set in your image tool: 16:9, 1920 x 1080/)
 assert.ok(!/\b16:9\b/.test(shotsMd.split('> Set in your image tool')[0].split('## 1.')[1] ?? ''), 'no ratio in the prompt text')
@@ -455,3 +460,4 @@ await import('./motion.test.mjs')
 await import('./motion-notes.test.mjs')
 await import('./film.test.mjs')
 await import('./cast.test.mjs')
+await import('./subtitles.test.mjs')

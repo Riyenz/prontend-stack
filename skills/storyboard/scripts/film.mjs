@@ -10,6 +10,7 @@ import { MUSIC_LEVELS, TRANSITIONS } from './board.mjs'
 import { shotPngs } from './frames.mjs'
 import { MUSIC_DIR } from './media.mjs'
 import { folderStamp, projectRoot } from './motion.mjs'
+import { subtitleBoxShown } from './subtitles.mjs'
 
 // The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
 // this Mac at no cost to final/film-draft.mp4 or final/film-final.mp4. Each shot shows the best it has:
@@ -17,9 +18,10 @@ import { folderStamp, projectRoot } from './motion.mjs'
 // motion shot its composition, or the part of one it plays; footage+motion its graphics over its
 // footage. The project joins them with each shot's transitionIn, lays the voice-over take the board
 // plays, the music bed at its level, dipping while the narrator speaks, the compositions' sound effects
-// and the subtitles, burnt in as the animatic draws them, from subtitles.css. Every composition is
-// rendered first by HyperFrames in its own folder, so it finds its kit, and cut to its shots; the
-// project itself is plain clips, a colour for dips and zooms, the subtitles and a small timeline.
+// and the subtitles, burnt in as the animatic draws them, by subtitle-draw.js with subtitles.css. Every
+// composition is rendered first by HyperFrames in its own folder, so it finds its kit, and cut to its
+// shots; the project itself is plain clips, a colour for dips and zooms, the subtitles and a small
+// timeline.
 // Rendered, the film's loudness is evened to about LOUDNESS LUFS, and its record, film-<quality>.json,
 // keeps its length, loudness, HyperFrames version, a still a shot and what was missing.
 
@@ -32,7 +34,9 @@ export const QUALITIES = {
 }
 const FPS = 30
 const PICTURE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
+// The subtitles' look and drawing, the studio's own, so the film draws them as the animatic does.
 const SUBTITLES_CSS = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts/subtitles.css')
+const SUBTITLE_DRAW = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts/subtitle-draw.js')
 const FONT_TYPES = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' }
 // How long the music takes to dip under the voice and come back, in seconds.
 const DIP_RAMP = 0.25
@@ -97,7 +101,8 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   const voice = voiceTrack(board, shots, missing)
   const effects = planned.flatMap(shot => effectsOf(shot))
   const music = musicBed(result.board.music, result.brief, videoDir)
-  const subtitles = board.subtitles?.chunks.length ? { chunks: board.subtitles.chunks, font: result.brief.displayFont && fontPath(videoDir, result.brief.displayFont), accent: result.brief.brand[0]?.hex ?? null } : null
+  const font = result.brief.displayFont
+  const subtitles = board.subtitles?.on && board.subtitles.chunks.length ? { chunks: board.subtitles.chunks, box: subtitleBoxShown(result.size), font: font && fontPath(videoDir, font.src), family: font?.family ?? null, said: result.brief.brand[0]?.hex ?? null } : null
   return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, missing }
 }
 
@@ -163,13 +168,14 @@ export function musicBed(music, brief, videoDir) {
   return { file: posix(relative(videoDir, file)), startAt: 0, level: 'normal', line: `Music: ${brief.music}, dipping while the narrator speaks` }
 }
 
-// The brief's display font, a font file from the project root: its path, or null when it is not one.
+// The brief's display font, a font file in the video folder, else from the project root: its path, or
+// null when it is neither.
 function fontPath(videoDir, file) {
-  const path = join(projectRoot(videoDir), file)
-  return FONT_TYPES[extname(path).toLowerCase()] && existsSync(path) ? path : null
+  if (!file || !FONT_TYPES[extname(file).toLowerCase()]) return null
+  return [join(videoDir, file), join(projectRoot(videoDir), file)].find(path => existsSync(path)) ?? null
 }
 
-// The display font as a data: URL, for the studio; null when it is not a font file in the project.
+// The display font as a data: URL, for the studio; null when it is not a font file there.
 export function fontUrl(videoDir, file) {
   const path = fontPath(videoDir, file)
   return path && `data:${FONT_TYPES[extname(path).toLowerCase()]};base64,${readFileSync(path).toString('base64')}`
@@ -349,7 +355,8 @@ async function clipSounds(plan, videoDir) {
 // The project's page: a layer a shot, its clip or picture shown from the shot's start to its end and
 // the transition after it, a colour under dips and zooms, the subtitles, and the sound tracks; and the
 // timeline HyperFrames seeks, which plays each transition from the table in board.mjs, eased as the
-// animatic eases it, and the subtitle chunk at each moment, drawn by subtitles.css as the studio draws it.
+// animatic eases it, and the subtitles' phrase at each moment, drawn by subtitle-draw.js with
+// subtitles.css, the studio's own, so a frame of the film is the animatic's frame at that time.
 function filmHtml(plan, tracks) {
   const [width, height] = plan.size
   const font = plan.subtitles?.font ? `display${extname(plan.subtitles.font).toLowerCase()}` : null
@@ -364,6 +371,7 @@ function filmHtml(plan, tracks) {
     joins: plan.shots.slice(1).flatMap((shot, index) => (shot.transitionIn.seconds ? [{ at: shot.in, seconds: shot.transitionIn.seconds, out: index, in: index + 1, type: shot.transitionIn.type, direction: shot.transitionIn.direction, colour: shot.transitionIn.color }] : [])),
     keys: TRANSITIONS,
     subtitles: plan.subtitles?.chunks ?? [],
+    subtitleBox: plan.subtitles?.box ?? null,
   }
   return `<!doctype html>
 <html lang="en">
@@ -378,24 +386,25 @@ function filmHtml(plan, tracks) {
   .shot { transform-origin: 50% 50%; visibility: hidden; }
   .shot > video, .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #colour { display: none; }
-${font ? `  @font-face { font-family: "Display"; src: url("media/${font}"); font-weight: 1 1000; font-display: block; }
-` : ''}  #root { --frame: ${width}px;${font ? ' --subtitle-font: "Display";' : ''}${plan.subtitles?.accent ? ` --subtitle-accent: ${plan.subtitles.accent};` : ''} }
+${font ? `  @font-face { font-family: "Board Display"; src: url("media/${font}"); font-weight: 1 1000; font-display: block; }
+` : ''}  #root { --frame-width: ${width}px; --board-display-font: ${[font && '"Board Display"', plan.subtitles?.family && JSON.stringify(plan.subtitles.family), '"Avenir Next"', 'Futura', 'sans-serif'].filter(Boolean).join(', ')};${plan.subtitles?.said ? ` --board-subs-said: ${plan.subtitles.said};` : ''} }
+  #root > .board-subs { z-index: 100; }
 ${readFileSync(SUBTITLES_CSS, 'utf8')}</style>
 </head>
 <body>
 <div id="root" data-composition-id="film" data-start="0" data-duration="${fixed(plan.total)}" data-width="${width}" data-height="${height}">
   <div id="colour"></div>
 ${layers.join('\n')}
-  <div class="subtitle" id="subtitles" hidden><span class="subtitle-text"></span></div>
 ${audio.join('\n')}
 </div>
 <script>
+${readFileSync(SUBTITLE_DRAW, 'utf8')}
 (function () {
   var FILM = ${JSON.stringify(film)};
   var shots = Array.prototype.slice.call(document.querySelectorAll('.shot'));
   var colour = document.getElementById('colour');
-  var subtitles = document.getElementById('subtitles');
-  var subtitleText = subtitles.firstChild;
+  var subtitles = FILM.subtitleBox && subtitleLayer(FILM.subtitleBox);
+  if (subtitles) document.getElementById('root').append(subtitles);
   function ease(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
   function side(keys, p, direction) {
     if (!keys) return { opacity: '', transform: '' };
@@ -408,23 +417,8 @@ ${audio.join('\n')}
     if (direction === 'down') { y = -x; x = 0; }
     return { opacity: keys.opacity ? String(value(keys.opacity, 1)) : '', transform: 'translate(' + x + '%, ' + y + '%) scale(' + value(keys.scale, 1) + ')' };
   }
-  var shown = null;
   function subtitle(t) {
-    var chunk = FILM.subtitles.filter(function (item) { return t >= item.start && t < item.end; })[0] || null;
-    if (chunk === shown) return;
-    shown = chunk;
-    subtitles.hidden = !chunk;
-    subtitleText.textContent = '';
-    if (!chunk) return;
-    subtitles.dataset.look = chunk.look;
-    chunk.words.forEach(function (word, index) {
-      if (index) subtitleText.append(' ');
-      if (index !== chunk.key) return subtitleText.append(word.text);
-      var key = document.createElement('span');
-      key.className = 'subtitle-key';
-      key.textContent = word.text;
-      subtitleText.append(key);
-    });
+    if (subtitles) drawSubtitle(subtitles, subtitleAt(FILM.subtitles, t), t);
   }
   function apply(t) {
     shots.forEach(function (layer, index) {
