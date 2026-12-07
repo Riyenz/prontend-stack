@@ -44,8 +44,9 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
   wrap(bin, 'launchctl', 'launchctl-mock.mjs')
   wrap(orcaBin, 'orca', 'orca-mock.mjs')
   const port = await freePort()
+  const { PRONTEND_AGENT: _agent, ORCA_BOT_TOOLS_TOKEN: _bot, ...inherited } = process.env
   const env = {
-    ...process.env,
+    ...inherited,
     PATH: `${bin}:${orcaBin}:${system}`,
     PRONTEND_CACHE: join(root, 'cache'),
     PRONTEND_PORT: String(port),

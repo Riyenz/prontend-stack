@@ -7,19 +7,23 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
-import { cacheFile, labId, readConfig, readJson, readLabs, readToken, writeCacheFile } from './labs.mjs'
+import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
 // address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
 // so an open tab follows new rounds, and the images and clips are files; inbox.js says whether an
-// agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else to Pxel in
-// Orca, else back to the page to copy, and Generate runs here with the Keychain key. The key itself
-// is saved and removed only from the Mac.
+// agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
+// bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
+// to the page to copy; and Generate runs here with the Keychain key. The key itself is saved and
+// removed only from the Mac. On 127.0.0.1 alone, file/<lab>/ takes the same Send from the lab's file
+// pages when no inbox.mjs answers them, with the key in the lab's studio.js.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
 //   node serve.mjs status [lab folder]   whether launchd runs it, and the phone link to each lab's latest round
+//   node serve.mjs open <lab folder>     open the lab's latest round on this Mac from the server, at 127.0.0.1;
+//                                        exits 1 when the server does not run, so the file is opened instead
 //
 // start installs a LaunchAgent, ~/Library/LaunchAgents/dev.prontend.studio.plist, that runs
 // `serve.mjs run` with KeepAlive: launchd starts it at login and again whenever it stops, so it
@@ -240,6 +244,8 @@ async function start() {
     process.exit(1)
   }
   readToken({ create: true })
+  // Every lab's file pages learn where the server listens and their key.
+  for (const lab of readLabs()) writeStudioScript(lab.dir)
   // What runs now gives way: a job of another checkout or another node, or a server started before
   // launchd ran it.
   if (job) await unload(job)
@@ -302,6 +308,32 @@ async function status(folder) {
   const keeper = job?.pid === state.pid ? ' launchd keeps it running, and starts it at login, until stop.' : ` launchd does not run it, so it stops when the session that started it ends: run node ${SELF} start.`
   if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${keeper}${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
   for (const lab of labs) console.log(`${folder ? '' : `  ${lab.folder} in ${lab.repo}\n    `}${phoneBase(fresh, token)}/${lab.id}/${encodeURIComponent(lab.latest)}`)
+}
+
+// The latest round of a lab from the server on this Mac: a served page always has the server to send its
+// notes to and to run Generate with the Keychain key.
+const macLink = (state, token, lab) => `http://127.0.0.1:${state.port}/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
+
+// Opens the lab's latest round on this Mac from the server. Exits 1, saying so, when the server does not
+// serve it, so the skill opens the round's file instead.
+async function openOnMac(folder) {
+  if (!folder) {
+    console.error(`Usage: node ${SELF} open <lab folder>`)
+    process.exit(1)
+  }
+  const state = await liveServer()
+  const lab = readLabs().find(item => item.id === labId(resolve(process.cwd(), folder)))
+  if (!state || !lab) {
+    console.error(state ? `No round of ${folder} is served yet: open its round file.` : 'The studio server is not running: open the round file.')
+    process.exit(1)
+  }
+  const link = macLink(state, readToken(), lab)
+  const opener = process.env.PRONTEND_OPEN || '/usr/bin/open'
+  if (spawnSync(opener, [link], { stdio: 'ignore', timeout: 15000 }).status !== 0) {
+    console.error(`Could not open ${lab.latest}: open its round file.`)
+    process.exit(1)
+  }
+  console.log(`Opened ${lab.folder}/${lab.latest} from the studio server on this Mac.`)
 }
 
 // ---- The server
@@ -394,6 +426,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   let parts
   try { parts = new URL(request.url, 'http://studio').pathname.split('/').slice(1).map(decodeURIComponent) }
   catch { return reply(404, 'not found') }
+  if (parts[0] === 'file') return fileRoute(request, response, parts.slice(1), { token, orcaTo })
   if (!sameToken(parts[0], token)) return reply(404, 'not found')
   // Only the served pages themselves: their requests name this server as Host and, when a browser
   // sends an Origin, the same. A page from anywhere else, a file:// page included, is refused, and no
@@ -412,10 +445,45 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (rest.length <= 1 && !first && reading) return redirect(response, headers, latestOf(lab))
   if (first === 'api' && request.method === 'POST') return api(request, reply, json, lab, rest.slice(1), orcaTo)
   if (!reading) return reply(404, 'not found')
-  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, waiting: Boolean(await waitingInbox(lab.dir)), orca: orcaCli() ? recipientName(orcaTo) : null })})\n`, 'text/javascript')
+  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
   return reply(404, 'not found')
+}
+
+// A lab's file page on this Mac, when no inbox.mjs answers it: GET file/<lab>/status, what labStatus
+// says, and POST file/<lab>/notes, Send as from a served page. Only on 127.0.0.1, only from a page opened
+// from a file, whose Origin is null, and only with the lab's key from its studio.js. The answer is for
+// that page alone: it allows Origin null, never *.
+async function fileRoute(request, response, parts, { token, orcaTo }) {
+  const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' }
+  const reply = (status, text, type = 'text/plain') => {
+    response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` })
+    response.end(text)
+  }
+  const json = value => reply(200, JSON.stringify(value), 'application/json')
+  const { localAddress, localPort, remoteAddress } = request.socket
+  const loopback = localAddress === '127.0.0.1' && ['127.0.0.1', '::ffff:127.0.0.1'].includes(remoteAddress) && request.headers.host === `127.0.0.1:${localPort}`
+  if (!loopback || request.headers.origin !== 'null') return reply(403, 'forbidden')
+  const [labPart, action, extra] = parts
+  const lab = readLabs().find(item => item.id === labPart)
+  const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
+  if (!lab || extra !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
+  if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
+  if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)
+  return reply(404, 'not found')
+}
+
+// Who a lab's notes reach now: waiting, whether its agent's inbox.mjs waits; agent, that agent's name, or
+// the bot that builds the lab; orca, the name notes go to in Orca when none waits, or null with no orca.
+async function labStatus(lab, orcaTo) {
+  const inbox = await waitingInbox(lab.dir)
+  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: orcaCli() ? recipientName(recipient(lab, orcaTo)) : null }
+}
+
+// The bot that builds the lab, else orcaTo: one bot's notes never go to another.
+function recipient(lab, orcaTo) {
+  return typeof lab.builder?.to === 'string' ? lab.builder.to : orcaTo
 }
 
 function redirect(response, headers, location) {
@@ -480,9 +548,10 @@ function readBody(request, limit) {
   })
 }
 
-// Send, Pick and Final from a served page: { round, text }, the message the studio made. It goes to the
-// agent's inbox.mjs while one waits, as from the file; else to Pxel's chat in Orca; else the page shows
-// it to copy. The answer says which: { via: 'agent' }, { via: 'orca', to } or { via: 'none' }.
+// Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
+// studio made. It goes to the agent's inbox.mjs while one waits, as from the file; else to the chat in
+// Orca of the bot that builds the lab, or of orcaTo; else the page shows it to copy. The answer says
+// which: { via: 'agent', to }, { via: 'orca', to } or { via: 'none' }, to by name when known.
 async function deliverNotes(request, reply, json, lab, orcaTo) {
   const body = await readBody(request, 1 << 20)
   let note = null
@@ -490,12 +559,14 @@ async function deliverNotes(request, reply, json, lab, orcaTo) {
   catch {}
   if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
   const inbox = await waitingInbox(lab.dir)
-  if (inbox && await postToInbox(inbox, note.text)) return json({ via: 'agent' })
-  if (await sendToOrca(lab, note.round, note.text, orcaTo)) return json({ via: 'orca', to: recipientName(orcaTo) })
+  const named = inbox?.agent ?? lab.builder?.name
+  if (inbox && await postToInbox(inbox, note.text)) return json({ via: 'agent', ...(named ? { to: named } : {}) })
+  const to = recipient(lab, orcaTo)
+  if (await sendToOrca(lab, note.round, note.text, to)) return json({ via: 'orca', to: recipientName(to) })
   return json({ via: 'none' })
 }
 
-// inbox.js while an inbox.mjs waits and still listens: { port, token }, else null.
+// inbox.js while an inbox.mjs waits and still listens: { port, token, agent }, else null.
 async function waitingInbox(dir) {
   let info = null
   try { info = JSON.parse(/designLabInbox\((.*)\)/s.exec(readFileSync(join(dir, 'inbox.js'), 'utf8'))[1]) }
@@ -540,7 +611,7 @@ function recipientName(to) {
 }
 
 // The message as the studio made it, with the lab's folder and repo on this Mac after its Round: line,
-// so the agent can start the next round there, handed to Pxel's chat with orca. The body goes in a
+// so the agent can start the next round there, handed to the bot's chat with orca. The body goes in a
 // file only this user can read, deleted once sent. The send carries no agent's identity from the
 // session that started the server.
 async function sendToOrca(lab, round, text, to) {
@@ -572,6 +643,7 @@ const [command, argument] = process.argv.slice(2)
 if (command === 'start') await start()
 else if (command === 'stop') await stop()
 else if (command === 'status') await status(argument)
+else if (command === 'open') await openOnMac(argument)
 else if (command === 'run') {
   try {
     await serveForever()
@@ -582,6 +654,6 @@ else if (command === 'run') {
   }
 }
 else {
-  console.error(`Usage: node ${SELF} start | stop | status [lab folder]`)
+  console.error(`Usage: node ${SELF} start | stop | status [lab folder] | open <lab folder>`)
   process.exit(1)
 }

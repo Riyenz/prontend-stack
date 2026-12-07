@@ -4,8 +4,8 @@
 // it, one pick per page; the tab's state and what a screen reader gets; the Picked line above Send notes
 // and its label; the message's Pick and Next lines, with and without notes, on the concepts page and in
 // a round, copied, in the copy box and through a waiting inbox.mjs; the pick after a reload and after a
-// new round; the round list's Picked tag; Final as before; light and dark; and a page with one variant
-// offers no pick. studio.test.mjs runs it.
+// new round; the round list's Picked tag; Final as before; light and dark; a blockout round, whose Send
+// takes the variant on screen instead; and a page with one variant offers no pick. studio.test.mjs runs it.
 // Run: node test/design-loop/pick.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -106,7 +106,7 @@ assert.deepEqual(await picks(page), [
   'B-list: Picked, pressed true, "Picked", shown',
 ])
 assert.equal(await page.getByRole('button', { name: 'Picked', exact: true, pressed: true }).count(), 1, 'a screen reader hears Picked, pressed')
-assert.deepEqual([await pickLine(page), await sendLabel(page)], ['Picked: B List', 'Send pick · another round'], 'the line above Send names the pick, and Send says Send pick')
+assert.deepEqual([await pickLine(page), await sendLabel(page)], ['Picked: B List', 'Send pick · next round from B'], 'the line above Send names the pick, and Send says Send pick')
 const [notesBox, lineBox, sendBox] = await Promise.all(['#notes-panel', '#pick-line', '#send-button'].map(selector => page.locator(selector).boundingBox()))
 assert.ok(lineBox.y >= notesBox.y && lineBox.y + lineBox.height <= sendBox.y && sendBox.y + sendBox.height <= notesBox.y + notesBox.height, `the Picked line sits above Send, both in Notes: ${JSON.stringify([notesBox, lineBox, sendBox])}`)
 assert.deepEqual(await page.locator('#pick-line').evaluate(line => [getComputedStyle(line).fontSize, getComputedStyle(line).fontWeight]), ['12px', '500'], 'the line is quiet: small, regular weight')
@@ -152,12 +152,12 @@ await page.click('#variants .pick[data-label="B-list"]')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
 await away(page)
-assert.deepEqual([(await picks(page))[1], await pickLine(page), await sendLabel(page)], ['B-list: Picked, pressed true, "Picked", shown', 'Picked: B List', 'Send pick · another round'], 'a reload keeps the pick')
+assert.deepEqual([(await picks(page))[1], await pickLine(page), await sendLabel(page)], ['B-list: Picked, pressed true, "Picked", shown', 'Picked: B List', 'Send pick · next round from B'], 'a reload keeps the pick')
 console.log('ok  a reload keeps the pick')
 
 // Send pick with no notes and no agent waiting: the message is the head, the pick and the next step.
 await page.keyboard.press('ControlOrMeta+Enter')
-await toastSays(page, 'No agent is waiting. Copied your pick of B List. Paste into your agent.')
+await toastSays(page, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const pickOnly = await clipboard(page)
 assert.equal(pickOnly, 'Design notes from the design-loop studio.\n\nScreen folder: .design-lab/billing\nRound: round-1 (.design-lab/billing/round-1.html)\nPick: B List\n\nNext: build the next round from B-list only, applying any notes above. Use the design-loop skill: in .design-lab/billing, copy round-1/ to round-2/, log the pick in brief.md, then build and check round-2.\n')
 assert.equal(await pickLine(page), 'Picked: B List · sent')
@@ -172,7 +172,7 @@ console.log(`ok  Send pick copies the pick alone; the round list tags the round 
 
 // With a note, Send counts it and the pick goes with the note, straight to a waiting inbox.mjs.
 await screenNote(page, 'Take the total from this card.')
-assert.equal(await sendLabel(page), 'Send 1 note · another round', 'with a note Send counts it')
+assert.equal(await sendLabel(page), 'Send 1 note · next round from B', 'with a note Send counts it, and the pick goes with it')
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.design-lab/billing'], { cwd: repo })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
@@ -198,7 +198,7 @@ await page.keyboard.press('f')
 await page.locator('#final-dialog').waitFor()
 assert.deepEqual([await page.locator('#final-title').textContent(), await page.locator('#final-next').textContent(), await page.locator('#final-confirm').textContent()], ['Mark B List final?', 'Your agent builds it in the repo, following the brief.', 'Mark final and copy'])
 await page.click('#final-confirm')
-await toastSays(page, 'No agent is waiting. Copied the final for B List. Paste into your agent.')
+await toastSays(page, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const finalText = await clipboard(page)
 assert.ok(finalText.startsWith('Design final from the design-loop studio.\n') && !finalText.includes('Pick:'), finalText)
 assert.equal(await pickLine(page), 'Picked: B List · sent', 'Final leaves the pick as it is')
@@ -240,16 +240,19 @@ await concepts.keyboard.press('f')
 await concepts.locator('#final-dialog').waitFor()
 assert.deepEqual([await concepts.locator('#final-title').textContent(), await concepts.locator('#final-next').textContent(), await concepts.locator('#final-screens').isVisible(), await concepts.locator('#final-confirm').textContent()], ['Use concept B List?', 'Your agent builds 3 variants of it, and you move on to Rounds.', false, 'Use and copy'])
 await concepts.click('#final-confirm')
-await toastSays(concepts, 'No agent is waiting. Copied your pick of B List. Paste into your agent.')
+await toastSays(concepts, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const conceptOnly = await clipboard(concepts)
 assert.equal(conceptOnly, 'Design notes from the design-loop studio.\n\nScreen folder: .design-lab/fresh\nRound: concepts (.design-lab/fresh/concepts.html)\nPick: concept 2 (B List)\n\nNext: build round-1 as 3 variants of the picked concept, applying any notes above. Use the design-loop skill: log the pick in .design-lab/fresh/brief.md, then build and check round-1.\n')
-assert.deepEqual([await concepts.locator('#step-primary').textContent(), await concepts.locator('#step-now').textContent()], ['SentF', 'Sent · your agent builds 3 variants of B List. This tab moves to them.'], 'the primary goes quiet, and the sentence says what comes')
+assert.equal(await concepts.locator('#step-primary').textContent(), 'Sent', 'the primary goes quiet')
+assert.match(await concepts.locator('#step-now').textContent(), /^Copied at \d\d:\d\d\. Paste it in your agent's chat: this tab moves on when round 1 is built\.$/, 'the bar says the message was copied, and what it waits for')
+await concepts.evaluate(() => setOutbox(null))
+assert.equal(await concepts.locator('#step-now').textContent(), 'Sent · your agent builds 3 variants of B List. This tab moves to them.', 'then the sentence says what comes')
 await concepts.context().close()
 const withNote = await openStudio('.design-lab/fresh/concepts.html')
 await screenNote(withNote, 'Take the headline from this one.')
 assert.equal(await sendLabel(withNote), 'Send 1 note · another round')
 await useConcept(withNote, 2)
-await toastSays(withNote, 'No agent is waiting. Copied your pick of B List with 1 note. Paste into your agent.')
+await toastSays(withNote, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const conceptNotes = await clipboard(withNote)
 assert.ok(conceptNotes.includes('Round: concepts (.design-lab/fresh/concepts.html)\nPick: concept 2 (B List)\n\n## Variant A-card\n'), conceptNotes)
 assert.ok(conceptNotes.endsWith('\nNext: build round-1 as 3 variants of the picked concept, applying any notes above. Use the design-loop skill: log the pick and each note in .design-lab/fresh/brief.md, then build and check round-1. In your reply, say what you changed for each note.\n'), conceptNotes)
@@ -266,28 +269,23 @@ assert.ok(boxed.includes('Pick: concept 1 (A Card)\n\nNext: build round-1 as 3 v
 await blocked.context().close()
 console.log('ok  with the clipboard blocked the copy box holds the pick')
 
-// ---- A blockout round: the same pick, with the blockout skill next. Light and dark.
+// ---- A blockout round: no Pick check and K does nothing; Send takes the variant on screen and says so,
+// with the blockout skill next. Light and dark.
 const blockout = await openStudio('.blockout/post/round-1.html')
-await blockout.click('#variants .pick[data-label="B-split"]')
-await away(blockout)
-const accentFill = () => blockout.evaluate(() => {
-  const probe = document.body.appendChild(document.createElement('span'))
-  probe.style.color = 'var(--accent)'
-  const accent = getComputedStyle(probe).color
-  probe.remove()
-  return [getComputedStyle(document.querySelector('.pick[aria-pressed="true"] .pick-disc')).fill, accent, document.documentElement.dataset.theme]
-})
+await blockout.keyboard.press('2')
+assert.deepEqual([await blockout.locator('#variants .pick').first().isVisible(), await pickLine(blockout)], [false, null], 'no Pick check and no Picked line')
+await blockout.keyboard.press('k')
+assert.equal(await blockout.locator('#toast').isVisible(), false, 'K picks nothing')
+assert.equal(await sendLabel(blockout), 'Next round from B', 'Send names the variant on screen')
 for (const theme of ['light', 'dark']) {
   if (await blockout.evaluate(() => document.documentElement.dataset.theme) !== theme) await blockout.keyboard.press('l')
-  const [fill, accent, shown] = await accentFill()
-  assert.deepEqual([fill, shown], [accent, theme], `${theme}: the filled check is the accent token`)
   await shot(blockout, `pick-blockout-${theme}.png`)
 }
 await blockout.keyboard.press('ControlOrMeta+Enter')
-await toastSays(blockout, 'No agent is waiting. Copied your pick of B Split. Paste into your agent.')
+await toastSays(blockout, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 assert.equal(await clipboard(blockout), 'Design notes from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nPick: B Split\n\nNext: build the next round from B-split only, applying any notes above. Use the blockout skill: in .blockout/post, copy round-1/ to round-2/, log the pick in brief.md, then build and check round-2.\n')
 await blockout.context().close()
-console.log('ok  a blockout round picks the same way, the check filled with the accent in light and dark, and its message names the blockout skill')
+console.log('ok  a blockout round has no Pick: Send reads Next round from B, for the variant on screen, and its message names the blockout skill')
 
 // ---- One variant: nothing to pick between, so no check and K does nothing.
 const single = await openStudio('.design-lab/single/round-1.html')

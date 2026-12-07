@@ -54,21 +54,22 @@ export async function checkRoundCounter(browser, { withConcepts, noConcepts, fol
   for (let step = 0; step < 4; step++) await press('ArrowLeft')
   assert.deepEqual(visited, ['round-3.html', 'round-3.html', 'round-2.html', 'round-1.html', 'concepts.html', 'concepts.html'], '→ stays on the latest round, ← walks back to Concepts and stays there')
 
-  // The round list, the older-round strip, Go to latest and the message agree with the switcher.
+  // The round list, the older-round strip, Go to round 3 and the message agree with the switcher.
   const strip = async () => await page.locator('#older-strip').isVisible() ? page.locator('#older-text').textContent() : null
   await page.keyboard.press('r')
   await page.locator('#round-menu').waitFor()
   const listed = await page.locator('#round-menu .round-row').evaluateAll(rows => rows.map(row => `${row.querySelector('.round-row-title').firstChild.textContent}${row.querySelector('.round-tag') ? ' (Latest)' : ''}${row.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
   assert.deepEqual(listed, ['Round 3 (Latest)', 'Round 2', 'Round 1', 'Concepts*'], 'the list names Concepts without a number and tags the latest round')
   await page.keyboard.press('Escape')
-  assert.equal(await strip(), 'This is Concepts. The latest is Round 3. Notes you send from here start the next round from Concepts.')
+  assert.equal(await strip(), 'This is the concepts. Round 3 is the newest. What you send from here starts the next round from the concepts.')
   await page.click('#continue-here')
-  await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting.'))
+  await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent.'))
   const fromConcepts = await page.evaluate(() => navigator.clipboard.readText())
   for (const part of [`Round: concepts (${folder}/concepts.html)`, 'not from round-3, the latest.', 'build round-4 from it.']) assert.ok(fromConcepts.includes(part), `the message from Concepts lacks: ${part}\n${fromConcepts}`)
   await open(withConcepts, 'round-1.html')
-  assert.equal(await strip(), 'This is Round 1, an older round. The latest is Round 3. Notes you send from here start the next round from Round 1.')
-  await page.click('#go-latest')
+  assert.equal(await strip(), 'This is round 1, an older round. Round 3 is the newest. What you send from here starts the next round from round 1.')
+  assert.equal(await page.locator('#step-primary .label').textContent(), 'Go to round 3')
+  await page.click('#step-primary')
   await page.waitForURL(/round-3\.html/)
   await loaded()
   assert.equal(await strip(), null, 'the latest round shows no older-round strip')

@@ -413,7 +413,7 @@ await page.keyboard.press('b')
 assert.equal(await page.locator('#pins .pin').count(), 0, 'notes on a result show on the result only')
 await page.keyboard.press('b')
 await page.keyboard.press('ControlOrMeta+Enter')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 2 notes.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent. The message is copied'))
 const notesMessage = await page.evaluate(() => navigator.clipboard.readText())
 for (const part of [
   `- Pin 1, on the generated image ${FILE(1)}: Draw the phone face on, not tilted.\n  Generated image: .blockout/gen/generated/${FILE(1)}, by google/nano-banana-2.1/edit. The pin is where the blockout's region sits under it.\n  Region: #phone, labelled "phone, front on"\n  Box: `,
@@ -426,7 +426,7 @@ console.log(`ok  notes on a result: pins by the blockout's regions, shown on tha
 // Generate with no helper copies a message for the agent.
 await page.keyboard.press('b')
 await page.keyboard.press('i')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No helper is running. Copied: Generate B Split with Nano Banana 2.1.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Your agent isn\'t waiting, so Generate can\'t run here. The message to generate B Split with Nano Banana 2.1 is copied'))
 const generateMessage = await page.evaluate(() => navigator.clipboard.readText())
 assert.equal(generateMessage, `Generate B Split, screen 1080x1350, in round 1 with Nano Banana 2.1
 
@@ -455,7 +455,7 @@ await page.keyboard.press('Enter')
 await page.keyboard.press('2')
 assert.deepEqual([(await face(page)).slice(1, 3), await page.locator('#count-menu').isVisible()], [['2', 'Generate 2'], false], 'a digit picks in the open menu')
 await page.click('#generate-button')
-await page.waitForFunction(() => document.getElementById('toast').textContent.includes('with GPT Image 2.6.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.includes('with GPT Image 2.6 is copied'))
 assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--model openai\/gpt-image-2\.6-flare\/edit --count 2,/)
 assert.equal(await onCanvas(), null, 'the blockout stays')
 await page.context().close()
@@ -827,7 +827,8 @@ for (const theme of ['light', 'dark']) {
     }
     const style = id => getComputedStyle(document.getElementById(id))
     const seen = { count: style('count-trigger').backgroundColor, button: style('generate-button').backgroundColor, label: style('generate-label').color, more: style('atlas-more').color, trigger: style('model-trigger').backgroundColor }
-    const tokens = { count: token('--selected'), button: token('--selected'), label: token('--selected-text'), more: token('--text-2'), trigger: token('--chrome') }
+    // In a blockout Generate is outlined: the step bar's Make the picture is the one filled button.
+    const tokens = { count: token('--chrome'), button: token('--chrome'), label: token('--text'), more: token('--text-2'), trigger: token('--chrome') }
     probe.remove()
     return { seen, tokens }
   })

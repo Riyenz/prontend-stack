@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { createServer } from 'node:http'
 import { join, relative, resolve } from 'node:path'
 import { atlasRoute, JOBS, runJob } from './jobs.mjs'
+import { runningAgent, setBuilder } from './labs.mjs'
 
 // Waits for the studio's Send notes or the step's primary, saves and prints its message as it came, then
 // exits: the notes, and the decision on a line after the Round: line, for the skill to act on: Pick: for
@@ -31,6 +32,9 @@ if (!existsSync(join(screenDir, 'rounds.js'))) {
 // cannot send notes here.
 const inboxFile = join(screenDir, 'inbox.js')
 const token = randomBytes(16).toString('hex')
+// The Orca bot waiting here, by name, so the studio says who gets the notes; it builds the lab too.
+const agent = runningAgent()
+if (agent) setBuilder(screenDir, agent)
 
 function writeInbox(info) {
   const temp = join(screenDir, '.inbox.js.tmp')
@@ -57,6 +61,8 @@ const server = createServer((request, response) => {
   reply.response = response
   reply.headers = headers
   if (url.searchParams.get('token') !== token || (origin && origin !== 'null')) return reply(403, 'forbidden')
+  // The studio asks again here before it lets a helper go that did not answer once.
+  if (request.method === 'GET' && url.pathname === '/ping') return reply(200, 'waiting')
   // The key's routes take POST from the studio alone, which a browser always sends with its Origin.
   if (url.pathname.startsWith('/atlas/')) return request.method === 'POST' && origin === 'null' ? atlasRoute(request, url.pathname.slice('/atlas/'.length), reply) : reply(403, 'forbidden')
   const job = url.pathname.slice(1)
@@ -78,7 +84,7 @@ const server = createServer((request, response) => {
 })
 
 server.listen(0, '127.0.0.1', () => {
-  writeInbox({ port: server.address().port, token })
+  writeInbox({ port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) })
   console.log(`Waiting up to ${WAIT_MINUTES} minutes for studio notes for ${relative(process.cwd(), screenDir) || '.'}`)
 })
 setTimeout(() => finish(`No studio notes in ${WAIT_MINUTES} minutes. Run inbox.mjs again to keep waiting.`), WAIT_MINUTES * 60 * 1000)

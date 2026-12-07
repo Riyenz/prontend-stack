@@ -90,22 +90,42 @@ const LOOPS = {
       final: { label: 'Mark {m} final', short: 'Final', ask: 'Mark {v} final?', next: 'Your agent builds it in the repo, following the brief.', verb: 'Mark final' },
     },
   },
+  // A blockout's steps can't be skipped: its primary follows what exists for the variant on screen. With
+  // no picture, Make the picture runs Generate; with one, Use this picture sends it for its words and
+  // logo, or straight to export when the brief has neither; with a text layer, Export. Only Export is
+  // a final, and only it has key F.
   blockout: {
     steps: ['Concepts', 'Rounds', 'Text and logo', 'Final'],
     states: {
       concepts: { step: 'Concepts', primary: 'pick', now: 'Add notes for new concepts, or use the one on screen to get its variants.', sent: CONCEPT_SENT },
-      rounds: { step: 'Rounds', primary: 'final', now: 'Add notes or pick a variant for another round, or mark the one on screen final to export it.' },
-      alone: { step: 'Rounds', primary: 'final', now: 'Generate it and note the result you like, or mark it final to export it.' },
-      text: { step: 'Text and logo', primary: 'final', now: 'Check the words and logo and add notes, or mark it final to export it.' },
-      sent: { step: 'Final', primary: null, now: 'Sent · your agent exports {v} to {folder}/final: the clean PNG and its prompt.' },
+      rounds: { step: 'Rounds', primary: 'generate', now: 'Pick a variant, make a picture, add notes. The headline and logo go on in the next step, as a layer.' },
+      alone: { step: 'Rounds', primary: 'generate', now: 'Make a picture of the one you like. You can add notes first.' },
+      picture: { step: 'Rounds', primary: 'picture', now: 'Add notes on the picture for another round, or use it. The headline and logo go on in the next step, as a layer.', sent: 'Sent · your agent sets the words and the logo on {v}. This tab moves to Text and logo.' },
+      text: { step: 'Text and logo', primary: 'final', now: 'Check the words and the logo, and add notes on them, or export it.' },
+      sent: { step: 'Final', primary: null, now: 'Sent · your agent exports {v} to {folder}/final.' },
     },
     primaries: {
       pick: USE_CONCEPT,
-      final: { label: 'Mark {m} final', short: 'Final', ask: 'Mark {v} final?', next: 'Your agent exports its clean PNG, the labelled PNG and the prompt to {folder}/final.', verb: 'Mark final' },
+      generate: { label: 'Make the picture', short: 'Make picture', key: 'I' },
+      picture: { label: 'Use this picture', short: 'Use picture', ask: 'Use this picture?', next: 'Your agent sets the words and the logo on it from the brief, and you move on to Text and logo.', verb: 'Use' },
+      pictureFinal: { label: 'Use this picture and export', short: 'Use and export', ask: 'Use this picture and export it?', next: 'The brief has no words or logo to set on it, so your agent exports it to {folder}/final.', verb: 'Use and export' },
+      final: { label: 'Export', short: 'Export', ask: 'Export {v}?', next: 'Your agent writes these to {folder}/final:', verb: 'Export' },
     },
   },
 };
 const LOOP = LOOPS[WORDS.skill];
+// A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I.
+const primaryKey = function primaryKey(kind) { return LOOP.primaries[kind]?.key ?? (WORDS.skill !== 'blockout' || kind === 'final' ? 'F' : null); };
+// After a send the step bar says who it went to and what is being built, until the new round lands or
+// for this long, then that no new round came.
+const BUILD_WAIT_MS = 3 * 60 * 1000;
+// One failed call to the helper does not drop it: it is asked again after each of these waits, about
+// 10 s in all. One dropped is asked again this often while inbox.js still names it.
+const HELPER_RETRY_MS = [500, 1000, 2000, 3000, 3500];
+const HELPER_RECHECK_MS = 10000;
+// What this tab sent last and where the tab moved to, kept for the tab across a move to the new round.
+const OUTBOX_KEY = 'prontend-studio:outbox:' + FOLDER;
+const LANDED_KEY = 'prontend-studio:landed:' + FOLDER;
 // The Pick check at the right end of a variant tab: an outline, filled once picked.
 const PICK_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg>';
 const DEVICE_KEYS = CANVAS ? {} : { d: 'desktop', t: 'tablet', p: 'phone' };
@@ -209,11 +229,27 @@ let editor = null;
 // A round built while a note box or the copy box was open; the tab moves there once it closes.
 let pendingRound = null;
 let toastTimer = 0;
-// The helper, as inbox.js says. From a file: { port, token } while the agent's inbox.mjs waits for
-// notes, a token spent after one send. Served: { served, waiting, orca } from serve.mjs, which is always
-// there; waiting says whether an agent waits, orca names who gets the notes in Orca when none does.
+// The helper, as inbox.js says. From a file: { port, token, agent } while the agent's inbox.mjs waits
+// for notes, agent its name when it is an Orca bot; a token is spent after one send. Served: { served,
+// waiting, orca, agent } from serve.mjs, which is always there; waiting says whether an agent waits,
+// orca names who gets the notes in Orca when none does, and agent who built the lab.
 let inbox = null;
 let spentToken = null;
+// A helper that stopped answering, { token, at }: asked again every HELPER_RECHECK_MS while inbox.js
+// still names it, and taken back when it answers. helperDoubt is the helper being asked again now.
+let lostHelper = null;
+let helperDoubt = null;
+// From a file, the studio server on this Mac's loopback, as studio.js says: { port, lab, key }, the key
+// good for this lab's notes alone; and its last answer, { waiting, orca, agent }, or null when it did
+// not answer. Notes go there when no helper answers, and it hands them on as it does a phone's.
+let studioServer = null;
+let studioAnswer = null;
+let studioAsked = 0;
+// What this tab sent last, as the step bar follows it: { from, next, to, via, at, what, kind }.
+let outbox = readSession(OUTBOX_KEY);
+let outboxTimer = 0;
+// Ticks the step bar while Make the picture runs.
+let stepTimer = 0;
 // The pins on screen as { pin, badge, outline }, and the element under the mouse in annotate mode.
 let drawn = [];
 let hovered = null;
@@ -280,6 +316,7 @@ const atlasEye = document.getElementById('atlas-eye');
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
+document.body.dataset.skill = WORDS.skill;
 setupImagePanel();
 screenButton.textContent = WORDS.screenNote;
 document.getElementById('mode-badge').textContent = WORDS.mode;
@@ -843,11 +880,34 @@ function toggleHelp(open) {
   help.hidden = open === undefined ? !help.hidden : !open;
 }
 
-function showToast(text) {
-  toast.textContent = text;
+// A short line at the foot. With action, { label, run }, it holds a button and stays longer.
+function showToast(text, action) {
+  toast.replaceChildren(text);
+  toast.dataset.action = String(Boolean(action));
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-button toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', function onToastAction() {
+      toast.hidden = true;
+      action.run();
+    });
+    toast.append(' ', button);
+  }
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function hideToast() { toast.hidden = true; }, 4000);
+  toastTimer = setTimeout(function hideToast() { toast.hidden = true; }, action ? 15000 : 4000);
+}
+
+// A round this tab moved to as it landed says so once, and what was being built is no longer out.
+function sayLanded() {
+  const landed = readSession(LANDED_KEY);
+  if (!landed || landed.file !== HERE) return;
+  writeSession(LANDED_KEY, null);
+  const awaited = outbox && (outbox.next === HERE || outbox.from !== HERE);
+  if (awaited) setOutbox(null);
+  if (landed.from !== HERE || awaited) showToast(placeName(HERE, true) + ' is ready.');
 }
 
 // A blockout's file name for the image on screen: <image>_<round>_<variant>[--<screen>].png, and
@@ -1532,7 +1592,8 @@ function generateMessage(label, model, count) {
 }
 
 async function copyGenerate(label, model, count, helperGone) {
-  await copyOut(generateMessage(label, model, count), (helperGone ? 'Your agent\'s helper stopped. ' : 'No helper is running. ') + 'Copied: Generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + '. Paste into your agent.');
+  const why = helperGone ? 'Couldn\'t reach your agent, so Generate can\'t run here. ' : 'Your agent isn\'t waiting, so Generate can\'t run here. ';
+  await copyOut(generateMessage(label, model, count), why + 'The message to generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + ' is copied: paste it in its chat.');
 }
 
 // Key I, the button or Retry: sends the image on screen to the picked model, count times, and shows
@@ -1729,13 +1790,71 @@ function helperFetch(path, init) {
   return fetch(SERVED ? 'api' + path : 'http://127.0.0.1:' + inbox.port + path + '?token=' + encodeURIComponent(inbox.token), init);
 }
 
-// The helper stopped answering. From a file its token is spent; served, the next poll brings it back.
+// A call to the helper failed. Served, the server is always there, and the next poll says how it is.
+// From a file one failed call does not drop it: it is asked again after each of HELPER_RETRY_MS, about
+// 10 s in all, and let go only when none answers. Its token is kept in lostHelper, so while inbox.js
+// still names it, it is asked again every HELPER_RECHECK_MS and taken back once it answers.
 function dropHelper(gone) {
+  if (inbox !== gone || helperDoubt === gone) return;
+  if (SERVED) {
+    setHelper(null);
+    return;
+  }
+  helperDoubt = gone;
+  renderSendButtons();
+  askHelperAgain(gone);
+}
+
+async function askHelperAgain(gone) {
+  for (const wait of HELPER_RETRY_MS) {
+    await new Promise(function later(done) { setTimeout(done, wait); });
+    if (inbox !== gone) break;
+    if (await helperAnswers(gone)) {
+      helperDoubt = null;
+      renderSendButtons();
+      renderGenerate();
+      return;
+    }
+  }
+  if (helperDoubt === gone) helperDoubt = null;
   if (inbox !== gone) return;
-  if (!SERVED) spentToken = gone.token;
-  inbox = null;
+  lostHelper = { token: gone.token, at: Date.now() };
+  setHelper(null);
+  checkStudio();
+}
+
+// Whether inbox.mjs still listens: any answer counts, as an older one has no /ping.
+async function helperAnswers(helper) {
+  const controller = new AbortController();
+  const timer = setTimeout(function giveUp() { controller.abort(); }, 2000);
+  try {
+    await fetch('http://127.0.0.1:' + helper.port + '/ping?token=' + encodeURIComponent(helper.token), { signal: controller.signal });
+    return true;
+  }
+  catch {
+    return false;
+  }
+  finally {
+    clearTimeout(timer);
+  }
+}
+
+// A new helper, or none: what the page offers follows it.
+function setHelper(helper) {
+  inbox = helper;
   renderSendButtons();
   renderGenerate();
+  renderAtlas();
+  if (inbox && GENERATED) checkAtlas();
+  fit();
+}
+
+// A helper let go that inbox.js still names is asked again now and then, and taken back once it answers.
+async function askLostHelper(info) {
+  lostHelper.at = Date.now();
+  if (!await helperAnswers(info) || lostHelper?.token !== info.token) return;
+  lostHelper = null;
+  setHelper(info);
 }
 
 // A POST to the helper with a JSON body; its JSON answer, or null when no helper answers, which also
@@ -2061,6 +2180,7 @@ function showTarget() {
   const target = document.getElementById('note-target');
   target.textContent = pin?.whole ? WORDS.whole : pin ? describeTarget(pin.target) : '';
   target.hidden = !target.textContent;
+  renderNoteHint();
   const chain = editor.chain ?? [];
   const live = pin && liveElement(pin);
   const caption = document.createElement('span');
@@ -2462,27 +2582,47 @@ function setChangesFolded(folded, save) {
   catch {}
 }
 
-// Send goes straight to a waiting inbox.mjs; served with none, to Orca when the server has it; else it
-// copies the notes for the user to paste.
+// Where Send and the step's primary go, and the line under Send that says so before anything goes:
+// straight to a waiting inbox.mjs; with none, to the lab's agent in Orca through the studio server,
+// served or from a file; else, the last resort, the message is copied for the user to paste.
 function renderSendButtons() {
-  const status = { agent: 'Your agent is waiting for notes.', orca: 'No agent is waiting, so notes go to ' + inbox?.orca + ' in Orca.', copy: phoneLayout() ? 'No agent is waiting, so Send notes shows them for you to copy.' : 'No agent is waiting, so Send notes copies them for you to paste.' }[sendsTo()];
+  const to = sendsTo();
+  // A helper ends once it takes the notes: while the agent builds from them, the line says so, not that
+  // no one answers.
+  const busy = to === 'copy' && liveLine()?.state === 'building';
+  const status = busy ? capitalize(outbox.to) + ' has your notes. Until it waits again, Send copies new ones for you to paste.' : helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: capitalize(agentName()) + ' is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: 'Couldn\'t reach anyone, so Send copies the message for you to paste in your agent\'s chat.' }[to];
   document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
+  document.body.dataset.reach = to;
   document.getElementById('send-status').textContent = status;
-  const name = sendName(outgoing(false));
+  const out = outgoing(false);
+  const name = sendName(out);
   sendButton.hidden = !name;
   sendButton.querySelector('.label').textContent = name ?? 'Send notes';
   sendButton.title = status;
+  // A phone's bar has room for a short Send only: a pick with no notes is sent from the Notes sheet.
+  document.body.dataset.sendInSheet = String(Boolean(name) && !sendName(out, true));
   renderStep();
   document.dispatchEvent(new CustomEvent('studio:send'));
 }
 
-// Send's name, once there is something new to send: "Send 2 notes · another round", or "Send pick ·
-// another round" for a pick alone; null with nothing new. short is the phone's: "Send notes".
+// Send's name, once there is something to send. It says what the next round is built from: "Send 2
+// notes · another round", "Send 2 notes · next round from B" with a pick, "Send pick · next round from
+// B" for a pick alone, "· next round from round 2" on an older round. In a blockout round with variants
+// the variant on screen is the pick, so with no notes it reads "Next round from B". null with nothing
+// new. short is the phone bar's: "Send notes", or null when the bar has no Send.
 function sendName(out, short) {
   if (!out.isFresh) return null;
   const count = countNotes(out);
-  if (short) return count === 1 ? 'Send note' : count ? 'Send notes' : 'Send pick';
-  return (count ? 'Send ' + count + (count === 1 ? ' note' : ' notes') : 'Send pick') + ' · another round';
+  const implicit = Boolean(out.pick) && out.pick !== notes.pick;
+  if (short) return count === 1 ? 'Send note' : count ? 'Send notes' : implicit ? null : 'Send pick';
+  const from = out.pick ? 'from ' + variantMark(out.pick.variant) : isOlderRound() ? 'from ' + placeName(HERE) : '';
+  const what = count ? 'Send ' + count + (count === 1 ? ' note' : ' notes') : implicit ? '' : 'Send pick';
+  return what ? what + ' · ' + (from ? 'next round ' + from : 'another round') : 'Next round ' + from;
+}
+
+// "B" for B-closer, or the name of a variant with no letter.
+function variantMark(variant) {
+  return labelParts(variant, VARIANT_PATTERN).mark || variantName(variant);
 }
 
 // Notes not sent yet: the pins, and the general note.
@@ -2490,45 +2630,93 @@ function unsentCount() {
   return notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
 }
 
-// Whether the agent waits for notes: from a file while inbox.mjs runs; served, as the server says.
+// Whether the agent waits for notes: from a file while its inbox.mjs answers, or the studio server says
+// one waits; served, as the server says.
 function agentWaiting() {
-  return SERVED ? Boolean(inbox?.waiting) : Boolean(inbox);
+  return SERVED ? Boolean(inbox?.waiting) : Boolean(inbox) || Boolean(studioAnswer?.waiting);
 }
 
 // Where Send and the step's primary go: 'agent', 'orca' or 'copy'.
 function sendsTo() {
-  return agentWaiting() ? 'agent' : SERVED && inbox?.orca ? 'orca' : 'copy';
+  if (agentWaiting()) return 'agent';
+  return (SERVED ? inbox : studioAnswer)?.orca ? 'orca' : 'copy';
+}
+
+// The agent's name, as the helper or the studio server knows it: the Orca bot that built the lab, such
+// as "Yvann", else "your agent".
+function agentName() {
+  return inbox?.agent || studioAnswer?.agent || 'your agent';
+}
+
+// Who gets the notes in Orca when no agent waits.
+function orcaName() {
+  return (SERVED ? inbox : studioAnswer)?.orca || agentName();
+}
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// "round 4", or "the concepts", for a round file; capital, "Round 4" or "The concepts".
+function placeName(file, capital) {
+  const name = roundNumber(file) === null ? 'the ' + roundLabel(file).toLowerCase() : roundLabel(file).toLowerCase();
+  return capital ? capitalize(name) : name;
 }
 
 // The state the round is in, a key of LOOP.states: the concepts; a storyboard's script; Final sent; a
-// storyboard's frames, until every shot is approved and locked, which is Make; a blockout with a text
-// layer; a round with variants to pick between; and one variant left, which in a UI round is Final.
+// storyboard's frames, until every shot is approved and locked, which is Make; in a blockout, what the
+// variant on screen has; in a UI round, variants to pick between, or one left, which is Final.
 function roundState() {
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
   if (BOARD?.stage === 'script') return 'script';
   if (notes.final) return 'sent';
   if (BOARD) return Object.values(BOARD.shots).every(function isLocked(shot) { return shot.approved; }) ? 'make' : 'frames';
-  if (Object.keys(TEXTS).length) return 'text';
-  if (groups.length > 1) return 'rounds';
-  return LOOP.states.alone ? 'alone' : 'final';
+  if (WORDS.skill === 'blockout') return blockoutState();
+  return groups.length > 1 ? 'rounds' : 'final';
 }
 
-// The kind of decision a sent pick carries: the concept or variant picked, or a storyboard's approval
-// of its script or its frames.
+// A blockout round's state for the variant on screen: a text layer on one of its sizes is Text and logo;
+// a picture of the size on screen, Use this picture; else Make the picture, among variants or alone.
+function blockoutState() {
+  const screens = groups[currentGroup]?.screens ?? [];
+  if (screens.some(function hasText(screen) { return TEXTS[screen.label]; })) return 'text';
+  if (labelResults(currentLabel()).length) return 'picture';
+  return groups.length > 1 ? 'rounds' : 'alone';
+}
+
+// The kind of decision a sent pick carries: the concept or variant picked, a blockout's picture to use,
+// or a storyboard's approval of its script or its frames.
 function pickKind(pick) {
-  return pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
+  return pick.picture ? 'picture' : pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
 }
 
 // The pick the step's primary sent, or null while it has not gone. A sent Final is the sent state itself.
+// A picture went for its own variant only.
 function sentDecision() {
   const primary = LOOP.states[roundState()].primary;
-  return primary && primary !== 'final' && notes.pick?.sent && pickKind(notes.pick) === primary ? notes.pick : null;
+  const kind = primary === 'pictureFinal' ? 'picture' : primary;
+  if (!primary || primary === 'final' || !notes.pick?.sent || pickKind(notes.pick) !== kind) return null;
+  return kind !== 'picture' || notes.pick.variant === groups[currentGroup]?.name ? notes.pick : null;
 }
 
-// A carry-forward pick, by the check on a variant tab, is for a numbered round with variants to pick
-// between. On the concepts page, and in a storyboard, the step bar's primary decides instead.
+// A carry-forward pick, by the check on a variant tab, is for a design-loop round with variants to pick
+// between. On the concepts page, and in a storyboard, the step bar's primary decides instead; in a
+// blockout, Send takes the variant on screen.
 function canPick() {
-  return groups.length > 1 && ROUND !== 'concepts' && !BOARD;
+  return groups.length > 1 && ROUND !== 'concepts' && !BOARD && WORDS.skill !== 'blockout';
+}
+
+// In a blockout round with variants, the variant on screen is the pick: Send builds the next round from it.
+function implicitPick() {
+  return WORDS.skill === 'blockout' && ROUND !== 'concepts' && groups.length > 1 && groups[currentGroup] ? { variant: groups[currentGroup].name, sent: false } : null;
+}
+
+// The pick a send carries: the one checked on a tab; in a blockout, the variant on screen, as the pick
+// already sent when it is that one.
+function sendPick() {
+  const shown = implicitPick();
+  if (!shown) return notes.pick ?? null;
+  return notes.pick?.variant === shown.variant && !notes.pick.picture ? notes.pick : shown;
 }
 
 // A line of the step bar or the confirm, for a variant: {m} its letter, {v} its name, {n} its shots.
@@ -2541,20 +2729,88 @@ function fillWords(text, variant) {
     .replaceAll('{folder}', FOLDER);
 }
 
-// The step's primary on the variant on screen, for the step bar and the phone's bar: { kind, label,
-// short, title, sent }, kind null once it went, which shows a quiet Sent. null before the variants load.
+// The step's own action on the variant on screen: { kind, label, short, title, key, sent, busy }, kind
+// null once it went, which shows a quiet Sent. null before the variants load. A blockout picture goes
+// to Text and logo, or, with no words or logo in the brief, straight to export.
 function primaryAction() {
   const state = LOOP.states[roundState()];
-  if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to your agent', sent: true };
+  if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
   const group = groups[currentGroup];
   if (!group) return null;
-  const words = LOOP.primaries[state.primary];
-  return { kind: state.primary, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name) + ' Key F', sent: false };
+  const bare = GENERATED?.words && !GENERATED.words.text && !GENERATED.words.logo;
+  const kind = state.primary === 'picture' && bare ? 'pictureFinal' : state.primary;
+  const words = LOOP.primaries[kind];
+  const key = primaryKey(kind);
+  if (kind === 'generate') return makePictureAction(words, key);
+  return { kind, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name).replace(/:$/, '.') + (key ? ' Key ' + key : ''), key, sent: false };
 }
 
-// The step bar under the top bar: the steps, done ones a link to their latest page; what to do now;
-// and the primary at its right end. On a phone the steps and the sentence fold under one line, and the
-// primary is the bar's last button.
+// Make the picture: Generate for the image on screen, with the model and the count picked under Generate,
+// and its price; while it runs, its seconds.
+function makePictureAction(words, key) {
+  if (generating) {
+    const seconds = Math.round((Date.now() - generating.started) / 1000);
+    return { kind: 'generate', label: 'Making the picture… ' + seconds + ' s', short: 'Making… ' + seconds + ' s', title: generating.text + '. Esc stops it', key: null, sent: false, busy: true };
+  }
+  const total = generateTotal();
+  const price = total === undefined ? '' : ' · ' + cents(total);
+  const count = imageCount();
+  return { kind: 'generate', label: words.label + price, short: words.short + price, title: (count === 1 ? 'One picture' : count + ' pictures') + ' with ' + modelChoice(pickedModel).name + ', as picked under Generate. Key ' + key, key, sent: false };
+}
+
+// The result Use this picture takes: the one on the canvas, else the chosen one.
+function pictureToUse() {
+  const label = currentLabel();
+  return (resultOnCanvas?.label === label ? resultOnCanvas : null) ?? chosenResult(label);
+}
+
+// What the step bar says while a send is out: who it went to and when, and what is being built, with a
+// progress mark; when no new round came in BUILD_WAIT_MS, that none came. null with nothing out.
+function liveLine() {
+  if (!outbox || outbox.from !== HERE) return null;
+  const late = Date.now() - outbox.at > BUILD_WAIT_MS;
+  // With no round to wait for, such as a final, the line gives way to the step's own after a while.
+  if (late && !outbox.next) return null;
+  const at = clockTime(outbox.at);
+  if (outbox.via === 'copy') return { state: 'copied', text: 'Copied at ' + at + '. Paste it in your agent\'s chat' + (outbox.next ? ': this tab moves on when ' + placeName(outbox.next) + (outbox.next === HERE ? ' is built again.' : ' is built.') : '.'), short: 'Copied · paste it in your agent' };
+  const who = outbox.via === 'orca' ? outbox.to + ' in Orca' : outbox.to;
+  if (late) return { state: 'late', text: 'No new round yet. Your agent may have answered in its chat.', short: 'No new round yet' };
+  return { state: 'building', text: 'Sent to ' + who + ' at ' + at + ' · ' + outbox.doing + '…', short: 'Sent to ' + outbox.to + ' · ' + outbox.doing + '…' };
+}
+
+// The local time as 16:28.
+function clockTime(at) {
+  const time = new Date(at);
+  return String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0');
+}
+
+// What went out, kept for the tab so the step bar follows it after a reload. Its line turns late on its own.
+function setOutbox(sent) {
+  outbox = sent;
+  writeSession(OUTBOX_KEY, sent);
+  clearTimeout(outboxTimer);
+  if (sent && (sent.via !== 'copy' || !sent.next)) outboxTimer = setTimeout(function turnLate() { renderStep(); renderSendButtons(); }, Math.max(0, sent.at + BUILD_WAIT_MS - Date.now()) + 50);
+  renderStep();
+}
+
+function readSession(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)); }
+  catch { return null; }
+}
+
+function writeSession(key, value) {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  }
+  catch {}
+}
+
+// The step bar under the top bar: the steps, done ones a link to their latest page; what to do now, or
+// while a send is out, who it went to and what is being built; and the primary at its right end. On an
+// older round the primary goes to the newest, and the step's own action stays beside it, outlined, its
+// confirm warning first. On a phone the steps and the sentence fold under one line, and the primary is
+// the bar's last button.
 function renderStep() {
   const key = roundState();
   const state = LOOP.states[key];
@@ -2589,24 +2845,47 @@ function renderStep() {
   const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
   // board.js, which loads after this file, counts what is made for the Make sentence.
   const counted = key === 'make' && typeof makeSentence === 'function';
-  const text = fillWords(decision ? state.sent : counted ? makeSentence() : state.now, variant);
+  const live = liveLine();
+  const text = live?.text ?? fillWords(decision ? state.sent : counted ? makeSentence() : state.now, variant);
   // A screen reader hears the sentence when it changes, so it is written only then.
   const now = document.getElementById('step-now');
   if (now.textContent !== text) now.textContent = text;
   now.dataset.done = String(done);
-  document.getElementById('step-toggle-label').textContent = 'Step ' + (current + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step;
+  document.getElementById('step-strip').dataset.live = live?.state ?? '';
+  document.getElementById('step-toggle-label').textContent = live?.short ?? 'Step ' + (current + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step;
   const action = primaryAction();
+  const older = isOlderRound();
+  const lead = older ? { kind: 'latest', label: 'Go to ' + placeName(newestRound()), short: 'Go to ' + placeName(newestRound()), title: placeName(newestRound(), true) + ' is the newest. This is ' + placeName(HERE) + '.', key: null, sent: false } : action;
   for (const [id, words] of [['step-primary', 'label'], ['bar-action', 'short']]) {
     const button = document.getElementById(id);
-    button.hidden = !action;
-    if (!action) continue;
-    button.dataset.sent = String(action.sent);
-    button.setAttribute('aria-disabled', String(action.sent));
-    button.title = action.title;
-    button.querySelector('.label').textContent = action[words];
+    button.hidden = !lead;
+    if (!lead) continue;
+    button.dataset.sent = String(lead.sent);
+    button.dataset.busy = String(Boolean(lead.busy));
+    button.dataset.kind = lead.kind ?? '';
+    button.setAttribute('aria-disabled', String(lead.sent || Boolean(lead.busy)));
+    button.title = lead.title;
+    button.querySelector('.label').textContent = lead[words];
+    const hint = button.querySelector('kbd');
+    if (hint) {
+      hint.hidden = !lead.key;
+      hint.textContent = lead.key ?? '';
+    }
   }
+  const own = document.getElementById('step-own');
+  own.hidden = !older || !action?.kind || Boolean(action.busy);
+  if (!own.hidden) {
+    own.querySelector('.label').textContent = action.label;
+    own.title = action.title + '. You are on ' + placeName(HERE) + ', not the newest round.';
+  }
+  // In a blockout round with variants Send goes back from here with the variant on screen, so the older
+  // strip needs no Continue of its own.
+  document.getElementById('continue-here').hidden = Boolean(implicitPick());
   const help = document.getElementById('final-help');
-  help.textContent = action?.kind ? action.label + ': ' + action.title.replace(/ Key F$/, '') : 'The step\'s next action, which went';
+  help.textContent = action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
+  // Make the picture counts its seconds while Generate runs.
+  clearTimeout(stepTimer);
+  if (action?.busy) stepTimer = setTimeout(renderStep, 1000);
 }
 
 // The newest page of each step, by name, from rounds.js and this page: the links of the steps done.
@@ -2673,14 +2952,16 @@ function nextStep(picked) {
   }
   const kind = picked.pick ? pickKind(picked.pick) : null;
   const logPick = 'log the ' + (kind === 'pick' ? 'pick' : 'approval') + (hasNotes ? ' and each note' : '');
-  // Approved frames lock every shot. A locked shot must match the round before, so notes go in a round
-  // of their own first, and the round after it locks them.
+  // Approved frames lock every shot. A locked shot must match the round it came from, so notes go in a
+  // round of their own first, and the round after it locks them. From an older round, the round it
+  // came from is this one, not the newest: changes.json says so, as verify compares with that round.
+  const olderFrom = kind === 'frames' && isOlderRound() ? ' ' + placeName(newestRound(), true) + ' is newer: these are ' + ROUND + '\'s frames, so ' + next + '/changes.json names "from": "' + ROUND + '".' : '';
   if (kind === 'frames' && !hasNotes) {
-    return 'Next: build ' + next + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "approved": true on every shot, ' + logPick + ' in brief.md, then build and check ' + next + '.';
+    return 'Next: build ' + next + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "approved": true on every shot, ' + logPick + ' in brief.md, then build and check ' + next + '.' + olderFrom;
   }
   if (kind === 'frames') {
     const after = 'round-' + (Number(next.slice('round-'.length)) + 1);
-    return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + tail;
+    return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + olderFrom + tail;
   }
   if (kind === 'script') {
     return 'Next: build ' + next + ' with a frame and prompts per shot, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + logPick + ' in brief.md, draw each shot\'s frame, then build and check ' + next + '.' + tail;
@@ -2793,6 +3074,19 @@ function isTextPin(pin) {
   return pin.layer === 'text';
 }
 
+// Words a note on a blockout's picture may be about, which the text step sets over it.
+const WORDS_PATTERN = /\b(headline|logo|text|title|caption|tagline|price|wordmark|words?|set later)\b/i;
+
+// A note on the picture about its headline, logo or text, before the text step, hears that the words go
+// on next: the image model is not asked for them.
+function renderNoteHint() {
+  const pin = editor?.pin;
+  const hint = document.getElementById('note-hint');
+  const about = pin ? [pin.target?.region, pin.target?.text, noteText.value].join(' ') : '';
+  hint.hidden = !(WORDS.skill === 'blockout' && pin?.result && !isTextPin(pin) && roundState() !== 'text' && WORDS_PATTERN.test(about));
+  hint.textContent = 'The words go on in the next step. Use this picture when the picture is right.';
+}
+
 // Notes on a generated image ask for a change upstream of the image model: what the agent does with them.
 function generatedNoteLines(picked) {
   if (!picked.pins.some(function isOnResult(pin) { return pin.result && !isTextPin(pin); })) return [];
@@ -2826,18 +3120,26 @@ async function writeClipboard(text) {
   return copied;
 }
 
+// Notes to the waiting inbox.mjs; true once it took them. It ends on them, so its token is spent then.
+// A failed post asks whether the helper still answers, as any failed call does.
 async function postToAgent(text) {
-  const { port, token } = inbox;
-  spentToken = token;
-  inbox = null;
-  renderSendButtons();
-  try {
-    const response = await fetch('http://127.0.0.1:' + port + '/notes?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text });
-    return response.ok;
+  const helper = inbox;
+  for (const again of [false, true]) {
+    try {
+      const response = await fetch('http://127.0.0.1:' + helper.port + '/notes?token=' + encodeURIComponent(helper.token), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text });
+      if (!response.ok) return false;
+      spentToken = helper.token;
+      if (inbox === helper) inbox = null;
+      renderSendButtons();
+      return true;
+    }
+    catch {
+      // One failed call can be a blip: a helper that still answers gets the message once more.
+      if (again || !await helperAnswers(helper)) break;
+    }
   }
-  catch {
-    return false;
-  }
+  dropHelper(helper);
+  return false;
 }
 
 // The general note and the pins not sent yet.
@@ -2856,40 +3158,71 @@ function markSent(picked) {
 }
 
 // What Send sends: the notes not sent yet, or all of them again when every note went, and the pick,
-// which goes with every send while there is one. goBack sends only new notes, even when there are none.
+// which goes with every send while there is one; in a blockout round with variants, the variant on
+// screen when none is picked. goBack sends only new notes, even when there are none.
 function outgoing(goBack) {
   const fresh = unsentNotes();
-  const isFresh = countNotes(fresh) > 0 || notes.pick?.sent === false;
-  return { ...(isFresh || goBack ? fresh : { general: notes.general, pins: notes.pins }), pick: notes.pick ?? null, isFresh };
+  const pick = sendPick();
+  const isFresh = countNotes(fresh) > 0 || pick?.sent === false;
+  return { ...(isFresh || goBack ? fresh : { general: notes.general, pins: notes.pins }), pick: pick ?? null, isFresh };
 }
 
-// Sends a message to the agent's inbox.mjs, or copies it when none waits. When the browser blocks the
-// clipboard as well, the copy box shows it selected. The toast names what went, amount, and ends with after.
-async function deliver(text, amount, after) {
-  if (SERVED) {
-    await deliverServed(text, amount, after);
-    return;
-  }
-  const waited = Boolean(inbox);
-  if (waited && await postToAgent(text)) {
-    showToast('Sent ' + amount + ' to your agent.' + after);
-    return;
-  }
-  await copyOut(text, (waited ? 'Your agent stopped listening. ' : 'No agent is waiting. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
+// Sends a message to the agent: to its waiting inbox.mjs; else to the studio server, which hands it to a
+// waiting agent or to the lab's bot in Orca; else, the last resort, to the clipboard, and it says so.
+// The toast names what went, amount, and ends with after; expect is what the step bar then says is
+// being built, { doing, next }, next the round file that lands, or null for a final.
+async function deliver(text, amount, after, expect) {
+  const sent = SERVED ? await deliverServed(text) : await deliverFromFile(text);
+  if (sent.via === 'agent') showToast('Sent ' + amount + ' to ' + sent.to + '.' + after);
+  else if (sent.via === 'orca') showToast('Sent ' + amount + ' to ' + sent.to + ' in Orca.' + after);
+  else await copyOut(text, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' + after);
+  setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), at: Date.now() });
+  renderSendButtons();
 }
 
-// Served: the server hands the message to the waiting agent, or to Orca, and says which; else it comes
-// back here to copy.
-async function deliverServed(text, amount, after) {
-  let answer = null;
+// From a file: the inbox.mjs this page knows, then the studio server on this Mac, which finds a waiting
+// inbox.mjs itself, or hands the notes to the lab's bot in Orca.
+async function deliverFromFile(text) {
+  // The helper is let go once it takes the notes, so its name is read first.
+  const name = agentName();
+  if (inbox && await postToAgent(text)) return { via: 'agent', to: name };
+  const answer = await askStudio('notes', { round: ROUND, text });
+  if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
+  return { via: 'copy' };
+}
+
+// Served: the server hands the message to the waiting agent, or to Orca, and says which.
+async function deliverServed(text) {
   try {
     const response = await helperFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
-    answer = response.ok ? await response.json() : null;
+    const answer = response.ok ? await response.json() : null;
+    if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
   }
   catch {}
-  if (answer?.via === 'agent') showToast('Sent ' + amount + ' to your agent.' + after);
-  else if (answer?.via === 'orca') showToast('Sent to ' + answer.to + ' in Orca.' + after);
-  else await copyOut(text, (answer ? 'No agent is waiting. ' : 'The studio server did not answer. ') + 'Copied ' + amount + '. Paste into your agent.' + after);
+  return { via: 'copy' };
+}
+
+// The studio server's file route, for a page opened from its file: GET status, or POST notes. Its
+// answer, or null when it did not answer.
+async function askStudio(path, body) {
+  if (SERVED || !studioServer) return null;
+  const url = 'http://127.0.0.1:' + studioServer.port + '/file/' + encodeURIComponent(studioServer.lab) + '/' + path + '?key=' + encodeURIComponent(studioServer.key);
+  try {
+    const response = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) } : {});
+    return response.ok ? await response.json() : null;
+  }
+  catch {
+    return null;
+  }
+}
+
+// Asks the studio server whether an agent waits and who gets notes in Orca, for the line under Send.
+async function checkStudio() {
+  studioAsked = Date.now();
+  const answer = await askStudio('status');
+  if (JSON.stringify(answer) === JSON.stringify(studioAnswer)) return;
+  studioAnswer = answer;
+  renderSendButtons();
 }
 
 // Puts a message on the clipboard and says so, or shows it to copy when the browser blocks the clipboard.
@@ -2907,8 +3240,8 @@ async function copyOut(text, copied) {
 }
 
 // Sends what outgoing() picks. goBack sends even with no notes: it asks the agent to start the next
-// round from this older one.
-async function sendNotes(goBack) {
+// round from this older one. Any other send from an older round asks first.
+async function sendNotes(goBack, confirmed) {
   closeNote(true);
   const picked = outgoing(goBack);
   const count = countNotes(picked);
@@ -2916,13 +3249,21 @@ async function sendNotes(goBack) {
     showToast('No notes yet. Press C, then click a ' + WORDS.item + '.');
     return;
   }
+  if (isOlderRound() && !goBack && !confirmed) {
+    openSendConfirm(picked);
+    return;
+  }
+  // In a blockout the variant on screen, taken as the pick, is the round's pick from now on.
+  if (picked.pick && picked.pick !== notes.pick) notes.pick = picked.pick;
   const text = agentMessage(picked);
   markSent(picked);
   saveNotes();
   renderRounds();
   const parts = [count ? count + (count === 1 ? ' note' : ' notes') : '', picked.pick ? decisionName(picked.pick) : ''].filter(Boolean);
   const amount = parts.length ? parts.join(' and ') + (picked.isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
-  await deliver(text, amount, parts.length && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '');
+  const textOnly = picked.pins.length > 0 && picked.pins.every(isTextPin) && !picked.general && !picked.pick;
+  const expect = textOnly ? { doing: 'setting the words on ' + placeName(HERE) + ' again', next: HERE } : { doing: 'building ' + placeName(nextRoundName() + '.html'), next: nextRoundName() + '.html' };
+  await deliver(text, amount, parts.length && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '', expect);
 }
 
 // "C Unit first" for C-unit-first: the variant as the panel shows it.
@@ -2933,44 +3274,95 @@ function variantName(name) {
 
 // What a sent pick is, in a toast: "your pick of B Counter", "your approval of the script".
 function decisionName(pick) {
-  return { pick: 'your pick of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames' }[pickKind(pick)];
+  return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames' }[pickKind(pick)];
 }
 
-// The primary's confirm, for the variant on screen: the question, what happens next in plain words,
-// for a UI or blockout Final its screens or sizes, the notes that go with it, and whether it goes
-// straight to the agent or to the clipboard. false when the step has no primary to confirm.
-function openPrimary() {
+// The step bar's primary: on an older round it goes to the newest; else it is the step's own action.
+function onStepPrimary() {
+  if (isOlderRound()) goToRound(newestRound());
+  else openPrimary();
+}
+
+// The step's own action, for the variant on screen. Make the picture runs Generate at once; the others
+// open a confirm: the question, what happens next in plain words, for a final its screens, sizes or
+// files, the notes that go with it, where it goes, and on an older round a warning. byKey, from key F,
+// opens only a primary whose key is F. false when there is nothing to open.
+function openPrimary(byKey) {
   const group = groups[currentGroup];
   const action = primaryAction();
-  if (!group || !action?.kind) return false;
+  if (!group || !action?.kind || (byKey === true && action.key !== 'F')) return false;
+  if (action.kind === 'generate') {
+    if (!action.busy) generateImage();
+    return true;
+  }
   closeNote(true);
   toggleHelp(false);
   setRoundMenu(false, false);
   setRatioMenu(false, false);
-  primaryChoice = { kind: action.kind, group };
+  const result = action.kind === 'picture' || action.kind === 'pictureFinal' ? pictureToUse() : null;
+  // "This picture" is the one on the canvas behind the confirm.
+  if (result && (resultOnCanvas !== result || textOnCanvas)) setResultOnCanvas(result);
+  primaryChoice = { kind: action.kind, group, result };
   const words = LOOP.primaries[action.kind];
+  const about = result ? resultName(result.file) + ' of ' + variantName(group.name) + ', by ' + result.name + '. ' : '';
   document.getElementById('final-title').textContent = fillWords(words.ask, group.name);
-  document.getElementById('final-next').textContent = fillWords(words.next, group.name) + (BOARD && action.kind === 'final' ? exportGaps() : '');
-  const listed = action.kind === 'final' && !BOARD;
-  document.getElementById('final-list-title').hidden = !listed;
+  document.getElementById('final-next').textContent = about + fillWords(words.next, group.name) + (BOARD && action.kind === 'final' ? exportGaps() : '');
+  const files = action.kind === 'final' && WORDS.skill === 'blockout' ? exportFiles(group) : null;
+  const listed = Boolean(files) || (action.kind === 'final' && !BOARD);
+  document.getElementById('final-list-title').hidden = !listed || Boolean(files);
   document.getElementById('final-list-title').textContent = WORDS.finalScreens;
   document.getElementById('final-screens').hidden = !listed;
-  document.getElementById('final-screens').replaceChildren(...(listed ? group.screens : []).map(function makeScreenItem(screen) {
+  document.getElementById('final-screens').replaceChildren(...(files ?? (listed ? group.screens : [])).map(function makeScreenItem(screen) {
     const item = document.createElement('li');
-    item.textContent = CANVAS ? shapeOf(sizeOf(screen.label, 'image')) + (TEXTS[screen.label] ? ', and with its text layer' : '') : labelParts(screen.screen, SCREEN_PATTERN).text;
-    item.title = screen.label;
+    item.textContent = files ? screen : CANVAS ? shapeOf(sizeOf(screen.label, 'image')) + (TEXTS[screen.label] ? ', and with its text layer' : '') : labelParts(screen.screen, SCREEN_PATTERN).text;
+    item.title = files ? FOLDER + '/final/' + screen.split(',')[0] : screen.label;
     return item;
   }));
   const count = countNotes(unsentNotes());
   const finalNotes = document.getElementById('final-notes');
   finalNotes.hidden = !count;
   finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it.';
-  const to = sendsTo();
-  document.getElementById('final-agent').textContent = { agent: 'Your agent is waiting, so this goes straight to it.', orca: 'No agent is waiting, so this goes to ' + inbox?.orca + ' in Orca.', copy: 'No agent is waiting, so this copies the message for you to paste.' }[to];
-  document.getElementById('final-confirm').textContent = words.verb + (to === 'copy' ? ' and copy' : ' and send');
+  setConfirmReach(words.verb);
   finalDialog.hidden = false;
   document.getElementById('final-confirm').focus();
   return true;
+}
+
+// Send from an older round asks first: what goes, where the next round starts, and the warning.
+function openSendConfirm(picked) {
+  closeNote(true);
+  toggleHelp(false);
+  setRoundMenu(false, false);
+  primaryChoice = { kind: 'send' };
+  const count = countNotes(picked);
+  document.getElementById('final-title').textContent = (sendName(picked) ?? 'Send') + '?';
+  document.getElementById('final-next').textContent = 'Your agent builds ' + placeName(nextRoundName() + '.html') + ' from ' + placeName(HERE) + (picked.pick ? ', ' + variantName(picked.pick.variant) + ' only' : '') + (count ? ', with ' + (count === 1 ? 'your note' : 'your ' + count + ' notes') : '') + '.';
+  for (const id of ['final-list-title', 'final-screens', 'final-notes']) document.getElementById(id).hidden = true;
+  setConfirmReach('Send');
+  finalDialog.hidden = false;
+  document.getElementById('final-confirm').focus();
+}
+
+// The confirm's last lines: on an older round the warning, and where the message goes; and its button.
+function setConfirmReach(verb) {
+  const to = sendsTo();
+  const older = document.getElementById('final-older');
+  older.hidden = !isOlderRound();
+  older.textContent = 'You\'re on ' + placeName(HERE) + '. ' + placeName(newestRound(), true) + ' is newer. Send from ' + placeName(HERE) + ' anyway?';
+  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: 'Couldn\'t reach anyone, so this copies the message for you to paste in your agent\'s chat.' }[to];
+  document.getElementById('final-confirm').textContent = isOlderRound() ? verb + ' anyway' : verb + (to === 'copy' ? ' and copy' : ' and send');
+}
+
+// A blockout's export, by file in final/: each size's picture with its words when it has a text layer,
+// its clean PNG and the one with labels, then the prompt and the layout.
+function exportFiles(group) {
+  const files = [];
+  for (const screen of group.screens) {
+    if (TEXTS[screen.label]) files.push(screen.label + '.with-text.png, the picture with its words and logo');
+    files.push(screen.label + '.clean.png, the blockout for the image model', screen.label + '.png, the blockout with its labels');
+  }
+  files.push('prompt.md and layout.md');
+  return files;
 }
 
 function closePrimary() {
@@ -2986,35 +3378,72 @@ function cancelPrimary() {
 }
 
 // Confirm: one message with the decision and the notes not sent yet, by the same path as Send. Final
-// is the round's final; the others are a pick, the concept used or the script or frames approved. A
-// round built while the panel was open waits until the message is out.
+// is the round's final; Use this picture sends it for its words and logo, or with a bare brief as the
+// final; the others are a pick, the concept used or the script or frames approved. A round built while
+// the panel was open waits until the message is out.
 async function sendPrimary() {
   const choice = primaryChoice;
   if (!choice) return;
   closePrimary();
+  if (choice.kind === 'send') {
+    await sendNotes(false, true);
+    followPendingRound();
+    return;
+  }
   const fresh = unsentNotes();
   const count = countNotes(fresh);
   let text;
   let what;
-  if (choice.kind === 'final') {
-    text = finalMessage(choice.group, fresh);
+  let expect;
+  if (choice.kind === 'final' || choice.kind === 'pictureFinal') {
+    text = choice.result ? pictureFinalMessage(choice.group, fresh, choice.result) : finalMessage(choice.group, fresh);
     markSent(fresh);
-    notes.final = { variant: choice.group.name };
-    what = (BOARD ? 'the export of ' : 'the final for ') + variantName(choice.group.name);
+    notes.final = { variant: choice.group.name, ...(choice.result ? { picture: choice.result.file } : {}) };
+    what = (WORDS.finalVerb === 'export' ? 'the export of ' : 'the final for ') + variantName(choice.group.name);
+    expect = { doing: (WORDS.finalVerb === 'export' ? 'exporting ' : 'building ') + variantName(choice.group.name), next: null };
   }
   else {
-    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : {}) };
+    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : choice.kind === 'picture' ? { picture: choice.result.file } : {}) };
     const picked = { ...fresh, pick, isFresh: true };
-    text = agentMessage(picked);
+    text = choice.kind === 'picture' ? pictureMessage(picked, choice.result) : agentMessage(picked);
     notes.pick = pick;
     markSent(picked);
     what = decisionName(pick);
+    expect = choice.kind === 'picture' ? { doing: 'setting the words and the logo on ' + placeName(HERE), next: HERE } : { doing: 'building ' + placeName(nextRoundName() + '.html'), next: nextRoundName() + '.html' };
   }
   saveNotes();
   renderRounds();
   document.dispatchEvent(new CustomEvent('studio:pick'));
-  await deliver(text, what + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '');
+  await deliver(text, what + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '', expect);
   followPendingRound();
+}
+
+// "Use picture: round-2 B-closer, generated/round-2-B-closer-1.png": the picture, by its round, its
+// size's label and its file.
+function pictureLine(result) {
+  return 'Use picture: ' + ROUND + ' ' + result.label + ', ' + 'generated/' + result.file;
+}
+
+// Use this picture: the picture to set the words and the logo on, the notes that go with it, and what
+// the agent does next: the text layer from the brief, in this round, with no new round.
+function pictureMessage(picked, result) {
+  const { name, screen } = splitLabel(result.label);
+  const flags = '--round ' + ROUND + ' --variant ' + name + (screen === 'Default' ? '' : ' --screen ' + screen) + ' --result ' + resultNumber(result.file);
+  const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
+  lines.push(pictureLine(result), ...noteLines(picked));
+  if (countNotes(picked)) lines.push('', 'The notes above go with this picture: apply what the text layer can, and say in your reply which need a new picture.');
+  lines.push('', 'Next: use the blockout skill, 4. Text and logo, without asking again. In ' + FOLDER + ', write ' + ROUND + '/' + result.label + '.text.json from the brief\'s Text and Logo lines, over generated/' + result.file + ', compose and check it with compose.mjs ' + FOLDER + ' ' + flags + ', log it in brief.md, then build ' + ROUND + ' again: it opens at the Text and logo step. Give the composed PNG\'s path in your reply.');
+  return lines.join('\n') + '\n';
+}
+
+// Use this picture and export, when the brief has no words or logo: the final, with the picture as the
+// finished image.
+function pictureFinalMessage(group, picked, result) {
+  const lines = finalMessage(group, picked).replace(/\n$/, '').split('\n');
+  const at = lines.findIndex(function isRound(line) { return line.startsWith('Round: '); });
+  lines.splice(at + 1, 0, pictureLine(result));
+  lines[lines.length - 1] += ' The brief has no words or logo to set on it, so ' + FOLDER + '/generated/' + result.file + ' is the finished image: give its path too.';
+  return lines.join('\n') + '\n';
 }
 
 function closeCopyDialog() {
@@ -3052,7 +3481,7 @@ function onKey(event) {
   if (!countMenu.hidden && /^[1-4]$/.test(key)) { setImageCount(Number(key)); setGenerateMenu(countMenu, false, true); return true; }
   if ((key === 'ArrowUp' || key === 'ArrowDown') && openGenerateMenu()) { moveMenuFocus([...openGenerateMenu().querySelectorAll('button:not([hidden])')], key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === '?') { toggleHelp(); return true; }
-  if (key.toLowerCase() === 'f' && !event.shiftKey) return openPrimary();
+  if (key.toLowerCase() === 'f' && !event.shiftKey) return openPrimary(true);
   if (key.toLowerCase() === 'k' && !event.shiftKey) return pickVariant(currentGroup);
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
@@ -3093,10 +3522,14 @@ window.designLabRounds = function onRounds(manifest) {
   const build = manifest.latest + '@' + manifest.built;
   if (seenBuild === null) seenBuild = build;
   if (build !== seenBuild) {
+    // The new page says it is ready. A tab held by a dialog or a Generate says so here, with Open, and
+    // moves once it is free; one making a clip or a voice waits for it, as Open would stop it.
+    writeSession(LANDED_KEY, { file: manifest.latest, from: HERE });
     if (!holdsRound()) goToRound(manifest.latest);
-    else {
-      if (pendingRound !== manifest.latest && BOARD && boardBusy()) showToast(roundLabel(manifest.latest) + ' is ready. It opens once nothing is being made.');
+    else if (pendingRound !== manifest.latest) {
       pendingRound = manifest.latest;
+      if (BOARD && boardBusy()) showToast(placeName(manifest.latest, true) + ' is ready. It opens once nothing is being made.');
+      else showToast(placeName(manifest.latest, true) + ' is ready.', { label: 'Open ' + placeName(manifest.latest), run: function openLanded() { goToRound(manifest.latest); } });
     }
     return;
   }
@@ -3148,22 +3581,32 @@ function renderRounds() {
   renderStep();
   const strip = document.getElementById('older-strip');
   strip.hidden = !isOlderRound();
-  document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + (roundNumber(HERE) === null ? '' : ', an older round') + '. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
-  document.getElementById('continue-here').textContent = 'Continue from ' + roundLabel(HERE);
+  document.getElementById('older-text').textContent = 'This is ' + placeName(HERE) + (roundNumber(HERE) === null ? '' : ', an older round') + '. ' + placeName(newestRound(), true) + ' is the newest. What you send from here starts the next round from ' + placeName(HERE) + '.';
+  document.getElementById('continue-here').textContent = 'Continue from ' + placeName(HERE);
   fit();
 }
 
 // inbox.js sits next to rounds.js; inbox.mjs writes it while it waits for notes. Served, serve.mjs
 // answers it with what it knows.
 window.designLabInbox = function onInbox(info) {
-  const helper = SERVED || info?.token !== spentToken ? info : null;
-  if (SERVED ? JSON.stringify(helper) === JSON.stringify(inbox) : helper?.token === inbox?.token) return;
-  inbox = helper;
+  let helper = SERVED || info?.token !== spentToken ? info : null;
+  if (!SERVED && helper && helper.token === lostHelper?.token) {
+    if (Date.now() - lostHelper.at >= HELPER_RECHECK_MS) askLostHelper(helper);
+    helper = null;
+  }
+  if (SERVED ? JSON.stringify(helper) === JSON.stringify(inbox) : helper?.token === inbox?.token && helper?.agent === inbox?.agent) return;
+  setHelper(helper);
+};
+
+// studio.js sits next to inbox.js: the build writes where the studio server listens on this Mac and the
+// key that lets this lab's file pages send it notes, or null with no server set up. Served pages need
+// none: their server is the helper.
+window.designLabStudio = function onStudio(info) {
+  if (SERVED || JSON.stringify(info ?? null) === JSON.stringify(studioServer)) return;
+  studioServer = info ?? null;
+  if (studioServer || !studioAnswer) return;
+  studioAnswer = null;
   renderSendButtons();
-  renderGenerate();
-  renderAtlas();
-  if (inbox && GENERATED) checkAtlas();
-  fit();
 };
 
 function loadScript(file, onDone) {
@@ -3176,13 +3619,28 @@ function loadScript(file, onDone) {
   document.head.append(script);
 }
 
-function poll(everLoaded) {
+// Every POLL_MS: inbox.js and rounds.js; from a file, studio.js and the studio server's word every
+// STUDIO_POLL_MS. A tab coming back into view asks at once, as a hidden tab's timers slow down.
+const STUDIO_POLL_MS = 10000;
+let pollTimer = 0;
+let pollEver = false;
+function poll() {
+  clearTimeout(pollTimer);
+  pollTimer = 0;
   loadScript('inbox.js', function onInboxScript(loaded) {
     if (!loaded) window.designLabInbox(null);
   });
+  if (!SERVED && Date.now() - studioAsked >= STUDIO_POLL_MS) {
+    studioAsked = Date.now();
+    loadScript('studio.js', function onStudioScript(loaded) {
+      if (!loaded) window.designLabStudio(null);
+      else if (studioServer) checkStudio();
+    });
+  }
   loadScript('rounds.js', function onRoundsScript(loaded) {
     if (!loaded) document.body.dataset.live = 'false';
-    if (loaded || everLoaded) setTimeout(poll, POLL_MS, everLoaded || loaded);
+    pollEver ||= loaded;
+    if (pollEver && !pollTimer) pollTimer = setTimeout(poll, POLL_MS);
   });
 }
 
@@ -3390,7 +3848,14 @@ document.getElementById('changes-collapse').addEventListener('click', function o
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 document.getElementById('pick-clear').addEventListener('click', function onPickClear() { setPick(null); });
 document.getElementById('pick-this').addEventListener('click', function onPickThis() { pickVariant(currentGroup); });
-document.getElementById('step-primary').addEventListener('click', openPrimary);
+document.getElementById('step-primary').addEventListener('click', onStepPrimary);
+// Make the picture follows Generate wherever it was pressed: its seconds while it runs, then the picture's
+// own step once a result is in.
+new MutationObserver(function onGenerateState() { renderStep(); }).observe(document.getElementById('generate'), { attributes: true, attributeFilter: ['data-state'] });
+document.addEventListener('studio:results', function onResults() { renderStep(); });
+// In a blockout Send names the variant on screen, so it follows a variant switch.
+document.addEventListener('studio:show', function onShow() { if (implicitPick()) renderSendButtons(); });
+document.getElementById('step-own').addEventListener('click', function onStepOwn() { openPrimary(); });
 document.getElementById('final-confirm').addEventListener('click', sendPrimary);
 document.getElementById('final-cancel').addEventListener('click', cancelPrimary);
 finalDialog.addEventListener('click', function onFinalBackdrop(event) { if (event.target === finalDialog) cancelPrimary(); });
@@ -3422,7 +3887,6 @@ document.getElementById('ratio-custom').addEventListener('submit', function onCu
 });
 document.getElementById('reframe-change').addEventListener('click', function onReframeChange() { noteRatio('change'); });
 document.getElementById('reframe-add').addEventListener('click', function onReframeAdd() { noteRatio('add'); });
-document.getElementById('go-latest').addEventListener('click', function onGoLatest() { goToRound(newestRound()); });
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 screenButton.addEventListener('click', noteScreen);
@@ -3432,6 +3896,7 @@ noteBox.addEventListener('submit', function onNoteSubmit(event) {
 });
 document.getElementById('note-cancel').addEventListener('click', function onNoteCancel() { closeNote(false); });
 noteDelete.addEventListener('click', deleteNote);
+noteText.addEventListener('input', function onNoteInput() { if (editor) renderNoteHint(); });
 noteText.addEventListener('keydown', function onNoteKey(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -3466,5 +3931,12 @@ new ResizeObserver(function onStageResize() { fit(); }).observe(stage);
 // A reload while a note is open keeps what was typed.
 window.addEventListener('pagehide', function onPageHide() { if (editor) commitNote(); });
 
+// A round this tab moved to as it landed says it is ready; a send still out keeps its line, which turns
+// late on its own.
+sayLanded();
+if (outbox) setOutbox(outbox);
 // verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
-if (!navigator.webdriver) poll(false);
+if (!navigator.webdriver) {
+  poll();
+  document.addEventListener('visibilitychange', function onVisible() { if (document.visibilityState === 'visible' && pollEver) poll(); });
+}
