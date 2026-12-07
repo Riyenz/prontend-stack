@@ -140,7 +140,8 @@ function previewJoin(shot) {
 // the transitionIn to write. viewer.js adds these lines under the note.
 function boardPinLines(pin) {
   const shot = BOARD.shots[pin.label];
-  if (!shot) return [];
+  // A note on the graphics themselves has its own lines, from motion-notes.js.
+  if (!shot || pin.motion) return [];
   const lines = [];
   if (pin.at !== undefined && shot.composition && !pin.transition) lines.push('  Composition: ' + FOLDER + '/' + shot.composition.file + ', at ' + Math.round(Math.max(0, pin.at - shot.in) * 10) / 10 + ' s into it. Edit that file for this note.');
   if (pin.transition) {

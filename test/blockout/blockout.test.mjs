@@ -460,6 +460,7 @@ console.log(`ok  the switcher reads Concepts, then Round 1 of 3 to Round 3 of 3,
 
 await import('./scene.test.mjs')
 await import('./generate.test.mjs')
+await import('./note-references.test.mjs')
 await import('./text.test.mjs')
 await import('./atlas-key.test.mjs')
 await import('./steps.test.mjs')

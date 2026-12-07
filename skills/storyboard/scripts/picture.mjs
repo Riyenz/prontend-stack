@@ -43,12 +43,14 @@ export function sourceParts(start) {
 }
 
 // The images that go with a shot's sketch, in order after it: the approved look of each person who has
-// one, lookFile, then the picture of the shot it continues from. [{ kind: 'cast', id, name, file },
-// { kind: 'shot', label, n }]. A person with no approved look yet sends none: the prompt describes them.
-export function shotReferences(people, followed) {
+// one, lookFile, the picture of the shot it continues from, then the images from studio notes the board
+// names in referenceImages. [{ kind: 'cast', id, name, file }, { kind: 'shot', label, n },
+// { kind: 'note', file }]. A person with no approved look yet sends none: the prompt describes them.
+export function shotReferences(people, followed, noteImages = []) {
   return [
     ...people.filter(person => person.lookFile).map(person => ({ kind: 'cast', id: person.id, name: person.name, file: person.lookFile })),
     ...(followed ? [{ kind: 'shot', label: followed.label, n: followed.n }] : []),
+    ...noteImages.map(file => ({ kind: 'note', file })),
   ]
 }
 

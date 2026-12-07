@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
-import { promptFor, shape } from './prompt.mjs'
+import { promptFor, readReferences, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { mediumWarning, readRound, screenPage, variantOf } from './screens.mjs'
 import { textWarnings } from './text.mjs'
@@ -45,13 +45,15 @@ const repoDir = basename(workRoot) === '.blockout' ? dirname(workRoot) : process
 const folder = relative(repoDir, imageDir).split(sep).join('/')
 const round = basename(roundDir)
 const canvas = Object.fromEntries(screens.map(screen => [screen.label, screen.size]))
-// Each screen's prompt for the image model, from its regions as export.mjs reads them, and the size
-// to set in the image tool, which the studio shows beside the prompt.
+// Each screen's prompt for the image model, from its regions as export.mjs reads them, the size to set
+// in the image tool, which the studio shows beside the prompt, and the images from studio notes that
+// brief.md's References line sends after the clean PNG.
 const browser = await launchChromium()
 const prompts = {}
 for (const screen of screens) {
   const { regions } = await renderSvg(browser, screen)
-  prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size) }
+  const references = readReferences(imageDir, variantOf(screen.label)).map(file => ({ kind: 'note', file }))
+  prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size), ...(references.length ? { references } : {}) }
 }
 await browser.close()
 // The images Generate made from this round, and the text layers set over them, so the studio shows

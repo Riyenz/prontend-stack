@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
+import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
 import { clipRate, clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
@@ -27,7 +28,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // people, ... } (picture.mjs), or a sentence, as older boards wrote them.
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative']
 const PICTURE_FIELDS = ['start', 'end']
-const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
 // the product and ends on a card.
@@ -358,6 +359,7 @@ export function readBoard(file) {
     }
     if (raw.cast !== undefined && !(Array.isArray(raw.cast) && raw.cast.every(id => typeof id === 'string'))) say('cast lists who is in the shot by their id in cast.json, such as ["mara", "ben"]')
     if (raw.follows !== undefined && typeof raw.follows !== 'string') say('follows is the id of the shot this one continues from, such as "hook"')
+    if (raw.referenceImages !== undefined && !(Array.isArray(raw.referenceImages) && raw.referenceImages.every(file => MEDIA_PATH.test(file)))) say('referenceImages lists images from studio notes that go to the picture model after the sketch, such as ["notes-media/3f9a0c1d2e4b5a6c7d8e9f01.png"]')
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
     if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles on a shot is false, to show none while it plays, or left out')
@@ -384,6 +386,7 @@ export function readBoard(file) {
       still: kind === 'motion' ? null : raw.realUI ? 'frame' : raw.still ?? 'generate',
       cast: Array.isArray(raw.cast) ? raw.cast.filter(id => typeof id === 'string') : [],
       follows: typeof raw.follows === 'string' ? raw.follows : null,
+      referenceImages: Array.isArray(raw.referenceImages) ? raw.referenceImages.filter(file => MEDIA_PATH.test(file)) : [],
       model: typeof raw.model === 'string' ? raw.model : null,
       clipSound: raw.clipSound === true,
       approved: raw.approved === true,
@@ -583,7 +586,7 @@ export function shotChanges(before, after, frameChanged) {
   const lines = []
   if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
-  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from' }
+  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from', referenceImages: 'reference images' }
   const value = item => (Array.isArray(item) && !item.length ? null : JSON.stringify(item ?? null))
   for (const [key, name] of Object.entries(names)) {
     if (value(before[key]) !== value(after[key]) && (before[key] || after[key])) lines.push(`${name} changed`)

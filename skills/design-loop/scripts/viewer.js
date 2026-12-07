@@ -2222,6 +2222,7 @@ function setAnnotating(on) {
   }
   renderNotes();
   saveState();
+  document.dispatchEvent(new CustomEvent('studio:annotate'));
 }
 
 function pinNumber(pin) {
@@ -2396,6 +2397,10 @@ function openNote(state) {
   document.getElementById('note-title').textContent = pin ? 'Note ' + pinNumber(pin) : 'General note';
   document.getElementById('note-where').textContent = pin ? where(pin) : 'Whole round';
   noteText.value = pin ? pin.text : notes.general?.text ?? '';
+  // The images are a draft until the note is saved; a sent note keeps its own.
+  const kept = pin ?? notes.general;
+  Object.assign(state, { images: [...(kept?.images ?? [])], uploading: 0, sent: Boolean(kept?.sent) });
+  noteTray.render();
   noteDelete.hidden = pin ? !notes.pins.includes(pin) : !notes.general;
   noteBox.hidden = false;
   showTarget();
@@ -2425,6 +2430,7 @@ function showTarget() {
     return button;
   }));
   crumbs.hidden = chain.length < 2;
+  document.dispatchEvent(new CustomEvent('studio:note'));
 }
 
 function retarget(element) {
@@ -2469,16 +2475,22 @@ function placeNoteBox() {
 
 // Saves what the note box holds. An empty box saves nothing; a changed note is not sent yet.
 function commitNote() {
-  const text = noteText.value.trim();
+  const images = editor.images ?? [];
+  const text = noteWords(noteText.value.trim(), images);
   if (!text) return;
   if (editor.general) {
-    if (notes.general?.text !== text) notes.general = { text, sent: false };
+    if (notes.general?.text !== text || !sameImages(notes.general.images, images)) notes.general = { text, sent: false };
+    notes.general.images = images;
+    editor.kept = notes.general;
   }
   else {
     if (!notes.pins.includes(editor.pin)) notes.pins.push(editor.pin);
-    if (editor.pin.text !== text) Object.assign(editor.pin, { text, sent: false });
+    if (editor.pin.text !== text || !sameImages(editor.pin.images, images)) Object.assign(editor.pin, { text, sent: false });
+    editor.pin.images = images;
+    editor.kept = editor.pin;
   }
   saveNotes();
+  document.dispatchEvent(new CustomEvent('studio:note-saved', { detail: editor.kept }));
 }
 
 // Esc and Cancel drop what was typed. Every other way out (a new pin, another tab, a new round) keeps it.
@@ -2492,6 +2504,7 @@ function closeNote(keep) {
   noteBox.hidden = true;
   renderPins();
   followPendingRound();
+  document.dispatchEvent(new CustomEvent('studio:note-closed'));
 }
 
 function deleteNote() {
@@ -2533,7 +2546,8 @@ function renderPins() {
   // the blockout on the blockout.
   const onCanvas = textOnCanvas ? textOnCanvas.result : resultOnCanvas?.file ?? null;
   const layer = textOnCanvas ? 'text' : null;
-  const pins = notes.pins.filter(function isShown(pin) { return !pin.prompt && pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas && (pin.layer ?? null) === layer; });
+  // A storyboard's note on motion graphics shows only near its moment, as motion-notes.js says.
+  const pins = notes.pins.filter(function isShown(pin) { return !pin.prompt && pin.label === label && pin.device === device && (pin.result ?? null) === onCanvas && (pin.layer ?? null) === layer && (typeof pinShownNow !== 'function' || pinShownNow(pin)); });
   if (editor?.pin && !notes.pins.includes(editor.pin)) pins.push(editor.pin);
   drawn = pins.map(function drawPin(pin) {
     const badge = document.createElement('button');
@@ -2559,6 +2573,7 @@ function renderPins() {
   pinLayer.replaceChildren(...drawn.map(function badgeOf(entry) { return entry.badge; }));
   boxLayer.replaceChildren(...drawn.map(function outlineOf(entry) { return entry.outline; }));
   positionPins();
+  document.dispatchEvent(new CustomEvent('studio:pins'));
 }
 
 // Keeps each outline on its element as the screen scrolls or changes. A note whose element is gone
@@ -2596,7 +2611,7 @@ function queuePositions() {
   });
 }
 
-function makeNoteRow(number, text, place, sent, onClick) {
+function makeNoteRow(number, text, place, sent, onClick, images) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'note-row';
@@ -2613,7 +2628,7 @@ function makeNoteRow(number, text, place, sent, onClick) {
   const placeLine = document.createElement('span');
   placeLine.className = 'note-where';
   placeLine.textContent = place + (sent ? ' · sent' : '');
-  body.append(textLine, placeLine);
+  body.append(textLine, ...[noteThumbs(images)].filter(Boolean), placeLine);
   if (number) row.append(badge);
   row.append(body);
   row.addEventListener('click', onClick);
@@ -2623,10 +2638,10 @@ function makeNoteRow(number, text, place, sent, onClick) {
 function renderNotes() {
   const rows = notes.pins.map(function makePinRow(pin) {
     if (pin.prompt) return promptNoteRow(pin, true, function onRow() { jumpTo(pin); });
-    return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? WORDS.whole + ' · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); });
+    return makeNoteRow(String(pinNumber(pin)), pin.text, (pin.whole ? WORDS.whole + ' · ' : '') + where(pin), pin.sent, function onRow() { jumpTo(pin); }, pin.images);
   });
   if (notes.general) {
-    rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }));
+    rows.unshift(makeNoteRow('', notes.general.text, 'General note', notes.general.sent, function onRow(event) { openGeneral(event.currentTarget); }, notes.general.images));
   }
   notesList.replaceChildren(...rows);
   renderPick();
@@ -2642,7 +2657,9 @@ function renderNotes() {
 // What a click does in annotate mode; on a phone, a tap, with no Esc. On With text, a note is on the
 // text layer.
 function annotateHint() {
-  const words = textOnCanvas ? 'Click the words or the logo to note the text layer, or empty space to note all of it. Esc stops.' : WORDS.annotating;
+  const motion = typeof motionAnnotating === 'function' && motionAnnotating();
+  if (motion && phoneLayout()) return 'Tap the graphics to pin a note, then drag its corner to draw a box.';
+  const words = motion ? 'Click the graphics to pin a note, or drag to draw a box round them. Esc stops.' : textOnCanvas ? 'Click the words or the logo to note the text layer, or empty space to note all of it. Esc stops.' : WORDS.annotating;
   return phoneLayout() ? words.replace('Click', 'Tap').replace(/ Esc stops\.$/, '') : words;
 }
 
@@ -3232,7 +3249,7 @@ function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), '', nextStep(picked));
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
 
@@ -3258,14 +3275,14 @@ function finalMessage(group, picked) {
   for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
   const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
   const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...textNoteLines(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
   return lines.join('\n') + '\n';
 }
 
 // The notes of a message: the general note, then each pin by variant, screen and device.
 function noteLines(picked) {
   const lines = [];
-  if (picked.general) lines.push('', '## General note', '', picked.general.text);
+  if (picked.general) lines.push('', '## General note', '', picked.general.text, ...referenceLines(picked.general, ''));
   let variant = null;
   let label = null;
   let device = null;
@@ -3286,8 +3303,13 @@ function noteLines(picked) {
       device = pin.device;
       lines.push('', DEVICE_NAMES[device] + ', ' + sizeOf(pin.label, device).join(' × ') + ':');
     }
+    // A storyboard's note on motion graphics names the composition, the time, the element and the box.
+    if (pin.motion && typeof motionPinLead === 'function') {
+      lines.push('- Pin ' + pinNumber(pin) + ': ' + motionPinLead(pin) + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin), ...motionPinLines(pin));
+      continue;
+    }
     const on = pin.layer === 'text' ? ', on the text layer over the generated image ' + pin.result : pin.result ? (BOARD ? ', on the made picture ' : ', on the generated image ') + pin.result : '';
-    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + on + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + (pin.whole ? ', ' + WORDS.whole.toLowerCase() : '') + on + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
     if (pin.layer === 'text') lines.push(textLayerLine(pin));
     else if (pin.result) lines.push((BOARD ? '  Made picture: ' : '  Generated image: ') + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the ' + (BOARD ? 'sketch' : 'blockout') + '\'s region sits under it.');
     if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
@@ -3344,7 +3366,7 @@ function textNoteLines(picked) {
   for (const pin of words) {
     const { name, screen } = splitLabel(pin.label);
     const layer = pin.prompt.slice(TEXT_KIND.length);
-    lines.push('- Pin ' + pinNumber(pin) + ', ' + variantName(name) + (screen === 'Default' ? '' : ', ' + pretty(screen)) + ' · ' + layer + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + ', ' + variantName(name) + (screen === 'Default' ? '' : ', ' + pretty(screen)) + ' · ' + layer + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
     lines.push('  Text layer: ' + FOLDER + '/' + (TEXTS[pin.label]?.file ?? ROUND + '/' + pin.label + '.text.json') + ', layer ' + layer + '.');
   }
   return [...lines, '', 'Pins on the text layer are about the headline, captions and logo set over the generated image. Change the text file in place, not the scene, the Style paragraph or the prompt, then compose it again with compose.mjs and build ' + ROUND + ' again.'];
@@ -3704,6 +3726,7 @@ function closeCopyDialog() {
 }
 
 function closeTopLayer() {
+  if (closeImageView()) return true;
   if (openGenerateMenu()) setGenerateMenu(openGenerateMenu(), false, true);
   else if (!roundMenu.hidden) setRoundMenu(false, true);
   else if (!ratioMenu.hidden) setRatioMenu(false, true);
@@ -4160,6 +4183,16 @@ document.getElementById('reframe-add').addEventListener('click', function onRefr
 document.getElementById('continue-here').addEventListener('click', function onContinueHere() { sendNotes(true); });
 generalButton.addEventListener('click', function onGeneralButton() { openGeneral(generalButton); });
 screenButton.addEventListener('click', noteScreen);
+// The note box's images: its tray under the text, and paste and drop on the box.
+const noteTray = imageTray(function noteDraft() { return editor; }, function onNoteImages(changed, open) {
+  if (changed && open?.kept) {
+    open.kept.sent = false;
+    saveNotes();
+  }
+  placeNoteBox();
+});
+noteText.after(noteTray.tray);
+wireImageDrops(noteBox, noteText, noteTray);
 noteBox.addEventListener('submit', function onNoteSubmit(event) {
   event.preventDefault();
   closeNote(true);

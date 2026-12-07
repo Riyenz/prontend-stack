@@ -8,6 +8,7 @@ import { basename, delimiter, dirname, extname, join, relative, resolve, sep } f
 import { fileURLToPath } from 'node:url'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
+import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
@@ -15,7 +16,10 @@ import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, w
 // so an open tab follows new rounds, and the images and clips are files; inbox.js says whether an
 // agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
 // bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
-// to the page to copy; and Generate runs here with the Keychain key. The key itself is saved and
+// to the page to copy; and Generate runs here with the Keychain key. api/media takes an image pasted
+// into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
+// back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
+// the network off. The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, with the key in the
 // lab's studio.js.
@@ -493,6 +497,8 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
+  // A note's images, as images alone: random names of the four kinds the upload takes.
+  if (rest.length === 2 && first === MEDIA_DIR && MEDIA_FILE.test(second)) return sendFile(request, response, { ...headers, 'Content-Security-Policy': "default-src 'none'; sandbox" }, lab.dir, [first, second])
   if (first === 'motion' && rest.length >= 2 && rest.length <= MOTION_DEPTH && rest.slice(1).every(part => FILE.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendFile(request, response, headers, lab.dir, rest)
   if (first === 'project' && rest.length >= 2 && rest.length <= PROJECT_DEPTH && rest.slice(1).every(part => PROJECT_PART.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendProjectFile(request, response, headers, lab.dir, rest.slice(1))
   return reply(404, 'not found')
@@ -516,6 +522,8 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
   if (!lab || extra !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)
+  if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
+  if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
   return reply(404, 'not found')
 }
 
@@ -582,6 +590,8 @@ function sendFile(request, response, headers, dir, segments) {
 async function api(request, reply, json, lab, path, orcaTo) {
   const [first, second] = path
   if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab, orcaTo)
+  if (path.length === 1 && first === 'media') return takeImage(request, reply, json, lab)
+  if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
@@ -607,6 +617,39 @@ function readBody(request, limit) {
     request.on('end', () => done(body))
     request.on('error', () => done(null))
   })
+}
+
+// An image pasted, dropped or added to a note, as the request's body: saved in the lab's notes-media/
+// under a random name when its first bytes say PNG, JPEG, WebP or GIF, or HEIC, turned into a JPEG,
+// and 10 MB at most. The answer is { file, path, type }, or { error } in plain words.
+async function takeImage(request, reply, json, lab) {
+  try {
+    return json(await saveNoteImage(lab.dir, await readBytes(request, MAX_IMAGE_BYTES)))
+  }
+  catch (error) {
+    if (!(error instanceof MediaRefusal)) throw error
+    return reply(error.status, JSON.stringify({ error: error.message }), 'application/json')
+  }
+}
+
+// A still for a note on motion graphics: { round, label, t, box }, the shot, the seconds into its
+// composition and the note's box in frame pixels. It is drawn from the composition the round names,
+// never a file the page names, and saved beside the images: { file, path, type }, or { error }.
+async function drawStill(request, reply, json, lab) {
+  let ask = null
+  try { ask = JSON.parse(await readBody(request, 4096)) }
+  catch {}
+  const label = String(ask?.label ?? '')
+  const box = ask?.box
+  const numbers = box && ['x', 'y', 'w', 'h'].every(side => Number.isFinite(box[side]) && Math.abs(box[side]) < 100000)
+  if (!NAME.test(String(ask?.round)) || label.split('--').length > 2 || !label.split('--').every(part => NAME.test(part)) || !(Number(ask.t) >= 0) || !numbers) return reply(400, 'bad request')
+  try {
+    return json(await renderMotionStill({ labDir: lab.dir, repo: lab.repo, round: ask.round, label, t: Number(ask.t), box: { x: box.x, y: box.y, w: box.w, h: box.h } }))
+  }
+  catch (error) {
+    if (!(error instanceof MediaRefusal)) throw error
+    return reply(error.status, JSON.stringify({ error: error.message }), 'application/json')
+  }
 }
 
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
