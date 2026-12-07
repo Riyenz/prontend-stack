@@ -174,16 +174,16 @@ const motionReady = page => page.evaluate(async () => {
 const page = await open()
 // The kinds: the strip, the shot panel, the script and the Make view.
 assert.deepEqual(await page.locator('.board-block .board-kind-mark').evaluateAll(marks => marks.map(mark => mark.dataset.kind)), ['footage', 'motion', 'motion', 'footage+motion', 'motion'])
-assert.match(await page.locator(`.board-block[data-shot="${L('logo')}"]`).getAttribute('title'), /Motion graphics · built from the app's screens/)
+assert.match(await page.locator(`.board-block[data-shot="${L('logo')}"]`).getAttribute('title'), /Motion graphics · logo/)
 const heads = []
 for (const id of IDS) {
   await page.click(`.board-block[data-shot="${L(id)}"]`)
   heads.push(await page.locator('.board-shot-head .board-kind').innerText())
 }
-assert.deepEqual(heads, ['Filmed look · made by the video model', 'Motion graphics · built from the app\'s screens', 'Motion graphics · built from the app\'s screens', 'Filmed look with graphics on top', 'Motion graphics · built from the app\'s screens'])
+assert.deepEqual(heads, ['Filmed look · made by the video model', 'Motion graphics · logo', 'Motion graphics · panel', 'Filmed look with graphics on top', 'Motion graphics · end'], 'motion graphics name their composition, and say "built from the app\'s screens" only for a shot that uses them')
 await page.click(`.board-block[data-shot="${L('logo')}"]`)
 await page.click('#board-tab-story')
-assert.deepEqual(await texts(page.locator('.board-pane .board-label')), ['What happens', 'Motion graphics', 'Narrator says'], 'a motion shot has no camera')
+assert.deepEqual(await texts(page.locator('.board-pane .board-label')), ['What happens', 'Composition', 'Narrator says'], 'a motion shot has no camera')
 assert.match(await page.locator('.board-motion').innerText(), /motion\/logo\.html · 2 seconds · its still at 0:01\.5/)
 await page.click('#board-tab-make')
 const makeTab = await page.locator('.board-pane').innerText()
@@ -399,6 +399,50 @@ assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= inn
 await shoot(phone, 'motion-phone-make.png')
 await phone.context().close()
 ok('phone, 390 x 844, dark: the chips on the strip, the menu inside the screen with 44 px rows, a motion row\'s cell in the Make view')
+
+// ---- The polish, at 1440 x 900 and 390 x 844, light and dark: one tag on the canvas in the studio's
+// type, the kind said once in the panel, the chips in a row of their own clear of every card and its
+// label, and the menu's previews looping, still under reduced motion.
+for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+  for (const colorScheme of ['light', 'dark']) {
+    const view = await open({ colorScheme, options })
+    await view.click(`.board-block[data-shot="${L('panel')}"]`)
+    const tag = await view.evaluate(() => {
+      const slate = document.querySelector('.board-slate')
+      const chips = [...document.querySelectorAll('.board-marks .slate')]
+      return { text: slate.hidden ? '' : slate.textContent, kind: slate.dataset.kind, font: getComputedStyle(slate).fontFamily === getComputedStyle(document.body).fontFamily, chips: chips.filter(chip => getComputedStyle(chip).display !== 'none').length }
+    })
+    assert.deepEqual(tag, { text: `Shot 3 · ${await view.evaluate(id => shotTime(BOARD.shots[id].in) + ' – ' + shotTime(BOARD.shots[id].out), L('panel'))} · 2.5 s`, kind: 'rest', font: true, chips: 0 }, `${size} ${colorScheme}: one tag on the canvas, in the studio's type`)
+    if (size === 'desktop') {
+      const panel = `${await view.locator('.board-shot-head').innerText()}\n${await view.locator('.board-inspector').innerText()}`
+      assert.equal(panel.split('Motion graphics').length - 1, 1, 'the panel says the kind once')
+      assert.match(panel, /Motion graphics · panel/)
+      assert.ok(!panel.includes('built from the app\'s screens'), 'a composition that shows no real screen does not say it is built from them')
+    }
+    const strip = await view.evaluate(() => {
+      const cards = [...document.querySelectorAll('.board-track[data-current="true"] .board-block')].map(card => card.getBoundingClientRect())
+      const chips = [...document.querySelectorAll('.board-track[data-current="true"] .board-join-pill')].map(pill => pill.getBoundingClientRect())
+      const labels = [...document.querySelectorAll('.board-track[data-current="true"] .board-block :is(.board-block-name, .board-block-meta, .board-block-short)')].filter(label => label.checkVisibility())
+      return {
+        overlaps: chips.filter(chip => cards.some(card => chip.bottom > card.top + 0.5 && chip.top < card.bottom && chip.right > card.left && chip.left < card.right)).length,
+        cut: labels.filter(label => label.scrollWidth > label.clientWidth + 1).map(label => label.textContent),
+        wide: document.documentElement.scrollWidth <= innerWidth,
+      }
+    })
+    assert.deepEqual(strip, { overlaps: 0, cut: [], wide: true }, `${size} ${colorScheme}: the chips clear of every card, no label cut off`)
+    await shoot(view, `polish-strip-${size}-${colorScheme}.png`)
+    await view.locator(`.board-join[data-shot="${L('end')}"]`).click()
+    const previews = await view.locator('.board-join-preview').evaluateAll(nodes => nodes.map(node => [node.dataset.type, getComputedStyle(node.querySelector('.board-join-b')).animationName !== 'none' || getComputedStyle(node.querySelector('.board-join-a')).animationName !== 'none']))
+    assert.deepEqual(previews.map(([type]) => type), ['cut', 'fade', 'dip', 'push', 'zoom', 'match'])
+    assert.ok(previews.every(([, moving]) => moving), `each preview loops: ${JSON.stringify(previews)}`)
+    await shoot(view, `polish-menu-${size}-${colorScheme}.png`)
+    await view.emulateMedia({ reducedMotion: 'reduce' })
+    const still = await view.locator('.board-join-preview').evaluateAll(nodes => nodes.every(node => [...node.querySelectorAll('*')].every(part => getComputedStyle(part).animationName === 'none')))
+    assert.ok(still, 'reduced motion keeps every preview still')
+    await view.context().close()
+  }
+}
+ok('polish at 1440 x 900 and 390 x 844, light and dark: one tag on the canvas in the studio\'s type, the kind once in the panel, the chips clear of the cards and no label cut off, the menu\'s previews looping and still under reduced motion')
 
 // ---- A match out of motion graphics: the filmed shot starts from their last frame, no picture needed.
 const boardFile = join(videoDir, 'round-2/A-reel.board.json')
