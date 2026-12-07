@@ -521,7 +521,9 @@ function columnActions(kind) {
       line.append(element('span', '', 'Making ' + running.length + ' ' + (running.length === 1 ? action.one : action.many) + ' · '), cancel);
       box.append(line);
     }
-    if (!shots.length && !running.length) box.append(element('p', 'make-done', action.none(scopeShots())));
+    // The preview and the final often say the same, such as "The others need a picture chosen first.": once.
+    const done = !shots.length && !running.length ? action.none(scopeShots()) : null;
+    if (done && ![...box.querySelectorAll('.make-done')].some(function same(line) { return line.textContent === done; })) box.append(element('p', 'make-done', done));
   }
   return box;
 }

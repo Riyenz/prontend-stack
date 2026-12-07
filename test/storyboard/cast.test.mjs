@@ -188,6 +188,8 @@ assert.equal(lookRequests.length, 2)
 assert.ok(lookRequests.every(body => body.model === 'google/nano-banana-2.1/edit' && imagesOf(body).length === 1 && /^People: Mara, a woman in her 30s, round face, short dark curls/m.test(body.prompt)), JSON.stringify(lookRequests[0]))
 assert.deepEqual(uploads(), ['cast-mara.png'])
 assert.ok(existsSync(join(videoDir, 'cast/mara-1.png')) && existsSync(join(videoDir, 'cast/mara-2.json')))
+// The preview and the final wait on the same thing: the Clip column says it once.
+assert.deepEqual(await page.locator('.make-head[data-column="clip"] .make-done').allTextContents(), ['The others need a picture chosen first.'])
 if (shotsDir) {
   await page.locator('#cast').scrollIntoViewIfNeeded()
   await shoot(page, 'cast-strip-options-1440.png')
