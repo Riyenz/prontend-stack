@@ -286,6 +286,7 @@ assert.equal(await words(card(page).locator('.takes-open')), '4 takes · $0.095'
 await card(page).locator('.takes-open').click()
 assert.deepEqual(await page.locator('#takes-panel .takes-name').allTextContents(), ['Take 3 · mine.wav', 'Failed take', 'Take 2', 'Take 1'])
 await page.keyboard.press('Escape')
+await page.evaluate(() => document.activeElement?.blur())
 await shoot(page, 'music-chosen-light.png')
 await shoot(dark, 'music-chosen-dark.png')
 const look = target => card(target).evaluate((node) => {
