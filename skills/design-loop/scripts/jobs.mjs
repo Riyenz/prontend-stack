@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,6 +25,14 @@ export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
 export const JOBS = Object.keys(SCRIPTS)
+
+// This file as it is on disk now. The studio server and an agent's helper keep running while the skills
+// update, so each job reads it again once it changed: a job added since they started runs, with the
+// arguments the scripts take now. A helper started before Cast answered "not found" to Make options.
+export function jobsNow() {
+  const url = import.meta.url.split('?')[0]
+  return import(`${url}?v=${statSync(fileURLToPath(url)).mtimeMs}`)
+}
 
 // The command line of one job from the studio, or null for a job it cannot be.
 const ARGS = {

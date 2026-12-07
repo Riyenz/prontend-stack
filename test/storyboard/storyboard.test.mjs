@@ -242,7 +242,8 @@ assert.ok(pins[0].approve && pins[1].at >= 6 && pins[1].at < 10, JSON.stringify(
 const message = await page.evaluate(() => noteLines({ pins: notes.pins, general: '' }).join('\n'))
 assert.match(message, /### Shot 2, id tap-in/)
 assert.match(message, /At: 00:0\d(\.\d)? into the video/)
-await page.click('.board-block[data-shot="A-tour--hook"]')
+// A click puts the playhead where it lands: at the card's left edge, so the hook has its 3 s to play.
+await page.click('.board-block[data-shot="A-tour--hook"]', { position: { x: 4, y: 8 } })
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')

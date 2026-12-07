@@ -181,6 +181,8 @@ body[data-board] .result-card[data-selected="true"] .result-check { display: non
 .board-poster { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .board-poster:hover { background: var(--chrome-3); }
 .board-poster video { width: 96px; height: 60px; border-radius: 5px; background: var(--board-caption); object-fit: cover; pointer-events: none; }
+.board-poster[data-earlier="true"] video { opacity: .45; }
+.board-earlier { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
 .board-poster-words { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 1.4; }
 .board-poster-words strong { font-size: 13px; font-weight: 650; }
 .board-poster-words span { color: var(--text-2); }
@@ -282,6 +284,8 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 /* On the picture's foot, across from the kind mark, so the time under it keeps the card's width. */
 .board-pass-mark { position: absolute; top: 36px; right: 7px; padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 700 10px/1.5 var(--mono); }
 .board-pass-mark[data-pass="final"] { background: var(--board-ok); }
+.board-pass-mark[data-earlier="true"] { opacity: .6; }
+.board-earlier-mark { position: absolute; bottom: 4px; left: 4px; max-width: calc(100% - 32px); padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 600 10px/1.5 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-slate:not([data-kind="sketch"]) { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }

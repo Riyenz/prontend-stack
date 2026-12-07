@@ -12,7 +12,7 @@
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -127,6 +127,18 @@ assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Qwen 
 assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
 ok('the scripts refuse before anything is sent: a shot whose person has no approved look, and a model that takes fewer images than the shot sends')
 
+// ---- A helper keeps running while the skills update: it reads jobs.mjs again once it changed, so a job
+// added since it started runs. One started before Cast answered "not found" to Make options.
+const jobsCopy = join(repo, 'jobs-copy/jobs.mjs')
+mkdirSync(join(repo, 'jobs-copy'))
+cpSync(join(skills, 'design-loop/scripts/jobs.mjs'), jobsCopy)
+const startedJobs = await import(pathToFileURL(jobsCopy).href)
+assert.ok((await startedJobs.jobsNow()).JOBS.includes('cast'))
+writeFileSync(jobsCopy, readFileSync(jobsCopy, 'utf8').replace('  cast: script(', "  look: script('../../storyboard/scripts/cast.mjs'),\n  cast: script("))
+utimesSync(jobsCopy, new Date(), new Date(Date.now() + 5000))
+assert.deepEqual([startedJobs.JOBS.includes('look'), (await startedJobs.jobsNow()).JOBS.includes('look')], [false, true], 'the job added since runs')
+ok('a running helper reads jobs.mjs again once it changed: a job added since it started runs')
+
 // ---- The studio, with the helper.
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/bikes'], { cwd: repo, env })
 process.on('exit', () => inbox.kill())
@@ -166,7 +178,8 @@ assert.equal(await words(castCard(page, 'mara').locator('.cast-shots')), 'In sho
 const lookEach = board.castPrices['google/nano-banana-2.1/edit']
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 2 options · ${money(2 * lookEach)}`)
 assert.equal(await words(cell(page, 'hook', 'picture').locator('.board-looks-first')), 'Approve Mara\'s look first')
-assert.equal(await words(cell(page, 'hook', 'clip').locator('.board-looks-first')), 'Approve Mara\'s look first')
+assert.equal(await cell(page, 'hook', 'clip').locator('.board-looks-first').count(), 0, 'a clip never waits on a look: it starts from the chosen picture')
+assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first')
 assert.equal(await words(cell(page, 'handoff', 'picture').locator('.board-looks-first')), 'Approve Mara\'s and Theo\'s looks first')
 assert.equal(await page.locator('.make-all[data-action="picture"]').count(), 0, 'no Make all for pictures that wait for a look')
 await cell(page, 'handoff', 'picture').locator('.board-looks-first').click()
@@ -174,6 +187,16 @@ assert.equal(await page.evaluate(() => document.activeElement.dataset.person), '
 await page.locator('.cast-count button', { hasText: '3' }).click()
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 3 options · ${money(3 * lookEach)}`, 'How many moves the price')
 await page.locator('.cast-count button', { hasText: '2' }).click()
+// A helper older than the page answers "not found" to Make options: the card says so in plain words,
+// with Try again, and nothing is spent.
+await page.route(/\/cast\?/, route => route.fulfill({ status: 404, body: 'not found', headers: { 'Access-Control-Allow-Origin': 'null', 'Content-Type': 'text/plain; charset=utf-8' } }))
+await castCard(page, 'mara').locator('.cast-make').click()
+await page.waitForFunction(() => document.querySelector('.cast-card[data-person="mara"] .cast-pill')?.textContent === 'Didn\'t work')
+assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'Your agent\'s helper is older than this page, so it can\'t make the look. Ask your agent to restart its helper, then try again.')
+assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Try again · ${money(2 * lookEach)}`)
+assert.ok(await castCard(page, 'mara').locator('.cast-make').evaluate(button => button.classList.contains('primary')))
+await page.unroute(/\/cast\?/)
+assert.deepEqual([generated().length, uploads().length], [0, 0], 'nothing was made or sent')
 ok('the Cast: a card a person with their shots, "No look yet" in plain words, Make with its price; shots that send a look say "Approve Mara\'s look first" on their picture and clip, which leads to her card')
 
 // Make 2 options of Mara: the look sheet and the cast prompt, on the picture model picked.
