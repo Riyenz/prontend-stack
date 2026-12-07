@@ -123,7 +123,7 @@ board = await build()
 assert.equal(board.shots[L('open')].clips[0].pass, 'final')
 assert.ok(board.shots[L('grow')].voice && !board.boards.find(item => item.variant === 'A-cut').takes[0].stale, 'the take is fresh and cut per shot')
 assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').film.missing, [], 'the film has everything it needs')
-assert.deepEqual(board.music, { takes: [], use: null, level: 'normal', startAt: 0 })
+assert.deepEqual({ takes: board.music.takes, use: board.music.use, level: board.music.level, startAt: board.music.startAt, brief: board.music.brief }, { takes: [], use: null, level: 'normal', startAt: 0, brief: 'music/bed.wav' })
 assert.equal(board.boards.find(item => item.variant === 'A-cut').film.music, 'Music: music/bed.wav, dipping while the narrator speaks', 'with no take picked, the brief\'s bed')
 // A music take picked in music/use.json: a second of quiet, then a tone; the film opens a second in.
 await ffmpeg(['-f', 'lavfi', '-i', "aevalsrc='if(gte(t,1),0.25*sin(2*PI*330*t),0)|if(gte(t,1),0.25*sin(2*PI*330*t),0)':d=10:s=48000", join(videoDir, 'music/take-1.wav')])
