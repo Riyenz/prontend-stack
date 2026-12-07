@@ -46,6 +46,7 @@
   .stepper-step { width: 100%; height: 44px; font-size: 14px; }
   .step-now { font-size: 14px; line-height: 1.45; -webkit-line-clamp: unset; }
   .step-primary { display: none; }
+  .step-own { justify-content: center; height: 44px; }
   .step-scrim { position: fixed; z-index: 46; inset: 0; display: none; background: var(--scrim); }
   body[data-step-open="true"] .step-scrim { display: block; }
   body[data-step-open="true"] .step-strip { z-index: 47; }
@@ -110,6 +111,8 @@
   .prompt-note textarea { font-size: 16px; }
   .prompt-note-keys { display: none; }
   .send-area .send { display: none; }
+  /* A pick with no notes is too long for the bar: it is sent from the Notes sheet. */
+  body[data-send-in-sheet="true"] .send-area .send:not([hidden]) { display: flex; height: 44px; }
   .sheet-scrim { position: fixed; z-index: 35; inset: 0 0 var(--phone-bar); display: none; background: var(--scrim); }
   body[data-sheet="notes"] .sheet-scrim, body[data-sheet="image"] .sheet-scrim { display: block; }
 
@@ -136,6 +139,8 @@
   /* Above the sheets (40), the bar (45) and the note (50): the model menu from the Image sheet, the
      toast, and the dialogs. A tap goes through the toast to what is under it. */
   .model-menu { z-index: 55; }
+  .toast[data-action="true"] { pointer-events: auto; }
+  .toast .toast-action { min-height: 44px; }
   .toast { z-index: 60; pointer-events: none; bottom: calc(var(--phone-bar) + 12px); width: max-content; max-width: calc(100vw - 32px); text-align: center; }
   .overlay { z-index: 70; }
 

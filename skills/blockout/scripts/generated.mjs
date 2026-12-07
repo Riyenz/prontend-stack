@@ -52,11 +52,24 @@ export function readResults(imageDir, round) {
 }
 
 // What a blockout round packs for Generate: the models to pick from, each with its price for each
-// screen, the image's model, the round's results, and the text layers set over them. canvas and
-// prompts are the round's, by label: each screen's [width, height] and { text }.
+// screen, the image's model, the round's results, the text layers set over them, and whether the brief
+// asks for words and a logo over the image. canvas and prompts are the round's, by label: each screen's
+// [width, height] and { text }.
 export function generatedFor(imageDir, round, { canvas, prompts }) {
   const screens = Object.fromEntries(Object.entries(canvas).map(([label, size]) => [label, { size, prompt: prompts[label]?.text ?? '' }]))
-  return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round), texts: readTexts(imageDir, round) }
+  return { models: modelChoices(screens), model: briefModel(imageDir), results: readResults(imageDir, round), texts: readTexts(imageDir, round), words: briefWords(imageDir) }
+}
+
+// Whether brief.md asks for words or a logo over the image: a "Text:" or "Logo:" line that says more
+// than none. With neither, the studio's Use this picture exports the picture as it is.
+export function briefWords(imageDir) {
+  const brief = join(imageDir, 'brief.md')
+  const text = existsSync(brief) ? readFileSync(brief, 'utf8') : ''
+  const says = (name) => {
+    const value = new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*(.*)$`, 'im').exec(text)?.[1].trim() ?? ''
+    return Boolean(value) && !/^(none|no|n\/a|-|—)\.?$/i.test(value)
+  }
+  return { text: says('text'), logo: says('logo') }
 }
 
 // A built round as the studio shows it, read from its round file: each screen's SVG, its size, and

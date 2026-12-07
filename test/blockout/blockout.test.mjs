@@ -105,7 +105,7 @@ if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-pins.png') })
 console.log('ok  pins name the region under them and its label; empty space notes the whole image')
 
 await page.keyboard.press('ControlOrMeta+Enter')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 3 notes.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent. The message is copied'))
 const copied = await page.evaluate(() => navigator.clipboard.readText())
 for (const part of [
   'Design notes from the blockout studio.',
@@ -113,29 +113,21 @@ for (const part of [
   '### Screen 1080x1350 (file round-1/A-stack--1080x1350.*)\n\nImage, 1080 × 1350:\n- Pin 1: Make the clock-in button the biggest thing on the phone.\n  Region: #phone-screen, labelled "app: clock-in button"\n  Path: phone > phone-screen\n  Box: ',
   '- Pin 2: Make this bigger.\n  Region: #headline, labelled "headline, 6 words"\n  Box: ',
   '- Pin 3, whole image: Too much grey at the bottom.\n',
-  'Next: use the blockout skill. In .blockout/post, copy round-1/ to round-2/',
+  'Round: round-1 (.blockout/post/round-1.html)\nPick: A Stack\n',
+  'Next: build the next round from A-stack only, applying any notes above. Use the blockout skill: in .blockout/post, copy round-1/ to round-2/',
 ]) assert.ok(copied.includes(part), `the message lacks: ${part}\n${copied}`)
 console.log(`ok  the message for the agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
 
-// Mark final, the step's primary, names the variant on screen, lists its sizes in the confirm panel,
-// and sends them with the blockout skill's Final step.
-assert.equal(await page.locator('#step-primary .label').textContent(), 'Mark A final')
+// The step's primary is Make the picture, with its price, while the variant on screen has no picture.
+// No final goes before Text and logo: F does nothing, and the primary never reads Final.
+assert.match(await page.locator('#step-primary .label').textContent(), /^Make the picture · \$\d+\.\d\d$/)
 await page.keyboard.press('2')
-assert.equal(await page.locator('#step-primary .label').textContent(), 'Mark B final', 'the label follows a variant switch')
+assert.match(await page.locator('#step-primary .label').textContent(), /^Make the picture · \$\d+\.\d\d$/, 'the same for the other variant')
 await page.keyboard.press('f')
-await page.locator('#final-dialog').waitFor()
-assert.deepEqual([await page.locator('#final-title').textContent(), await page.locator('#final-next').textContent()], ['Mark B Split final?', 'Your agent exports its clean PNG, the labelled PNG and the prompt to .blockout/post/final.'])
-assert.equal(await page.locator('#final-list-title').textContent(), 'Sizes')
-assert.deepEqual(await page.locator('#final-screens li').allTextContents(), ['4:5, 1080 × 1350', '9:16, 1080 × 1920'])
-assert.equal(await page.locator('#final-notes').isVisible(), false, 'with every note sent, no notes go with it')
-await page.click('#final-confirm')
-await page.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied the final for B Split. Paste into your agent.')
-const finalMessage = await page.evaluate(() => navigator.clipboard.readText())
-assert.equal(finalMessage, 'Blockout final from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nVariant: B-split\nSizes:\n- 1080x1350, 4:5, 1080 × 1350 (file round-1/B-split--1080x1350.*)\n- 1080x1920, 9:16, 1080 × 1920 (file round-1/B-split--1080x1920.*)\n\nNext: use the blockout skill. Apply any notes above as a new round first. Then take B-split in round-1 as final: run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.\n')
-assert.deepEqual([await page.locator('#step-primary .label').textContent(), await page.locator('#step-now').textContent()], ['Sent', 'Sent · your agent exports B Split to .blockout/post/final: the clean PNG and its prompt.'])
+assert.equal(await page.locator('#final-dialog').isVisible(), false, 'F does nothing before Text and logo')
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Final in a blockout round: the panel lists the sizes, and the message asks for the export\n\n----- final, copied -----\n${finalMessage}----- end -----\n`)
+console.log('ok  a blockout round: Make the picture with its price, and no Final or F before Text and logo')
 
 // verify.mjs fails on each fault, and says which.
 const good = readFileSync(join(here, 'round-1/B-split--1080x1350.svg'), 'utf8')
@@ -437,7 +429,7 @@ assert.deepEqual(await heroNotes(), [
 ])
 assert.deepEqual(await hero.locator('#notes-list .note-row .note-where').allTextContents(), ['Whole image · A-hero', 'Whole image · A-hero', 'Whole image · A-hero', 'Whole image · A-hero · 9x16'])
 await hero.keyboard.press('ControlOrMeta+Enter')
-await hero.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 4 notes.'))
+await hero.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent. The message is copied'))
 const ratioMessage = await hero.evaluate(() => navigator.clipboard.readText())
 for (const part of [
   '### Screen Default (file round-1/A-hero.*)\n\nImage, 1600 × 900:\n- Pin 1, whole image: Change A-hero to 9:16, 900 × 1600, from 16:9, 1600 × 900.\n  Ratio: change 9:16, 900 × 1600, in place of 1600 × 900.\n',
@@ -469,5 +461,6 @@ await import('./scene.test.mjs')
 await import('./generate.test.mjs')
 await import('./text.test.mjs')
 await import('./atlas-key.test.mjs')
+await import('./steps.test.mjs')
 
 console.log('all checks passed')

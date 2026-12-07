@@ -139,7 +139,7 @@ document.getElementById('annotate-text').textContent = annotateHint();
 document.getElementById('annotate-done').addEventListener('click', function onAnnotateDone() { setAnnotating(false); });
 document.getElementById('bar-notes').addEventListener('click', function onBarNotes() { toggleSheet('notes'); });
 document.getElementById('bar-image').addEventListener('click', function onBarImage() { setImagePanel(!imagePanelShown(), true); });
-document.getElementById('bar-action').addEventListener('click', openPrimary);
+document.getElementById('bar-action').addEventListener('click', onStepPrimary);
 document.getElementById('step-toggle').addEventListener('click', function onStepToggle() { setStepOpen(document.getElementById('step-strip').dataset.open !== 'true'); });
 document.getElementById('step-scrim').addEventListener('click', function onStepScrim() { setStepOpen(false); });
 document.getElementById('bar-send').addEventListener('click', function onBarSend() { sendNotes(false); });

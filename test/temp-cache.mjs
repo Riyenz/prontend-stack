@@ -6,3 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 process.env.PRONTEND_CACHE ||= mkdtempSync(join(tmpdir(), 'prontend-cache-'))
+// A build or inbox.mjs run by an Orca bot records the bot as the lab's builder: the tests run as none.
+delete process.env.PRONTEND_AGENT
+delete process.env.ORCA_BOT_TOOLS_TOKEN

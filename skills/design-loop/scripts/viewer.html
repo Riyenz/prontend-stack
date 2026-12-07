@@ -105,14 +105,14 @@ applyTheme();
   <div class="step-detail" id="step-detail">
     <ol class="stepper" id="stepper" aria-label="Steps"></ol>
     <p class="step-now" id="step-now" role="status"></p>
+    <button type="button" class="step-own" id="step-own" hidden><span class="label"></span></button>
   </div>
   <button type="button" class="step-primary" id="step-primary"><span class="label"></span><svg class="icon next-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 8h10.5M9 3.75 13.25 8 9 12.25"/></svg><svg class="icon sent-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg><kbd>F</kbd></button>
 </div>
 <div class="step-scrim phone-only" id="step-scrim"></div>
 <div class="older-strip" id="older-strip" hidden>
   <span id="older-text"></span>
-  <button type="button" class="button" id="go-latest">Go to latest</button>
-  <button type="button" class="button primary" id="continue-here">Continue from this round</button>
+  <button type="button" class="button" id="continue-here">Continue from this round</button>
 </div>
 <div class="workspace">
   <aside class="panel review-panel" id="review-panel" aria-label="Review">
@@ -278,6 +278,7 @@ applyTheme();
   <div class="note-head"><span id="note-title"></span><span class="detail" id="note-where"></span></div>
   <div class="note-crumbs" id="note-crumbs" hidden></div>
   <p class="note-target" id="note-target"></p>
+  <p class="note-hint" id="note-hint" hidden></p>
   <textarea id="note-text" rows="3" placeholder="What should change here?" aria-label="Note"></textarea>
   <div class="actions">
     <button type="submit" class="button primary">Save note</button>
@@ -322,6 +323,7 @@ applyTheme();
 <div class="overlay" id="final-dialog" hidden>
   <div class="dialog final-dialog" role="dialog" aria-modal="true" aria-labelledby="final-title">
     <h2 id="final-title"></h2>
+    <p class="final-older" id="final-older" hidden></p>
     <p class="final-next" id="final-next"></p>
     <h3 class="final-list-title" id="final-list-title"></h3>
     <ul class="final-screens" id="final-screens"></ul>

@@ -5,6 +5,7 @@ import { renderSvg } from '../../blockout/scripts/render.mjs'
 import { regionsOf } from '../../blockout/scripts/scene.mjs'
 import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/scene/camera.mjs'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
+import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkModelIds, checkShot, endPrompt, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, voMeter } from './board.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
@@ -270,10 +271,9 @@ function lensOf(camera, [width, height]) {
 // The round this one was copied from: round-<n-1>, when it holds boards. Concepts come before round-1
 // but are not its source: a round's shots come from the script, not from 4 beats.
 function previousRound(roundDir) {
-  const number = /^round-(\d+)$/.exec(basename(roundDir))?.[1]
-  if (!number || Number(number) < 2) return null
-  const before = join(dirname(roundDir), `round-${Number(number) - 1}`)
-  return existsSync(before) ? before : null
+  const from = parentRound(roundDir)
+  const before = from ? join(dirname(roundDir), from) : null
+  return before && existsSync(before) ? before : null
 }
 
 // A box in pixels as percent of the frame, as the studio places the super during the animatic.

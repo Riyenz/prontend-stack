@@ -146,7 +146,7 @@ const STORYBOARD = [
     label: 'Use idea A',
     short: 'Use A',
     confirm: ['Use idea A Pain?', 'Your agent writes its A/V script, timed, and you move on to Script.', null, 'Use and copy'],
-    toast: 'No agent is waiting. Copied your pick of A Pain. Paste into your agent.',
+    toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: concepts (.storyboard/script/concepts.html)\nPick: concept 1 (A Pain)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/script/brief.md, then build and check round-1.\n',
     sent: 'Sent · your agent writes the script of A Pain. This tab moves to it.',
   },
@@ -157,7 +157,7 @@ const STORYBOARD = [
     label: 'Approve script',
     short: 'Approve',
     confirm: ['Approve the script?', 'Your agent draws a frame and prompts for every shot, and you move on to Frames.', null, 'Approve and copy'],
-    toast: 'No agent is waiting. Copied your approval of the script. Paste into your agent.',
+    toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: round-2 (.storyboard/script/round-2.html)\nApprove script: round-2 (A Tour)\n\nNext: build round-3 with a frame and prompts per shot, applying any notes above. Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, log the approval in brief.md, draw each shot\'s frame, then build and check round-3.\n',
     sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.',
   },
@@ -169,7 +169,7 @@ const STORYBOARD = [
     label: 'Approve frames',
     short: 'Approve',
     confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', null, 'Approve and copy'],
-    toast: 'No agent is waiting. Copied your approval of the frames. Paste into your agent.',
+    toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\nNext: build round-3 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, set "approved": true on every shot, log the approval in brief.md, then build and check round-3.\n',
     sent: 'Sent · your agent locks every shot. This tab moves to Make.',
   },
@@ -181,7 +181,7 @@ const STORYBOARD = [
     label: 'Export',
     short: 'Export',
     confirm: ['Export the video?', 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1, 2, 3 and 4 have no final clip yet: they export with their start frame and prompts.', null, 'Export and copy'],
-    toast: 'No agent is waiting. Copied the export of A Tour. Paste into your agent.',
+    toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: /^Storyboard final from the storyboard studio\.\n\nVideo folder: \.storyboard\/video\nRound: round-3 \(\.storyboard\/video\/round-3\.html\)\nFinal export: round-3 \(A Tour\)\nVariant: A-tour\nShots:\n[\s\S]+\nNext: use the storyboard skill\. Apply any notes above as a new round first\. Then take A-tour in round-3 as final: run 5\. Final \(export each shot's clean start frame, its prompts, the shot list and the script\), and give the paths\. A shot with no final clip exports with its start frame and prompts\.\n$/,
     sent: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final.',
     sentStep: 4,
@@ -236,6 +236,10 @@ for (const expected of STORYBOARD) {
       else assert.equal(message, expected.message, where)
       const after = expected.sentStep ?? expected.step
       assert.deepEqual(await stepper(page), states(after, true), `${where}: the step is done`)
+      // While the copied message is out, the bar says so and what it waits for; once it is not, what comes.
+      const waits = expected.sentStep ? '.' : `: this tab moves on when round ${expected.path.includes('concepts') ? 1 : 3} is built.`
+      assert.match(await sentence(page), new RegExp(`^Copied at \\d\\d:\\d\\d\\. Paste it in your agent's chat${waits.replace(/\./g, '\\.')}$`), `${where}: the bar says the message was copied`)
+      await page.evaluate(() => setOutbox(null))
       assert.equal(await sentence(page), expected.sent, `${where}: the sentence says what comes`)
       assert.equal(await primary(page), 'Sent', `${where}: the primary goes quiet`)
       assert.equal(await page.locator(isPhone(page) ? '#bar-action' : '#step-primary').getAttribute('data-sent'), 'true')
@@ -279,7 +283,7 @@ for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.notEqual(await page.locator('#send-button').evaluate(button => getComputedStyle(button).backgroundColor), await page.locator('#step-primary').evaluate(button => getComputedStyle(button).backgroundColor), 'Send notes is outlined, not filled')
     await onePrimary(page)
   }
-  const message = await confirmPrimary(page, { confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', '1 new note goes with it.', 'Approve and copy'], toast: 'No agent is waiting. Copied your approval of the frames with 1 note. Paste into your agent.' })
+  const message = await confirmPrimary(page, { confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', '1 new note goes with it.', 'Approve and copy'], toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' })
   assert.ok(message.startsWith('Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\n## General note\n\nWarmer light in every frame.\n'), message)
   assert.ok(message.endsWith('\nNext: build round-3 with the notes above, then round-4 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, apply every note above there, log the approval and each note in brief.md, build and check round-3; then copy round-3/ to round-4/, set "approved": true on every shot, build and check round-4. In your reply, say what you changed for each note.\n'), message)
   assert.equal(await sendLabel(page), null, `${device}: the note went with the approval, so Send goes`)
@@ -382,8 +386,8 @@ const OTHERS = [
   ['.design-lab/billing/round-1.html', designSteps(1), 'Add notes or pick a variant for another round, or mark the one on screen final to build it.', 'Mark A final', 'Final', ['Notes', 'Final']],
   ['.design-lab/billing/round-2.html', designSteps(2), 'Add notes for another round, or mark it final to build it.', 'Mark A final', 'Final', ['Notes', 'Final']],
   ['.blockout/post/concepts.html', blockoutSteps(0), 'Add notes for new concepts, or use the one on screen to get its variants.', 'Use concept A', 'Use A', ['Notes', 'Image', 'Use A']],
-  ['.blockout/post/round-1.html', blockoutSteps(1), 'Add notes or pick a variant for another round, or mark the one on screen final to export it.', 'Mark A final', 'Final', ['Notes', 'Image', 'Final']],
-  ['.blockout/one/round-1.html', blockoutSteps(1), 'Generate it and note the result you like, or mark it final to export it.', 'Mark A final', 'Final', ['Notes', 'Image', 'Final']],
+  ['.blockout/post/round-1.html', blockoutSteps(1), 'Pick a variant, make a picture, add notes. The headline and logo go on in the next step, as a layer.', 'Make the picture · $0.06', 'Make picture · $0.06', ['Notes', 'Image', 'Make picture · $0.06']],
+  ['.blockout/one/round-1.html', blockoutSteps(1), 'Make a picture of the one you like. You can add notes first.', 'Make the picture · $0.06', 'Make picture · $0.06', ['Notes', 'Image', 'Make picture · $0.06']],
 ]
 for (const [path, steps, now, label, short, phoneBar] of OTHERS) {
   for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
@@ -400,21 +404,35 @@ for (const [path, steps, now, label, short, phoneBar] of OTHERS) {
     await page.context().close()
   }
 }
-// The concepts pages of both have no Final: F opens Use concept, never a final.
+// The concepts pages of both have no Final: the primary opens Use concept, never a final. In a design
+// loop F does too; in a blockout F is Export alone, at Text and logo, so it does nothing here.
 for (const path of ['.design-lab/billing/concepts.html', '.blockout/post/concepts.html']) {
   const page = await open(path)
   await page.keyboard.press('f')
+  assert.equal(await page.locator('#final-dialog').isVisible(), !path.startsWith('.blockout'), `${path}: F`)
+  if (path.startsWith('.blockout')) await page.click('#step-primary')
   assert.match(await page.locator('#final-title').textContent(), /^Use concept A \w+\?$/, path)
   assert.equal(await page.locator('#final-screens').isVisible(), false)
+  await page.context().close()
+}
+// A blockout round has no Final before Text and logo: F does nothing, and Make the picture is key I.
+for (const path of ['.blockout/post/round-1.html', '.blockout/one/round-1.html']) {
+  const page = await open(path)
+  await page.keyboard.press('f')
+  assert.equal(await page.locator('#final-dialog').isVisible(), false, `${path}: no Final before the text step`)
+  assert.equal(await page.locator('#step-primary kbd').textContent(), 'I', `${path}: Make the picture is key I`)
   await page.context().close()
 }
 // One variant left, sent: the Final step done, the sentence names the variant, and the primary is quiet.
 const oneLeft = await open('.design-lab/billing/round-2.html', { device: PHONE })
 const finalMessage = await confirmPrimary(oneLeft, { confirm: ['Mark A Card final?', 'Your agent builds it in the repo, following the brief.', null, 'Mark final and copy'] })
 assert.ok(finalMessage.startsWith('Design final from the design-loop studio.\n'), finalMessage)
-assert.deepEqual([await stepper(oneLeft), await sentence(oneLeft), await primary(oneLeft)], [designSteps(2, true), 'Sent · your agent builds A Card in the repo.', 'Sent'])
+assert.deepEqual([await stepper(oneLeft), await primary(oneLeft)], [designSteps(2, true), 'Sent'])
+assert.match(await sentence(oneLeft), /^Copied at \d\d:\d\d\. Paste it in your agent's chat\.$/)
+await oneLeft.evaluate(() => setOutbox(null))
+assert.equal(await sentence(oneLeft), 'Sent · your agent builds A Card in the repo.')
 await oneLeft.context().close()
-ok('design-loop and blockout: their steps in the bar, on a phone and a desktop, each with its sentence and primary; concepts use a concept, never a final; one variant left is Mark final, then Sent')
+ok('design-loop and blockout: their steps in the bar, on a phone and a desktop, each with its sentence and primary; concepts use a concept, never a final; a blockout round makes the picture, with no Final or F before Text and logo; one variant left is Mark final, then Sent')
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
