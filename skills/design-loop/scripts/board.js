@@ -995,8 +995,20 @@ function takeJob(board) {
 }
 
 // What a new take costs: the direction once, then every line on its own row.
+// A take's price: the voice model's for its characters, and on a Mac with no speech-to-text of its
+// own, Atlas Cloud's for the word times, by the minute the lines take to say.
 function takeCost(board) {
-  return (BOARD.voice.lead + voiceShots(board).reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * BOARD.voice.pricePerThousand;
+  const shots = voiceShots(board);
+  const spoken = (BOARD.voice.lead + shots.reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * BOARD.voice.pricePerThousand;
+  const speech = BOARD.voice.speech ? shots.reduce(function add(total, shot) { return total + shot.voSeconds; }, 0) / 60 * BOARD.voice.speech.perMinute : 0;
+  return spoken + speech;
+}
+
+// Why the voice cannot be made yet, or null: its lines are read once the script is approved, so a
+// script round offers it only as a reason on its button.
+function voiceWait() {
+  if (BOARD.stage !== 'script') return null;
+  return roundState() === 'sent' ? 'Script approved · the voice comes with the next round' : 'Approve the script first';
 }
 
 // The board's lines as a take says them: each shot plays its line while the take says its words.
@@ -1004,7 +1016,7 @@ function useTake(board, picked) {
   board.take = picked.src;
   for (const shot of voiceShots(board)) {
     const line = picked.lines[shot.id];
-    shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src } : null;
+    shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src, words: line.words ?? [] } : null;
     shot.voiceStale = picked.stale;
   }
 }
@@ -1539,7 +1551,17 @@ function renderTimeline() {
   extras.append(spacer);
   // A take of the whole voice-over, while the board has none that says its words.
   const played = playedTake(board);
-  if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
+  const wait = voiceWait();
+  if (wait && voiceShots(board).length) {
+    const off = element('button', 'text-button board-voice-all');
+    off.type = 'button';
+    off.setAttribute('aria-disabled', 'true');
+    off.dataset.wait = 'true';
+    off.textContent = 'Voice-over · ' + wait.charAt(0).toLowerCase() + wait.slice(1);
+    off.title = 'The voice-over is read once the script is approved, so the lines it reads stay as they are. Approve script is the step bar\'s button';
+    extras.append(off);
+  }
+  else if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
     const all = element('button', 'text-button board-voice-all');
     all.type = 'button';
     all.textContent = 'Voice-over · one take · ' + money(takeCost(board));
@@ -1604,6 +1626,10 @@ function renderTimeline() {
       seek(item, Math.max(0, Math.min(item.total - 0.05, (event.clientX - box.left) / box.width * item.total)));
     });
     track.append(lane);
+    if (item === board) {
+      const voiceLane = voiceWordsLane(item);
+      if (voiceLane) track.append(voiceLane);
+    }
     tracks.append(track);
   }
   const ruler = element('div', 'board-ruler');
@@ -1730,6 +1756,38 @@ function shotBlock(shot) {
   const count = notes.pins.filter(function isOn(pin) { return pin.label === shot.label && !pin.approve; }).length;
   if (count) block.append(element('span', 'board-notes-count', String(count)));
   return block;
+}
+
+// The voice track under the shots: each line as a bar from its shot's start for as long as its cut
+// runs, and its words at their times from the take, on two rows so short words keep room. A line
+// with no take shows no bar.
+function voiceWordsLane(board) {
+  const shots = board.labels.map(function shotOf(label) { return BOARD.shots[label]; });
+  if (!shots.some(function voiced(shot) { return shot.voice; })) return null;
+  const lane = element('div', 'board-voice-lane');
+  lane.setAttribute('aria-label', 'The voice-over\'s words');
+  for (const shot of shots) {
+    const part = element('div', 'board-voice-part');
+    part.style.flexGrow = String(shot.duration);
+    if (shot.voice) {
+      const bar = element('span', 'board-voice-bar');
+      bar.style.width = Math.min(100, shot.voice.seconds / shot.duration * 100) + '%';
+      bar.dataset.over = String(shot.voice.seconds > shot.duration + 0.05);
+      part.append(bar);
+      const words = shot.voice.words ?? [];
+      words.forEach(function placeWord(item, index) {
+        const word = element('span', 'board-word', item.word);
+        word.dataset.row = String(index % 2);
+        word.style.left = item.start / shot.duration * 100 + '%';
+        const after = words[index + 2];
+        word.style.maxWidth = 'calc(' + ((after ? after.start : Math.max(item.end, shot.duration)) - item.start) / shot.duration * 100 + '% - 2px)';
+        word.title = item.word + ' at ' + shotTime(shot.in + item.start);
+        part.append(word);
+      });
+    }
+    lane.append(part);
+  }
+  return lane;
 }
 
 function playheadMark(board) {

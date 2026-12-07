@@ -165,9 +165,9 @@ if (ready) {
     }, label)
     if (failed) problems.push(`${label}: studio: its 3D set does not draw live: ${failed}`)
   }
-  // The script view lists every shot of the board on screen.
+  // The script view's beat table lists every shot of the board on screen.
   await page.keyboard.press('v')
-  const rows = await page.locator('.board-av-row[data-shot]').count()
+  const rows = await page.locator('.beats-shot[data-shot]').count()
   const expected = result.board.boards.find(board => board.labels.includes(first)).labels.length
   if (rows !== expected) problems.push(`studio: the script view lists ${rows} shots, not ${expected}`)
   await page.keyboard.press('v')

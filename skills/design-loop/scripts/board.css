@@ -284,7 +284,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-block-name, .board-block-meta { display: none; }
   .board-block-short { display: block; overflow: hidden; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
   .board-playhead { top: 0; bottom: 22px; }
-  /* A script row's Note: a 44 px target round its word. */
   /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
   .board-round, .board-clip-row .board-round { width: 44px; height: 44px; }
   .board-clip-button { min-height: 44px; }

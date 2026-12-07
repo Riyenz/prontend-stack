@@ -5,7 +5,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from './atlas.mjs'
 import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, resultPrefix } from './generated.mjs'
-import { findModel, MODELS, requestBody } from './models.mjs'
+import { estimatePrice, findModel, MODELS, requestBody } from './models.mjs'
 import { shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 
@@ -119,7 +119,25 @@ async function cleanPng(browser, svg, size) {
   return readFileSync(pngFile)
 }
 
+// One image, kept with its .json; one that fails keeps its .json alone, with the error and its price,
+// so the studio lists it and counts it in what was spent.
 async function generateOne(body, number) {
+  try {
+    return await drawOne(body, number)
+  }
+  catch (error) {
+    const file = `${resultPrefix(round, label)}${number}.png`
+    const dir = join(imageDir, GENERATED_DIR)
+    if (!cancel.signal.aborted && !existsSync(join(dir, file))) {
+      mkdirSync(dir, { recursive: true })
+      const failed = { file, round, label, model: model.id, name: model.name, prompt, size, estimate: estimatePrice(model, size, prompt), error: String(error?.message ?? error), created: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 }
+      writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(failed, null, 2)}\n`, { flag: 'wx' })
+    }
+    throw error
+  }
+}
+
+async function drawOne(body, number) {
   const prediction = await atlas.run('generateImage', body, model.name)
   const id = prediction.id
   const [output] = outputsOf(prediction)

@@ -26,6 +26,8 @@ function renderScript() {
   const top = scriptView.scrollTop;
   const head = element('div', 'beats-top');
   head.append(element('h2', 'beats-title', variantName(board.variant) + ' · Script'));
+  const fit = fitButton(board);
+  if (fit) head.append(fit);
   const table = element('table', 'beats-table');
   const columns = element('colgroup');
   for (const column of BEAT_COLUMNS) {
@@ -125,7 +127,57 @@ function openShotStory(label) {
 
 function timeCell(shot) {
   const span = element('strong', 'beats-time', shotTime(shot.in) + '–' + shotTime(shot.out));
-  return [span, element('span', 'beats-sub', boardSeconds(shot.duration))];
+  const parts = [span, element('span', 'beats-sub', boardSeconds(shot.duration))];
+  const fit = voiceFits(currentBoard())[shot.label];
+  if (fit !== undefined) {
+    const line = element('span', 'beats-fit', boardSeconds(shot.duration) + ' → ' + boardSeconds(fit) + ' to fit the voice');
+    line.title = 'The take says this line ' + (fit < shot.duration ? 'sooner' : 'longer') + ' than the shot lasts. Fit shots to the voice asks for every new length at once';
+    parts.push(line);
+  }
+  return parts;
+}
+
+// The length each voiced shot needs for the take that plays to line up with the shots, by label, for
+// the shots off by 0.2 s or more: from where its line starts in the take to where the next line
+// starts, less the silent shots between; the last line its own length, when that is longer. Nothing
+// while the take says other words than the board, or has no cut points.
+function voiceFits(board) {
+  const played = playedTake(board);
+  const shots = board.labels.map(function shotOf(label) { return BOARD.shots[label]; });
+  const voiced = shots.filter(function hasCut(shot) { return shot.voice && typeof shot.voice.at === 'number'; });
+  if (!played || played.stale || !voiced.length || voiced.length !== shots.filter(function speaks(shot) { return shot.vo; }).length) return {};
+  const fits = {};
+  voiced.forEach(function fitOf(shot, index) {
+    const next = voiced[index + 1];
+    const silent = next ? shots.slice(shots.indexOf(shot) + 1, shots.indexOf(next)).reduce(function add(total, other) { return total + other.duration; }, 0) : 0;
+    const length = Math.round((next ? Math.max(0.5, next.voice.at - shot.voice.at - silent) : Math.max(shot.duration, shot.voice.seconds)) * 10) / 10;
+    if (Math.abs(length - shot.duration) >= 0.2) fits[shot.label] = length;
+  });
+  return fits;
+}
+
+// Fit shots to the voice: one note with every new length, on the first shot it changes. Pressed again
+// before Send, it takes the note back.
+function fitButton(board) {
+  const fits = voiceFits(board);
+  const labels = Object.keys(fits);
+  const asked = board.labels.flatMap(function fitNotes(label) { return shotNotes(label, 'fit'); }).find(function unsent(pin) { return !pin.sent; });
+  if (!labels.length && !asked) return null;
+  const button = element('button', 'text-button beats-fit-all');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(Boolean(asked)));
+  button.textContent = asked ? 'Fit to the voice asked · take back' : 'Fit shots to the voice';
+  button.title = asked ? 'Takes back the note that sets every voiced shot to its line\'s length' : 'A note that sets ' + labels.length + (labels.length === 1 ? ' shot' : ' shots') + ' to the length of their line in the take';
+  button.addEventListener('click', function onFit() {
+    if (asked) dropShotNote(asked);
+    else {
+      const lengths = labels.map(function lengthOf(label) { const shot = BOARD.shots[label]; return 'shot ' + shot.n + ' (' + shot.id + ') ' + boardSeconds(shot.duration) + ' → ' + boardSeconds(fits[label]); });
+      addShotNote(labels[0], { fit: true, text: 'Fit shots to the voice: ' + lengths.join('; ') + '. Set each duration so the take lines up with the shots.' });
+      showToast('Fit to the voice is in the notes. Send them to ask for it.');
+    }
+    renderBoard();
+  });
+  return button;
 }
 
 function partCell(shot) {
@@ -222,4 +274,10 @@ function markScriptRow() {
 document.addEventListener('studio:prompt', function onScriptPrompt(event) {
   if (!isScriptKind(event.detail.kind) && !(event.detail.kind === 'vo' && boardView === 'script')) return;
   if (boardView !== 'script') setView('script');
+});
+
+// A shot picked on the timeline while the table shows opens in the shot panel, as its row does.
+timeline.addEventListener('click', function onScriptBlock(event) {
+  if (boardView !== 'script' || phoneLayout() || imagePanelShown() || !event.target.closest('.board-block')) return;
+  setImagePanel(true, false);
 });

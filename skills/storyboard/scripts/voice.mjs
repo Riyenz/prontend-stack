@@ -1,23 +1,25 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, hearCuts, heardMatch, planCuts } from './take.mjs'
-import { takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
+import { audioSeconds, hearTake, heardMatch, planCuts, wordsOfAtlas, wordsToCuts } from './take.mjs'
+import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
 // has the same tone, pace and level: one request, with the brief's Voice paragraph once as the
 // direction, then every narrator line of the board as the voice says it, one a row in shot order,
 // with a pause asked for between lines. The take is trimmed of silence at both ends and evened to
-// -16 LUFS once, kept as voice-takes/take-<n>.mp3 with a .json of the text, model, voice, cost and where
-// each line was cut, then cut at its pauses into voice/<shot id>-take<n>.mp3, one per line (take.mjs
-// says how, and when it falls back to each line's share of the words, the .json and the result say
-// so). When whisper-cli is on this Mac, it checks that each cut holds its own line. The new take is
-// the one the board plays, and the round is built again: each cut's length replaces its line's
-// estimate in the timing, and the animatic plays the cuts.
+// -16 LUFS once, kept as voice-takes/take-<n>.mp3 with a .json of the text, model, voice, cost, the
+// time of every word and where each line was cut. The words are timed by whisper-cli on this Mac, for
+// free, else by Seed ASR on Atlas Cloud at its small price; the take is then cut after each line's
+// last word into voice/<shot id>-take<n>.mp3, one per line (take.mjs says how, and the .json and the
+// result say when a line runs into the next). Each cut is checked to hold its own line. The new take
+// is the one the board plays, and the round is built again: each cut's length replaces its line's
+// estimate in the timing, the animatic plays the cuts and the timeline shows the words. A take that
+// fails keeps its .json, with the error, so the studio lists it and counts what it cost.
 // It costs money each run: run it only when the user presses Make the voice-over or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 
@@ -65,61 +67,55 @@ async function makeTake() {
   mkdirSync(workDir, { recursive: true })
   const started = Date.now()
   const text = takeText(board.voice.direction, lines.map(shot => shot.spoken))
+  const number = reserveTake()
+  const file = `take-${number}.mp3`
+  const recordFile = join(takesDir, `take-${number}.json`)
+  const made = { file, take: number, round, variant, voice: board.voice.name, model: board.voice.model, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text) }
   say('status', { text: `Reading ${lines.length} ${lines.length === 1 ? 'line' : 'lines'} in one take with ${board.voice.name}` })
   let prediction
-  let raw
+  let heard
+  let record
   try {
     prediction = await atlas.run('generateAudio', { model: board.voice.model, voice: board.voice.name, text }, `${VOICE_MODEL.name}, the voice-over`)
     const [output] = outputsOf(prediction)
     if (!output) throw new Error(`${VOICE_MODEL.name} finished with no audio.`)
-    raw = join(workDir, `take-${prediction.id}.wav`)
+    const raw = join(workDir, `take-${prediction.id}.wav`)
     writeFileSync(raw, await atlas.download(output, 'the voice-over'))
-  }
-  catch (error) {
-    fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error.message)
-  }
-  if (cancel.signal.aborted) fail('Cancelled. Nothing was saved.')
-
-  // Trimmed and evened once, over the whole take, so the lines cut from it match.
-  say('status', { text: 'Cutting the take at its pauses' })
-  const even = join(workDir, `take-${prediction.id}-even.wav`)
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw,
-    '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
-    '-ar', '48000', '-ac', '1', even])
-  const plan = planCuts(even, lines.map(shot => shot.spoken.length))
-  const number = reserveTake()
-  const file = `take-${number}.mp3`
-  const recordFile = join(takesDir, `take-${number}.json`)
-  let record
-  try {
+    if (cancel.signal.aborted) throw new Error('Cancelled.')
+    // Trimmed and evened once, over the whole take, so the lines cut from it match.
+    const even = join(workDir, `take-${prediction.id}-even.wav`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw,
+      '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
+      '-ar', '48000', '-ac', '1', even])
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-b:a', '160k', join(takesDir, file)])
+    // A time for each word, from the speech-to-text on this Mac, else from Atlas Cloud's.
+    say('status', { text: 'Timing each word' })
+    heard = hearTake(even) ?? await askAtlas(atlas, join(takesDir, file))
+    say('status', { text: 'Cutting the take after each line' })
+    const plan = planCuts(even, lines.map(shot => shot.spoken), heard?.words)
+    const byCut = heard?.words ? wordsToCuts(heard.words, plan.cuts) : []
     const cuts = lines.map((shot, index) => {
       const { from, to } = plan.cuts[index]
       const cut = `${shot.id}-take${number}.mp3`
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-af', `atrim=${from}:${to},asetpts=N/SR/TB`, '-b:a', '160k', join(videoDir, VOICE_DIR, cut)])
-      return { shot: shot.id, label: shot.label, line: shot.vo, said: shot.spoken, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), expected: plan.expected[index] }
+      const words = heard?.words ? { heard: byCut[index]?.text ?? null, words: byCut[index]?.words ?? [] } : {}
+      return { shot: shot.id, label: shot.label, line: shot.vo, said: shot.spoken, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
     })
-    const heard = hearCuts(cuts.map(cut => join(videoDir, VOICE_DIR, cut.file)))
-    const warnings = heard ? cuts.flatMap((cut, index) => heard[index] !== null && heardMatch(cut.said, heard[index]) < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${heard[index]}".`] : []) : []
-    const cost = reportedCost(prediction)
+    const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
+    if (heard?.error) warnings.push(`No word times: ${heard.error}`)
     record = {
-      file,
-      take: number,
-      round,
-      variant,
-      voice: board.voice.name,
-      model: board.voice.model,
-      direction: board.voice.direction,
-      text,
-      characters: text.length,
-      estimate: voiceCost(text),
-      ...(cost === undefined ? {} : { cost }),
+      ...made,
+      estimate: round4(made.estimate + (heard?.estimate ?? 0)),
+      ...costOf(prediction, heard),
       seconds: round3(audioSeconds(join(takesDir, file))),
       cut: plan.by,
       note: plan.note,
-      checked: Boolean(heard),
+      checked: Boolean(heard?.words),
+      // What timed the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
+      // that cost. Each line's words are timed from the start of its cut.
+      ...(heard ? { words: { by: heard.by, ...(heard.estimate === undefined ? {} : { estimate: heard.estimate }), ...(heard.cost === undefined ? {} : { cost: heard.cost }) } } : {}),
       warnings,
-      lines: heard ? cuts.map((cut, index) => ({ ...cut, heard: heard[index] })) : cuts,
+      lines: cuts,
       prediction: prediction.id,
       created: new Date().toISOString(),
       took: Math.round((Date.now() - started) / 100) / 10,
@@ -127,8 +123,15 @@ async function makeTake() {
     writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`)
   }
   catch (error) {
-    rmSync(recordFile, { force: true })
-    throw error
+    if (cancel.signal.aborted) {
+      rmSync(recordFile, { force: true })
+      rmSync(join(takesDir, file), { force: true })
+      fail('Cancelled. Nothing was saved.')
+    }
+    // The take that failed stays listed, with what it cost: the voice model's price once it read it.
+    const failed = { ...made, ...(prediction ? { ...costOf(prediction, heard), prediction: prediction.id } : {}), error: error.message, created: new Date().toISOString(), took: Math.round((Date.now() - started) / 100) / 10 }
+    writeFileSync(recordFile, `${JSON.stringify(failed, null, 2)}\n`)
+    fail(error.message)
   }
   writeUse(videoDir, variant, file)
   for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: line })
@@ -141,6 +144,34 @@ async function makeTake() {
     for (const line of [record.note, ...record.warnings].filter(Boolean)) console.log(line)
   }
   say('done', { files: [file, ...record.lines.map(cut => cut.file)] })
+}
+
+// What a take cost as Atlas Cloud reported it: the voice and the word times. {} when it reported none.
+function costOf(prediction, heard) {
+  const spoken = reportedCost(prediction)
+  if (spoken === undefined && heard?.cost === undefined) return {}
+  return { cost: round4((spoken ?? 0) + (heard?.cost ?? 0)) }
+}
+
+// The word times of a take from Seed ASR on Atlas Cloud, for a Mac with no speech-to-text: { by,
+// words, estimate, cost }, or { by, error, estimate } when it fails, and the take is then cut at its
+// longest pauses.
+async function askAtlas(atlas, takeFile) {
+  const seconds = audioSeconds(takeFile)
+  const estimate = speechCost(seconds)
+  say('status', { text: `No speech-to-text on this Mac: ${SPEECH_MODEL.name} on Atlas Cloud times the words, about ${estimate < 0.01 ? 'under a cent' : `$${estimate.toFixed(2)}`}` })
+  try {
+    const url = await atlas.upload(readFileSync(takeFile), takeFile.split('/').pop(), 'audio/mpeg')
+    const prediction = await atlas.run('generateAudio', { model: SPEECH_MODEL.id, audio_url: url, format: 'mp3', show_utterances: true, enable_punc: true }, `${SPEECH_MODEL.name}, the word times`)
+    const words = wordsOfAtlas(prediction, seconds)
+    const cost = reportedCost(prediction)
+    if (!words?.length) return { by: SPEECH_MODEL.id, error: `${SPEECH_MODEL.name} sent back no words.`, estimate, ...(cost === undefined ? {} : { cost }) }
+    return { by: SPEECH_MODEL.id, words, estimate, ...(cost === undefined ? {} : { cost }) }
+  }
+  catch (error) {
+    if (cancel.signal.aborted) throw error
+    return { by: SPEECH_MODEL.id, error: error.message, estimate }
+  }
 }
 
 // The take's number, held by its .json so that two takes made at once never share one.
@@ -159,4 +190,8 @@ function reserveTake() {
 
 function round3(value) {
   return Math.round(value * 1000) / 1000
+}
+
+function round4(value) {
+  return Math.round(value * 10000) / 10000
 }
