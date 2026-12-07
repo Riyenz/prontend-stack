@@ -226,11 +226,16 @@ Approve frames: round-4 (A Rounds)
 Next: build round-5 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/branches, copy round-4/ to round-5/, set "approved": true on every shot, log the approval in brief.md, then build and check round-5.
 ```
 
-Act on it without asking again. The lock check compares a round with the one before, so the
-approval needs a new round: copy it, set `approved` on every shot, and build. A round with every
-shot approved is the Make step. With notes, the Next line asks for two rounds: the first applies
-the notes, the second copies it and locks every shot. Log the approval in `changes.json` as
-`"pin": "pick"`.
+Act on it without asking again. The lock check compares a round with the one it came from, the
+`from` of its `changes.json`, else the one before by number, so the approval needs a new round:
+copy it, set `approved` on every shot, and build. A round with every shot approved is the Make
+step. With notes, the Next line asks for two rounds: the first applies the notes, the second copies
+it and locks every shot. Log the approval in `changes.json` as `"pin": "pick"`.
+
+The line names the round the user approved: copy that one, even when a newer round exists. The
+studio asks first on an older round (« You're on round 4. Round 5 is newer. Send from round 4
+anyway? »), and its Next line then says so and that the new round's `changes.json` names `"from":
+"round-4"`: write it before you build, so the lock check compares with round 4 and not round 5.
 
 **What changed.** verify compares each frame with the round before and stores the changed areas,
 and every shot lists what changed since then, field by field. The studio shows them under

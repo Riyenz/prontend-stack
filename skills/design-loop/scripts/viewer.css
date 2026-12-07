@@ -198,6 +198,21 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 .step-primary[data-sent="true"] { border-color: var(--line); background: transparent; color: var(--text-2); cursor: default; }
 .step-primary[data-sent="true"] .sent-icon, .bar-primary[data-sent="true"] .sent-icon { display: block; }
 .step-primary[data-sent="true"] .next-icon, .step-primary[data-sent="true"] kbd, .bar-primary[data-sent="true"] .next-icon { display: none; }
+.step-primary kbd[hidden] { display: none; }
+.step-primary[data-busy="true"] { font-variant-numeric: tabular-nums; cursor: progress; }
+/* On an older round the step's own action sits before Go to round N, outlined: it sends from here,
+   after a warning. */
+.step-own { display: inline-flex; flex: none; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.step-own:hover { background: var(--chrome-2); }
+.step-own[hidden] { display: none; }
+/* A send that is out: a small mark before the line, breathing while the next round is built; a quieter
+   line once it is late or was copied. */
+.step-strip[data-live="building"] .step-now::before, .step-strip[data-live="building"] .step-toggle .label::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); vertical-align: 1px; animation: step-building 1.6s ease-in-out infinite; }
+.step-strip[data-live="late"] .step-now, .step-strip[data-live="copied"] .step-now { color: var(--text-2); }
+@keyframes step-building { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .step-strip[data-live="building"] .step-now::before, .step-strip[data-live="building"] .step-toggle .label::before { animation: none; }
+}
 /* A narrower window keeps the current step's name and drops the others' and the key. */
 @media (min-width: 701px) and (max-width: 1080px) {
   .stepper li:not([aria-current]) .label, .step-primary kbd { display: none; }
@@ -207,6 +222,7 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 .older-strip { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--chrome)); color: var(--text); }
 .older-strip[hidden] { display: none; }
 .older-strip span { flex: 1; min-width: 0; line-height: 1.4; }
+.older-strip .button[hidden] { display: none; }
 
 /* Workspace: the review panel on the left (changes, notes, then Final and Send pinned at its foot),
    the variant tabs over the canvas, and in a round with a prompt the Image panel on the right. Each
@@ -373,6 +389,18 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .generate[data-state="running"] .generate-track { position: absolute; right: 0; bottom: 0; left: 0; display: block; height: 3px; background: color-mix(in srgb, var(--selected-text) 18%, transparent); }
 .generate-fill { display: block; width: 0; height: 100%; background: var(--selected-text); transition: width 1s linear; }
 /* Not enough balance: the button greys out with the reason, and Top up takes the price's place. */
+/* In a blockout the step bar's Make the picture is the one filled button: Generate and its count, under
+   the Image panel, are outlined. */
+body[data-skill="blockout"] .count-trigger { border-color: var(--line); border-right-color: var(--line); background: var(--chrome); color: var(--text); }
+body[data-skill="blockout"] .generate-button { border-color: var(--line); background: var(--chrome); color: var(--text); }
+body[data-skill="blockout"] .count-trigger:hover, body[data-skill="blockout"] .count-trigger[aria-expanded="true"], body[data-skill="blockout"] .generate-button:hover { background: var(--chrome-2); }
+body[data-skill="blockout"] .count-trigger:disabled:hover, body[data-skill="blockout"] .generate-button:disabled:hover { background: var(--chrome); }
+body[data-skill="blockout"] .generate-button kbd { border-color: var(--line); color: var(--text-2); }
+body[data-skill="blockout"] .generate-price { color: var(--text-2); }
+body[data-skill="blockout"] .generate-row .generate-cancel, body[data-skill="blockout"] .generate-row .generate-cancel:hover { color: var(--text); }
+body[data-skill="blockout"] .generate-row .generate-cancel { text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent); }
+body[data-skill="blockout"] .generate[data-state="running"] .generate-track { background: var(--chrome-3); }
+body[data-skill="blockout"] .generate-fill { background: var(--text-2); }
 .generate[data-state="low"] .count-trigger { border-color: var(--line); border-right-color: var(--line); background: var(--chrome-2); color: var(--text); }
 .generate[data-state="low"] .count-trigger:hover, .generate[data-state="low"] .count-trigger[aria-expanded="true"] { background: var(--chrome-3); }
 .generate[data-state="low"] .generate-button { padding-right: 72px; border-color: var(--line); background: var(--chrome-2); color: var(--text-2); }
@@ -557,6 +585,9 @@ body[data-result="shown"] #change-boxes { display: none; }
 .note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-weight: 650; }
 .note-target { margin: 0 0 10px; color: var(--text-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .note-target[hidden] { display: none; }
+/* A note on the picture about its words, before the text step: they go on next. */
+.note-hint { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: var(--chrome-2); color: var(--text); font-size: 12px; line-height: 1.45; }
+.note-hint[hidden] { display: none; }
 .note-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 10px; }
 .note-crumbs[hidden] { display: none; }
 .crumb { border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; background: var(--chrome-2); color: var(--text-2); font: 500 11px/1.2 var(--font); cursor: pointer; }
@@ -575,8 +606,9 @@ body[data-result="shown"] #change-boxes { display: none; }
 .note-keys { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 0; color: var(--text-3); font-size: 11px; }
 .note-keys span { display: inline-flex; align-items: center; gap: 5px; }
 
-.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); line-height: 1.4; box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 14%, transparent); }
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 32px); transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); line-height: 1.4; box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 14%, transparent); }
 .toast[hidden] { display: none; }
+.toast .toast-action { align-self: center; padding: 6px 4px; color: var(--text); font-size: 13px; font-weight: 600; }
 
 .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
 .overlay[hidden] { display: none; }
@@ -588,6 +620,8 @@ body[data-result="shown"] #change-boxes { display: none; }
 /* Final's confirm panel: what will happen, the screens or sizes that go, and the notes with them. */
 .final-dialog h2 { margin-bottom: 8px; line-height: 1.35; }
 .final-dialog .final-next { margin-bottom: 14px; color: var(--text); }
+/* Sending from an older round says so first. */
+.final-dialog .final-older { margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 8%, var(--chrome)); color: var(--text); }
 .final-list-title[hidden], .final-screens[hidden] { display: none; }
 .final-list-title { margin: 0 0 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
 .final-screens { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; margin: 0 0 14px; padding: 0; overflow-y: auto; list-style: none; }

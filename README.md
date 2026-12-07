@@ -28,23 +28,32 @@ click selects it for a numbered note, on the variant, screen and device you are 
 note box lists the containers above it, so you can note a whole card or section instead. Add one
 general note for the whole round if you like. Then press ⌘↵, or click Send notes under the
 notes, for another round. When your agent waits for notes, they go straight to it. Claude Code waits this way,
-through a small helper it starts after each build. The line under the notes says whether an
-agent is waiting. When none is, Send notes puts the notes on the clipboard as one message, and you
-paste them into Claude Code or any other coding agent. Either way the agent applies each note in
-the next round, and your tab moves to it. Notes stay in your browser, saved per round, so a
+through a small helper it starts after each build. A helper that misses one call is asked again for
+about 10 s before the studio lets it go, and taken back once it answers. When no agent waits and the
+studio server runs (see On the phone), the notes go to it, and it hands them in Orca to the bot that
+built the round. Only when nothing answers does the studio copy the message, and it says so: «
+Couldn't reach your agent. The message is copied: paste it in its chat. » The line under the notes
+says which of these it is. After each send the step bar says who it went to and what is being built,
+« Sent to Yvann at 16:28 · building round 4… », the tab moves to the new round when it lands with «
+Round 4 is ready », and after 3 minutes with none it says so. Notes stay in your browser, saved per round, so a
 reload keeps them. Send notes shows only while there is something new to send.
 
 A step bar under the top bar shows where you are, such as « ✓ Concepts — ● Rounds — ○ Final », says
 in one sentence what to do now, and holds the step's one next button at its right end, the only
 filled red button (key F): Use concept B on the concepts page, Mark B final in a round. It opens a
 short confirm, then sends your decision with any notes you have not sent: the agent builds 3
-variants of the concept, or takes that variant as final and builds it, without asking again. In a
-blockout round Mark final exports the image instead. The primary then reads Sent, and the round list
-tags the round. A storyboard's steps are Idea, Script, Frames, Make and Export: Use idea, Approve
-script, Approve frames, then Export. A done step links to its newest round.
+variants of the concept, or takes that variant as final and builds it, without asking again. The
+primary then reads Sent, and the round list tags the round. A blockout's steps are Concepts,
+Rounds, Text and logo and Final, and none can be skipped: Make the picture, with its price, while
+the variant has no picture; Use this picture once it has one, which has the agent set the headline
+and the logo on it from the brief; and Export at Text and logo only. A storyboard's steps are Idea,
+Script, Frames, Make and Export: Use idea, Approve script, Approve frames, then Export. A done step
+links to its newest round. On an older round the primary reads « Go to round 5 », and the step's own
+action stays beside it, outlined, behind a confirm that says a newer round exists.
 
-To carry one variant forward for another round, click the check at the right end of its tab, or
-press K on the one on screen. The check fills, and a line above Send notes reads « Picked: B
+In a blockout round with variants, Send takes the variant on screen: « Send 2 notes · next round from
+B ». In a UI round, to carry one variant forward for another round, click the check at the right end
+of its tab, or press K on the one on screen. The check fills, and a line above Send notes reads « Picked: B
 Counter » with a Clear link. There is one pick per page: another check moves it, the same one again
 clears it. With no notes, Send notes reads Send pick and sends the pick alone; with notes, the pick
 goes with them. The agent builds the next round from that one without asking again; a note on
@@ -58,8 +67,8 @@ changes: the screen or image keeps its own colours. The top bar says which round
 Round 3 of 3; the concepts page reads Concepts, and only numbered rounds count. ← → step through
 every page, concepts included. Click the round, or press R, to list every iteration newest first,
 down to Concepts. Pick one to look back; each shows what changed. To go back to one, open it and click
-Continue from that round: the agent builds the next round from it, and the rounds after it stay
-in the list.
+Continue from that round, or send notes from it: the agent builds the next round from it, and the
+rounds after it stay in the list.
 
 Each round after the first lists what changed above Notes, as "Changes from round 2": for each of
 your notes on the variant on screen, its pin, the note, whether the agent applied it, partly or not,
@@ -181,9 +190,12 @@ top bar, « Step 3 of 5 · Frames », which opens the steps, and a bar at the fo
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
-pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, to `bot:Pxel` in Orca when the
-`orca` CLI is there (set another in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
-`PRONTEND_ORCA_TO`), else it shows the notes to copy. Generate runs on the Mac; the Atlas Cloud key
+pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, in Orca to the bot that built the round, as
+`labs.json` records it, or to `bot:Pxel` for a round no bot built, when the `orca` CLI is there (set
+another default in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
+`PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Yvann` on a build names the bot outright), else it shows the
+notes to copy. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
+`serve.mjs open <lab folder>` opens the latest round from it. Generate runs on the Mac; the Atlas Cloud key
 is saved on the Mac only. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
 
 ## Stacks
@@ -219,8 +231,10 @@ steps and the stepper's links; and design-loop and blockout rounds. Then
 it refuses without Tailscale, installs a LaunchAgent with KeepAlive and no token or key in it, moves
 it to another checkout, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token
 with 404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,
-sends notes to a waiting agent or to the mocked `orca`, a served tab follows a new round, at login
-it waits for Tailscale, and stop removes the LaunchAgent. Last
+sends notes to a waiting agent or to the mocked `orca`, to the bot that built the lab before
+`config.json`'s, answers a round opened from its file on 127.0.0.1 with the key in its `studio.js`,
+opens the latest round with `open`, a served tab follows a new round, at login it waits for
+Tailscale, and stop removes the LaunchAgent. Last
 `phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
 swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
 themes, Generate in the Image sheet with a mocked key, at rest and in each state, its results with
@@ -254,12 +268,19 @@ with Retry and Details, an error with a key in it, a low balance, and both theme
 exact size, with a font from a local file and one from a mock of Google Fonts, inlined; the overflow,
 line, contrast, missing and stretched logo checks; a shade that raises the contrast; the busy-image
 warning; the studio's With text by key and by switch, in both themes and on a phone; notes on it and
-their message; the round list; and Mark final's `.with-text.png`. Then
+their message; the round list; and Export's `.with-text.png`. Then
 `test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
 card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
 key, a saved key and its balance under ⋯, Change key, Remove key, no helper, both themes, and that
 the key is in no file, page, storage, log, reply or command line. Last it saves and removes a
-test-only item in the real Keychain.
+test-only item in the real Keychain. Then `test/blockout/steps.test.mjs`, which can also run on its
+own: the step bar's one primary (Make the picture with its price, Use this picture, Use this picture
+and export for a brief with no Text or Logo line) and no Final or F before Text and logo; Use
+picture's confirm and message; the hint on a note about the words on a picture; after a send through
+a helper that missed one call, the line with the agent's name, the time and the round being built, the
+tab moving when the round lands, Open round N while a note holds it, and the line after 3 minutes; an
+older round's Go to round N and the confirm that warns; a helper that stops answering and comes back;
+at 1440 x 900 and 390 x 844 in both themes.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the
@@ -267,7 +288,8 @@ lock and what changed. It drives the studio (the shot panel's tabs, approve, a n
 the animatic with a 3D set drawn live, a shot's camera move, the A/V script), makes a final clip
 and VO for every line against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
-exports the final round. It needs ffmpeg. Then `phone.test.mjs`, which can also run on its own,
+exports the final round. A round built from an older round is checked against the round its
+`changes.json` names in `from`. It needs ffmpeg. Then `phone.test.mjs`, which can also run on its own,
 with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the frame at least 45% of the
 height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
 length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that

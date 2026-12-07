@@ -289,7 +289,8 @@ const state = () => page.evaluate(() => ({
   pressed: [...document.querySelectorAll('#result-switch button')].map(button => `${button.textContent.replace(/[BT]$/, '')} ${button.getAttribute('aria-pressed')}`),
 }))
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
-assert.deepEqual([await page.locator('#stepper li[aria-current]').textContent(), await page.locator('#step-now').textContent()], ['Text and logo', 'Check the words and logo and add notes, or mark it final to export it.'], 'the step bar: a round with a text layer')
+assert.deepEqual([await page.locator('#stepper li[aria-current]').textContent(), await page.locator('#step-now').textContent()], ['Text and logo', 'Check the words and the logo, and add notes on them, or export it.'], 'the step bar: a round with a text layer')
+assert.deepEqual([await page.locator('#step-primary .label').textContent(), await page.locator('#step-primary kbd').textContent()], ['Export', 'F'], 'Export, key F, at Text and logo alone')
 // With text sits apart, above Results and under its own title: it is a result with the agent's text
 // over it, not an image the model made, so Results · 2 heads the two results alone. The titles, the
 // cards and what a screen reader hears agree.
@@ -371,7 +372,7 @@ assert.equal((await state()).text, 'shown', 'opening the note goes back to With 
 await page.keyboard.press('Escape')
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'text-note.png') })
 await page.keyboard.press('ControlOrMeta+Enter')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('No agent is waiting. Copied 1 note.'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent. The message is copied'))
 const notesMessage = await page.evaluate(() => navigator.clipboard.readText())
 for (const part of [
   `- Pin 1, on the text layer over the generated image ${RESULT(TALL, 1)}: Make the headline bigger.\n  Text layer: ${folder}/round-1/${TALL}.text.json, composed as ${folder}/round-1-shots/${TALL}.text.png. Layer: headline, in #headline.\n  Region: #headline, labelled "headline, 5 words, set later"\n  Box: `,
@@ -411,18 +412,25 @@ for (const theme of ['light', 'dark']) {
 }
 console.log('ok  light and dark: the pressed With text and its thumb take their colours from the light and dark sets')
 
-// Final: the message lists each size's text layer and asks for its .with-text.png.
+// Export: the confirm lists the files it writes, the picture with its words first, and the message
+// lists each size's text layer and asks for its .with-text.png.
 await page.keyboard.press('f')
-assert.deepEqual(await page.locator('#final-screens li').allTextContents(), ['4:5, 1080 × 1350, and with its text layer', '9:16, 1080 × 1920, and with its text layer'])
+assert.deepEqual([await page.locator('#final-title').textContent(), await page.locator('#final-next').textContent(), await page.locator('#final-confirm').textContent()], ['Export A Poster?', 'Your agent writes these to .blockout/text/final:', 'Export and copy'])
+assert.deepEqual(await page.locator('#final-screens li').allTextContents(), [
+  `${TALL}.with-text.png, the picture with its words and logo`, `${TALL}.clean.png, the blockout for the image model`, `${TALL}.png, the blockout with its labels`,
+  `${STORY}.with-text.png, the picture with its words and logo`, `${STORY}.clean.png, the blockout for the image model`, `${STORY}.png, the blockout with its labels`,
+  'prompt.md and layout.md',
+])
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'text-export-confirm.png') })
 await page.click('#final-confirm')
-await page.waitForFunction(() => document.getElementById('toast').textContent.includes('Copied the final for A Poster'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Couldn\'t reach your agent.'))
 const finalMessage = await page.evaluate(() => navigator.clipboard.readText())
 for (const part of [
   `Text layer: round-1/${TALL}.text.json, exported as final/${TALL}.with-text.png\nText layer: round-1/${STORY}.text.json, exported as final/${STORY}.with-text.png\n`,
   `Then take A-poster in round-1 as final: run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths. The export also writes final/${TALL}.with-text.png and final/${STORY}.with-text.png, the image with its text layer: give their paths too.`,
 ]) assert.ok(finalMessage.includes(part), `the Final message lacks: ${part}\n${finalMessage}`)
 await context.close()
-console.log(`ok  Final lists each size with its text layer, and its message asks for the .with-text.png\n\n----- clipboard -----\n${finalMessage}----- end -----\n`)
+console.log(`ok  Export lists the files, .with-text.png first, and its message asks for the .with-text.png\n\n----- clipboard -----\n${finalMessage}----- end -----\n`)
 
 // export.mjs writes the image with its text for each size that has a text file, the same image compose
 // made, and refuses while a text layer has a problem.
@@ -490,7 +498,7 @@ for (const theme of ['light', 'dark']) {
   }
   assert.equal(await phone.locator('#result-switch').isVisible(), false, 'a phone has no switch in its top bar')
   assert.equal(await phone.locator('#step-toggle .label').textContent(), 'Step 3 of 4 · Text and logo', 'the step line: the text layer')
-  assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Final'], 'Final is the primary')
+  assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Export'], 'Export is the primary')
   await tap('#bar-image')
   await phone.waitForFunction(() => document.body.dataset.sheet === 'image')
   const thumb = phone.locator('#text-result .text-thumb')

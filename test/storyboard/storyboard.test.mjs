@@ -150,6 +150,22 @@ assert.match(locked.out, /A-tour--tap-in: #super covers the real screen\. Move t
 assert.match(locked.out, /the label of #counter, "wooden counter, seen from above", is long\. Name it in one to three words/)
 ok('lock: an approved shot copies forward; a change to it fails verify and names the field; a super over the real screen fails it, a long label warns')
 
+// ---- A round built from an older one, as Approve frames on round 3 asks once round 4 is newer, is
+// checked against the round its changes.json names in from, never the round before it by number. In a
+// copy of the lab, so the rounds after this see none of it.
+const olderDir = join(repo, '.storyboard/older')
+cpSync(videoDir, olderDir, { recursive: true })
+cpSync(join(olderDir, 'round-3'), join(olderDir, 'round-5'), { recursive: true, filter: source => !source.endsWith('changes.json') })
+assert.equal((await run('round.mjs', ['.storyboard/older/round-5'])).code, 0)
+const byNumber = await run('verify.mjs', ['.storyboard/older/round-5.html'])
+assert.match(byNumber.out, /A-tour--hook: is approved and locked, but changed since round-4: VO/, 'with no from, round 5 is checked against round 4')
+writeFileSync(join(olderDir, 'round-5/changes.json'), `${JSON.stringify({ round: 'round-5', from: 'round-3' }, null, 2)}\n`)
+assert.equal((await run('round.mjs', ['.storyboard/older/round-5'])).code, 0)
+const byFrom = await run('verify.mjs', ['.storyboard/older/round-5.html'])
+assert.equal(byFrom.code, 0, byFrom.out)
+assert.doesNotMatch(byFrom.out, /changed since/)
+ok('lock: a round built from an older round, with "from": "round-3" in its changes.json, is checked against round 3, so round 4\'s changes do not lock it')
+
 // ---- The studio: the timeline, approve, a note at a moment, the animatic, the script view.
 const browser = await launchChromium()
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage()
@@ -343,7 +359,7 @@ assert.equal(await concepts.locator('#send-button').isVisible(), false, 'no Send
 await concepts.keyboard.press('f')
 assert.equal(await concepts.locator('#final-title').textContent(), 'Use idea B Tour?')
 await concepts.click('#final-confirm')
-await concepts.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied your pick of B Tour. Paste into your agent.')
+await concepts.waitForFunction(() => document.getElementById('toast').textContent === 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const conceptMessage = await concepts.evaluate(() => navigator.clipboard.readText())
 assert.equal(conceptMessage, 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: concepts (.storyboard/video/concepts.html)\nPick: concept 2 (B Tour)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/video/brief.md, then build and check round-1.\n')
 await concepts.context().close()

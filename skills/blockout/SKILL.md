@@ -19,29 +19,44 @@ notes, and the **Image** panel on the right holds the prompt, Generate and the r
 the Image panel to a thin rail for the whole canvas and opens it again; the studio remembers the
 choice, and in a window under 1280 px wide it starts folded. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
-selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
-screen (as the Pick check at the right end of its tab does), ↑ ↓ size, `z` fit or actual size, `c`
-annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` the step's primary, `s` download the clean PNG,
-`g` copy its prompt, `i` generate, `b` blockout or result, `t` the result with its text layer, `]`
-fold or open the Image panel, `l` light or dark studio, `?` all keys. A step bar under the top bar
-shows the steps, « ✓ Concepts — ● Rounds — ○ Text and logo — ○ Final », one sentence of what to do
-now, and at its right end the step's one primary, the only filled red button (key F): Use concept B
-on the concepts page, and Mark B final in a round, for the variant on screen; see
-[Final message](#final-message). Send notes, under the notes, sends notes alone for another round
-and shows only while there are new ones. On a phone the bar folds to « Step 2 of 4 · Rounds »,
-which opens it, and the primary is the last button of the bar at the foot. The size in the top bar opens the ratios the image
+selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, ↑ ↓ size, `z` fit or
+actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` export, at the
+Text and logo step only, `s` download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout
+or result, `t` the result with its text layer, `]` fold or open the Image panel, `l` light or dark
+studio, `?` all keys. A step bar under the top bar shows the steps, « ✓ Concepts — ● Rounds — ○ Text
+and logo — ○ Final », one sentence of what to do now, and at its right end the step's one primary,
+the only filled red button, for the variant on screen. The steps cannot be skipped:
+
+- On the concepts page: **Use concept B**.
+- In a round, while the variant on screen has no picture: **Make the picture · $0.06**, which runs
+  [Generate](#generate) with the model and count picked under it (key I).
+- Once it has one: **Use this picture**, for the result on the canvas, which sends a
+  [Use picture](#use-picture) line: you set the words and the logo on it and the round moves to
+  Text and logo. With no `Text:` and no `Logo:` line in the brief it reads **Use this picture and
+  export** and goes straight to the [Final message](#final-message).
+- At Text and logo: **Export** (key F), whose confirm lists the files `export.mjs` writes; see
+  [Final message](#final-message). There is no Final and no F before this step.
+
+Send notes, under the notes, is outlined and shows only with something to send; in a round with
+variants it names the variant on screen as the pick, « Send 2 notes · next round from B », or
+« Next round from B » with no notes. On an older round the primary is « Go to round 5 », and the
+step's own action sits beside it, outlined, behind a confirm that says a newer round exists. After a
+press the step bar says who it went to and what is being built, « Sent to Yvann at 16:28 · building
+round 4… », and the tab moves to the new round when it lands. On a phone the bar folds to « Step 2 of
+4 · Rounds », which opens it, and the primary is the last button of the bar at the foot. The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
 ```
 1 Understand → 2 Concepts (SVG or 3D, from the Medium line) → user picks
-→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → feedback → next round … → user likes a result
-→ 4 Text and logo over that result → notes … → user says "final"
+→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → Make the picture → notes → next round …
+  → Use this picture
+→ 4 Text and logo over that picture, from the brief → notes … → Export
 → 5 Final: PNG + prompt.md, and the image with its text → hand on
 ```
 
-The user decides at 3 points: the concept, the feedback on each round, and "final". Do not start
-the next stage before that decision.
+The user decides at 4 points: the concept, the feedback on each round, the picture to use, and the
+export. Do not start the next stage before that decision.
 
 ## Files
 
@@ -159,11 +174,12 @@ that differ in scale, placement or crop; for 3D, in camera and placement. For ea
 round, write one line in `brief.md` before you build it, as `- round-2: <what the user said, what
 changed>` (`- concepts: ...` for the concepts). The studio shows that line when the user points at
 the round's title. Copy the chosen round to the next folder, apply the feedback, and repeat until
-the user says final. When the user picks one variant, the next round is built from that variant
-only, and can hold just it. The studio's pick works as in design-loop
-([The pick](../design-loop/SKILL.md#the-pick)): a `Pick: B Counter` line after the `Round:` line,
-alone or with notes, and `Next: build the next round from B-counter only, applying any notes
-above.` Act on it without asking again; a note on another variant means take that part across.
+the user uses a picture. When the user picks one variant, the next round is built from that variant
+only, and can hold just it. In a round with variants, Send takes the variant on screen as the pick,
+as design-loop's pick does ([The pick](../design-loop/SKILL.md#the-pick)): a `Pick: B Counter` line
+after the `Round:` line, alone or with notes, and `Next: build the next round from B-counter only,
+applying any notes above.` Act on it without asking again; a note on another variant means take that
+part across.
 
 Studio notes start with `Design notes from the blockout studio.` Each pin names its region as
 `Region: #headline, labelled "headline, 6 words"`, with a `Path:` line when the region sits inside
@@ -192,6 +208,23 @@ resolution. The line above it, such as `Set in your image tool: 16:9, 1600 x 900
 the tool's settings; Copy leaves it out. `round.mjs` writes the prompt from the brief and the
 regions, so rebuild the round after you change the Style paragraph. Without a Style paragraph the
 prompt opens with a placeholder that asks for one, and `verify.mjs` warns.
+
+### Use picture
+
+**Use this picture** sends the result on the canvas as the picture the words and the logo go on:
+
+```
+Round: round-2 (.blockout/new-year/round-2.html)
+Use picture: round-2 B-closer, generated/round-2-B-closer-1.png
+
+Next: use the blockout skill, 4. Text and logo, without asking again. In .blockout/new-year, write round-2/B-closer.text.json from the brief's Text and Logo lines, over generated/round-2-B-closer-1.png, compose and check it with compose.mjs .blockout/new-year --round round-2 --variant B-closer --result 1, log it in brief.md, then build round-2 again: it opens at the Text and logo step. Give the composed PNG's path in your reply.
+```
+
+Act on it without asking again, in the round it names, with no new round: [4. Text and
+logo](#4-text-and-logo) says how. Log it in `changes.json` as `"pin": "pick"`. Notes sent with it
+are about that picture: apply in the text file what the text layer can, and say in the reply which
+need a new picture. A note on a picture before then about its headline or logo needs no new
+picture: the studio tells the user the words go on in the next step.
 
 ### Ratio notes
 
@@ -224,9 +257,10 @@ no longer sees. The Prompt section's size line follows each screen's own size.
 
 ## 4. Text and logo
 
-Image models misspell, so the words and the logo never go through one. Once the user likes a result,
-set them over it as a text layer, drawn in Chromium at the image's exact size with the real fonts and
-the logo file.
+Image models misspell, so the words and the logo never go through one. On a
+[Use picture](#use-picture) line, set them over that result as a text layer, drawn in Chromium at the
+image's exact size with the real fonts and the logo file. Do it then, unasked: it is the next step,
+and the studio has no Final before it.
 
 1. Write `<round>/<label>.text.json` in the round that holds the result, one layer for each
    headline, subline or caption, call to action and logo, each in the blockout region it fills:
@@ -284,8 +318,8 @@ the logo file.
    Change only the text file, in place: never the scene, the Style paragraph or the prompt, and do
    not copy the round, as the result belongs to it. Log each note in `brief.md` as
    `- round-3 text: <the note, what changed>`, compose, build the round again, and repeat until the
-   user says final. The studio's step bar is then at Text and logo, with Mark final as its
-   primary; a final from here is the user's final, as [Final message](#final-message) says.
+   user exports. The studio's step bar is then at Text and logo, with Export (key F) as its
+   primary; an export from here is the user's final, as [Final message](#final-message) says.
 
 A carousel or an image in several sizes has one text file per screen, such as
 `A-split--1080x1920.text.json`, each set in that screen's own regions.
@@ -313,8 +347,10 @@ label its box `logo, placed later` and say in the Style paragraph to keep its sp
 ### Final message
 
 A message that starts `Blockout final from the blockout studio.` is the user's "final" for one
-variant, sent with the studio's Mark final. It names the image folder, the round and the
-variant, and lists the variant's sizes. Then it gives the notes the user had not sent yet, in the
+variant, sent with the studio's Export at the Text and logo step, or with Use this picture and
+export when the brief has no `Text:` and no `Logo:` line: then a `Use picture:` line follows the
+`Round:` line, and that generated file is the finished image, whose path goes in the reply too. It
+names the image folder, the round and the variant, and lists the variant's sizes. Then it gives the notes the user had not sent yet, in the
 studio notes format, and ends with a `Next:` line. Do not ask again whether it is final. Do these
 steps in order:
 
@@ -598,7 +634,8 @@ the design-loop skill's folder next to it.
 ```bash
 node <skill>/scripts/round.mjs .blockout/<image>/round-1
 node <skill>/scripts/verify.mjs .blockout/<image>/round-1.html
-open .blockout/<image>/concepts.html     # first build of the image only
+# first build of the image only: from the studio server on this Mac, else the file
+node <design-loop>/scripts/serve.mjs open .blockout/<image> || open .blockout/<image>/concepts.html
 ```
 
 `round.mjs` packs every SVG and scene of the round into the studio, prints one line and exits.
@@ -613,7 +650,10 @@ also draws the round this one came from again, compares each image with its own 
 boxes for the studio's Show changes; an image whose size changed counts as changed all over. It uses
 design-loop's Playwright. Look at a PNG only to judge the composition; the user looks at the studio.
 
-Run `open` only for the first build of an image: the open tab moves to each new round by itself.
+Open it only for the first build of an image: the open tab moves to each new round by itself.
+`serve.mjs open` opens the latest round from the studio server at 127.0.0.1, where Send and
+Generate always have the server to go to; it exits 1 when the server does not run, and the file
+opens instead.
 Then start the inbox in the background, as design-loop does after each build:
 
 ```bash

@@ -20,9 +20,15 @@ whole loop: it moves to each new round by itself.
 
 A step bar under the top bar shows the steps, « ✓ Concepts — ● Rounds — ○ Final », one sentence of
 what to do now, and at its right end the step's one primary, the only filled red button (key F):
-Use concept B on the concepts page, and Mark B final in a round. Each opens a short confirm. On a
-phone the bar folds to « Step 2 of 3 · Rounds », which opens it, and the primary is the last button
-of the bar at the foot; the Notes sheet has the Pick button there.
+Use concept B on the concepts page, and Mark B final in a round. Each opens a short confirm. On an
+older round the primary reads « Go to round 5 », and the step's own action sits beside it, outlined,
+behind a confirm that warns « You're on round 4. Round 5 is newer. Send from round 4 anyway? ».
+After a send the bar says who it went to and what is being built, « Sent to Yvann at 16:28 ·
+building round 4… », the tab moves when the round lands with « Round 4 is ready » (« Open round 4 »
+while a dialog or a Generate holds it), and after 3 minutes with no round it says « No new round
+yet. Your agent may have answered in its chat. » On a phone the bar folds to « Step 2 of 3 · Rounds
+», which opens it, and the primary is the last button of the bar at the foot; the Notes sheet has
+the Pick button there.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
 selects it for a numbered note, on that variant, screen and device. The note box lists the
@@ -279,7 +285,8 @@ sees a round.
 ```bash
 node <skill>/scripts/round.mjs .design-lab/<screen>/round-1
 node <skill>/scripts/verify.mjs .design-lab/<screen>/round-1.html
-open .design-lab/<screen>/concepts.html     # first build of the screen only
+# first build of the screen only: from the studio server on this Mac, else the file
+node <skill>/scripts/serve.mjs open .design-lab/<screen> || open .design-lab/<screen>/concepts.html
 ```
 
 `round.mjs` runs the lab's build, packs fonts, images, scripts and styles into one file, wraps
@@ -298,10 +305,13 @@ changed that it does not name, or one it names that you did not touch, is worth 
 turns on annotate mode on the first screen and clicks a text element. It fails when the note names
 no element, when typing in the note switches variant or device, or when Esc leaves a pin.
 
-Run `open` only for the first build of a screen. After that the open tab checks `rounds.js`
-every 1.5 s and moves to the new round within 2 seconds, so never open the file again: a second
-`open` gives the user a second tab. In the reply, say the round is in their open tab and give the
-path in case they closed it. On macOS `open` shows the file; elsewhere give the path.
+Open it only for the first build of a screen. After that the open tab checks `rounds.js`
+every 1.5 s and moves to the new round within 2 seconds, so never open it again: a second
+`open` gives the user a second tab. `serve.mjs open` opens the latest round from the studio server
+at 127.0.0.1 when it runs ([On the phone](#on-the-phone)), so Send always has somewhere to go; it
+exits 1 when the server does not run, and the file opens instead. In the reply, say the round is
+in their open tab and give the path in case they closed it. On macOS `open` shows the file;
+elsewhere give the path.
 
 Then start the inbox in the background, unless the last one still waits:
 
@@ -315,8 +325,17 @@ token in `inbox.js`, so a web page cannot send notes to it. When the user sends,
 message in `notes/`, prints it and ends. Run it only where a background command that ends wakes
 you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. When it ends with
 notes, apply them as [studio notes](#studio-notes) and start it again after the next build. When
-it ends with no notes, start it again. Where nothing wakes you, skip it: the button copies the
-notes and the user pastes them.
+it ends with no notes, start it again. Where nothing wakes you, skip it: the studio server takes
+the notes when it runs, else the studio copies them and the user pastes them.
+
+The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
+as the lab's builder (`PRONTEND_AGENT=bot:Yvann` names it outright), so the line under the notes
+reads « Yvann is waiting for notes ». With no inbox waiting, a round file reaches the studio server
+at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server sends the
+notes to that bot in Orca (« Your agent isn't waiting, so notes go to Yvann in Orca »). Only when
+nothing answers does the studio copy the message, and say « Couldn't reach your agent. The message
+is copied: paste it in its chat. » A helper that misses one call is asked again for about 10 s
+before the studio lets it go, and it is taken back as soon as it answers.
 
 In a blockout round the studio's Generate also goes through the inbox: it runs the blockout
 skill's `generate.mjs` for the image on screen and streams its steps back, and the inbox keeps
@@ -340,8 +359,9 @@ round's path. The link holds a secret: write it only in your reply to the user. 
 exits 1; give the path alone. `start` refuses with one line when Tailscale is not up on the Mac.
 
 On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
-sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to `bot:Pxel`, or to
-the `orcaTo` in `~/.cache/prontend/config.json`. Its body is the studio's message with two more
+sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to the bot that builds
+the lab, as `labs.json` records it, never to another bot; for a lab no bot built, to `bot:Pxel`, or
+to the `orcaTo` in `~/.cache/prontend/config.json`. Its body is the studio's message with two more
 lines, `Lab folder:` and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that
 repo. Generate from the phone runs on the Mac with its key; the key can only be saved on the Mac.
 
