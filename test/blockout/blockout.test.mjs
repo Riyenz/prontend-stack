@@ -1,7 +1,8 @@
 // Builds a blockout round in a temp repo, checks it with verify.mjs, drives it in the studio, makes
 // verify.mjs fail on each fault it guards, and exports the final PNGs. Then runs scene.test.mjs, the
 // 3D scenes, generate.test.mjs, Generate with Atlas Cloud mocked, and atlas-key.test.mjs, the
-// studio's Connect Atlas Cloud card with Atlas Cloud and the Keychain mocked.
+// studio's Connect Atlas Cloud card with Atlas Cloud and the Keychain mocked; then steps.test.mjs and
+// views.test.mjs, the view each step opens on.
 // Run: node test/blockout/blockout.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -462,5 +463,6 @@ await import('./generate.test.mjs')
 await import('./text.test.mjs')
 await import('./atlas-key.test.mjs')
 await import('./steps.test.mjs')
+await import('./views.test.mjs')
 
 console.log('all checks passed')

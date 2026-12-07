@@ -345,6 +345,28 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .prompt-note-keys kbd + kbd { margin-left: 6px; }
 .prompt-note-row[data-inline="true"] { grid-template-columns: minmax(0, 1fr); margin: 0 -8px; width: calc(100% + 16px); }
 .prompt-note-row[data-inline="true"] .note-body { grid-column: 1; }
+
+/* Text and logo: at that step the Image panel leads with the text layer, a block per layer with its
+   name and Note, its words as a prompt box, its font and colour, its logo, and the check. The picture's
+   prompt, Generate and Results fold under it, under a row the width of the panel. */
+.text-layers { display: grid; gap: 20px; min-width: 0; }
+.text-layer-item { display: grid; gap: 8px; min-width: 0; }
+.text-layer-item .prompt-text { padding: 10px 12px; }
+.text-layer-fact, .text-layer-check, .text-layer-note { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.text-layer-fact { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 0 1px var(--frame-edge); }
+.text-layer-check { display: flex; align-items: flex-start; gap: 6px; }
+.text-layer-check .icon { width: 14px; height: 14px; margin-top: 1px; color: var(--text-3); }
+.text-layer-check[data-ok="false"], .text-layer-check[data-ok="false"] .icon { color: var(--accent-text); }
+.text-layer-note { color: var(--text-3); }
+.picture-fold { display: flex; flex: none; align-items: center; gap: 6px; min-height: 48px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.picture-fold:hover { background: var(--chrome-2); color: var(--text); }
+.picture-fold[hidden] { display: none; }
+.picture-fold .caret { width: 14px; height: 14px; transition: transform 120ms ease-out; }
+.picture-fold[aria-expanded="false"] .caret { transform: rotate(-90deg); }
+.picture-fold-about { margin-left: auto; }
+.picture-body { display: contents; }
+.picture-body[data-folded="true"] { display: none; }
 .note-place { display: block; margin-bottom: 3px; color: var(--text-3); font-size: 11px; line-height: 1.35; }
 .note-quote { margin-bottom: 3px; }
 .prompt-quote { position: fixed; z-index: 20; height: 30px; padding: 0 10px; border: 1px solid var(--selected); border-radius: var(--radius); background: var(--selected); color: var(--selected-text); font: 600 12px/1 var(--font); white-space: nowrap; box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 18%, transparent); cursor: pointer; }
