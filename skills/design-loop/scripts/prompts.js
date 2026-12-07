@@ -6,8 +6,9 @@
 // selection too, which is how a phone quotes. Enter saves the note, Esc drops it. A prompt note is a pin
 // like any other, with { prompt, quote }, on the whole shot or image but drawn on none: the Notes list
 // names the shot and the prompt, a click there opens the box again, and the message names the shot,
-// the prompt and the words. Packed before viewer.js, in the same scope, so what it keeps is ready when
-// viewer.js first draws the notes; it reads viewer.js's names only when called.
+// the prompt and the words. A note on a part of a storyboard's music line is one too, of kind
+// music-<part>, on the board's first shot. Packed before viewer.js, in the same scope, so what it keeps
+// is ready when viewer.js first draws the notes; it reads viewer.js's names only when called.
 
 // What each prompt is called, in the Notes list and in the message, and a storyboard shot's field that
 // holds it. A blockout has one prompt, built from the brief and the labels.
@@ -29,6 +30,8 @@ const BLOCKOUT_PROMPT = { head: 'Prompt', name: 'prompt', field: null };
 // A blockout's text layer has a box per layer for its words, at Text and logo: its kind is 'text:' and
 // the layer's id. A note there is on the text layer, about those words.
 const TEXT_KIND = 'text:';
+// A note on the music line: 'music-mood', 'music-tempo' and so on, or 'music-line' with no line yet.
+const MUSIC_NOTE = 'music-';
 const QUOTE_FLASH_MS = 1600;
 
 // The note open under a prompt box: { label, kind, quote, text, pin }, pin the saved note it edits or null.
@@ -52,7 +55,17 @@ function promptKind(kind) {
     const head = pretty(kind.slice(TEXT_KIND.length));
     return { head, name: head.toLowerCase(), place: 'Text layer · ' + head, field: null, ask: 'What should change in these words?' };
   }
+  if (BOARD && isMusicKind(kind)) {
+    const part = kind.slice(MUSIC_NOTE.length);
+    const name = BOARD.music.parts[part];
+    if (!name) return { head: 'Music', name: 'music', field: 'music', ask: 'What should the music feel like, how fast, and what plays it?' };
+    return { head: 'Music · ' + name, name: 'music ' + name.toLowerCase(), field: 'music.' + part, ask: 'What should change in the music\'s ' + name.toLowerCase() + '?' };
+  }
   return BOARD ? PROMPT_KINDS[kind] : BLOCKOUT_PROMPT;
+}
+
+function isMusicKind(kind) {
+  return String(kind).startsWith(MUSIC_NOTE);
 }
 
 // A note on a cell of the beat table, other than the narrator's line, which is a prompt too.
@@ -210,12 +223,19 @@ function promptNotesOn(label, kind) {
   return notes.pins.filter(function isOn(pin) { return pin.prompt === kind && pin.label === label; });
 }
 
-// Every box and list on the page, drawn again from the notes and the open note.
+// Every box and list on the page, drawn again from the notes and the open note. The open note goes in
+// the last list of its prompt it is put in, so lists on screen come last: a prompt shown in two places,
+// one of them hidden, opens its note in the one on screen.
 function renderPromptNotes() {
   const focus = holdPromptFocus();
   for (const box of document.querySelectorAll('.prompt-text[data-prompt]')) markPromptText(box);
-  for (const list of document.querySelectorAll('.prompt-notes[data-prompt]')) fillPromptNotes(list);
+  const lists = [...document.querySelectorAll('.prompt-notes[data-prompt]')];
+  for (const list of lists.sort(function shownLast(a, b) { return Number(onScreen(a)) - Number(onScreen(b)); })) fillPromptNotes(list);
   focus();
+}
+
+function onScreen(list) {
+  return Boolean(list.parentElement?.checkVisibility());
 }
 
 // Call before a panel is drawn again; call what it returns after, and a note being typed keeps focus
@@ -332,13 +352,14 @@ function deletePromptNote() {
 // note, and the box flashes.
 function revealPrompt(pin) {
   document.dispatchEvent(new CustomEvent('studio:prompt', { detail: { kind: pin.prompt } }));
-  if (isScriptKind(pin.prompt) || (pin.prompt === 'vo' && boardView === 'script')) {
+  if (isScriptKind(pin.prompt) || isMusicKind(pin.prompt) || (pin.prompt === 'vo' && boardView === 'script')) {
     if (phoneLayout()) setSheet(null);
   }
   else if (phoneLayout()) setSheet('image');
   else if (!imagePanelShown()) setImagePanel(true, true);
   openPromptNote({ label: pin.label, kind: pin.prompt, quote: pin.quote, pin });
-  const text = [...document.querySelectorAll('.prompt-text[data-prompt]')].find(function isIt(box) { return box.dataset.prompt === pin.prompt && box.dataset.label === pin.label && box.isConnected; });
+  const boxes = [...document.querySelectorAll('.prompt-text[data-prompt]')].filter(function isIt(box) { return box.dataset.prompt === pin.prompt && box.dataset.label === pin.label; });
+  const text = boxes.find(function shown(box) { return box.checkVisibility(); }) ?? boxes[0];
   if (!text) return;
   text.scrollIntoView({ block: 'center' });
   text.dataset.flash = 'true';
@@ -347,6 +368,7 @@ function revealPrompt(pin) {
 
 // "Shot 1 · Picture prompt", or in a blockout "A Hero · Prompt": where the note is, in the Notes list.
 function promptPlace(pin) {
+  if (BOARD && isMusicKind(pin.prompt)) return (BOARD.boards.length > 1 ? variantName(splitLabel(pin.label).name) + ' · ' : '') + promptKind(pin.prompt).head;
   const shot = BOARD?.shots[pin.label];
   if (shot) return 'Shot ' + shot.n + ' · ' + promptKind(pin.prompt).head;
   const { name, screen } = splitLabel(pin.label);
@@ -389,7 +411,7 @@ function promptNoteRow(pin, numbered, onClick) {
 // The message's lines for prompt notes: "Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make
 // it two warm pendant lights.", with the field to change, then what to do with them.
 function promptNoteLines(picked) {
-  const pins = picked.pins.filter(function isPrompt(pin) { return isPromptPin(pin) && !isTextKind(pin.prompt) && !isScriptKind(pin.prompt); }).sort(byPlace);
+  const pins = picked.pins.filter(function isPrompt(pin) { return isPromptPin(pin) && !isTextKind(pin.prompt) && !isScriptKind(pin.prompt) && !isMusicKind(pin.prompt); }).sort(byPlace);
   if (!pins.length) return [];
   const lines = ['', '## Prompt notes', ''];
   for (const pin of pins) {
@@ -422,6 +444,21 @@ function scriptNoteLines(picked) {
       : '  Frame: ' + (shot.drawn ? FOLDER + '/' + ROUND + '/' + pin.label + '.*' : 'none yet; the shot\'s action in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json') + '.');
   }
   lines.push('', 'Apply each to that field of the shot in the next round, keeping the copy rules of the storyboard skill, and say in brief.md what changed. A new headline comes with its three options.');
+  return lines;
+}
+
+// The message's lines for notes on the music line: "Pin 4, Music · tempo, on “118 bpm”: a little
+// faster.", with the field to change, then what to do with them.
+function musicNoteLines(picked) {
+  const pins = picked.pins.filter(function isMusic(pin) { return BOARD && isMusicKind(pin.prompt); }).sort(byPlace);
+  if (!pins.length) return [];
+  const lines = ['', '## Notes on the music', ''];
+  for (const pin of pins) {
+    const kind = promptKind(pin.prompt);
+    lines.push('- Pin ' + pinNumber(pin) + ', ' + promptPlace(pin) + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('  Field: "' + kind.field + '" in ' + FOLDER + '/' + ROUND + '/' + splitLabel(pin.label).name + '.board.json.');
+  }
+  lines.push('', 'Apply each to that part of the board\'s music line in the next round, and say in brief.md what changed. Music made from the old line stays as it is; make new music only when the user presses Make on the music card.');
   return lines;
 }
 
