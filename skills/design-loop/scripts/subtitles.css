@@ -1,18 +1,31 @@
-/* Subtitles inside the animatic's frame, as the film burns them in, in the frame's own pixels: over
-   footage, heavy white type 76 px high on a frame 1080 wide,
-   in the brief's display font, with a soft shadow and no box; over motion graphics, dark type on a
-   white pill. The word being said is in the brand's first colour. */
-.board-subs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* The subtitles' look, one file for the studio's animatic and the film render.mjs exports, which both
+   draw them with subtitle-draw.js in a layer at the frame's own pixels, --frame-width wide. Over
+   footage: heavy white type 0.0704 of the frame's width high, 76 px of 1080, in the brief's display
+   font, with a thin dark edge under a soft dark shadow and no box. Over motion graphics: dark type on
+   a white pill. The word being said is in the brand's first colour, --board-subs-said, with the same
+   edge and shadow, so it reads on a bright frame as on a dark one. Lines sit 1.1 apart, so a phrase on
+   two lines keeps a clear gap. These are the film's colours, not the studio's: its theme never
+   changes them. */
+.board-subs {
+  --board-subs-text: #ffffff;
+  --board-subs-edge: rgb(8 12 16);
+  --board-subs-mark: #ffd43b;
+  --board-subs-pill: #ffffff;
+  --board-subs-ink: #15171b;
+  --board-subs-ink-mark: #c2410c;
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+}
 .board-subs[hidden] { display: none; }
 .board-subs-box { position: absolute; display: flex; align-items: center; justify-content: center; }
 .board-subs-line {
   display: inline-flex; flex-wrap: wrap; justify-content: center; column-gap: 0.24em; max-width: 100%;
-  color: var(--board-subs-text); font: 900 76px/1.08 var(--board-display-font); letter-spacing: -0.01em; text-align: center;
-  text-shadow: 0 0.03em 0.14em color-mix(in srgb, var(--board-subs-edge) 60%, transparent), 0 0 0.05em color-mix(in srgb, var(--board-subs-edge) 45%, transparent);
+  color: var(--board-subs-text); font: 900 calc(var(--frame-width, 1080px) * 0.0704)/1.1 var(--board-display-font, "Avenir Next", Futura, sans-serif); letter-spacing: -0.01em; text-align: center;
+  -webkit-text-stroke: 0.06em color-mix(in srgb, var(--board-subs-edge) 85%, transparent); paint-order: stroke fill;
+  text-shadow: 0 0 0.05em color-mix(in srgb, var(--board-subs-edge) 70%, transparent), 0 0.03em 0.16em color-mix(in srgb, var(--board-subs-edge) 60%, transparent);
 }
 .board-subs[data-over="motion"] .board-subs-line {
   padding: 0.14em 0.5em 0.18em; border-radius: 0.48em; background: var(--board-subs-pill); color: var(--board-subs-ink);
-  font-size: 64px; text-shadow: none; box-shadow: 0 0.08em 0.32em color-mix(in srgb, var(--board-subs-edge) 24%, transparent);
+  font-size: calc(var(--frame-width, 1080px) * 0.0593); text-shadow: none; -webkit-text-stroke: 0; box-shadow: 0 0.08em 0.32em color-mix(in srgb, var(--board-subs-edge) 24%, transparent);
 }
 .board-sub-word { white-space: nowrap; }
 .board-sub-word[data-said="true"] { color: var(--board-subs-said, var(--board-subs-mark)); }

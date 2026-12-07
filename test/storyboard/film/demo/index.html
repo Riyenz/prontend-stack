@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=270, height=480">
+<style>
+  html, body { margin: 0; width: 270px; height: 480px; overflow: hidden; background: #f2efe6; }
+  #root { position: relative; width: 270px; height: 480px; overflow: hidden; }
+  .part { position: absolute; inset: 0; }
+  #mint { background: #d9f2ea; }
+  #navy { background: #1d2b4f; }
+  #bar { position: absolute; left: 30px; top: 220px; width: 0; height: 40px; border-radius: 20px; background: #127a5c; }
+  #dot { position: absolute; left: 105px; top: 210px; width: 60px; height: 60px; border-radius: 50%; background: #f4c542; transform: scale(0); }
+</style>
+</head>
+<body>
+<!-- A test composition, film-long, as a kit's one composition for a whole reel: a bar grows on mint for
+     2 s, then a dot pops on navy for 2 s with a tick under the pop. A storyboard plays it as two shots,
+     each a range of it. Its timeline is a small one written here, with no library. -->
+<div id="root" data-composition-id="main" data-start="0" data-duration="4" data-width="270" data-height="480">
+  <div id="mint" class="part clip" data-start="0" data-duration="2" data-track-index="0"><div id="bar"></div></div>
+  <div id="navy" class="part clip" data-start="2" data-duration="2" data-track-index="1"><div id="dot"></div></div>
+  <audio src="tick.wav" data-start="2.5" data-duration="0.4" data-volume="0.8" data-track-index="5"></audio>
+</div>
+<script>
+  (function () {
+    var bar = document.getElementById('bar')
+    var dot = document.getElementById('dot')
+    var time = 0
+    function apply(t) {
+      bar.style.width = Math.round(210 * Math.max(0, Math.min(1, t / 1.8))) + 'px'
+      dot.style.transform = 'scale(' + Math.max(0, Math.min(1, (t - 2.4) / 0.3)) + ')'
+    }
+    var timeline = {
+      seek: function (t) { time = t; apply(t); return timeline },
+      time: function (t) { return t === undefined ? time : timeline.seek(t) },
+      totalTime: function (t) { return t === undefined ? time : timeline.seek(t) },
+      duration: function () { return 4 },
+      totalDuration: function () { return 4 },
+      progress: function () { return time / 4 },
+      pause: function () { return timeline },
+      play: function () { return timeline },
+      paused: function () { return true },
+      eventCallback: function () { return timeline },
+      getChildren: function () { return [] },
+      kill: function () {},
+    }
+    window.__timelines = window.__timelines || {}
+    window.__timelines.main = timeline
+    apply(0)
+  })()
+</script>
+</body>
+</html>

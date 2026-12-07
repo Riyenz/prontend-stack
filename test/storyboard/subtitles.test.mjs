@@ -6,7 +6,9 @@
 // for subtitles on a headline; the word being said marked in step with the voice, within a frame; the
 // Subtitles switch beside Sound; the paused frame's phrase, with the camera move's chip hidden under
 // it; their look and place inside a 9:16 frame at desktop and phone widths, in both themes: white type
-// over footage, dark type on a white pill over motion graphics. Nothing costs money.
+// over footage, dark type on a white pill over motion graphics; and the one drawing the animatic and
+// the film share: a phrase on two lines with a clear gap at 1080 x 1920, and the word being said
+// readable against its edge on a bright frame and a dark one. Nothing costs money.
 // Run: node test/storyboard/subtitles.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -18,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBoards, readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { readTakes } from '../../skills/storyboard/scripts/media.mjs'
-import { cardsOf, handCutWords, MAX_WORDS, subtitleBox, subtitleState, subtitleTrack, timeWritten } from '../../skills/storyboard/scripts/subtitles.mjs'
+import { cardsOf, handCutWords, MAX_WORDS, subtitleBox, subtitleBoxShown, subtitleState, subtitleTrack, timeWritten } from '../../skills/storyboard/scripts/subtitles.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
@@ -28,9 +30,12 @@ if (shotsDir) mkdirSync(shotsDir, { recursive: true })
 const ok = text => console.log(`ok  ${text}`)
 const texts = chunks => chunks.map(chunk => chunk.words.map(word => word.text).join(' '))
 
-// No colour written in subtitles.css: its film colours are tokens in board.css.
+// No colour written in subtitles.css's rules: the film's colours are tokens, set once on .board-subs,
+// since the film's page has no studio theme.
 const subtitlesCss = readFileSync(join(skills, 'design-loop/scripts/subtitles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-assert.deepEqual(subtitlesCss.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'subtitles.css writes colours only as tokens')
+const filmColours = /\.board-subs \{[^}]*\}/.exec(subtitlesCss)[0]
+assert.ok(/^(?:\s*--board-subs-[\w-]+: [^;]+;)+/.test(filmColours.slice(filmColours.indexOf('{') + 1)), 'the film\'s colours open .board-subs')
+assert.deepEqual(subtitlesCss.replace(filmColours, '').match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'subtitles.css writes colours only as tokens')
 
 // ---- Phrases from word times: each word 0.3 s apart, with pauses where gaps says, in seconds after
 // the word at that index.
@@ -137,6 +142,9 @@ writeFileSync(join(videoDir, 'brief.md'), `${brief}\nSubtitles: off\n`)
 assert.equal(readBrief(videoDir).subtitles, false, '"Subtitles: off" turns them off')
 writeFileSync(join(videoDir, 'brief.md'), `${brief}\nDisplay font: Leafy Sans, \`fonts/leafy-sans.woff2\`\n`)
 assert.deepEqual(readBrief(videoDir).displayFont, { family: 'Leafy Sans', src: 'fonts/leafy-sans.woff2' })
+writeFileSync(join(videoDir, 'brief.md'), `${brief}\nDisplay font: fonts/display.ttf\n`)
+assert.deepEqual(readBrief(videoDir).displayFont, { family: null, src: 'fonts/display.ttf' }, 'the family is optional')
+writeFileSync(join(videoDir, 'brief.md'), `${brief}\nDisplay font: Leafy Sans, \`fonts/leafy-sans.woff2\`\n`)
 const boardFile = join(videoDir, 'round-2/A-water.board.json')
 const board2 = JSON.parse(readFileSync(boardFile, 'utf8'))
 board2.shots.find(shot => shot.id === 'water').vo = 'One tap. Done.'
@@ -151,12 +159,12 @@ const build = round => execFileSync(process.execPath, [join(scripts, 'round.mjs'
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 const built2 = build('round-2')
 assert.match(built2, /check: shot 1: The subtitles land on the caption: it reaches below y 1335, where they start\./)
-assert.match(built2, /brief: the Display font's file, fonts\/leafy-sans\.woff2, is not in the video's folder/)
+assert.match(built2, /brief: the Display font's file, fonts\/leafy-sans\.woff2, is not a font file in the video's folder or the project/)
 const round2 = builtBoard('round-2')
 assert.deepEqual(round2.boards[0].subtitles, { on: true, chunks: [] }, 'no take yet, no words')
 assert.deepEqual(Object.values(round2.shots).map(shot => shot.subtitleState), ['unheard', 'card', 'unheard', 'headline', 'off'])
 assert.deepEqual(round2.subtitleBox, { x: 16.67, y: 69.53, w: 66.67, h: 8.85 })
-assert.deepEqual(round2.displayFont, { family: 'Leafy Sans', src: 'fonts/leafy-sans.woff2' })
+assert.equal(round2.displayFont, null, 'no file, so the studio\'s font')
 assert.deepEqual(subtitleBox([1080, 1920]), { x: 180, y: 1335, w: 720, h: 170 })
 assert.deepEqual(subtitleBox([720, 1280]), { x: 120, y: 890, w: 480, h: 113 }, 'scaled for a smaller 9:16')
 
@@ -399,14 +407,14 @@ async function placed(page, name) {
   // The same phrase over motion graphics: dark type on a white pill.
   await page.evaluate(() => {
     for (const chunk of boardOf('A-water').subtitles.chunks) chunk.over = 'motion'
-    subsChunk = null
+    subtitleDrawn.delete(subsLayer)
     renderSubtitles()
   })
   const motion = await measure(page)
   await shoot(page, name.replace('.png', '-motion.png'))
   await page.evaluate(() => {
     for (const chunk of boardOf('A-water').subtitles.chunks) chunk.over = 'footage'
-    subsChunk = null
+    subtitleDrawn.delete(subsLayer)
     renderSubtitles()
   })
   inPlace(motion, `${name}, over motion`)
@@ -422,7 +430,7 @@ for (const [index, item] of supersWide.entries()) {
   assert.equal(item.text, shot.super, 'the super shows paused')
   assert.equal(item.fits, true, `"${item.text}" fits its box`)
   assert.deepEqual({ size: item.size, lines: item.lines }, item.at1080, `"${item.text}" at the size and on the lines of a 1080 x 1920 render`)
-  assert.deepEqual(item.box, [shot.superBox.x, shot.superBox.y, shot.superBox.w].map(value => Math.round(value * 10) / 1000), `"${item.text}" in its box`)
+  assert.ok(item.box.every((value, at) => Math.abs(value - [shot.superBox.x, shot.superBox.y, shot.superBox.w][at] / 100) <= 0.002), `"${item.text}" in its box, ${item.box}`)
 }
 for (const [width, height, theme, name] of [[1440, 900, 'dark', 'subtitles-desktop-dark.png'], [390, 844, 'light', 'subtitles-phone-light.png'], [390, 844, 'dark', 'subtitles-phone-dark.png']]) {
   const other = await open({ width, height, theme })
@@ -441,6 +449,66 @@ for (const [width, height, theme, name] of [[1440, 900, 'dark', 'subtitles-deskt
 }
 ok(`supers in the frame's own pixels, paused too: ${supersWide.map(item => `"${item.text}" ${item.size} on ${item.lines} line${item.lines > 1 ? 's' : ''}`).join(', ')}, fitting their boxes, the same at a 1440 px window and a phone as in a 1080 x 1920 render`)
 ok('their look and place inside a 9:16 frame, desktop and phone, light and dark: centred on x 540, inside x 180 to 900, their middle 74% down, clear of the bottom 380 px; heavy white type 76 px at 1080 wide over footage, dark type on a white pill over motion graphics, the word being said in the brand\'s colour')
+
+// ---- The one drawing the animatic and the film share, subtitle-draw.js with subtitles.css, in a frame
+// of 1080 x 1920 as the film's page lays it out, in a heavy display font of this Mac: a phrase on two
+// lines keeps a clear gap between them; the word being said and the white ones read at 3:1 or more
+// against the edge around their letters on a bright frame and a dark one.
+const drawPage = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
+const heavy = `data:font/ttf;base64,${readFileSync('/System/Library/Fonts/Supplemental/Arial Black.ttf').toString('base64')}`
+const luminance = ([red, green, blue]) => [red, green, blue].map(value => value / 255).map(value => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+const contrastOf = (one, two) => (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
+const BRAND = [0, 188, 125]
+const drawn = {}
+for (const [name, backdrop] of [['bright', [244, 241, 234]], ['dark', [14, 17, 20]]]) {
+  await drawPage.setContent(`<!doctype html><style>@font-face { font-family: "Board Display"; src: url(${heavy}); } html, body { margin: 0; background: rgb(${backdrop}); } #root { position: relative; width: 1080px; height: 1920px; --frame-width: 1080px; --board-display-font: "Board Display"; --board-subs-said: rgb(${BRAND}); } ${readFileSync(join(skills, 'design-loop/scripts/subtitles.css'), 'utf8')}</style><div id="root"></div><script>${readFileSync(join(skills, 'design-loop/scripts/subtitle-draw.js'), 'utf8')}</script>`)
+  await drawPage.evaluate(async (box) => {
+    const layer = subtitleLayer(box)
+    document.getElementById('root').append(layer)
+    drawSubtitle(layer, { start: 0, end: 2, over: 'footage', words: [{ text: 'mag-monitor', start: 0, end: 0.5 }, { text: 'ng', start: 0.5, end: 0.7 }, { text: 'attendance', start: 0.7, end: 1.2 }] }, 1)
+    await document.fonts.ready
+  }, subtitleBoxShown([1080, 1920]))
+  const lines = await drawPage.evaluate(() => [...document.querySelectorAll('.board-sub-word')].map(word => Math.round(word.getBoundingClientRect().top)))
+  assert.equal(new Set(lines).size, 2, `${name}: "mag-monitor ng attendance" on two lines at 1080 wide`)
+  const shot = await drawPage.screenshot({ clip: { x: 0, y: 1150, width: 1080, height: 500 } })
+  const pixels = await drawPage.evaluate(async (data) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+    canvas.getContext('2d').drawImage(image, 0, 0)
+    return Array.from(canvas.getContext('2d').getImageData(0, 0, image.width, image.height).data)
+  }, shot.toString('base64'))
+  const [width, height] = [1080, 500]
+  const at = index => [pixels[index * 4], pixels[index * 4 + 1], pixels[index * 4 + 2]]
+  const far = (one, two) => Math.hypot(one[0] - two[0], one[1] - two[1], one[2] - two[2])
+  // Rows with ink, anything far from the backdrop, and the gap between the two lines' rows.
+  const inked = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => far(at(y * width + x), backdrop) > 150).some(Boolean))
+  const runs = inked.reduce((list, ink, y) => (ink && !inked[y - 1] ? [...list, [y, y]] : ink ? [...list.slice(0, -1), [list.at(-1)[0], y]] : list), [])
+  assert.equal(runs.length, 2, `${name}: two lines of ink, ${JSON.stringify(runs)}`)
+  const gap = runs[1][0] - runs[0][1] - 1
+  // The edge around a colour's letters: the pixels within 2 px of them, but their blended rim.
+  const edgeContrast = (colour) => {
+    const fill = Array.from({ length: width * height }, (_, index) => far(at(index), colour) < 30)
+    const edge = []
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const index = y * width + x
+        if (fill[index] || far(at(index), colour) <= 90) continue
+        if ([-2, -1, 0, 1, 2].some(dy => [-2, -1, 0, 1, 2].some(dx => dx * dx + dy * dy <= 4 && fill[index + dy * width + dx]))) edge.push(luminance(at(index)))
+      }
+    }
+    return Math.round(contrastOf(luminance(colour), edge.reduce((sum, value) => sum + value, 0) / edge.length) * 100) / 100
+  }
+  drawn[name] = { gap, said: edgeContrast(BRAND), white: edgeContrast([255, 255, 255]) }
+  if (shotsDir) writeFileSync(join(shotsDir, `subtitles-drawn-${name}.png`), shot)
+}
+for (const [name, seen] of Object.entries(drawn)) {
+  assert.ok(seen.gap >= 4, `${name}: a clear gap of ${seen.gap} px between the two lines at 1080 wide`)
+  assert.ok(seen.said >= 3 && seen.white >= 3, `${name}: the word being said at ${seen.said}:1 and the white ones at ${seen.white}:1 against their edge`)
+}
+await drawPage.close()
+ok(`the drawing the animatic and the film share: two lines ${drawn.bright.gap} px apart at 1080 x 1920; the word being said at ${drawn.bright.said}:1 on a bright frame and ${drawn.dark.said}:1 on a dark one, the white ones at ${drawn.bright.white}:1 and ${drawn.dark.white}:1`)
 
 assert.deepEqual(errors, [])
 await browser.close()

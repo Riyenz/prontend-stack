@@ -348,7 +348,25 @@ at the cuts, their menu and the note it sends; a note on a motion shot naming it
 time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
-from their last frame; the phone at 390 x 844; light and dark. Last `subtitles.test.mjs`, which can
+from their last frame; the canvas tag, the kind said once, the chips clear of the cards and the
+menu's looping previews; the phone at 390 x 844; light and dark. Then `film.test.mjs`, which can also
+run on its own, renders the whole film with HyperFrames on this Mac, at no cost: a 6 s board of a
+filmed shot and one composition played as two shots by range, the last the end card, with a take
+spoken with `say`, a music take and the subtitles in a display font from this Mac. It checks which
+subtitles show, the word being said and their look, in the animatic and burnt into the film, the
+same frame in both; the composition's
+range, within a frame, and its sound effect in step; the Export view's Render draft through the
+helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
+music level and loudness of about -15 LUFS read back; and a board of a shot for each fallback, with
+what it says is missing.
+Then `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
+people in more than one shot: the cast and the Cast strip's states, making options and approving a
+look, the images each picture sends (each person's look and the picture of the shot it continues
+from), only the models that take that many images, the prompt parts joined, each prompt check and a
+clean prompt, the picture check's warnings against the mock, clip lengths, and the phone at 390 x 844
+and the desktop at 1440 x 900, light and dark. A shot that starts from a real app screen is never sent
+to a picture model.
+Last `subtitles.test.mjs`, which can
 also run on its own, with the Leafy reel and no Subtitles line, so they are on: phrases of 3 words at
 most from word times, broken at pauses; each word moved onto the film's timeline by its shot's cut,
 and never two phrases at once; the words as written, punctuation kept, not as Say as has the voice
@@ -358,7 +376,9 @@ caption; the word being said marked within a frame of the voice; the Subtitles s
 at the playhead's time when paused, scrubbed, stepped to another shot or just opened, with the camera
 move's chip out of the picture; the super in the same frame-space layer, fitted to its box, paused as
 playing, the same at a 1440 px window and a phone as in a 1080 x 1920 render; their look and place
-inside a 9:16 frame on a desktop and a phone, light and dark, white over footage and on a white pill over motion graphics.
+inside a 9:16 frame on a desktop and a phone, light and dark, white over footage and on a white pill
+over motion graphics; a phrase on two lines with a clear gap between them at 1080 x 1920, and the
+word being said, and the white ones, at 3:1 or more against their edge on a bright and a dark frame.
 
 ## License
 

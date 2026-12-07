@@ -4,24 +4,28 @@ import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from './atlas.mjs'
-import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, resultPrefix } from './generated.mjs'
+import { checkPicture } from './check.mjs'
+import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, readRecords, resultPrefix } from './generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from './models.mjs'
-import { shape } from './prompt.mjs'
+import { asPng, pngSize } from './png.mjs'
 import { renderSvg } from './render.mjs'
 
 // Sends the clean PNG of one screen of a built blockout round, and its prompt, to an image model on
 // Atlas Cloud, waits for the images, and keeps each in <image folder>/generated/ with a .json of how it
 // was made. Then packs them into the round file, so the studio shows them. It runs only when the user
 // asks: the studio's Generate button, through inbox.mjs, or the agent on the user's word.
+// A storyboard shot's prompt names more reference images, after the clean PNG: each person's approved
+// look, and the chosen picture of the shot it continues from, --follows or else its newest. Its pictures
+// are checked as they come back (check.mjs). A shot whose start image is a real app screen is never sent.
 // The API key and the calls to Atlas Cloud are atlas.mjs's.
 
-const usage = `Usage: node ${basename(process.argv[1])} <image folder> --round <n> --variant <name> [--screen <name>] [--model <id>] [--count 1-4] [--seed <n>] [--json]
+const usage = `Usage: node ${basename(process.argv[1])} <image folder> --round <n> --variant <name> [--screen <name>] [--model <id>] [--count 1-4] [--seed <n>] [--follows <file in generated/>] [--json]
   e.g. node generate.mjs .blockout/clock-in-post --round 4 --variant B-counter
 Models: ${MODELS.map(model => model.id).join(', ')}`
 
 const { values: options, positionals } = (() => {
   try {
-    return parseArgs({ allowPositionals: true, options: { round: { type: 'string' }, variant: { type: 'string' }, screen: { type: 'string' }, model: { type: 'string' }, count: { type: 'string' }, seed: { type: 'string' }, json: { type: 'boolean' } } })
+    return parseArgs({ allowPositionals: true, options: { round: { type: 'string' }, variant: { type: 'string' }, screen: { type: 'string' }, model: { type: 'string' }, count: { type: 'string' }, seed: { type: 'string' }, follows: { type: 'string' }, json: { type: 'boolean' } } })
   }
   catch (error) {
     console.error(`${error.message}\n${usage}`)
@@ -66,6 +70,12 @@ const modelId = options.model ?? briefModel(imageDir)
 const model = findModel(modelId)
 if (!model) fail(`Generate does not know the model ${modelId}. Pick one of: ${MODELS.map(item => item.id).join(', ')}. To add one, read its llms.txt on atlascloud.ai and add it to models.mjs.`)
 if (seed !== undefined && !model.seed) fail(`${model.id} takes no seed.`)
+const entry = built.prompts[label]
+if (entry.realScreen) fail(`${label} starts from a real app screen. A picture model would redraw it and bend it, so it is never sent to one: make the shot motion graphics, with the real screen moved in the edit.`)
+const wanted = entry.references ?? []
+const what = item => (item.kind === 'cast' ? `${item.name}'s look` : `shot ${item.n}'s picture`)
+if (1 + wanted.length > (model.references ?? 1)) fail(`${model.name} takes ${model.references ?? 1} reference images, and this shot needs ${1 + wanted.length}: its sketch${wanted.map(item => `, ${what(item)}`).join('')}. Pick a model that takes more.`)
+const references = wanted.map(findReference)
 
 apiKey = readApiKey()
 if (!apiKey) fail(NO_KEY)
@@ -76,17 +86,18 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => cancel.abor
 const atlas = atlasClient({ key: apiKey, signal: cancel.signal, onStatus: text => say('status', { text }) })
 
 const size = built.canvas[label]
-const prompt = built.prompts[label].text
+const prompt = entry.text
 const started = Date.now()
 const browser = await launchChromium()
 const saved = []
 try {
   say('status', { text: 'Drawing the clean PNG' })
   const clean = await cleanPng(browser, built.svgs[label], size)
-  say('status', { text: 'Uploading the clean PNG to Atlas Cloud' })
-  const imageUrl = await atlas.upload(clean, `${round}-${label}.png`, 'image/png')
+  say('status', { text: references.length ? `Uploading the clean PNG and ${references.length} reference image${references.length === 1 ? '' : 's'} to Atlas Cloud` : 'Uploading the clean PNG to Atlas Cloud' })
+  const imageUrls = [await atlas.upload(clean, `${round}-${label}.png`, 'image/png')]
+  for (const reference of references) imageUrls.push(await atlas.upload(readFileSync(join(imageDir, reference.file)), reference.file.split('/').pop(), 'image/png'))
   const first = nextResultNumber(imageDir, round, label)
-  const body = requestBody(model, { prompt, imageUrl, size, seed })
+  const body = requestBody(model, { prompt, imageUrls, size, seed })
   say('status', { text: `Waiting for ${model.name}` })
   const settled = await Promise.allSettled(Array.from({ length: count }, (_, index) => generateOne(body, first + index)))
   const failures = settled.filter(outcome => outcome.status === 'rejected').map(outcome => outcome.reason)
@@ -105,6 +116,21 @@ async function finish() {
   await browser.close().catch(() => {})
   // The round file shows every saved image, also after a cancel or a failure of the others.
   if (saved.length) await withRoundLock(imageDir, round, () => repackGenerated(imageDir, round, generatedFor(imageDir, round, built)))
+}
+
+// A reference image the prompt names after the clean PNG, as a file in the image folder: { kind, id or
+// label, file }. A person's is their approved look, which the round names; the shot before's is
+// --follows, or else that shot's newest picture of this round.
+function findReference(reference) {
+  if (reference.kind === 'cast') {
+    if (!reference.file || !existsSync(join(imageDir, reference.file))) fail(`Approve ${reference.name}'s look first: this shot sends it with the sketch, so ${reference.name} looks the same in every shot. Make and approve it in the Cast at the top of the studio's Make view.`)
+    return { kind: 'cast', id: reference.id, file: reference.file }
+  }
+  const named = options.follows
+  if (named && (!/^[\w.-]+\.png$/.test(named) || !existsSync(join(imageDir, GENERATED_DIR, named)))) fail(`No picture ${named} in ${GENERATED_DIR}/.`)
+  const file = named ?? readRecords(imageDir, round).find(result => result.label === reference.label)?.file
+  if (!file) fail(`Make shot ${reference.n}'s picture first: this shot continues from it, so it goes with the sketch.`)
+  return { kind: 'shot', label: reference.label, file: `${GENERATED_DIR}/${file}` }
 }
 
 // The image on screen without its labels: the round file's SVG, drawn at its exact size the way
@@ -144,13 +170,15 @@ async function drawOne(body, number) {
   const id = prediction.id
   const [output] = outputsOf(prediction)
   if (!output) throw new Error(`${model.name} finished with no image.`)
-  const png = await asPng(await atlas.download(output, 'the image'))
+  const png = await asPng(browser, await atlas.download(output, 'the image'))
   const file = `${resultPrefix(round, label)}${number}.png`
   const dir = join(imageDir, GENERATED_DIR)
   mkdirSync(dir, { recursive: true })
   // wx: never write over an image that is there.
   writeFileSync(join(dir, file), png, { flag: 'wx' })
   const cost = reportedCost(prediction)
+  if (entry.check) say('status', { text: 'Checking the picture' })
+  const check = entry.check ? await checkPicture(atlas, png, entry.check.band) : null
   const result = {
     file,
     round,
@@ -161,8 +189,10 @@ async function drawOne(body, number) {
     size,
     parameters: model.size(size),
     pixels: pngSize(png),
+    ...(references.length ? { references: references.map(({ kind, id, label: shot, file: path }) => ({ kind, ...(id ? { id } : { label: shot }), file: path })) } : {}),
     ...(seed === undefined ? {} : { seed }),
     ...(cost === undefined ? {} : { cost }),
+    ...(check ? { check } : {}),
     prediction: id,
     created: new Date().toISOString(),
     seconds: Math.round((Date.now() - started) / 100) / 10,
@@ -174,29 +204,3 @@ async function drawOne(body, number) {
   return result
 }
 
-function isPng(bytes) {
-  return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-}
-
-// A model asked for a PNG may still send a JPEG or WebP: it is kept as a PNG of the same pixels.
-async function asPng(bytes) {
-  if (isPng(bytes)) return bytes
-  const type = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : bytes.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : 'image/png'
-  const page = await browser.newPage()
-  const dataUrl = await page.evaluate(async (source) => {
-    const image = new Image()
-    image.src = source
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
-    canvas.getContext('2d').drawImage(image, 0, 0)
-    return canvas.toDataURL('image/png')
-  }, `data:${type};base64,${bytes.toString('base64')}`)
-  await page.close()
-  return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
-}
-
-function pngSize(png) {
-  return [png.readUInt32BE(16), png.readUInt32BE(20)]
-}

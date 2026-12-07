@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="system-ui, sans-serif" font-size="34" fill="#4d4d4d">
+  <rect width="1920" height="1080" fill="#f2f2f2"/>
+  <g id="street"><rect width="1920" height="1080" fill="#e6e6e6"/><text x="40" y="60">Street</text></g>
+  <g id="mara"><rect x="760" y="300" width="400" height="700" fill="#bdbdbd"/><text x="780" y="350">Mara riding</text></g>
+  <g id="super"><rect x="560" y="860" width="800" height="160" fill="#dddddd"/><text x="580" y="910">Book a repair</text></g>
+</svg>

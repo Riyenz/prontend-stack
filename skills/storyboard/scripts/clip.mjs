@@ -41,9 +41,9 @@ if (!shot.drawn || !shot.prompts?.motion) fail(`Shot ${shot.n} has no frame or n
 const pass = options.pass
 const model = findVideoModel(shot.models[pass])
 if (!model) fail(`The storyboard does not know the model ${shot.models[pass]}.`)
-const seconds = clipSeconds(model, shot.duration)
+const seconds = clipSeconds(model, shot.duration, { hook: shot.hook })
 const sound = options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
-if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, longer than ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot.`)
+if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, too long for ${model.name}'s longest clip of ${Math.max(...model.durations)} s with room to cut. Split the shot.`)
 
 const labels = board.boards.find(item => item.labels.includes(label)).labels
 const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null

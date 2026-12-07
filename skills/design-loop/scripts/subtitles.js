@@ -1,11 +1,9 @@
-// Subtitles in the animatic's frame, added after motion.js in a storyboard round: the voice-over's
-// words a phrase at a time, from each board's subtitles, the track export burns in (subtitles.mjs),
-// laid out in board.js's frameSpace, at the frame's own pixels, as they will be in the film. Over footage they are heavy
-// white type with a soft shadow; over motion graphics, dark type on a white pill. The word being said
-// is in the brand's colour. The frame shows the phrase at the playhead's time, playing, paused,
-// scrubbed or stepped to another shot, so a paused frame is the film's frame at that time.
-// The Subtitles switch beside Sound shows or hides them here; the brief's "Subtitles: off" line keeps
-// them out of the film.
+// Subtitles in the animatic's frame, added after subtitle-draw.js in a storyboard round: the
+// voice-over's words a phrase at a time, from each board's subtitles, the track the film burns in
+// (subtitles.mjs), drawn by subtitle-draw.js in board.js's frameSpace at the frame's own pixels, as the
+// film draws them. The frame shows the phrase at the playhead's time, playing, paused, scrubbed or
+// stepped to another shot, so a paused frame is the film's frame at that time. The Subtitles switch
+// beside Sound shows or hides them here; the brief's "Subtitles: off" line keeps them out of the film.
 
 const SUBTITLES_KEY = 'prontend-studio:subtitles';
 // The viewer's choice, or null to follow the brief.
@@ -16,22 +14,9 @@ try {
 }
 catch {}
 
-const subsLayer = element('div', 'board-subs');
-subsLayer.hidden = true;
-const subsBox = element('div', 'board-subs-box');
-const subsLine = element('div', 'board-subs-line');
-subsBox.append(subsLine);
-subsLayer.append(subsBox);
-if (BOARD.subtitleBox) Object.assign(subsBox.style, { left: BOARD.subtitleBox.x + '%', top: BOARD.subtitleBox.y + '%', width: BOARD.subtitleBox.w + '%', height: BOARD.subtitleBox.h + '%' });
+const subsLayer = subtitleLayer(BOARD.subtitleBox ?? { x: 16.67, y: 69.53, w: 66.67, h: 8.85 });
 if (BOARD.brand?.[0]) subsLayer.style.setProperty('--board-subs-said', BOARD.brand[0].hex);
-// The brief's display font, its file beside this round's page in the video's folder.
-if (BOARD.displayFont) {
-  const face = element('style');
-  face.textContent = '@font-face { font-family: "Board Display"; src: url(' + JSON.stringify(BOARD.displayFont.src) + '); font-weight: 100 900; font-display: block; }';
-  document.head.append(face);
-}
 frameSpace.append(subsLayer);
-let subsChunk = null;
 
 function subtitlesShown(board) {
   return Boolean(board?.subtitles?.chunks.length) && (subtitlesWanted ?? board.subtitles.on);
@@ -41,26 +26,17 @@ function subtitlesShown(board) {
 function subtitleChunk() {
   const board = playing ? boardOf(playing.variant) : currentBoard();
   if (!subtitlesShown(board)) return null;
-  return board.subtitles.chunks.find(function sounding(item) { return item.start <= playhead && playhead < item.end; }) ?? null;
+  return subtitleAt(board.subtitles.chunks, playhead);
 }
 
 function renderSubtitles() {
   const chunk = subtitleChunk();
-  if (chunk !== subsChunk) {
-    subsChunk = chunk;
-    subsLine.replaceChildren(...(chunk ? chunk.words.map(function wordOf(word) { return element('span', 'board-sub-word', word.text); }) : []));
-    subsLayer.hidden = !chunk;
-    subsLayer.dataset.over = chunk ? chunk.over : '';
-    if (chunk && playing) {
-      subsLine.classList.remove('board-subs-in');
-      void subsLine.offsetWidth;
-      subsLine.classList.add('board-subs-in');
-    }
+  if (drawSubtitle(subsLayer, chunk, playhead) && chunk && playing) {
+    const line = subsLayer.querySelector('.board-subs-line');
+    line.classList.remove('board-subs-in');
+    void line.offsetWidth;
+    line.classList.add('board-subs-in');
   }
-  if (!chunk) return;
-  let said = 0;
-  chunk.words.forEach(function find(word, index) { if (word.start <= playhead) said = index; });
-  [...subsLine.children].forEach(function mark(span, index) { span.dataset.said = String(index === said); });
 }
 
 // "Subtitles: on", beside Sound: shows or hides them in the animatic, for this viewer.

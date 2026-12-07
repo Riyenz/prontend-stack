@@ -11,8 +11,10 @@ import { findVideoModel } from './video-models.mjs'
 // clean PNG at the video's size (no labels, no marks: the image the model gets) and as a board PNG
 // with them, for people, and its line of the voice-over as <shot>.voice.mp3; voice-over.mp3, the
 // board's whole take, the one to lay down; shots.md with every shot's fields and its prompts ready to
-// send, with the settings for each tool on a line of their own; script.md, the A/V script with
-// timecodes; and subtitles.json, the subtitles to burn in, with where they sit, their font and colour.
+// send, with the settings for each tool on a line of their own, and the images each start-frame prompt
+// names after the start frame, each person's approved look copied in as look-<id>.png; script.md,
+// the A/V script with timecodes; and subtitles.json, the subtitles to burn in, with where they sit,
+// their font and colour.
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
@@ -59,6 +61,8 @@ const workDir = join(videoDir, '.build', basename(roundDir))
 mkdirSync(workDir, { recursive: true })
 const sections = []
 const rows = []
+// Each person's approved look, which every start frame of them is sent with.
+for (const person of result.board.cast.filter(item => item.approved)) copyFileSync(join(videoDir, 'cast', person.approved), join(finalDir, `look-${person.id}.png`))
 for (const label of board.labels) {
   const shot = result.shots[label]
   const name = `${String(shot.n).padStart(2, '0')}-${shot.id}`
@@ -92,6 +96,13 @@ function voiceOver() {
   return `Voice-over: voice-over.mp3, every narrator line in one take (${take.name}, ${take.voice}${take.seconds ? `, ${seconds(take.seconds)}` : ''}). Lay it down whole as the voice track: one read keeps one tone, pace and level from line to line. Each shot's <shot>.voice.mp3 is its line cut from the same take, to place a line by hand.${take.stale ? ' The words changed since this take: make a new take before the final edit.' : ''}\n\n`
 }
 
+// An image a start-frame prompt names after the start frame: a person's look, or the picture of the shot
+// it continues from.
+function referenceFile(reference) {
+  if (reference.kind === 'cast') return reference.file ? `look-${reference.id}.png (${reference.name}'s look)` : `${reference.name}'s look, not approved yet`
+  return `shot ${reference.n}'s approved picture`
+}
+
 function cell(parts) {
   return parts.filter(Boolean).map(part => String(part).replace(/\|/g, '\\|')).join('<br>')
 }
@@ -113,13 +124,14 @@ function shotSection(shot, name) {
     return lines.join('\n')
   }
   lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png`, '')
-  if (shot.prompts.start) lines.push('### Start frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.start, '')
+  if (shot.prompts.start) lines.push('### Start frame, image model', '', `> Set in your image tool: ${result.board.size}`, `> Send these images, in this order: ${[`${name}.start.png`, ...shot.references.map(referenceFile)].map((file, index) => `${index + 1} ${file}`).join(', ')}`, '', shot.prompts.start, '')
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')
   if (shot.prompts.end) lines.push('### End frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.end, '')
   if (shot.prompts.motion) {
     // The same motion prompt goes to the draft model and the final one, each with its own settings.
-    const settings = pass => {
+    const settings = (pass) => {
       const each = findVideoModel(shot.models[pass])
+      if (!each) return `${pass}: none, as no model makes it for less than the final`
       const clip = shot.clipSeconds[pass]
       return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.clipSound === true && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
     }

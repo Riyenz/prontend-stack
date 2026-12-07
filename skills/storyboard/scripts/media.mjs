@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
+import { MUSIC_LEVELS } from './board.mjs'
+import { CAST_DIR } from './people.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
 // to round while it stays the same:
@@ -24,6 +26,7 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 export const CLIPS_DIR = 'clips'
 export const VOICE_DIR = 'voice'
 export const TAKES_DIR = 'voice-takes'
+export const MUSIC_DIR = 'music'
 const USE_FILE = 'use.json'
 
 // The n after the highest file in dir that starts with prefix and then a number.
@@ -125,6 +128,23 @@ function handCut(take) {
   return found ? { from: Number(found[1]), to: Number(found[2]) } : null
 }
 
+// The music beds made for a video, kept beside its rounds so they outlive them: music/take-<n>.mp3
+// with music/take-<n>.json, its record, { n, file, model, prompt, seconds, price, at }, and
+// music/use.json, { use, level, startAt }: the take the film plays, how loud, a key of MUSIC_LEVELS,
+// and the second of it the film opens on. use is null with no take there to play.
+export function readMusic(videoDir) {
+  const takes = readJson(join(videoDir, MUSIC_DIR)).filter(record => Number.isInteger(record?.n) && typeof record.file === 'string' && existsSync(join(videoDir, MUSIC_DIR, record.file))).sort((a, b) => a.n - b.n)
+  let picked = {}
+  try { picked = JSON.parse(readFileSync(join(videoDir, MUSIC_DIR, USE_FILE), 'utf8')) ?? {} }
+  catch {}
+  return {
+    takes,
+    use: takes.some(take => take.n === picked.use) ? picked.use : null,
+    level: Object.hasOwn(MUSIC_LEVELS, picked.level) ? picked.level : 'normal',
+    startAt: Number(picked.startAt) > 0 ? Number(picked.startAt) : 0,
+  }
+}
+
 // The take each board plays, by variant: the one picked, else the newest. voice.mjs picks each new take.
 export function readUse(videoDir) {
   try { return JSON.parse(readFileSync(join(videoDir, TAKES_DIR, USE_FILE), 'utf8')) ?? {} }
@@ -180,17 +200,17 @@ export function takeShown(take, lines) {
   }
 }
 
-// What the video has cost so far, in US dollars: every picture, clip and take made for it in any
-// round, failed ones too, and every line read on its own before takes, at what Atlas Cloud billed,
-// else the estimate made when it was sent. A take's cuts cost nothing of their own. The studio's Make
-// view adds what lands while it is open.
+// What the video has cost so far, in US dollars: every picture with its check, clip, take and person's
+// look made for it in any round, failed ones too, and every line read on its own before takes, at what
+// Atlas Cloud billed, else the estimate made when it was sent. A take's cuts cost nothing of their own.
+// The studio's Make view adds what lands while it is open.
 export function spentOn(videoDir) {
   let total = 0
-  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3']]) {
+  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3'], [CAST_DIR, '.png']]) {
     const folder = join(videoDir, dir)
     for (const record of readJson(folder)) {
       if (!record?.file?.endsWith(media) || !(record.error || existsSync(join(folder, record.file)))) continue
-      total += Number(record.cost ?? record.estimate ?? 0) || 0
+      total += (Number(record.cost ?? record.estimate ?? 0) || 0) + (Number(record.check?.cost) || 0)
     }
   }
   return Math.round(total * 10000) / 10000

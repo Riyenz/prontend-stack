@@ -1,0 +1,121 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { briefModel } from '../../blockout/scripts/generated.mjs'
+import { estimatePrice, findModel, MODELS, requestBody } from '../../blockout/scripts/models.mjs'
+import { asPng } from '../../blockout/scripts/png.mjs'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { readBrief } from './board.mjs'
+import { buildRound, readBuiltBoard } from './build.mjs'
+import { startJob } from './job.mjs'
+import { nextNumber } from './media.mjs'
+import { approveLook, CAST_DIR, CAST_SIZE, castSheetSvg, lookShown, personWords } from './people.mjs'
+import { castPrompt } from './picture.mjs'
+
+// Makes a person's look, the still every picture of them is drawn from: their face and their whole
+// outfit on a plain backdrop, 2 to 4 options at a time, on the same image models as the shots' pictures.
+// Each is kept as cast/<id>-<n>.png with a .json of how it was made. --approve takes one of them as the
+// person's look, the one each of their shots sends; that costs nothing. Either way the round is built
+// again, quietly, so the studio shows it. Making costs money: run it only when the user presses Make in
+// the studio's Cast, or asks.
+
+const job = startJob(`Usage: node cast.mjs <video folder> --round <n> --person <id> [--model <id>] [--count 2-4] [--json]
+       node cast.mjs <video folder> --round <n> --person <id> --approve <file in cast/> [--json]
+  e.g. node cast.mjs .storyboard/bakery-ad --round 3 --person mara --count 3`, { person: { type: 'string' }, model: { type: 'string' }, count: { type: 'string' }, approve: { type: 'string' } })
+const { options, videoDir, round, say, fail, cancel } = job
+
+const board = readBuiltBoard(join(videoDir, `${round}.html`))
+if (!board) fail(`No built storyboard round at ${relative(process.cwd(), join(videoDir, `${round}.html`))}. Build it with round.mjs first.`)
+const person = (board.cast ?? []).find(item => item.id === options.person)
+if (!person) fail(`No person ${options.person ?? '(none named)'} in ${round}'s cast. Its cast: ${(board.cast ?? []).map(item => item.id).join(', ') || 'none: write cast.json'}`)
+
+if (options.approve !== undefined) {
+  if (!/^[\w.-]+\.png$/.test(options.approve) || !person.options.some(option => option.file === options.approve)) fail(`No look ${options.approve} for ${person.name} in ${CAST_DIR}/.`)
+  approveLook(videoDir, person.id, options.approve)
+  say('status', { text: `Building the round again with ${person.name}'s look` })
+  await buildRound(join(videoDir, round), { quiet: true })
+  if (!options.json) console.log(`Approved ${options.approve} as ${person.name}'s look`)
+  say('result', { result: { approved: true, person: person.id, file: options.approve } })
+  say('done', { files: [] })
+  process.exit(0)
+}
+
+const count = Number(options.count ?? 2)
+if (!Number.isInteger(count) || count < 1 || count > 4) fail(`--count is 1 to 4, not ${options.count}`)
+const model = findModel(options.model ?? briefModel(videoDir))
+if (!model) fail(`The studio does not know the model ${options.model}. Pick one of: ${MODELS.map(item => item.id).join(', ')}.`)
+const prompt = castPrompt({ ...person, ...personWords(person.look) }, readBrief(videoDir))
+const key = readApiKey()
+if (!key) fail(NO_KEY)
+job.hideKey(key)
+const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }) })
+
+const dir = join(videoDir, CAST_DIR)
+mkdirSync(dir, { recursive: true })
+const started = Date.now()
+const saved = []
+const browser = await launchChromium()
+try {
+  say('status', { text: 'Drawing the look sheet' })
+  const sheet = await sheetPng()
+  say('status', { text: 'Uploading the look sheet to Atlas Cloud' })
+  const imageUrl = await atlas.upload(sheet, `cast-${person.id}.png`, 'image/png')
+  const body = requestBody(model, { prompt, imageUrls: [imageUrl], size: CAST_SIZE })
+  say('status', { text: `Waiting for ${model.name}` })
+  const settled = await Promise.allSettled(Array.from({ length: count }, () => makeOne(body)))
+  if (cancel.signal.aborted) throw new Error(`Cancelled. ${saved.length ? `Kept ${saved.length} that came back first.` : 'Nothing was saved.'}`)
+  const failure = settled.find(outcome => outcome.status === 'rejected')
+  if (failure) throw failure.reason
+}
+catch (error) {
+  await finish()
+  fail(error?.message || error)
+}
+await finish()
+if (!options.json) for (const file of saved) console.log(relative(process.cwd(), join(dir, file)))
+say('done', { files: saved })
+
+async function finish() {
+  await browser.close().catch(() => {})
+  if (saved.length) await buildRound(join(videoDir, round), { quiet: true })
+}
+
+// The sheet each option is drawn over, as a PNG at CAST_SIZE.
+async function sheetPng() {
+  const page = await browser.newPage({ viewport: { width: CAST_SIZE[0], height: CAST_SIZE[1] } })
+  await page.setContent(`<!doctype html><html><body style="margin:0">${castSheetSvg()}</body></html>`)
+  const png = await page.screenshot({ type: 'png' })
+  await page.close()
+  return png
+}
+
+async function makeOne(body) {
+  const prediction = await atlas.run('generateImage', body, model.name)
+  const [output] = outputsOf(prediction)
+  if (!output) throw new Error(`${model.name} finished with no image.`)
+  const png = await asPng(browser, await atlas.download(output, 'the look'))
+  // The number is taken as each one lands, so options made side by side never share one; wx never
+  // writes over a file that is there.
+  const file = `${person.id}-${nextNumber(dir, `${person.id}-`)}.png`
+  writeFileSync(join(dir, file), png, { flag: 'wx' })
+  const cost = reportedCost(prediction)
+  const record = {
+    file,
+    person: person.id,
+    model: model.id,
+    name: model.name,
+    prompt,
+    look: person.look,
+    size: CAST_SIZE,
+    estimate: estimatePrice(model, CAST_SIZE, prompt),
+    ...(cost === undefined ? {} : { cost }),
+    prediction: prediction.id,
+    created: new Date().toISOString(),
+    seconds: Math.round((Date.now() - started) / 100) / 10,
+  }
+  writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
+  saved.push(file)
+  say('status', { text: `Saved ${saved.length} of ${count}` })
+  say('result', { result: record, shown: lookShown(record, person) })
+  return record
+}

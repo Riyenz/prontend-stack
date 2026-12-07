@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 480" width="270" height="480" font-family="system-ui, sans-serif" font-size="14">
+  <rect width="270" height="480" fill="#e6e6e6"/>
+  <g id="wall"><rect x="0" y="0" width="270" height="300" fill="#d4d4d4"/><text x="16" y="28">Wall</text></g>
+  <g id="counter"><rect x="0" y="330" width="270" height="150" fill="#bdbdbd"/><text x="16" y="360">Counter</text></g>
+</svg>
