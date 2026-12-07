@@ -46,3 +46,17 @@ export async function launchChromium(options = {}) {
     return await chromium.launch(options)
   }
 }
+
+// A Chromium already on this Mac, from the repo's Playwright or the one installed once into TOOL_DIR,
+// launched; null when there is none or it does not start. For the studio server, which never installs
+// one in the middle of a request.
+export async function launchInstalledChromium(fromDir = process.cwd()) {
+  const chromium = await findChromium(fromDir) ?? await findChromium(TOOL_DIR)
+  if (!chromium) return null
+  try {
+    return await chromium.launch()
+  }
+  catch {
+    return null
+  }
+}

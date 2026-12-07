@@ -73,6 +73,7 @@ there that ignores it all):
   rounds.js           list of built rounds; open tabs read it to follow new builds
   inbox.js            written by inbox.mjs while it waits; open tabs read it to send notes
   notes/              each message the user sent from the studio
+  notes-media/        images the user pasted, dropped or added to notes, under random names
 ```
 
 Each variant is one file, labelled with its file name. A variant with several screens or states
@@ -164,6 +165,11 @@ id, data attribute or classes, and the path of containers round it. It also give
 box as a percent of the frame. Find the element by searching the named variant file in the round
 folder for that text, hook or path. A pin marked `whole screen` names no element: it is about that
 whole screen of that variant, as seen at that device.
+
+**Reference images.** A note can carry up to 6 images the user pasted, dropped or added. Each one
+comes under the note's words as `Reference image 1: /abs/path/.design-lab/<screen>/notes-media/<id>.png`.
+Open every one with the Read tool before you act on its note: it shows what the note means (a
+layout to copy, a colour, a crop). Never edit or delete files in `notes-media/`.
 
 1. Copy the round folder the message names to the next round folder.
 2. Apply each note to the variant, screen and device it names. A note on phone changes the

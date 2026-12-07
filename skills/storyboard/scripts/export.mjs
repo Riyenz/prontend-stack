@@ -11,7 +11,8 @@ import { findVideoModel } from './video-models.mjs'
 // with them, for people, and its line of the voice-over as <shot>.voice.mp3; voice-over.mp3, the
 // board's whole take, the one to lay down; shots.md with every shot's fields and its prompts ready to
 // send, with the settings for each tool on a line of their own, and the images each start-frame prompt
-// names after the start frame, each person's approved look copied in as look-<id>.png; and script.md,
+// names after the start frame, each person's approved look copied in as look-<id>.png and each image
+// from a studio note under its own name; and script.md,
 // the A/V script with timecodes.
 
 const [roundArg, variantArg] = process.argv.slice(2)
@@ -68,6 +69,7 @@ for (const label of board.labels) {
   await shotPngs(browser, { ...screen, overlay: shot.overlay }, result.size, { workDir, board: join(finalDir, `${name}.board.png`), clean: join(finalDir, `${name}.start.png`) })
   console.log(relative(process.cwd(), join(finalDir, `${name}.start.png`)))
   if (shot.voice) copyFileSync(join(videoDir, shot.voice.src), join(finalDir, `${name}.voice.mp3`))
+  for (const reference of shot.references.filter(item => item.kind === 'note' && existsSync(join(videoDir, item.file)))) copyFileSync(join(videoDir, reference.file), join(finalDir, basename(reference.file)))
   sections.push(shotSection(shot, name))
   rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
 }
@@ -91,10 +93,11 @@ function voiceOver() {
   return `Voice-over: voice-over.mp3, every narrator line in one take (${take.name}, ${take.voice}${take.seconds ? `, ${seconds(take.seconds)}` : ''}). Lay it down whole as the voice track: one read keeps one tone, pace and level from line to line. Each shot's <shot>.voice.mp3 is its line cut from the same take, to place a line by hand.${take.stale ? ' The words changed since this take: make a new take before the final edit.' : ''}\n\n`
 }
 
-// An image a start-frame prompt names after the start frame: a person's look, or the picture of the shot
-// it continues from.
+// An image a start-frame prompt names after the start frame: a person's look, the picture of the shot
+// it continues from, or an image from a studio note.
 function referenceFile(reference) {
   if (reference.kind === 'cast') return reference.file ? `look-${reference.id}.png (${reference.name}'s look)` : `${reference.name}'s look, not approved yet`
+  if (reference.kind === 'note') return `${basename(reference.file)} (from a studio note)`
   return `shot ${reference.n}'s approved picture`
 }
 

@@ -41,12 +41,14 @@ export function sourceParts(start) {
   return Object.fromEntries(PART_KEYS.map(key => [key, flat(start[key])]))
 }
 
-// The images that go with a shot's sketch, in order after it: each person's look, then the picture of
-// the shot it continues from. [{ kind: 'cast', id, name }, { kind: 'shot', label, n }].
-export function shotReferences(people, followed) {
+// The images that go with a shot's sketch, in order after it: each person's look, the picture of the
+// shot it continues from, then the images from studio notes the board names in referenceImages.
+// [{ kind: 'cast', id, name }, { kind: 'shot', label, n }, { kind: 'note', file }].
+export function shotReferences(people, followed, noteImages = []) {
   return [
     ...people.map(person => ({ kind: 'cast', id: person.id, name: person.name })),
     ...(followed ? [{ kind: 'shot', label: followed.label, n: followed.n }] : []),
+    ...noteImages.map(file => ({ kind: 'note', file })),
   ]
 }
 

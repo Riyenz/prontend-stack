@@ -34,6 +34,20 @@ export function readStyle(imageDir, variant) {
   return styles[variant] || styles[''] || null
 }
 
+// The images from studio notes that go to the image model after the clean PNG, from brief.md: the
+// line that starts "References B-counter:" for that variant, or else "References:", each image named as
+// notes-media/<id>.<ext>. [] when the brief names none.
+export function readReferences(imageDir, variant) {
+  const brief = join(imageDir, 'brief.md')
+  if (!existsSync(brief)) return []
+  const found = {}
+  for (const line of readFileSync(brief, 'utf8').split('\n')) {
+    const match = /^[\s>*_-]*references(?:\s+([\w-]+))?[*_]*\s*:[*_]*\s*(.*)$/i.exec(line)
+    if (match) found[match[1] ?? ''] = match[2].match(/notes-media\/[0-9a-f]{24}\.(?:png|jpg|webp|gif)\b/g) ?? []
+  }
+  return found[variant] ?? found[''] ?? []
+}
+
 // "4:5, 1080 x 1350": the shape as a ratio of small numbers when it has one, then the size.
 export function shape([width, height]) {
   const gcd = (a, b) => (b ? gcd(b, a % b) : a)

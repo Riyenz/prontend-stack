@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { GENERATED_DIR, readRecords } from './generated.mjs'
-import { place, promptFor, shape } from './prompt.mjs'
+import { place, promptFor, readReferences, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, variantOf } from './screens.mjs'
 import { composeText, readTextLayer, textFile } from './text.mjs'
@@ -51,7 +51,10 @@ for (const screen of screens) {
   const result = await renderSvg(browser, screen, { png, clean })
   for (const line of [...result.problems, ...result.requests.map(request => `network: ${request}`)]) problems.push(`${screen.label}: ${line}`)
   sections.push(layoutSection(screen, basename(clean), basename(png), result.regions))
-  prompts.push(`## ${basename(clean)}\n\n> Set in your image tool: ${shape(screen.size)}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
+  const references = readReferences(imageDir, variant).filter(file => existsSync(join(imageDir, file)))
+  for (const file of references) copyFileSync(join(imageDir, file), join(finalDir, basename(file)))
+  const sendAfter = references.length ? `\n> Send these images, in this order: ${[basename(clean), ...references.map(file => basename(file))].map((file, index) => `${index + 1} ${file}`).join(', ')}` : ''
+  prompts.push(`## ${basename(clean)}\n\n> Set in your image tool: ${shape(screen.size)}${sendAfter}\n\n${promptFor(imageDir, variant, screen, result.regions)}`)
   console.log(`${relative(process.cwd(), png)}\n${relative(process.cwd(), clean)}`)
   // A size with a text layer is also exported with it, set over the result its text file names.
   const text = textFile(roundDir, screen.label)

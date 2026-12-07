@@ -211,7 +211,7 @@ export async function analyseRound(roundDir, browser) {
       const promptCheck = startParts && drawn ? checkPrompt(startParts, { angle: shot.angle }) : []
       for (const line of promptCheck) warnings.push(`prompt: the picture prompt: ${line.text}  (${label})`)
       for (const line of endParts && drawn ? checkPrompt(endParts, { angle: shot.angle }) : []) warnings.push(`prompt: the end picture prompt: ${line.text}  (${label})`)
-      const references = shotReferences(people, followed).map(item => (item.kind === 'cast' ? { ...item, file: approvedFile(looks, item.id) } : item))
+      const references = shotReferences(people, followed, shot.referenceImages).map(item => (item.kind === 'cast' ? { ...item, file: approvedFile(looks, item.id) } : item))
       if (stage !== 'concepts' && hasFootage(shot) && models.draft?.id !== wantedDraft.id) movedPreviews.push({ id: shot.id, to: models.draft?.name ?? null })
       const prompts = stage === 'concepts'
         ? {}

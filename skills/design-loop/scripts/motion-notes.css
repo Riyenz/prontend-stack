@@ -1,0 +1,33 @@
+/* Notes on motion graphics: the see-through layer over a held composition that takes the clicks, the
+   box being drawn, the corner handle of the open note's box, and in the note box the About switch and
+   the still. While a composition is held, the pins and their boxes sit over it. Tokens only. */
+
+.motion-catch { position: absolute; inset: 0; z-index: 1; cursor: crosshair; touch-action: none; }
+.motion-catch[hidden] { display: none; }
+.motion-draft { position: absolute; border: 2px dashed var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 8%, transparent); pointer-events: none; }
+.motion-draft[hidden] { display: none; }
+body[data-motion-hold="true"] .boxes, body[data-motion-hold="true"] .pins { z-index: 2; }
+body[data-motion-hold="true"] .motion-rest { display: none; }
+/* The handle: a small square on the box's corner, inside a 44 px target. */
+.motion-handle { position: absolute; z-index: 3; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; background: none; cursor: nwse-resize; touch-action: none; }
+.motion-handle[hidden] { display: none; }
+.motion-handle::before { content: ''; position: absolute; top: 50%; left: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--pin-ring); border-radius: 3px; background: var(--accent); box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 45%, transparent); }
+
+/* In the note box: About graphics | footage, and the still. */
+.motion-about { display: flex; align-items: center; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 10px; padding: 2px; border-radius: var(--radius); background: var(--chrome-2); }
+.motion-about[hidden] { display: none; }
+.motion-about-label { padding: 0 8px 0 6px; color: var(--text-2); font-size: 12px; }
+.motion-about-option { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: 600 12px/1 var(--font); cursor: pointer; }
+.motion-about-option:hover { color: var(--text); }
+.motion-about-option[aria-pressed="true"] { background: var(--chrome); color: var(--text); box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 14%, transparent); }
+.motion-still { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+.motion-still[hidden] { display: none; }
+.motion-still-open { flex: none; width: 40px; height: 40px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--chrome-2); cursor: zoom-in; }
+.motion-still-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 700px) {
+  .motion-catch, .motion-handle, .motion-about-option, .motion-still-open { -webkit-tap-highlight-color: transparent; }
+  .motion-about-option { height: 44px; min-width: 64px; font-size: 14px; }
+  .motion-about { padding: 2px; }
+  .motion-still-open { width: 44px; height: 44px; }
+}

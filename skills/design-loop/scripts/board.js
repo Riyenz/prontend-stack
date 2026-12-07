@@ -2005,6 +2005,7 @@ function seek(board, seconds) {
   stopVoice();
   if (shot.label !== currentLabel()) showShot(shot.label);
   renderTimeline();
+  document.dispatchEvent(new CustomEvent('board:seek'));
 }
 
 // ---- The 3D set: a shot drawn in 3D plays its camera move on a live canvas over its sketch, from the
@@ -2392,6 +2393,7 @@ function stopPlaying({ ended = false } = {}) {
   renderPlayOverlays(null);
   renderTimeline();
   markScriptRow();
+  document.dispatchEvent(new CustomEvent('board:seek'));
 }
 
 function tick(now) {

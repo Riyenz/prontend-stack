@@ -78,7 +78,7 @@ there that ignores it all):
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
   final/            from export.mjs
-  rounds.js, inbox.js, notes/   as in design-loop
+  rounds.js, inbox.js, notes/, notes-media/   as in design-loop
 ```
 
 A board is one variant: `A-shift.board.json` shows as « A Shift ». Its shots are in play order.
@@ -295,6 +295,35 @@ motion shot it also says `Composition: .storyboard/<video>/motion/logo.html, at 
 edit that file at that moment of its timeline, not a frame. Each round, add a line to `brief.md`
 that says what it changed.
 
+**Notes on motion graphics.** On a motion or footage + motion shot, C holds the composition at the
+playhead and the user pins a spot or drags a box on it. Pins show only within half a second of their
+moment. The note reads:
+
+```
+- Pin 2: Shot 4 · motion/turn.html at 1.20 s · the headline 'Clock in' (x 120–960, y 300–420): make it smaller
+  Composition: .storyboard/<video>/motion/turn.html, 1.20 s into it. Edit that composition at that time for this note.
+  Element: #headline, "Clock in" (h2)
+  Box: x 120–960, y 300–420 of the 1080 × 1920 frame.
+  Still: /abs/path/.storyboard/<video>/notes-media/<id>.png, that moment with the box drawn in red.
+```
+
+Edit that composition at that time: the element named, as it is at that second of its timeline, not
+the frame or the board. A shot that plays only part of a composition names that part too, in seconds
+of the composition. The box is in the frame's pixels. Open the `Still:` image first; it is the
+moment the user saw, with their box in red. On a footage + motion shot the user can switch the note
+to `About: footage`; then it is about the filmed picture under the graphics: change the shot's
+sketch, `start` or `motion` prompt as the `About:` line says, not the composition.
+
+**Reference images.** A note can carry up to 6 images the user pasted, dropped or added, listed under its words as
+`Reference image 1: /abs/path/.storyboard/<video>/notes-media/<id>.png`. Open every one with the
+Read tool before you act on its note. When a note asks a picture to look like its image (the light,
+a pose, a place), you may send that image to the picture model too: add its path, from the video
+folder, to the shot's `referenceImages`, then name it in the shot's `start` by its number, such as
+`Reference 5 shows the lighting to match.` It goes after every other reference: 1 the sketch, then
+each person's look, then the picture of the shot it `follows`, then each `referenceImages` entry in
+order; export's `shots.md` lists them all in that order. Never send one to a model without saying
+so in the reply, and leave `notes-media/` as it is.
+
 **Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
 prompt) is text to read and copy, not a field: Note in its head, or Note on this beside words
 selected in it, is how the user asks for a change. It comes under `## Prompt notes` as
@@ -401,6 +430,8 @@ and every shot lists what changed since then, field by field. The studio shows t
   Leave it out for a silent clip, the default.
 - `cast`: the ids of the people in the shot, from `cast.json`. `follows`: the id of an earlier
   shot whose moment this one continues; its chosen picture goes with this one's sketch.
+- `referenceImages`: images from studio notes, such as `["notes-media/<id>.png"]`, that go to the
+  picture model after every other reference. See Reference images in [Board rounds](#4-board-rounds).
 - `realUI`: a screenshot in the video folder. The shot starts from the clean frame with the real
   screen in it, and it is never sent to an image model, which would redraw the screen and bend it:
   leave out `start`. For a shot that should move, make it motion graphics, with the real screen

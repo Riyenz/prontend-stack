@@ -246,7 +246,12 @@ Tailscale, and stop removes the LaunchAgent. Last
 swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
 themes, Generate in the Image sheet with a mocked key, at rest and in each state, its results with
 each one's download always on, keys on a
-tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Every test points
+tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Then
+`images.test.mjs`, which can also run on its own: reference images in a note, pasted, dropped and
+added with Add image, at most 6, each checked by its first bytes (an SVG and a renamed file are
+refused), 10 MB at most, the server's token required, each image's path in the sent and the copied
+message, and the thumbnails after sending, on a phone at 390 x 844 and a desktop at 1440 x 900 in
+both themes. Every test points
 `~/.cache/prontend` at a temp folder. It uses the Playwright that `verify.mjs` installs.
 
 `node test/blockout/blockout.test.mjs [folder for screenshots]` builds a blockout round, drives
@@ -271,6 +276,10 @@ panel and its `]` rail, the studio's results (the count in the title, each at it
 one's download, and S), switch and notes, the copied message with no
 helper, and through the helper each state: running with Cancel and Esc, done, an Atlas Cloud error
 with Retry and Details, an error with a key in it, a low balance, and both themes. Then
+`test/blockout/note-references.test.mjs`, which can also run on its own: a note's image named on the
+brief's References line, packed with the prompt, sent after the clean PNG with its own type, refused
+when it is not there, and copied into `final/` with its place in `prompt.md`; and a storyboard
+shot's `referenceImages` sent after each look and the shot it continues from. Then
 `test/blockout/text.test.mjs`, which can also run on its own: a text layer over a result at the
 exact size, with a font from a local file and one from a mock of Google Fonts, inlined; the overflow,
 line, contrast, missing and stretched logo checks; a shade that raises the contrast; the busy-image
@@ -345,7 +354,11 @@ at the cuts, their menu and the note it sends; a note on a motion shot naming it
 time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
-from their last frame; the phone at 390 x 844; light and dark. Last
+from their last frame; the phone at 390 x 844; light and dark. Then `motion-notes.test.mjs`, which
+can also run on its own: C holding a composition at the playhead, a pin and a box on it, the element
+under each named in plain words, the time inside the composition, pins shown only near their
+moment, the About graphics | footage switch on a filmed shot with graphics over it, the note's line,
+and the still with the box drawn in red, at 390 x 844 and 1440 x 900 in both themes. Last
 `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
 people in more than one shot: the cast and the Cast strip's states, making options and approving a
 look, the images each picture sends (each person's look and the picture of the shot it continues

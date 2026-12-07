@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { IMAGE_TYPES, MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from './atlas.mjs'
 import { checkPicture } from './check.mjs'
@@ -15,7 +16,9 @@ import { renderSvg } from './render.mjs'
 // was made. Then packs them into the round file, so the studio shows them. It runs only when the user
 // asks: the studio's Generate button, through inbox.mjs, or the agent on the user's word.
 // A storyboard shot's prompt names more reference images, after the clean PNG: each person's approved
-// look, and the chosen picture of the shot it continues from, --follows or else its newest. Its pictures
+// look, the chosen picture of the shot it continues from, --follows or else its newest, and the images
+// from studio notes its board's referenceImages names; a blockout image sends those its brief's
+// References line names. A storyboard shot's pictures
 // are checked as they come back (check.mjs). A shot whose start image is a real app screen is never sent.
 // The API key and the calls to Atlas Cloud are atlas.mjs's.
 
@@ -73,7 +76,7 @@ if (seed !== undefined && !model.seed) fail(`${model.id} takes no seed.`)
 const entry = built.prompts[label]
 if (entry.realScreen) fail(`${label} starts from a real app screen. A picture model would redraw it and bend it, so it is never sent to one: make the shot motion graphics, with the real screen moved in the edit.`)
 const wanted = entry.references ?? []
-const what = item => (item.kind === 'cast' ? `${item.name}'s look` : `shot ${item.n}'s picture`)
+const what = item => (item.kind === 'cast' ? `${item.name}'s look` : item.kind === 'note' ? `the note image ${item.file}` : `shot ${item.n}'s picture`)
 if (1 + wanted.length > (model.references ?? 1)) fail(`${model.name} takes ${model.references ?? 1} reference images, and this shot needs ${1 + wanted.length}: its sketch${wanted.map(item => `, ${what(item)}`).join('')}. Pick a model that takes more.`)
 const references = wanted.map(findReference)
 
@@ -95,7 +98,7 @@ try {
   const clean = await cleanPng(browser, built.svgs[label], size)
   say('status', { text: references.length ? `Uploading the clean PNG and ${references.length} reference image${references.length === 1 ? '' : 's'} to Atlas Cloud` : 'Uploading the clean PNG to Atlas Cloud' })
   const imageUrls = [await atlas.upload(clean, `${round}-${label}.png`, 'image/png')]
-  for (const reference of references) imageUrls.push(await atlas.upload(readFileSync(join(imageDir, reference.file)), reference.file.split('/').pop(), 'image/png'))
+  for (const reference of references) imageUrls.push(await atlas.upload(readFileSync(join(imageDir, reference.file)), reference.file.split('/').pop(), IMAGE_TYPES[reference.file.split('.').pop()] ?? 'image/png'))
   const first = nextResultNumber(imageDir, round, label)
   const body = requestBody(model, { prompt, imageUrls, size, seed })
   say('status', { text: `Waiting for ${model.name}` })
@@ -122,6 +125,10 @@ async function finish() {
 // label, file }. A person's is their approved look, which the round names; the shot before's is
 // --follows, or else that shot's newest picture of this round.
 function findReference(reference) {
+  if (reference.kind === 'note') {
+    if (!MEDIA_PATH.test(reference.file ?? '') || !existsSync(join(imageDir, reference.file))) fail(`No note image ${reference.file} in this folder. Name one the studio saved, notes-media/<id>.<ext>.`)
+    return { kind: 'note', file: reference.file }
+  }
   if (reference.kind === 'cast') {
     if (!reference.file || !existsSync(join(imageDir, reference.file))) fail(`Approve ${reference.name}'s look first: this shot sends it with the sketch, so ${reference.name} looks the same in every shot. Make and approve it in the Cast at the top of the studio's Make view.`)
     return { kind: 'cast', id: reference.id, file: reference.file }
@@ -189,7 +196,7 @@ async function drawOne(body, number) {
     size,
     parameters: model.size(size),
     pixels: pngSize(png),
-    ...(references.length ? { references: references.map(({ kind, id, label: shot, file: path }) => ({ kind, ...(id ? { id } : { label: shot }), file: path })) } : {}),
+    ...(references.length ? { references: references.map(({ kind, id, label: shot, file: path }) => ({ kind, ...(id ? { id } : shot ? { label: shot } : {}), file: path })) } : {}),
     ...(seed === undefined ? {} : { seed }),
     ...(cost === undefined ? {} : { cost }),
     ...(check ? { check } : {}),
