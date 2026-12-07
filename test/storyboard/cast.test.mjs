@@ -273,7 +273,8 @@ assert.match(message, /write start as parts first when it is one line/)
 // Shot 4's prompt check, one line in the panel.
 await page.evaluate(() => showShot('A-ride--ride'))
 assert.deepEqual(await page.locator('.board-checks .board-check').allTextContents(), ['Time of day: it says morning and night. Keep one.'])
-await page.locator('.board-checks').scrollIntoViewIfNeeded()
+// The check and the parts under it, at the top of the panel.
+if (shotsDir) await page.locator('.board-checks').evaluate(list => list.scrollIntoView({ block: 'start' }))
 await shoot(page, 'shot-panel-parts-check-1440.png')
 // Shot 1's picture card: the picture, with what the check found under it.
 await page.evaluate(() => showShot('A-ride--hook'))

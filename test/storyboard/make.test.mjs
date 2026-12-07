@@ -41,6 +41,11 @@ cpSync(join(here, 'video'), videoDir, { recursive: true })
 const boardFile = join(videoDir, 'round-2/A-tour.board.json')
 const setLive = extra => writeFileSync(boardFile, readFileSync(boardFile, 'utf8').replace('"vo": "The owner sees it live."', `"vo": "The owner sees it live.", ${extra}`))
 setLive('"audio": "Ambient noise: a quiet office, a keyboard."')
+// Shot 2 here is a drawn close-up of the hand, not the real screen: a shot on the real screen is never
+// sent to a picture model.
+const boardShots = JSON.parse(readFileSync(boardFile, 'utf8'))
+delete boardShots.shots.find(shot => shot.id === 'tap-in').realUI
+writeFileSync(boardFile, JSON.stringify(boardShots, null, 2))
 const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 for (const round of ['concepts', 'round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/video/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 // verify draws each shot's clean start frame, which a clip starts from.
@@ -102,6 +107,7 @@ const order = locator => locator.evaluate(item => [...item.children].slice(1).ma
   if (part.matches('.board-progress')) return 'progress'
   if (part.matches('details.board-more')) return 'fold'
   if (part.matches('.prompt-box')) return 'prompt'
+  if (part.matches('.board-parts')) return 'parts'
   return part.className
 }).filter(kind => !/board-step-note|board-picture-caption/.test(kind)))
 async function showMake(page, label) {
@@ -274,8 +280,8 @@ await saves.first().click()
 assert.equal((await downloading).suggestedFilename(), 'round-2-A-tour--end-2.png')
 assert.equal(await pictureCard.locator('#result-download:visible').count(), 0, 'no loose Download link')
 assert.doesNotMatch(await pictureCard.innerText(), /so far|Generated \d/, 'no count line and no done line')
-// The order: the pictures, the model and How many, the button, then the fold.
-assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'fold'])
+// The order: the pictures, the model and How many, the button, the prompt's parts, then the fold.
+assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'parts', 'fold'])
 assert.deepEqual(await order(card(page, 'Voice')), ['result', 'button', 'prompt'])
 assert.deepEqual(await order(card(page, 'Moving clip')), ['settings', 'button', 'fold'])
 // The button says what How many and the model make, with the price, at once.
