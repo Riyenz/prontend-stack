@@ -172,7 +172,7 @@ function chosenPicture(shot) {
   const result = chosenResult(shot.label);
   if (result) return { src: result.src, name: result.name, file: result.file, title: resultName(result.file).toLowerCase() };
   const old = shot.oldPicture;
-  return old?.sameSketch ? { src: old.src, name: roundLabel(old.round + '.html'), file: old.src.split('/').pop(), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
+  return old && (old.sameSketch || lastResult[shot.label] === oldPictureFile(shot)) ? { src: old.src, name: roundLabel(old.round + '.html'), file: oldPictureFile(shot), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
 }
 
 // What a shot shows in the animatic and on the strip, as its slate names it: { kind, clip, picture },
@@ -237,24 +237,51 @@ function approvedLook(person) {
   return person?.options.find(function isApproved(option) { return option.file === person.approved; }) ?? null;
 }
 
-// The people of a shot: { id, name, look }, look their approved one or null.
+// The people of a shot: { id, name, pronoun, look }, look their approved one or null.
 function shotPeople(shot) {
   return (shot.cast ?? []).map(function personOf(id) {
     const person = castPerson(id);
-    return { id, name: person?.name ?? pretty(id), look: approvedLook(person) };
+    return { id, name: person?.name ?? pretty(id), pronoun: person?.pronoun ?? 'their', look: approvedLook(person) };
   });
 }
 
-// Who the shot's picture sends and who has no approved look yet. A shot that starts from the real
-// screen, or from the shot before's last frame, sends none.
+// The people of a shot's picture with no approved look yet: the picture describes them in words, so
+// they may look different from shot to shot. A shot that starts from the real screen, or from the shot
+// before's last frame, has no picture.
 function missingLooks(shot) {
   if (shot.still === 'frame' || shot.continues) return [];
   return shotPeople(shot).filter(function isMissing(person) { return !person.look; });
 }
 
-// "Approve Mara's look first", "Approve Mara's and Ben's looks first".
-function looksFirst(people) {
-  return 'Approve ' + listWords(people.map(function owner(person) { return person.name + '\'s'; })) + (people.length === 1 ? ' look' : ' looks') + ' first';
+const SUBJECTS = { her: 'she', his: 'he', their: 'they' };
+
+// "Joy's look isn't approved yet, so she may look different from shot to shot. Approve her look": a
+// calm line under a Make button, whose last words open her card in the Cast. A picture never waits for
+// a look.
+function looksLine(people, className) {
+  const one = people.length === 1;
+  const line = element('p', className);
+  line.dataset.looks = people.map(function idOf(person) { return person.id; }).join(' ');
+  const link = element('button', 'text-button board-looks-link', 'Approve ' + (one ? people[0].pronoun + ' look' : 'their looks'));
+  link.type = 'button';
+  link.title = 'Open ' + people[0].name + ' in the Cast, at the top of the Make view';
+  link.addEventListener('click', function onLooks() { showCastPerson(people[0].id); });
+  line.append(listWords(people.map(function owner(person) { return person.name + '\'s'; })) + (one ? ' look isn\'t' : ' looks aren\'t') + ' approved yet, so ' + (one ? SUBJECTS[people[0].pronoun] ?? 'they' : 'they') + ' may look different from shot to shot. ', link);
+  return line;
+}
+
+// "Use as Joy's look" for each person of the shot with no approved look: the picture becomes their
+// look, which costs nothing, and their pictures send it from then on.
+function useAsLookButtons(shot, file, className) {
+  if (!file || !GENERATED) return [];
+  return missingLooks(shot).map(function useButton(person) {
+    const button = element('button', 'tool quiet ' + className, 'Use as ' + person.name + '\'s look');
+    button.type = 'button';
+    button.dataset.focus = shot.label + ' use look ' + person.id;
+    button.title = 'Approve this picture, ' + file + ', as ' + person.name + '\'s look: every picture of ' + person.name + ' sends it from now on. It costs nothing';
+    button.addEventListener('click', function onUse() { useAsLook(person.id, file); });
+    return button;
+  });
 }
 
 // The shot a shot's picture continues from, whose chosen picture goes with its sketch, or null.
@@ -262,25 +289,13 @@ function followedShot(shot) {
   return shot.follows ? BOARD.shots[shot.follows] ?? null : null;
 }
 
-// Why a shot's picture cannot be made yet, beyond its sketch: { line, looks }, or null.
+// Why a shot's picture cannot be made yet, beyond its sketch: { line }, or null. A look not approved
+// yet never stops it.
 function pictureWaits(shot) {
-  const missing = missingLooks(shot);
-  if (missing.length) return { line: looksFirst(missing) + ': the picture sends them, so everyone looks the same in every shot.', looks: missing };
   const followed = followedShot(shot);
   if (followed && !chosenPicture(followed)) return { line: 'Make shot ' + followed.n + '\'s picture first: this shot continues from it, so it goes with the sketch.' };
   if (GENERATED && !modelFor(shot.label)) return { line: 'No picture model on Atlas Cloud takes the ' + imagesSent(shot.label) + ' images this shot sends. Take a person or the shot before out of it.' };
   return null;
-}
-
-// A button that takes the user to the first person in looks, in the Cast at the top of the Make view:
-// "Approve Mara's look first".
-function looksButton(shot, looks, focusKey) {
-  const button = mainButton(looksFirst(looks), '', '');
-  button.classList.add('board-looks-first');
-  if (focusKey) button.dataset.focus = focusKey;
-  button.title = 'Shot ' + shot.n + ' sends ' + listWords(looks.map(function name(person) { return person.name + '\'s'; })) + ' look with its sketch. Make and approve it in the Cast, at the top of the Make view';
-  button.addEventListener('click', function onLooks() { showCastPerson(looks[0].id); });
-  return button;
 }
 
 // The picture picked for each shot, kept for this round file, so a reload, or the tab following a
@@ -288,7 +303,7 @@ function looksButton(shot, looks, focusKey) {
 const PICKS_KEY = 'prontend-studio:pictures:' + decodeURIComponent(location.pathname);
 try {
   for (const [label, file] of Object.entries(JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}'))) {
-    if (resultByFile(file)?.label === label) lastResult[label] = file;
+    if (resultByFile(file)?.label === label || oldPictureFile(BOARD.shots[label]) === file) lastResult[label] = file;
   }
 }
 catch {}
@@ -296,6 +311,18 @@ document.addEventListener('studio:results', function keepPicks() {
   try { localStorage.setItem(PICKS_KEY, JSON.stringify(lastResult)); }
   catch {}
 });
+
+// The file of the picture an earlier round made for a shot, or null.
+function oldPictureFile(shot) {
+  return shot?.oldPicture?.src.split('/').pop() ?? null;
+}
+
+// Chooses the picture an earlier round made from another sketch, so the clip starts from it.
+function pickOldPicture(shot) {
+  lastResult[shot.label] = oldPictureFile(shot);
+  document.dispatchEvent(new CustomEvent('studio:results'));
+  renderBoard();
+}
 
 // Picks a made picture as its shot's chosen one; on the canvas at once when that shot is on screen.
 function pickPicture(result) {
@@ -886,13 +913,15 @@ function pictureStep(shot) {
     const start = startImageFor(shot);
     return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
-  // A picture an earlier round made, which a clip started from, counts while the sketch stays the same.
-  const done = labelResults(shot.label).length > 0 || Boolean(shot.oldPicture?.sameSketch);
+  // Done with a picture chosen: one made in this round, or one an earlier round made, which counts by
+  // itself while the sketch stays the same. Takes with none chosen ask for a pick.
+  const done = Boolean(chosenPicture(shot));
   const job = jobStep(shot, 'picture', done);
   if (job) return job;
   const waits = pictureWaits(shot);
-  if (waits) return stepOf('blocked', { done, line: waits.line, looks: waits.looks ?? null, waits: true });
-  if (done) return stepOf('made', { done });
+  if (waits) return stepOf('blocked', { done, line: waits.line, waits: true });
+  if (done) return stepOf('made', { done, pill: 'Chosen ✓' });
+  if (shot.oldPicture || (shot.attempts?.picture ?? []).some(function isMade(attempt) { return !attempt.error; })) return stepOf('todo', { pill: 'Made · pick one', tone: 'accent' });
   return stepOf('todo');
 }
 
@@ -1241,10 +1270,21 @@ function pictureCard(shot, step) {
     pictureParts.results.dataset.shape = CANVAS?.[shot.label] && CANVAS[shot.label][0] < CANVAS[shot.label][1] ? 'tall' : 'wide';
     item.append(pictureParts.results, pictureCaption(made));
   }
-  else if (shot.oldPicture) item.append(oldPicture(shot));
+  else if (shot.oldPicture) {
+    item.append(oldPicture(shot));
+    // One from the old sketch is chosen with a click, so the clip starts from it.
+    if (!shot.oldPicture.sameSketch && !chosenPicture(shot)) {
+      const use = element('button', 'tool quiet board-use-old', 'Use this picture');
+      use.type = 'button';
+      use.title = 'Choose this picture, made from the old sketch, so the clip starts from it';
+      use.addEventListener('click', function onUse() { pickOldPicture(shot); });
+      item.append(actions(use));
+    }
+  }
+  const uses = useAsLookButtons(shot, chosenPicture(shot)?.file, 'board-use-look');
+  if (uses.length) item.append(actions(...uses));
   item.append(...[stepLine(step)].filter(Boolean));
   if (step.job) item.append(progressRow(step.job));
-  else if (step.looks) item.append(actions(looksButton(shot, step.looks)));
   else if (!step.waits) {
     const settings = element('div', 'board-settings');
     settings.append(setting('Picture model', pictureParts.model), setting('How many', pictureParts.count));
@@ -1253,6 +1293,7 @@ function pictureCard(shot, step) {
     pictureButton(button, shot);
     button.addEventListener('click', function onPicture() { makePicture(shot.label); });
     item.append(settings, actions(button));
+    if (missingLooks(shot).length) item.append(looksLine(missingLooks(shot), 'board-step-note board-looks-line'));
   }
   item.append(...[promptChecks(shot), promptPartsBox(shot)].filter(Boolean));
   const promptPart = element('section', 'prompt-box');
@@ -1327,7 +1368,8 @@ function oldPicture(shot) {
   if (CANVAS?.[shot.label]) [image.width, image.height] = CANVAS[shot.label];
   image.src = old.src;
   image.alt = 'The picture ' + roundLabel(old.round + '.html') + ' made, which the clip starts from';
-  figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : 'Made from the old sketch'));
+  const chosen = chosenPicture(shot)?.file === oldPictureFile(shot);
+  figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : chosen ? 'Made from the old sketch · the clip starts from it' : 'Made from the old sketch'));
   return figure;
 }
 

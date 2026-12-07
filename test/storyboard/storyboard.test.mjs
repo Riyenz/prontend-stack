@@ -264,14 +264,15 @@ assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3
 assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
 assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
 // The Picture step says where it stands in its pill: a picture an earlier round made from the same
-// sketch counts as made; one from an old sketch, or none, is not made yet. The hook draws its picture;
+// sketch is chosen by itself; one from an old sketch asks for a pick, and Use this picture chooses it;
+// none is not made yet. The hook draws its picture;
 // tap-in starts from the real screen, so its frame is its picture.
 assert.equal(await page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) }).locator('.board-step-state').textContent(), 'Ready ✓')
 await page.click('.board-block[data-shot="A-tour--hook"]')
 const pictureStepCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) })
 for (const [old, state, tag, button] of [
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'Not made', 'Made from the old sketch', 'Make a new one'],
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Made ✓', 'Made in Round 2 · the clip starts from it', 'Make another'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'Made · pick one', 'Made from the old sketch', 'Make a new one'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Chosen ✓', 'Made in Round 2 · the clip starts from it', 'Make another'],
   [null, 'Not made', null, 'Make the picture'],
 ]) {
   await page.evaluate((picture) => {
@@ -284,6 +285,11 @@ for (const [old, state, tag, button] of [
   assert.equal(await pictureStepCard.locator('.board-picture-old').count(), tag ? 1 : 0)
   if (tag) assert.equal(await pictureStepCard.locator('.board-picture-old .board-picture-pick').textContent(), tag)
   assert.ok((await page.locator('#board-picture-button').textContent()).startsWith(button), await page.locator('#board-picture-button').textContent())
+  if (old && !old.sameSketch) {
+    await pictureStepCard.locator('.board-use-old').click()
+    assert.deepEqual([await pictureStepCard.locator('.board-step-state').textContent(), await pictureStepCard.locator('.board-picture-pick').textContent(), await page.evaluate(() => startImageFor(BOARD.shots['A-tour--hook']).still)], ['Chosen ✓', 'Made from the old sketch · the clip starts from it', 'clock.png'], 'Use this picture chooses it, and the clip starts from it')
+    await page.evaluate(() => { delete lastResult['A-tour--hook']; document.dispatchEvent(new CustomEvent('studio:results')) })
+  }
 }
 await page.click('#board-tab-story')
 await page.click('.board-block[data-shot="A-tour--hook"]')

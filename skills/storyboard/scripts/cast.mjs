@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
-import { briefModel } from '../../blockout/scripts/generated.mjs'
+import { briefModel, GENERATED_DIR, readBuiltRound } from '../../blockout/scripts/generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from '../../blockout/scripts/models.mjs'
 import { asPng } from '../../blockout/scripts/png.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
@@ -15,13 +15,16 @@ import { castPrompt } from './picture.mjs'
 // Makes a person's look, the still every picture of them is drawn from: their face and their whole
 // outfit on a plain backdrop, 2 to 4 options at a time, on the same image models as the shots' pictures.
 // Each is kept as cast/<id>-<n>.png with a .json of how it was made. --approve takes one of them as the
-// person's look, the one each of their shots sends; that costs nothing. Either way the round is built
-// again, quietly, so the studio shows it. Making costs money: run it only when the user presses Make in
-// the studio's Cast, or asks.
+// person's look, the one each of their shots sends; --from-picture takes a picture of a shot already
+// made, in generated/, copies it into cast/ as an option and approves it. Neither costs anything nor
+// sends anything to Atlas Cloud. Each way the round is built again, quietly, so the studio shows it;
+// an approval sends the person's shots as built again, whose pictures now send the look. Making costs
+// money: run it only when the user presses Make in the studio's Cast, or asks.
 
 const job = startJob(`Usage: node cast.mjs <video folder> --round <n> --person <id> [--model <id>] [--count 2-4] [--json]
        node cast.mjs <video folder> --round <n> --person <id> --approve <file in cast/> [--json]
-  e.g. node cast.mjs .storyboard/bakery-ad --round 3 --person mara --count 3`, { person: { type: 'string' }, model: { type: 'string' }, count: { type: 'string' }, approve: { type: 'string' } })
+       node cast.mjs <video folder> --round <n> --person <id> --from-picture <file in generated/> [--json]
+  e.g. node cast.mjs .storyboard/bakery-ad --round 3 --person mara --count 3`, { person: { type: 'string' }, model: { type: 'string' }, count: { type: 'string' }, approve: { type: 'string' }, 'from-picture': { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 
 const board = readBuiltBoard(join(videoDir, `${round}.html`))
@@ -31,13 +34,57 @@ if (!person) fail(`No person ${options.person ?? '(none named)'} in ${round}'s c
 
 if (options.approve !== undefined) {
   if (!/^[\w.-]+\.png$/.test(options.approve) || !person.options.some(option => option.file === options.approve)) fail(`No look ${options.approve} for ${person.name} in ${CAST_DIR}/.`)
-  approveLook(videoDir, person.id, options.approve)
+  await approve(options.approve, null)
+}
+
+const picked = options['from-picture']
+if (picked !== undefined) {
+  const source = join(videoDir, GENERATED_DIR, String(picked))
+  if (!/^[\w.-]+\.png$/.test(picked) || !existsSync(source)) fail(`No picture ${picked} in ${GENERATED_DIR}/.`)
+  const made = readJson(source.replace(/\.png$/, '.json'))
+  const dir = join(videoDir, CAST_DIR)
+  mkdirSync(dir, { recursive: true })
+  const file = `${person.id}-${nextNumber(dir, `${person.id}-`)}.png`
+  copyFileSync(source, join(dir, file), constants.COPYFILE_EXCL)
+  const shot = board.shots[made?.label]
+  const record = {
+    file,
+    person: person.id,
+    from: `${GENERATED_DIR}/${picked}`,
+    model: made?.model ?? null,
+    name: shot ? `From shot ${shot.n}` : 'From a picture',
+    look: person.look,
+    cost: 0,
+    created: new Date().toISOString(),
+  }
+  writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
+  await approve(file, lookShown(record, person))
+}
+
+// Approves a file in cast/ as the person's look, builds the round again, and sends the person's shots
+// as built, with the option when it is new.
+async function approve(file, shown) {
+  approveLook(videoDir, person.id, file)
   say('status', { text: `Building the round again with ${person.name}'s look` })
   await buildRound(join(videoDir, round), { quiet: true })
-  if (!options.json) console.log(`Approved ${options.approve} as ${person.name}'s look`)
-  say('result', { result: { approved: true, person: person.id, file: options.approve } })
+  if (!options.json) console.log(`Approved ${file} as ${person.name}'s look`)
+  say('result', { result: { approved: true, person: person.id, file, shots: shotsBuilt() }, ...(shown ? { shown } : {}) })
   say('done', { files: [] })
   process.exit(0)
+}
+
+// The person's shots as the round was built again, { <label>: { start, parts, prompt } }: the studio
+// puts them in place, so their pictures send the look and name it at once.
+function shotsBuilt() {
+  const htmlFile = join(videoDir, `${round}.html`)
+  const built = readBuiltBoard(htmlFile)
+  const prompts = readBuiltRound(htmlFile)?.prompts ?? {}
+  return Object.fromEntries(person.shots.filter(label => built?.shots[label]).map(label => [label, { start: built.shots[label].prompts?.start ?? null, parts: built.shots[label].parts ?? null, prompt: prompts[label] ?? null }]))
+}
+
+function readJson(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')) }
+  catch { return null }
 }
 
 const count = Number(options.count ?? 2)
