@@ -16,7 +16,7 @@ const SHOT_KINDS = {
   },
   'motion': {
     short: 'Motion',
-    words: 'Motion graphics · built from the app\'s screens',
+    words: 'Motion graphics',
     icon: '<rect x="2" y="2" width="7" height="7" rx="1.5"/><circle cx="11" cy="11" r="3.2"/>',
   },
   'footage+motion': {
@@ -37,12 +37,27 @@ function kindIcon(shot) {
   return icon;
 }
 
+// "logo" for motion/logo.html, "showcase-reel" for showcase-reel/index.html, with the part of it a
+// shot plays, "showcase-reel, 0:03.2 – 0:04.6", when it plays a range.
+function compositionName(composition) {
+  const parts = composition.file.split('/');
+  const name = (parts.at(-1) === 'index.html' && parts.length > 1 ? parts.at(-2) : parts.at(-1)).replace(/\.html$/, '');
+  return composition.range ? name + ', ' + shotTime(composition.from) + ' – ' + shotTime(composition.to) : name;
+}
+
+// A shot's kind in words: motion graphics name their composition, and say they are built from the
+// app's screens only when the shot shows real ones.
+function kindWords(shot) {
+  if (shot.kind !== 'motion') return kindOf(shot).words;
+  return ['Motion graphics', shot.composition && compositionName(shot.composition), shot.realUI && 'built from the app\'s screens'].filter(Boolean).join(' · ');
+}
+
 // The shot's kind as a tag: its icon and its words, or its short name.
 function kindTag(shot, { short = false } = {}) {
   const tag = element('span', 'board-kind');
   tag.dataset.kind = shot.kind ?? 'footage';
-  tag.title = kindOf(shot).words;
-  tag.append(kindIcon(shot), element('span', '', short ? kindOf(shot).short : kindOf(shot).words));
+  tag.title = kindWords(shot);
+  tag.append(kindIcon(shot), element('span', '', short ? kindOf(shot).short : kindWords(shot)));
   return tag;
 }
 
@@ -125,7 +140,8 @@ function previewJoin(shot) {
 // the transitionIn to write. viewer.js adds these lines under the note.
 function boardPinLines(pin) {
   const shot = BOARD.shots[pin.label];
-  if (!shot) return [];
+  // A note on the graphics themselves has its own lines, from motion-notes.js.
+  if (!shot || pin.motion) return [];
   const lines = [];
   if (pin.at !== undefined && shot.composition && !pin.transition) lines.push('  Composition: ' + FOLDER + '/' + shot.composition.file + ', at ' + Math.round(Math.max(0, pin.at - shot.in) * 10) / 10 + ' s into it. Edit that file for this note.');
   if (pin.transition) {
@@ -178,11 +194,19 @@ joinMenu.hidden = true;
 document.body.append(joinMenu);
 let joinMenuFor = null;
 
-function joinPreview(type) {
+// A tiny loop of the transition between the two real shots: the one before, as the strip shows it, gives
+// way to this one as the transition does. A match cuts on the same picture, this shot's first frame.
+function joinPreview(type, before, shot) {
   const preview = element('span', 'board-join-preview');
   preview.dataset.type = type;
   preview.setAttribute('aria-hidden', 'true');
-  preview.append(element('span', 'board-join-a'), element('span', 'board-join-b'));
+  const face = function faceOf(item, className) {
+    const part = element('span', className);
+    const src = item && (shownMedia(item).picture?.src ?? item.thumb);
+    if (src) part.style.backgroundImage = 'url("' + src + '")';
+    return part;
+  };
+  preview.append(face(type === 'match' ? shot : before, 'board-join-a'), face(shot, 'board-join-b'));
   return preview;
 }
 
@@ -226,7 +250,7 @@ function renderJoinMenu(shot) {
     pick.setAttribute('role', 'menuitemradio');
     pick.setAttribute('aria-checked', String(chosen));
     const seconds = chosen ? shot.transitionIn.seconds : spec.seconds;
-    pick.append(joinPreview(type), element('span', 'board-join-name', spec.name), element('span', 'board-join-hint', joinHint(type, shot, before)));
+    pick.append(joinPreview(type, before, shot), element('span', 'board-join-name', spec.name), element('span', 'board-join-hint', joinHint(type, shot, before)));
     pick.addEventListener('click', function onPick() {
       chooseJoin(shot, { type, seconds });
       renderJoinMenu(shot);
@@ -304,8 +328,15 @@ const MOTION_EASES = {
 
 // The composition as the iframe loads it: its own HTML with a base at its file, so the kit, GSAP and
 // fonts beside it load, the timelines' registry, and the seek the build renders with.
+// Where a composition is, from this page: in motion/ beside the round, or elsewhere in the project, which
+// a page opened from a file reaches by its path and the studio server serves under project/.
+function compositionUrl(shot) {
+  const path = shot.composition.project && location.protocol !== 'file:' ? 'project/' + shot.composition.project : shot.composition.src ?? shot.composition.file;
+  return new URL(path, location.href);
+}
+
 function compositionDoc(shot) {
-  const base = new URL(shot.composition.file, location.href).href;
+  const base = compositionUrl(shot).href;
   const prelude = '<base href="' + base.replace(/"/g, '&quot;') + '"><script>window.__timelines = window.__timelines || {};'
     + 'window.__seekComposition = function seekComposition(id, t) {'
     + 'for (const clip of document.querySelectorAll(".clip[data-start]")) {'
@@ -369,7 +400,7 @@ function seekGroup(group, shot, t) {
   group.wanted = t;
   if (!group.ready) return;
   try {
-    group.frame.contentWindow.__seekComposition(shot.composition.id, Math.max(0, Math.min(t, shot.composition.duration - LAST_MOMENT)));
+    group.frame.contentWindow.__seekComposition(shot.composition.id, (shot.composition.from || 0) + Math.max(0, Math.min(t, shot.composition.duration - LAST_MOMENT)));
   }
   catch (error) {
     group.ready = false;
@@ -477,6 +508,7 @@ function composeMotion(board, at) {
       group.box.dataset.shown = 'false';
       hideFootage(group);
     }
+    soundEffects([], 0);
     return;
   }
   const shot = shotAt(board, at);
@@ -511,6 +543,40 @@ function composeMotion(board, at) {
   }
   motionStage.dataset.shown = String(drawn.size > 0);
   motionStage.dataset.join = join ? join.to.transitionIn.type : '';
+  soundEffects([...drawn].map(function shotOf(group) { return BOARD.shots[group.label]; }), at);
+}
+
+// ---- A composition's sound effects, in step with the playhead while it plays, under the Sound switch.
+
+const effectSounds = new Map();
+
+// Each effect of the shots on screen sounds while the composition's time is inside it, from where it
+// should be by then; any other stops.
+function soundEffects(shots, at) {
+  const sounding = new Set();
+  for (const shot of voiceOn && playing ? shots : []) {
+    const composition = shot.composition;
+    const time = (composition?.from || 0) + Math.max(0, Math.min(at - shot.in, (composition?.duration ?? 0) - LAST_MOMENT));
+    for (const [index, effect] of (composition?.effects ?? []).entries()) {
+      const into = time - effect.start;
+      if (into < 0 || (effect.duration !== null && into >= effect.duration)) continue;
+      const key = shot.label + ' ' + index;
+      sounding.add(key);
+      let audio = effectSounds.get(key);
+      if (!audio) {
+        audio = new Audio(new URL(effect.src, compositionUrl(shot)).href);
+        audio.preload = 'auto';
+        audio.volume = Math.max(0, Math.min(1, effect.volume));
+        effectSounds.set(key, audio);
+      }
+      const want = (effect.mediaStart || 0) + into;
+      if (Math.abs(audio.currentTime - want) > 0.15) audio.currentTime = want;
+      if (audio.paused) audio.play().catch(function noPlay() {});
+    }
+  }
+  for (const [key, audio] of effectSounds) {
+    if (!sounding.has(key) && !audio.paused) audio.pause();
+  }
 }
 
 // The shot on screen at rest: a footage+motion shot shows its graphics' still over its sketch.
@@ -541,8 +607,7 @@ function playShotButton(shot) {
 // What a motion shot is made of, for its Story tab.
 function motionStory(shot) {
   const card = element('div', 'board-motion');
-  card.append(kindTag(shot));
-  if (shot.composition) card.append(element('p', 'board-step-note', shot.composition.file + ' · ' + secondsWords(shot.composition.duration) + ' · its still at ' + shotTime(shot.poster ?? 0)));
+  if (shot.composition) card.append(element('p', 'board-step-note', shot.composition.file + (shot.composition.range ? ', ' + shotTime(shot.composition.from) + ' – ' + shotTime(shot.composition.to) + ' of it' : ' · ' + secondsWords(shot.composition.duration)) + ' · its still at ' + shotTime(shot.poster ?? 0)));
   else card.append(element('p', 'board-step-note', 'Not built yet: the next round writes ' + 'motion/' + shot.id + '.html.'));
   if (BOARD.stage === 'board' && shot.composition) card.append(actions(playShotButton(shot)));
   return card;
@@ -558,7 +623,7 @@ function motionMakeSteps(shot, voice) {
   }
   const card = element('li', 'board-step board-motion-step');
   card.dataset.state = 'motion';
-  card.append(kindTag(shot), element('p', 'board-motion-line', 'Motion graphics · plays live here. Rendered with the whole film at export.'));
+  card.append(element('p', 'board-motion-line', 'Motion graphics · plays live here. Rendered with the whole film at export.'));
   if (shot.composition) card.append(element('p', 'board-step-note', shot.composition.file + (BOARD.motionKit ? ', built with ' + BOARD.motionKit : '')), actions(playShotButton(shot)));
   steps.push(card);
   return steps;

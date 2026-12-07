@@ -59,11 +59,16 @@ body[data-board-view="make"] .make-view { display: flex; }
 .make-thumb img { display: block; height: 100%; width: auto; min-width: 44px; object-fit: cover; }
 .make-thumb[aria-pressed="true"], .make-thumb-old[data-chosen="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
 .make-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.make-thumb-old { cursor: default; }
+span.make-thumb-old { cursor: default; }
+.make-looks-line { display: block; line-height: 1.45; }
+.make-use-look { align-self: flex-start; }
 .make-poster { position: relative; display: block; width: 112px; height: 63px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--board-caption); overflow: hidden; cursor: pointer; }
 .make-poster video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .make-pass { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 700 11px/1 var(--font); }
 .make-poster[data-pass="final"] .make-pass { background: var(--board-ok); }
+.make-poster[data-earlier="true"] video { opacity: .45; }
+.make-earlier { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.make-earlier img, .board-earlier img { width: 32px; height: 18px; border-radius: 3px; object-fit: cover; flex: none; }
 .make-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .make-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
@@ -102,6 +107,7 @@ body[data-board-view="make"] .make-view { display: flex; }
   .make-choice .tool { justify-content: center; min-width: 0; }
   .make-cell .board-take .board-round { width: 44px; height: 44px; }
   .make-poster { width: 128px; height: 72px; }
+  .make-use-look { min-height: 44px; }
   .make-foot .make-totals { margin-left: 0; }
 
   .make-sheet { position: fixed; z-index: 40; right: 0; bottom: var(--phone-bar); left: 0; display: flex; flex-direction: column; max-height: min(85dvh, calc(100dvh - var(--phone-bar) - 16px)); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--chrome); box-shadow: 0 -12px 32px color-mix(in srgb, var(--shadow) 18%, transparent); visibility: hidden; transform: translateY(calc(100% + var(--phone-bar))); }

@@ -23,9 +23,7 @@ const MAKE_ALL = [
     price: picturePrice,
     command: function pictureCommand(shot) { return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount(); },
     none: function pictureNone(shots) {
-      const waiting = shots.map(pictureStep).filter(function waits(step) { return step.waits; });
-      if (waiting.some(function onLooks(step) { return step.looks; })) return 'The others wait for a look approved in the Cast.';
-      return waiting.length ? 'The others wait for the shot they continue from.' : 'Every shot has its picture.';
+      return shots.map(pictureStep).some(function waits(step) { return step.waits; }) ? 'The others wait for the shot they continue from.' : 'Every shot has its picture.';
     },
   },
   ...['draft', 'final'].map(function clipAction(pass) {
@@ -58,10 +56,10 @@ const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
 
-// Whether the shot has a clip of the pass from its motion prompt as it is. A final is all a preview
-// would be for, so it counts for both.
+// Whether the shot has a clip of the pass from its motion prompt and its chosen picture as they are. A
+// final is all a preview would be for, so it counts for both.
 function hasClip(shot, pass) {
-  return shot.clips.some(function isMade(clip) { return !clip.stale && (clip.pass === pass || clip.pass === 'final'); });
+  return shot.clips.some(function isMade(clip) { return !clip.stale && !fromEarlierPicture(shot, clip) && (clip.pass === pass || clip.pass === 'final'); });
 }
 
 function clipCost(shot, pass) {
@@ -328,9 +326,19 @@ function pictureCell(shot) {
     cell.append(row);
   }
   else if (shot.oldPicture) {
+    // A picture an earlier round made: chosen by itself while the sketch is the same, else a click
+    // chooses it.
     const old = element('div', 'make-thumbs');
-    const thumb = element('span', 'make-thumb make-thumb-old');
-    thumb.dataset.chosen = String(Boolean(shot.oldPicture.sameSketch));
+    const chosenOld = chosenPicture(shot)?.file === oldPictureFile(shot);
+    const thumb = element(shot.oldPicture.sameSketch ? 'span' : 'button', 'make-thumb make-thumb-old');
+    thumb.dataset.chosen = String(chosenOld);
+    if (!shot.oldPicture.sameSketch) {
+      thumb.type = 'button';
+      thumb.dataset.focus = shot.label + ' old picture';
+      thumb.setAttribute('aria-pressed', String(chosenOld));
+      thumb.title = 'Made from the old sketch' + (chosenOld ? ': the chosen one, which the clip starts from' : ': click to choose it, so the clip starts from it');
+      thumb.addEventListener('click', function onPick() { pickOldPicture(shot); });
+    }
     const image = element('img');
     image.src = shot.oldPicture.src;
     image.alt = 'The picture ' + roundLabel(shot.oldPicture.round + '.html') + ' made';
@@ -340,15 +348,15 @@ function pictureCell(shot) {
   }
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
-  cell.append(...[error, takesButton(shot, 'picture')].filter(Boolean), ...pictureCheckLine(chosen));
+  cell.append(...[error, takesButton(shot, 'picture')].filter(Boolean), ...pictureCheckLine(chosen), ...useAsLookButtons(shot, chosenPicture(shot)?.file, 'make-use-look'));
   if (step.job) cell.append(progressRow(step.job));
-  else if (step.looks) cell.append(looksButton(shot, step.looks, shot.label + ' picture'));
   else if (step.waits) cell.append(element('p', 'make-line', step.line));
   else {
     const count = imageCount();
-    const some = made.length > 0 || Boolean(shot.oldPicture?.sameSketch);
+    const some = Boolean(chosenPicture(shot));
     const name = some ? (count > 1 ? 'Make ' + count + ' more' : 'Make another') : count > 1 ? 'Make ' + count : 'Make';
     cell.append(priceButton(name, picturePrice(shot), some ? 'quiet' : '', shot.label + ' picture', function onPicture() { makePicture(shot.label); }));
+    if (missingLooks(shot).length) cell.append(looksLine(missingLooks(shot), 'make-line make-looks-line'));
   }
   return cell;
 }
@@ -364,7 +372,7 @@ function pictureCheckLine(chosen) {
 }
 
 // The clip the animatic plays, as a small poster marked P or F; a click plays it in place, muted.
-function posterOf(shot, clip) {
+function posterOf(shot, clip, earlier = false) {
   if (!makePosters.has(clip.src)) {
     const video = element('video');
     video.muted = true;
@@ -379,6 +387,7 @@ function posterOf(shot, clip) {
   const poster = element('button', 'make-poster');
   poster.type = 'button';
   poster.dataset.pass = clip.pass;
+  poster.dataset.earlier = String(earlier);
   poster.dataset.focus = shot.label + ' poster';
   poster.title = 'Play the ' + passName(clip.pass).toLowerCase() + ' here: ' + clip.name + ', ' + clip.seconds + ' s';
   poster.setAttribute('aria-label', passName(clip.pass) + ' clip of shot ' + shot.n + ', ' + clip.seconds + ' seconds. Play it');
@@ -396,7 +405,9 @@ function clipCell(shot) {
   const step = clipStep(shot);
   const cell = makeCell(shot, 'clip', step);
   const played = clipToPlay(shot);
-  if (played) cell.append(posterOf(shot, played));
+  const earlier = Boolean(played) && fromEarlierPicture(shot, played);
+  if (played) cell.append(posterOf(shot, played, earlier));
+  if (earlier) cell.append(earlierPictureNote(shot, played, 'make-line make-earlier'));
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
   cell.append(...[error, takesButton(shot, 'clip')].filter(Boolean));
@@ -407,10 +418,6 @@ function clipCell(shot) {
   const start = startImageFor(shot);
   const ends = matchEndLine(shot);
   if (ends) cell.append(element('p', 'make-line board-match-end', ends));
-  if (start.looks) {
-    cell.append(looksButton(shot, start.looks, shot.label + ' clip'));
-    return cell;
-  }
   if (!start.ready) {
     cell.append(element('p', 'make-line', shot.continues || builtJoin(shot).type === 'match' ? start.text.replace(/:.*$/, '') : 'Choose a picture first'));
     return cell;
@@ -418,7 +425,8 @@ function clipCell(shot) {
   const choice = element('div', 'make-choice');
   for (const pass of ['draft', 'final']) {
     const seconds = shot.clipSeconds[pass];
-    const button = priceButton(passName(pass), clipCost(shot, pass), hasClip(shot, pass) ? 'quiet' : '', shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
+    const look = hasClip(shot, pass) ? 'quiet' : earlier && pass === 'draft' ? 'primary' : '';
+    const button = priceButton(passName(pass), clipCost(shot, pass), look, shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
     button.dataset.pass = pass;
     button.title = (pass === 'draft' ? 'A quick, cheap clip to judge the motion' : 'The clip the edit uses') + ': ' + passModel(shot, pass).name + (seconds ? ', a ' + seconds + ' s clip' : ', whose clips are too short for the shot');
     button.disabled = !seconds;
@@ -531,6 +539,11 @@ function columnActions(kind) {
     // The preview and the final often say the same, such as "The others need a picture chosen first.": once.
     const done = !shots.length && !running.length ? action.none(scopeShots()) : null;
     if (done && ![...box.querySelectorAll('.make-done')].some(function same(line) { return line.textContent === done; })) box.append(element('p', 'make-done', done));
+  }
+  // Who has no approved look yet, once for the column: their pictures are made all the same.
+  if (kind === 'picture') {
+    const missing = new Map(scopeShots().flatMap(missingLooks).map(function byId(person) { return [person.id, person]; }));
+    if (missing.size) box.append(looksLine([...missing.values()], 'make-done make-looks-line'));
   }
   return box;
 }

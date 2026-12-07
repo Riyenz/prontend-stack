@@ -6,9 +6,9 @@ Length: 11 s
 Message: Bring a flat tyre in, ride home the same morning.
 CTA: Book a repair
 Voiceover: yes
-Brand colours: teal and orange
+Brand colours: teal #0f766e, night #0b1020
 
-Look: A warm, natural photo of a bike repair shop in the morning: soft daylight, muted greens and wood, 35 mm lens.
+Look: A warm, natural photo of a bike shop in the morning: soft daylight, muted greens and wood, 35 mm.
 
 Voice: Say this warmly and clearly, like a friendly shop owner, at a calm pace.
 

@@ -1,22 +1,35 @@
-/* The storyboard's Cast, with cast.js: a card a person at the top of the Make view, their approved look,
-   name, shots and state, Make with its price, and the options made, each with Use this look. It takes
-   viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a phone the
-   cards stack and every target is 44 px or more. */
-.cast { display: grid; flex: none; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+/* The storyboard's Cast, with cast.js: a line a person at the top of the Make view, which opens their
+   card: their approved look, name, shots and state, Make with its price, the options made and the
+   pictures made, each with Use this look. It takes viewer.css's and board.css's tokens, light and dark,
+   and writes no colour of its own. On a phone every target is 44 px or more. */
+.cast { display: grid; flex: none; gap: 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
 .cast-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
 .cast-words { display: grid; gap: 2px; min-width: 0; max-width: 60ch; }
 .cast-title { margin: 0; font-size: 14px; font-weight: 650; }
 .cast-hint, .cast-model { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
 .cast-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; }
 .cast-count button { justify-content: center; width: 32px; padding: 0; font-variant-numeric: tabular-nums; }
-.cast-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.cast-list { display: grid; gap: 6px; }
+.cast-item { display: grid; gap: 8px; }
+
+/* A person's line: their face, "Joy · no look yet · in shots 1, 2 and 3", and Open. */
+.cast-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.cast-row:hover { background: var(--chrome-2); }
+.cast-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cast-row-face { display: grid; flex: none; place-items: center; width: 48px; aspect-ratio: 3 / 2; border-radius: 5px; background: var(--chrome-2); overflow: hidden; }
+.cast-row-face img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cast-row-face .cast-initial { font-size: 14px; }
+.cast-row-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cast-row-words[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
+.cast-row-more { flex: none; color: var(--text-2); font-size: 12px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 
 /* A person: their look on the left, what stands on the right, the options under both. */
 .cast-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px 14px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); transition: box-shadow 160ms ease-out; }
 .cast-card:focus { outline: none; }
 .cast-card[data-flash="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .cast-face { display: grid; place-items: center; width: 112px; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--chrome-2); overflow: hidden; }
-.cast-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Whole, not cropped: a look taken from a tall picture would show only wall. */
+.cast-face img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cast-initial { color: var(--text-3); font-size: 28px; font-weight: 650; }
 .cast-body { display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; }
 .cast-body > * { max-width: 100%; }
@@ -30,6 +43,9 @@
 .cast-line[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
 .cast-body .board-progress { width: 100%; }
 .cast-make { margin-top: 4px; }
+.cast-made { display: grid; grid-column: 1 / -1; gap: 8px; justify-items: start; padding-top: 10px; border-top: 1px solid var(--line); }
+.cast-made .cast-options { width: 100%; }
+.cast-made-use { justify-content: center; }
 
 .cast-options { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .cast-option { display: grid; gap: 6px; align-content: start; min-width: 0; }
@@ -44,6 +60,10 @@
 @media (max-width: 700px) {
   .cast { gap: 12px; padding: 12px; border-radius: 12px; }
   .cast-count button { width: 44px; height: 44px; }
+  .cast-row { min-height: 52px; }
+  .cast-row-words { white-space: normal; }
+  .cast-pick-made, .cast-made-use { width: 100%; min-height: 44px; justify-content: center; }
+  .cast-made-all { min-height: 44px; }
   .cast-card { grid-template-columns: 88px minmax(0, 1fr); padding: 12px; border-radius: 12px; }
   .cast-face { width: 88px; }
   .cast-make, .cast-use { width: 100%; min-height: 44px; justify-content: center; }

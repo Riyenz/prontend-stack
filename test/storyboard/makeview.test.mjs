@@ -140,7 +140,7 @@ const money = amount => '$' + (amount < 0.1 ? (Math.round(amount * 1000) / 1000)
 // ---- It opens on the Make view by itself in the Make step, with the shot panel folded for the table.
 const page = await open()
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
-assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['board', 'false'], ['script', 'false'], ['make', 'true']])
+assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['board', 'false'], ['script', 'false'], ['make', 'true'], ['export', 'false']])
 assert.equal(await page.locator('#stage').isVisible(), false, 'the table takes the canvas\'s place')
 assert.equal(await page.locator('#board-timeline').isVisible(), false)
 assert.equal(await page.evaluate(() => document.body.dataset.imagePanel), 'hidden', 'the shot panel folds for the table')
@@ -152,7 +152,7 @@ ok('the Make view opens by itself in the Make step: a row per shot, the Voice, P
 const price = await prices(page)
 assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Not made', 'Not made'])
 assert.equal(await cell(page, 'hook', 'voice').locator('button').count(), 0, 'no Make in a voice cell: the Voice head makes the one take')
-assert.deepEqual(await pills(page, 'picture'), ['Made ✓', 'Made ✓', 'Ready ✓', 'Not made'])
+assert.deepEqual(await pills(page, 'picture'), ['Chosen ✓', 'Chosen ✓', 'Ready ✓', 'Not made'])
 assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => [thumb.dataset.file, thumb.getAttribute('aria-pressed')])), [['round-3-A-tour--hook-2.png', 'true'], ['round-3-A-tour--hook-1.png', 'false']], 'the made pictures, the newest chosen and ringed')
 assert.equal(await words(cell(page, 'live', 'picture')), 'Ready ✓ Uses the app screen')
 assert.equal(await cell(page, 'live', 'picture').locator('button').count(), 0, 'nothing to make for the app screen')
@@ -162,7 +162,7 @@ assert.deepEqual(await cell(page, 'hook', 'clip').locator('.board-main').evaluat
 assert.deepEqual([await cell(page, 'tap-in', 'clip').locator('.make-pass').textContent(), await cell(page, 'live', 'clip').locator('.make-pass').textContent()], ['P', 'F'], 'a poster marked P or F')
 assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
 assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
-ok('the cells: Not made with Make and its price, but for a voice; Made ✓ with the pictures, the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
+ok('the cells: Not made with Make and its price, but for a voice; Chosen ✓ with the pictures, the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
 
 // ---- Make all counts only what is missing: shot 2 has its preview and shot 3 its final; shot 4 has no
 // picture to start a clip from. The Voice head makes one take of every line.
@@ -240,7 +240,7 @@ for (const theme of ['light', 'dark']) {
   const card = await row(phone, 'hook').boundingBox()
   assert.ok(card.x >= 12 && card.x + card.width <= 378, `the card fits the screen: ${JSON.stringify(card)}`)
   const [roundName, views] = await Promise.all([phone.locator('#round-trigger').boundingBox(), phone.locator('.board-views').boundingBox()])
-  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script and Make: ${JSON.stringify([roundName, views])}`)
+  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script, Make and Export: ${JSON.stringify([roundName, views])}`)
   assert.equal(await phone.locator('#round-current').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the round\'s name is whole')
   await phoneFits(phone, `${theme} list`)
   await shoot(phone, `make-view-phone-${theme}.png`)
@@ -354,7 +354,7 @@ ok('a cell\'s Cancel takes its job out of the line or stops it; the Voice head\'
 // ---- What comes back lands in its cell, with no reload: the picture, then the take, cut into every
 // voice cell.
 mock.state.mode = 'ok'
-await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Made ✓', null, { timeout: 30000 })
+await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Chosen ✓', null, { timeout: 30000 })
 assert.equal(await cell(page, 'end', 'picture').locator('.make-thumb[aria-pressed="true"]').count(), 1, 'the new picture is chosen')
 assert.deepEqual(await cell(page, 'end', 'clip').locator('.board-main').evaluateAll(buttons => buttons.map(button => button.dataset.pass)), ['draft', 'final'], 'shot 4 can make its clip now')
 await allButton(page, 'voice').click()
@@ -387,6 +387,57 @@ assert.ok(await page.evaluate(() => spentHere) > 0, 'what came back adds to what
 assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a final clip. Export when you are ready.')
 assert.equal(loads, 0)
 ok(`a batch over $1 asks first, "Make 3 finals for ${money(finals)}?", and Esc makes nothing; confirmed, they land in place, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}"`)
+
+// ---- Another picture chosen after the clip: the clip is from an earlier picture. It is marked, with
+// that picture small and its poster dimmed; Preview is the button to press; the animatic plays the old
+// clip, marked on the timeline and the slate, until a new one exists; the old clip stays in the list.
+await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-2.png"]').click()
+const hookClipCell = cell(page, 'hook', 'clip')
+assert.equal(await pill(page, 'hook', 'clip'), 'Earlier picture')
+assert.equal(await hookClipCell.locator('.make-poster').getAttribute('data-earlier'), 'true')
+assert.equal(await words(hookClipCell.locator('.make-earlier')), 'Made from an earlier picture')
+assert.ok(await hookClipCell.locator('.make-earlier img').evaluate(image => image.getAttribute('src') === resultByFile('round-3-A-tour--hook-1.png').src), 'the earlier picture, small')
+assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.dataset.pass, button.className.includes('primary'), button.className.includes('quiet')])), [['draft', true, false], ['final', false, false]], 'Preview is the button to press')
+assert.equal(await words(allButton(page, 'draft')), `Make previews for 1 shot · ${money(price.draft.hook)}`, 'Make all makes its preview')
+assert.match(await page.locator('#step-now').textContent(), /^3 of 4 shots have a final clip\./)
+assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-final-1.mp4', 'the animatic plays the old clip until a new one exists')
+await shoot(page, 'make-view-earlier-picture-1440.png')
+await page.keyboard.press('m')
+await page.evaluate(() => { showShot('A-tour--hook'); setTab('make') })
+const hookBlock = page.locator('.board-block[data-shot="A-tour--hook"]')
+assert.equal(await hookBlock.locator('.board-pass-mark').getAttribute('data-earlier'), 'true')
+assert.equal(await hookBlock.locator('.board-earlier-mark').textContent(), 'Earlier picture')
+assert.equal(await page.locator('.board-poster').getAttribute('data-earlier'), 'true')
+assert.equal(await words(page.locator('.board-earlier')), 'Made from an earlier picture')
+assert.deepEqual(await page.locator('.board-clip-button').evaluateAll(buttons => buttons.map(button => [button.querySelector('.label').textContent, button.classList.contains('primary')])), [['Make a preview', true], ['Make the final', false]])
+await page.evaluate(() => { playhead = BOARD.shots['A-tour--hook'].in + 0.5; renderTimeline() })
+await page.click('#board-play')
+await page.waitForFunction(() => playing?.label === 'A-tour--hook')
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · .* · CLIP · .* · MADE FROM AN EARLIER PICTURE$/)
+assert.ok(await page.locator('.board-clip').evaluate(video => /hook-final-1\.mp4/.test(video.getAttribute('src'))), 'the old clip plays')
+await page.click('#board-play')
+if (shotsDir) {
+  await page.evaluate(() => { if (!imagePanelShown()) setImagePanel(true, false) })
+  await page.locator('.board-poster').evaluate(poster => poster.scrollIntoView({ block: 'center' }))
+  await shoot(page, 'shot-panel-earlier-picture-1440.png')
+}
+// The preview from the new picture: it plays now, and the old final stays in the list, marked.
+await page.keyboard.press('m')
+await cell(page, 'hook', 'clip').locator('.board-main[data-pass="draft"]').click()
+await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
+assert.equal(JSON.parse(readFileSync(join(videoDir, 'clips/hook-draft-1.json'), 'utf8')).start.file, 'round-3-A-tour--hook-2.png', 'the new preview starts from the new picture')
+assert.equal(await pill(page, 'hook', 'clip'), 'Preview made')
+assert.deepEqual([await cell(page, 'hook', 'clip').locator('.make-poster').getAttribute('data-earlier'), await cell(page, 'hook', 'clip').locator('.make-pass').textContent(), await cell(page, 'hook', 'clip').locator('.make-earlier').count()], ['false', 'P', 0])
+assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-draft-1.mp4', 'the animatic plays the new preview')
+await page.keyboard.press('m')
+assert.deepEqual(await page.locator('.board-clip-row').evaluateAll(rows => rows.map(row => [...row.children].map(part => part.textContent).join(' '))), ['▶ Final Seedance 2.0 · 4 s earlier picture'], 'the old final stays in the list, marked')
+assert.equal(await page.locator('.board-block[data-shot="A-tour--hook"] .board-earlier-mark').count(), 0)
+// Back to the picture the final was made from: the final is current again.
+await page.keyboard.press('m')
+await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-1.png"]').click()
+assert.equal(await pill(page, 'hook', 'clip'), 'Made ✓')
+assert.equal(await cell(page, 'hook', 'clip').locator('.make-earlier').count(), 0)
+ok('another picture chosen after the clip: "Made from an earlier picture" with it small and the poster dimmed, Preview the button to press and in Make all; the animatic plays the old clip, marked on the timeline and the slate, until the preview from the new picture lands; the old one stays in the list, marked; choosing its picture again makes it current')
 await page.context().close()
 
 assert.deepEqual(errors, [], 'no page errors')

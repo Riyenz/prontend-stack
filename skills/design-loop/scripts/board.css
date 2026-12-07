@@ -30,6 +30,9 @@ body[data-board-view="script"] .board-centre > .stage { display: none; }
 /* The marks over the frame: camera move, slate, timecode. For people only; never in a PNG for a model. */
 .board-marks { position: absolute; inset: 0; pointer-events: none; }
 .board-marks svg { display: block; width: 100%; height: 100%; }
+/* The frame's own slate is for its board PNG: the studio's slate, in its own type, stands in for it. */
+.board-marks .slate { display: none; }
+body[data-pins="hidden"] .board-slate[data-kind="rest"] { display: none; }
 body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { display: none; }
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
 .board-super { position: absolute; display: flex; align-items: center; justify-content: center; padding: 4px 8px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 6px; font: 800 clamp(13px, 2vw, 28px)/1.15 var(--font); text-align: center; pointer-events: none; }
@@ -178,6 +181,11 @@ body[data-board] .result-card[data-selected="true"] .result-check { display: non
 .board-poster { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .board-poster:hover { background: var(--chrome-3); }
 .board-poster video { width: 96px; height: 60px; border-radius: 5px; background: var(--board-caption); object-fit: cover; pointer-events: none; }
+.board-poster[data-earlier="true"] video { opacity: .45; }
+.board-earlier { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+/* A look not approved yet: a calm line, whose last words open the person in the Cast. */
+.board-looks-line { color: var(--text-2); }
+.board-looks-link { display: inline; padding: 0; color: var(--text); font: inherit; font-weight: 600; }
 .board-poster-words { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 1.4; }
 .board-poster-words strong { font-size: 13px; font-weight: 650; }
 .board-poster-words span { color: var(--text-2); }
@@ -276,8 +284,11 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-clip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-2); }
 .board-pass-tag { padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font: 600 10px/1.6 var(--mono); text-transform: uppercase; }
 .board-clip-row[data-pass="final"] .board-pass-tag { color: var(--board-ok); border-color: currentColor; }
-.board-pass-mark { position: absolute; bottom: 4px; right: 4px; padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 700 10px/1.5 var(--mono); }
+/* On the picture's foot, across from the kind mark, so the time under it keeps the card's width. */
+.board-pass-mark { position: absolute; top: 36px; right: 7px; padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 700 10px/1.5 var(--mono); }
 .board-pass-mark[data-pass="final"] { background: var(--board-ok); }
+.board-pass-mark[data-earlier="true"] { opacity: .6; }
+.board-earlier-mark { position: absolute; bottom: 4px; left: 4px; max-width: calc(100% - 32px); padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 600 10px/1.5 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-slate:not([data-kind="sketch"]) { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }
@@ -309,6 +320,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-block { grid-template-rows: minmax(0, 1fr) auto; height: 64px; }
   .board-thumb { height: 100%; min-height: 0; }
   .board-block-name, .board-block-meta { display: none; }
+  .board-pass-mark { top: auto; bottom: 4px; right: 4px; }
   .board-block-short { display: block; overflow: hidden; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
   .board-playhead { top: 0; bottom: 22px; }
   /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
@@ -321,5 +333,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-settings .board-setting:first-child { flex: 1 1 100%; }
   .board-model-pick, .board-sound { height: 44px; }
   .board-part .prompt-note-button { min-width: 44px; min-height: 44px; justify-content: flex-end; }
-  .board-looks-first { min-height: 44px; }
+  .board-looks-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .board-use-look, .board-use-old { min-height: 44px; }
 }

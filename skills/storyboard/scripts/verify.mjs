@@ -76,7 +76,7 @@ const media = [
   ...Object.values(built?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src]),
   ...(built?.boards ?? []).flatMap(board => (board.takes ?? []).flatMap(take => [take.src, ...Object.values(take.lines).map(line => line.src)])),
 ].filter(Boolean)
-const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href), ...motionUrls(videoDir)])
+const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href), ...motionUrls(result.folders)])
 const page = await context.newPage()
 // A GL driver's performance note is the headless browser reading the live 3D canvas back to show
 // it, not a fault in the studio.

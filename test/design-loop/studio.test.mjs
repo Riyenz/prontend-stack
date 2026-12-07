@@ -699,5 +699,6 @@ await import('./pick.test.mjs')
 await import('./step.test.mjs')
 await import('./serve.test.mjs')
 await import('./phone.test.mjs')
+await import('./images.test.mjs')
 
 console.log('all checks passed')

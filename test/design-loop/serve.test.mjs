@@ -20,7 +20,7 @@
 // Run: node test/design-loop/serve.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -135,7 +135,7 @@ console.log('ok  start writes each lab\'s studio.js: the port, the lab and a key
 // ---- Another checkout's start rewrites the plist, and the server moves to it; this one's moves it back.
 const moved = join(sandbox.root, 'moved/skills/design-loop/scripts')
 mkdirSync(moved, { recursive: true })
-for (const name of ['serve.mjs', 'jobs.mjs', 'labs.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
+for (const name of ['serve.mjs', 'jobs.mjs', 'labs.mjs', 'notes-media.mjs', 'chromium.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
 const fromMoved = sandbox.serve(['start'], serverEnv, { script: join(moved, 'serve.mjs') })
 assert.equal(fromMoved.code, 0, fromMoved.err + fromMoved.out)
 assert.deepEqual(sandbox.plistJson().ProgramArguments, [process.execPath, join(moved, 'serve.mjs'), 'run'], 'the plist runs the other checkout\'s serve.mjs')
@@ -229,6 +229,28 @@ for (const [path, type] of [['motion/logo.html', 'text/html; charset=utf-8'], ['
 }
 assert.equal(sandbox.orcaRuns().length, 0, 'no wrong-token request reached orca')
 console.log('ok  a wrong or missing token gets 404, on a page, rounds.js, inbox.js and the API; nothing but round pages, rounds.js, inbox.js, media and motion/ is served')
+
+// A composition elsewhere in the project, as a kit's film-long one, is served from where it is, under
+// project/, with what it loads: its own folder, the brief's Motion kit and Motion assets folders, and
+// nothing else of the project, no dotfile and nothing a link leads out to.
+const projectDir = join(labDir, '..')
+const briefBefore = readFileSync(join(labDir, 'brief.md'), 'utf8')
+writeFileSync(join(labDir, 'brief.md'), `${briefBefore}\nMotion kit: kits/demo\nMotion assets: shared/fonts\n`)
+writeFileSync(join(labDir, 'round-1/A-reel.board.json'), JSON.stringify({ shots: [{ id: 'one', kind: 'motion', duration: 2, action: 'A.', composition: { file: 'videos/reel/index.html', id: 'main', from: 0, to: 2 } }] }))
+for (const [path, text] of [['videos/reel/index.html', '<!doctype html><div data-composition-id="main"></div>'], ['videos/reel/kit/engine.js', '1'], ['videos/reel/.hidden.js', 'no'], ['videos/reel/kit/.cache/x.js', 'no'], ['videos/secret.js', 'no'], ['kits/demo/ui.js', '1'], ['shared/fonts/sans.woff2', 'woff2'], ['shared/notes.js', 'no']]) {
+  mkdirSync(dirname(join(projectDir, path)), { recursive: true })
+  writeFileSync(join(projectDir, path), text)
+}
+symlinkSync(join(projectDir, 'videos/secret.js'), join(projectDir, 'videos/reel/kit/linked.js'))
+for (const path of ['videos/reel/index.html', 'videos/reel/kit/engine.js', 'kits/demo/ui.js', 'shared/fonts/sans.woff2']) {
+  assert.equal((await keep(ask(at(`project/${path}`)))).status, 200, `served: ${path}`)
+}
+for (const path of ['videos/secret.js', 'videos/reel/.hidden.js', 'videos/reel/kit/.cache/x.js', 'videos/reel/kit/linked.js', 'shared/notes.js', 'post/round-1.html', 'post/brief.md', 'videos/reel/kit/../../secret.js', 'videos/reel/..%2Fsecret.js', '..%2F..%2Fetc/hosts', '.blockout/post/round-1.html', 'videos/reel']) {
+  assert.equal((await keep(ask(at(`project/${path}`)))).status, 404, `refused: ${path}`)
+}
+rmSync(join(labDir, 'round-1/A-reel.board.json'))
+writeFileSync(join(labDir, 'brief.md'), briefBefore)
+console.log('ok  a composition elsewhere in the project is served from where it is, with its folder, the Motion kit and the Motion assets; anything else of the project, a dotfile, a link out and a path out are refused')
 
 // ---- Origins: only the served pages themselves.
 for (const headers of [{ Origin: 'https://evil.example' }, { Origin: 'null' }, { Origin: `http://${TAILSCALE_NAME}:${port}` }, { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` }, { Host: `evil.example:${port}` }]) {

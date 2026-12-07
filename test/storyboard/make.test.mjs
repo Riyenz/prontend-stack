@@ -254,7 +254,7 @@ await page.evaluate((made) => {
   results.unshift(made)
   renderResults()
 }, picture)
-assert.equal(await pill(page, 'Picture'), 'Made ✓')
+assert.equal(await pill(page, 'Picture'), 'Chosen ✓')
 assert.equal(await pictureCard.locator('.result-thumb').count(), 1)
 assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Nano Banana 2.1 · 37 s · $0.061', 'the only picture is the chosen one: the clip starts from it')
 assert.equal(await pictureCard.locator('.result-thumb').getAttribute('aria-pressed'), 'true', 'and it is ringed')
@@ -331,7 +331,8 @@ const pictureText = page.locator('#prompt-text')
 assert.deepEqual(await pictureText.evaluate(box => [box.tagName, box.getAttribute('aria-readonly'), box.isContentEditable]), ['DIV', 'true', false])
 const promptBefore = await pictureText.textContent()
 await pictureText.focus()
-await page.keyboard.type('xyz')
+// Letters no shortcut takes: X opens the Export view.
+await page.keyboard.type('quo')
 assert.equal(await pictureText.textContent(), promptBefore, 'typing does not change the prompt')
 ok('the prompt is read-only text: selectable and copyable, not a field; Note is the way to change it')
 

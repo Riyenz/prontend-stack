@@ -8,8 +8,9 @@
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
 // voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
-// graphics and transitions; cast.test.mjs: the cast, the picture prompt's parts and checks, and the
-// picture check; and music.test.mjs: the film's music bed.
+// graphics and transitions; film.test.mjs: the whole film, rendered from the Export view;
+// cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check; and
+// music.test.mjs: the film's music bed.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -81,7 +82,7 @@ const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/de
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
 // The storyboard's studio scripts are one script: a name in two of them is a SyntaxError.
-const BOARD_SCRIPTS = ['board.js', 'motion.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'make.js']
+const BOARD_SCRIPTS = ['board.js', 'motion.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'film.js', 'make.js']
 const boardNames = BOARD_SCRIPTS.map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
@@ -242,7 +243,8 @@ assert.ok(pins[0].approve && pins[1].at >= 6 && pins[1].at < 10, JSON.stringify(
 const message = await page.evaluate(() => noteLines({ pins: notes.pins, general: '' }).join('\n'))
 assert.match(message, /### Shot 2, id tap-in/)
 assert.match(message, /At: 00:0\d(\.\d)? into the video/)
-await page.click('.board-block[data-shot="A-tour--hook"]')
+// A click puts the playhead where it lands: at the card's left edge, so the hook has its 3 s to play.
+await page.click('.board-block[data-shot="A-tour--hook"]', { position: { x: 4, y: 8 } })
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
@@ -264,14 +266,15 @@ assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3
 assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
 assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
 // The Picture step says where it stands in its pill: a picture an earlier round made from the same
-// sketch counts as made; one from an old sketch, or none, is not made yet. The hook draws its picture;
+// sketch is chosen by itself; one from an old sketch asks for a pick, and Use this picture chooses it;
+// none is not made yet. The hook draws its picture;
 // tap-in starts from the real screen, so its frame is its picture.
 assert.equal(await page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) }).locator('.board-step-state').textContent(), 'Ready ✓')
 await page.click('.board-block[data-shot="A-tour--hook"]')
 const pictureStepCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Picture' }) })
 for (const [old, state, tag, button] of [
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'Not made', 'Made from the old sketch', 'Make a new one'],
-  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Made ✓', 'Made in Round 2 · the clip starts from it', 'Make another'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: false }, 'Made · pick one', 'Made from the old sketch', 'Make a new one'],
+  [{ src: 'screens/clock.png', round: 'round-2', sameSketch: true }, 'Chosen ✓', 'Made in Round 2 · the clip starts from it', 'Make another'],
   [null, 'Not made', null, 'Make the picture'],
 ]) {
   await page.evaluate((picture) => {
@@ -284,6 +287,11 @@ for (const [old, state, tag, button] of [
   assert.equal(await pictureStepCard.locator('.board-picture-old').count(), tag ? 1 : 0)
   if (tag) assert.equal(await pictureStepCard.locator('.board-picture-old .board-picture-pick').textContent(), tag)
   assert.ok((await page.locator('#board-picture-button').textContent()).startsWith(button), await page.locator('#board-picture-button').textContent())
+  if (old && !old.sameSketch) {
+    await pictureStepCard.locator('.board-use-old').click()
+    assert.deepEqual([await pictureStepCard.locator('.board-step-state').textContent(), await pictureStepCard.locator('.board-picture-pick').textContent(), await page.evaluate(() => startImageFor(BOARD.shots['A-tour--hook']).still)], ['Chosen ✓', 'Made from the old sketch · the clip starts from it', 'clock.png'], 'Use this picture chooses it, and the clip starts from it')
+    await page.evaluate(() => { delete lastResult['A-tour--hook']; document.dispatchEvent(new CustomEvent('studio:results')) })
+  }
 }
 await page.click('#board-tab-story')
 await page.click('.board-block[data-shot="A-tour--hook"]')
@@ -317,7 +325,7 @@ assert.equal(await hookRow.locator('.beats-thumb').getAttribute('src'), await pa
 // On a phone, 390 px, the switch stays in the top bar, which fits the screen.
 for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
-  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script', 'Make'], `the view switch at ${width} px`)
+  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script', 'Make', 'Export'], `the view switch at ${width} px`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
@@ -445,5 +453,7 @@ await import('./makeview.test.mjs')
 await import('./voice.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')
+await import('./motion-notes.test.mjs')
+await import('./film.test.mjs')
 await import('./cast.test.mjs')
 await import('./music.test.mjs')

@@ -285,7 +285,14 @@ function buildPromptEditor() {
   keys.className = 'prompt-note-keys';
   keys.innerHTML = '<kbd>↵</kbd> save <kbd>Esc</kbd> cancel';
   actions.append(save, cancel, keys, remove);
-  box.append(quote, field, actions);
+  // Its images: a tray under the text, and paste and drop on the box.
+  const tray = imageTray(function promptDraft() { return promptEditor; }, function onPromptImages(changed, open) {
+    if (!changed || !open?.kept) return;
+    open.kept.sent = false;
+    saveNotes();
+  });
+  wireImageDrops(box, field, tray);
+  box.append(quote, field, tray.tray, actions);
   box.addEventListener('submit', function onSave(event) {
     event.preventDefault();
     closePromptNote(true);
@@ -305,15 +312,16 @@ function buildPromptEditor() {
       closePromptNote(true);
     }
   });
-  return { box, quote, field, remove };
+  return { box, quote, field, remove, tray };
 }
 
 // Opens the note under a prompt box, for a new note or a saved one, text what a new one starts with.
 // Another note open is kept.
 function openPromptNote({ label, kind, quote, pin, text }) {
   closeNote(true);
-  promptEditor = { label, kind, quote: quote ?? '', text: pin?.text ?? text ?? '', pin: pin ?? null };
-  const { quote: quoted, field, remove } = promptEditorBox;
+  promptEditor = { label, kind, quote: quote ?? '', text: pin?.text ?? text ?? '', pin: pin ?? null, images: [...(pin?.images ?? [])], uploading: 0, sent: Boolean(pin?.sent) };
+  const { quote: quoted, field, remove, tray } = promptEditorBox;
+  tray.render();
   quoted.textContent = promptEditor.quote;
   quoted.hidden = !promptEditor.quote;
   field.value = promptEditor.text;
@@ -329,13 +337,20 @@ function openPromptNote({ label, kind, quote, pin, text }) {
 
 // Saves the open note: an empty one saves nothing, and a changed one is not sent yet.
 function commitPromptNote() {
-  const text = promptEditor.text.trim();
+  const { label, kind, quote, pin, images } = promptEditor;
+  const text = noteWords(promptEditor.text.trim(), images);
   if (!text) return;
-  const { label, kind, quote, pin } = promptEditor;
   // A note on a layer's words is on the text layer over its result, as a pin on With text is.
   const layer = isTextKind(kind) ? { layer: 'text', result: TEXTS[label]?.result ?? null } : {};
-  if (!pin) notes.pins.push({ label, device: 'image', ...WHOLE_SCREEN, prompt: kind, ...layer, ...(quote ? { quote } : {}), text, sent: false });
-  else if (pin.text !== text) Object.assign(pin, { text, sent: false });
+  if (!pin) {
+    promptEditor.kept = { label, device: 'image', ...WHOLE_SCREEN, prompt: kind, ...layer, ...(quote ? { quote } : {}), text, images, sent: false };
+    notes.pins.push(promptEditor.kept);
+  }
+  else {
+    if (pin.text !== text || !sameImages(pin.images, images)) Object.assign(pin, { text, sent: false });
+    pin.images = images;
+    promptEditor.kept = pin;
+  }
   saveNotes();
 }
 
@@ -409,7 +424,7 @@ function promptNoteRow(pin, numbered, onClick) {
   const text = document.createElement('span');
   text.className = 'note-text';
   text.textContent = pin.text;
-  body.append(text);
+  body.append(text, ...[noteThumbs(pin.images)].filter(Boolean));
   if (numbered) row.append(badge);
   else row.dataset.inline = 'true';
   row.append(body);
@@ -427,7 +442,7 @@ function promptNoteLines(picked) {
     const shot = BOARD?.shots[pin.label];
     const { name, screen } = splitLabel(pin.label);
     const subject = shot ? 'Shot ' + shot.n + ' (' + (shot.beat || pretty(shot.id)) + ')' : variantName(name) + (screen === 'Default' ? '' : ', ' + pretty(screen));
-    lines.push('- Pin ' + pinNumber(pin) + ', ' + subject + ' · ' + promptKind(pin.prompt).name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + ', ' + subject + ' · ' + promptKind(pin.prompt).name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
     lines.push(shot ? '  Field: "' + promptKind(pin.prompt).field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.' : '  Prompt of ' + FOLDER + '/' + ROUND + '/' + pin.label + '.*, from the Style paragraph in brief.md and the labels of the regions.');
   }
   const onParts = pins.some(function isPart(pin) { return String(pin.prompt).startsWith(PART_KIND); });
@@ -448,7 +463,7 @@ function scriptNoteLines(picked) {
     const { name } = splitLabel(pin.label);
     if (!shot) continue;
     const kind = promptKind(pin.prompt);
-    lines.push('- Pin ' + pinNumber(pin) + ', Shot ' + shot.n + ' (' + (shot.beat || pretty(shot.id)) + ') · ' + kind.name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('- Pin ' + pinNumber(pin) + ', Shot ' + shot.n + ' (' + (shot.beat || pretty(shot.id)) + ') · ' + kind.name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
     lines.push(kind.field
       ? '  Field: "' + kind.field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.'
       : '  Frame: ' + (shot.drawn ? FOLDER + '/' + ROUND + '/' + pin.label + '.*' : 'none yet; the shot\'s action in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json') + '.');

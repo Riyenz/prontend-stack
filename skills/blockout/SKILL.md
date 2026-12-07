@@ -75,7 +75,7 @@ that ignores it all):
   round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
   round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
   round-3-shots/B-closer.text.check.json  what compose.mjs's check found, for the studio
-  rounds.js, inbox.js, notes/   as in design-loop
+  rounds.js, inbox.js, notes/, notes-media/   as in design-loop
 ```
 
 Each variant is one SVG or one `.scene.json`, as the Medium line says, labelled with its file name:
@@ -190,6 +190,16 @@ applies its [studio notes](../design-loop/SKILL.md#studio-notes): copy the round
 the variant and size it names, log one line per note in `brief.md` and, in the same step, in the new
 round's [`changes.json`](../design-loop/SKILL.md#what-changed), with no `device`, build and check,
 and give the change per pin in the reply.
+
+**Reference images.** A note can carry up to 6 images the user pasted, dropped or added, listed under
+its words as `Reference image 1: /abs/path/.blockout/<image>/notes-media/<id>.png`. Open every one
+with the Read tool before you act on its note. When a note asks the picture to look like its image
+(the light, a pose, a material), you may send that image to the image model too: write a line in
+`brief.md`, `References B-counter: notes-media/<id>.png` for one variant or `References:` for all,
+and name it in that variant's Style paragraph by its number, such as `Reference 2 shows the lighting
+to match.` Reference 1 is the clean PNG; the References images follow in the order the line lists
+them. Generate sends them, its price counts them, and export copies them into `final/` and lists
+them in `prompt.md`. Say in the reply when you added one, and leave `notes-media/` as it is.
 
 The user can also take any image out of the studio: **Download** at the right of the top bar (key
 S) saves the variant and size on screen as a PNG at its exact output size without labels, the

@@ -35,11 +35,13 @@ const CAMERA = {
 };
 
 // 'board' shows the frame; 'script' the A/V script; 'make' every shot's voice, picture and clip, which
-// make.js draws. A script round, with no frames yet, opens on the script, and the Make step on Make.
-const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make'] : ['board', 'script'];
+// make.js draws; 'export' the whole film, which film.js renders. A script round, with no frames yet,
+// opens on the script, the Make step on Make, and the Export step on Export.
+const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make', 'export'] : ['board', 'script'];
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
   : BOARD.stage === 'script' ? 'script'
-    : BOARD.stage === 'board' && !start.get('b') && ['make', 'sent'].includes(roundState()) ? 'make' : 'board';
+    : BOARD.stage === 'board' && !start.get('b') && roundState() === 'make' ? 'make'
+      : BOARD.stage === 'board' && !start.get('b') && roundState() === 'sent' ? 'export' : 'board';
 // Seconds into the board on screen, where Play starts and a note at a moment lands.
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
@@ -124,10 +126,44 @@ function passName(pass) {
 }
 
 // The clip the animatic plays for a shot: its newest final made from the motion prompt as it is, else
-// its newest draft. A clip of an older prompt only lists.
+// its newest draft; of those, one made from the shot's chosen picture first. A clip of an older prompt
+// only lists. A clip from an earlier picture plays, marked, until one from the chosen picture exists.
 function clipToPlay(shot) {
   const fresh = (shot.clips ?? []).filter(function isFresh(clip) { return !clip.stale; });
-  return fresh.find(function isFinal(clip) { return clip.pass === 'final'; }) ?? fresh[0] ?? null;
+  const current = fresh.filter(function isCurrent(clip) { return !fromEarlierPicture(shot, clip); });
+  const newest = function newest(clips) { return clips.find(function isFinal(clip) { return clip.pass === 'final'; }) ?? clips[0] ?? null; };
+  return newest(current) ?? newest(fresh);
+}
+
+// Whether a clip started from another picture than the one now chosen for its shot: the user picked or
+// made a new picture since, so a new clip is due.
+function fromEarlierPicture(shot, clip) {
+  if (!clip?.still) return false;
+  const picture = chosenPicture(shot);
+  return Boolean(picture) && picture.file !== clip.still;
+}
+
+// The picture a clip started from, as a small image's src: from this round's pictures, else from the
+// shot's takes. null when neither has it.
+function stillSrc(shot, file) {
+  if (!file) return null;
+  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.src?.endsWith('/' + file); })?.src ?? null;
+}
+
+// "Made from an earlier picture", with that picture small, under a clip the chosen picture replaced.
+function earlierPictureNote(shot, clip, className) {
+  const note = element('p', className);
+  note.dataset.earlier = 'true';
+  const src = stillSrc(shot, clip.still);
+  if (src) {
+    const image = element('img');
+    image.src = src;
+    image.alt = '';
+    note.append(image);
+  }
+  note.append(element('span', '', 'Made from an earlier picture'));
+  note.title = 'This clip starts from ' + clip.still + '. The chosen picture is newer: make a preview from it. The old clip plays until then, and stays in the takes.';
+  return note;
 }
 
 // A shot's chosen picture, { src, name, file, title }: the one picked, on the canvas or in the Make
@@ -138,7 +174,7 @@ function chosenPicture(shot) {
   const result = chosenResult(shot.label);
   if (result) return { src: result.src, name: result.name, file: result.file, title: resultName(result.file).toLowerCase() };
   const old = shot.oldPicture;
-  return old?.sameSketch ? { src: old.src, name: roundLabel(old.round + '.html'), file: old.src.split('/').pop(), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
+  return old && (old.sameSketch || lastResult[shot.label] === oldPictureFile(shot)) ? { src: old.src, name: roundLabel(old.round + '.html'), file: oldPictureFile(shot), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
 }
 
 // What a shot shows in the animatic and on the strip, as its slate names it: { kind, clip, picture },
@@ -184,8 +220,7 @@ function startImageFor(shot) {
     return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
   if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the sketch, with the real app screen in it. No picture to make.' };
-  const missing = missingLooks(shot);
-  if (missing.length) return { ready: false, still: null, text: looksFirst(missing) + ': the picture sends them, so everyone looks the same in every shot.', looks: missing };
+  // The chosen picture already shows the people, so a clip waits on nothing else.
   const picture = chosenPicture(shot);
   if (picture) return { ready: true, still: picture.file, text: 'Starts from ' + picture.title + ', ' + picture.file + '.' };
   return { ready: false, still: null, text: 'Needs the picture first, from step 2.' };
@@ -204,24 +239,51 @@ function approvedLook(person) {
   return person?.options.find(function isApproved(option) { return option.file === person.approved; }) ?? null;
 }
 
-// The people of a shot: { id, name, look }, look their approved one or null.
+// The people of a shot: { id, name, pronoun, look }, look their approved one or null.
 function shotPeople(shot) {
   return (shot.cast ?? []).map(function personOf(id) {
     const person = castPerson(id);
-    return { id, name: person?.name ?? pretty(id), look: approvedLook(person) };
+    return { id, name: person?.name ?? pretty(id), pronoun: person?.pronoun ?? 'their', look: approvedLook(person) };
   });
 }
 
-// Who the shot's picture sends and who has no approved look yet. A shot that starts from the real
-// screen, or from the shot before's last frame, sends none.
+// The people of a shot's picture with no approved look yet: the picture describes them in words, so
+// they may look different from shot to shot. A shot that starts from the real screen, or from the shot
+// before's last frame, has no picture.
 function missingLooks(shot) {
   if (shot.still === 'frame' || shot.continues) return [];
   return shotPeople(shot).filter(function isMissing(person) { return !person.look; });
 }
 
-// "Approve Mara's look first", "Approve Mara's and Ben's looks first".
-function looksFirst(people) {
-  return 'Approve ' + listWords(people.map(function owner(person) { return person.name + '\'s'; })) + (people.length === 1 ? ' look' : ' looks') + ' first';
+const SUBJECTS = { her: 'she', his: 'he', their: 'they' };
+
+// "Joy's look isn't approved yet, so she may look different from shot to shot. Approve her look": a
+// calm line under a Make button, whose last words open her card in the Cast. A picture never waits for
+// a look.
+function looksLine(people, className) {
+  const one = people.length === 1;
+  const line = element('p', className);
+  line.dataset.looks = people.map(function idOf(person) { return person.id; }).join(' ');
+  const link = element('button', 'text-button board-looks-link', 'Approve ' + (one ? people[0].pronoun + ' look' : 'their looks'));
+  link.type = 'button';
+  link.title = 'Open ' + people[0].name + ' in the Cast, at the top of the Make view';
+  link.addEventListener('click', function onLooks() { showCastPerson(people[0].id); });
+  line.append(listWords(people.map(function owner(person) { return person.name + '\'s'; })) + (one ? ' look isn\'t' : ' looks aren\'t') + ' approved yet, so ' + (one ? SUBJECTS[people[0].pronoun] ?? 'they' : 'they') + ' may look different from shot to shot. ', link);
+  return line;
+}
+
+// "Use as Joy's look" for each person of the shot with no approved look: the picture becomes their
+// look, which costs nothing, and their pictures send it from then on.
+function useAsLookButtons(shot, file, className) {
+  if (!file || !GENERATED) return [];
+  return missingLooks(shot).map(function useButton(person) {
+    const button = element('button', 'tool quiet ' + className, 'Use as ' + person.name + '\'s look');
+    button.type = 'button';
+    button.dataset.focus = shot.label + ' use look ' + person.id;
+    button.title = 'Approve this picture, ' + file + ', as ' + person.name + '\'s look: every picture of ' + person.name + ' sends it from now on. It costs nothing';
+    button.addEventListener('click', function onUse() { useAsLook(person.id, file); });
+    return button;
+  });
 }
 
 // The shot a shot's picture continues from, whose chosen picture goes with its sketch, or null.
@@ -229,25 +291,13 @@ function followedShot(shot) {
   return shot.follows ? BOARD.shots[shot.follows] ?? null : null;
 }
 
-// Why a shot's picture cannot be made yet, beyond its sketch: { line, looks }, or null.
+// Why a shot's picture cannot be made yet, beyond its sketch: { line }, or null. A look not approved
+// yet never stops it.
 function pictureWaits(shot) {
-  const missing = missingLooks(shot);
-  if (missing.length) return { line: looksFirst(missing) + ': the picture sends them, so everyone looks the same in every shot.', looks: missing };
   const followed = followedShot(shot);
   if (followed && !chosenPicture(followed)) return { line: 'Make shot ' + followed.n + '\'s picture first: this shot continues from it, so it goes with the sketch.' };
   if (GENERATED && !modelFor(shot.label)) return { line: 'No picture model on Atlas Cloud takes the ' + imagesSent(shot.label) + ' images this shot sends. Take a person or the shot before out of it.' };
   return null;
-}
-
-// A button that takes the user to the first person in looks, in the Cast at the top of the Make view:
-// "Approve Mara's look first".
-function looksButton(shot, looks, focusKey) {
-  const button = mainButton(looksFirst(looks), '', '');
-  button.classList.add('board-looks-first');
-  if (focusKey) button.dataset.focus = focusKey;
-  button.title = 'Shot ' + shot.n + ' sends ' + listWords(looks.map(function name(person) { return person.name + '\'s'; })) + ' look with its sketch. Make and approve it in the Cast, at the top of the Make view';
-  button.addEventListener('click', function onLooks() { showCastPerson(looks[0].id); });
-  return button;
 }
 
 // The picture picked for each shot, kept for this round file, so a reload, or the tab following a
@@ -255,7 +305,7 @@ function looksButton(shot, looks, focusKey) {
 const PICKS_KEY = 'prontend-studio:pictures:' + decodeURIComponent(location.pathname);
 try {
   for (const [label, file] of Object.entries(JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}'))) {
-    if (resultByFile(file)?.label === label) lastResult[label] = file;
+    if (resultByFile(file)?.label === label || oldPictureFile(BOARD.shots[label]) === file) lastResult[label] = file;
   }
 }
 catch {}
@@ -263,6 +313,18 @@ document.addEventListener('studio:results', function keepPicks() {
   try { localStorage.setItem(PICKS_KEY, JSON.stringify(lastResult)); }
   catch {}
 });
+
+// The file of the picture an earlier round made for a shot, or null.
+function oldPictureFile(shot) {
+  return shot?.oldPicture?.src.split('/').pop() ?? null;
+}
+
+// Chooses the picture an earlier round made from another sketch, so the clip starts from it.
+function pickOldPicture(shot) {
+  lastResult[shot.label] = oldPictureFile(shot);
+  document.dispatchEvent(new CustomEvent('studio:results'));
+  renderBoard();
+}
 
 // Picks a made picture as its shot's chosen one; on the canvas at once when that shot is on screen.
 function pickPicture(result) {
@@ -422,6 +484,18 @@ addEventListener('pagehide', function keepPanel() {
 });
 const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
+// The board's subtitles while it plays, drawn by subtitles.css as the exported film draws them: the
+// brief's display font, the key word in its first brand colour.
+const subtitle = element('div', 'subtitle');
+subtitle.hidden = true;
+subtitle.append(element('span', 'subtitle-text'));
+if (BOARD.subtitleStyle?.accent) subtitle.style.setProperty('--subtitle-accent', BOARD.subtitleStyle.accent);
+if (BOARD.subtitleStyle?.font) {
+  const face = document.createElement('style');
+  face.textContent = '@font-face { font-family: "Board display"; src: url("' + BOARD.subtitleStyle.font + '"); font-weight: 1 1000; font-display: block; }';
+  document.head.append(face);
+  subtitle.style.setProperty('--subtitle-font', '"Board display"');
+}
 const superText = element('div', 'board-super');
 const slate = element('div', 'board-slate');
 // The shot's clip plays over its frame, muted: the voice comes from its own audio, voAudio for a
@@ -439,12 +513,12 @@ const stillImage = element('img');
 stillImage.alt = '';
 stillLayer.append(stillImage);
 const voAudio = new Audio();
-deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, slate);
+deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, subtitle, slate);
 
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
-const VIEW_NAMES = { board: ['Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'] };
+const VIEW_NAMES = { board: ['Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Export', 'X'] };
 for (const view of BOARD_VIEWS) {
   const [name, key] = VIEW_NAMES[view];
   const button = element('button');
@@ -465,7 +539,7 @@ variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 
 
 const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
-const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once']] : [];
+const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: render the whole film on this Mac, a draft or the final']] : [];
 for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or the script, a table of the beats'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
@@ -665,7 +739,7 @@ function storyPane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'story';
   pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
-  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Motion graphics', motionStory(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Composition', motionStory(shot)));
   if (BOARD.stage !== 'concepts' && shot.kind !== 'motion') pane.append(block('Camera', cameraCard(shot)));
   if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
   if (BOARD.stage !== 'concepts') {
@@ -812,6 +886,7 @@ const STEP_PILLS = {
   ready: ['Ready ✓', 'ok'],
   none: ['Not needed', 'muted'],
   stale: ['Words changed', 'error'],
+  earlier: ['Earlier picture', 'muted'],
 };
 
 // Where a step stands: { needed, done, state, pill, tone, line }. state is a key of STEP_PILLS: ready
@@ -852,13 +927,15 @@ function pictureStep(shot) {
     const start = startImageFor(shot);
     return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
-  // A picture an earlier round made, which a clip started from, counts while the sketch stays the same.
-  const done = labelResults(shot.label).length > 0 || Boolean(shot.oldPicture?.sameSketch);
+  // Done with a picture chosen: one made in this round, or one an earlier round made, which counts by
+  // itself while the sketch stays the same. Takes with none chosen ask for a pick.
+  const done = Boolean(chosenPicture(shot));
   const job = jobStep(shot, 'picture', done);
   if (job) return job;
   const waits = pictureWaits(shot);
-  if (waits) return stepOf('blocked', { done, line: waits.line, looks: waits.looks ?? null, waits: true });
-  if (done) return stepOf('made', { done });
+  if (waits) return stepOf('blocked', { done, line: waits.line, waits: true });
+  if (done) return stepOf('made', { done, pill: 'Chosen ✓' });
+  if (shot.oldPicture || (shot.attempts?.picture ?? []).some(function isMade(attempt) { return !attempt.error; })) return stepOf('todo', { pill: 'Made · pick one', tone: 'accent' });
   return stepOf('todo');
 }
 
@@ -869,6 +946,7 @@ function clipStep(shot) {
   const done = played?.pass === 'final';
   const job = jobStep(shot, 'clip', done);
   if (job) return job;
+  if (played && fromEarlierPicture(shot, played)) return stepOf('earlier');
   if (played) return stepOf('made', { done, pill: done ? 'Made ✓' : 'Preview made' });
   const start = startImageFor(shot);
   if (!start.ready) return stepOf('blocked', { line: start.text });
@@ -878,7 +956,7 @@ function clipStep(shot) {
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
 function makeSteps(shot) {
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
-  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale'].includes(step.state); });
+  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale', 'earlier'].includes(step.state); });
   return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
 
@@ -1206,10 +1284,21 @@ function pictureCard(shot, step) {
     pictureParts.results.dataset.shape = CANVAS?.[shot.label] && CANVAS[shot.label][0] < CANVAS[shot.label][1] ? 'tall' : 'wide';
     item.append(pictureParts.results, pictureCaption(made));
   }
-  else if (shot.oldPicture) item.append(oldPicture(shot));
+  else if (shot.oldPicture) {
+    item.append(oldPicture(shot));
+    // One from the old sketch is chosen with a click, so the clip starts from it.
+    if (!shot.oldPicture.sameSketch && !chosenPicture(shot)) {
+      const use = element('button', 'tool quiet board-use-old', 'Use this picture');
+      use.type = 'button';
+      use.title = 'Choose this picture, made from the old sketch, so the clip starts from it';
+      use.addEventListener('click', function onUse() { pickOldPicture(shot); });
+      item.append(actions(use));
+    }
+  }
+  const uses = useAsLookButtons(shot, chosenPicture(shot)?.file, 'board-use-look');
+  if (uses.length) item.append(actions(...uses));
   item.append(...[stepLine(step)].filter(Boolean));
   if (step.job) item.append(progressRow(step.job));
-  else if (step.looks) item.append(actions(looksButton(shot, step.looks)));
   else if (!step.waits) {
     const settings = element('div', 'board-settings');
     settings.append(setting('Picture model', pictureParts.model), setting('How many', pictureParts.count));
@@ -1218,6 +1307,7 @@ function pictureCard(shot, step) {
     pictureButton(button, shot);
     button.addEventListener('click', function onPicture() { makePicture(shot.label); });
     item.append(settings, actions(button));
+    if (missingLooks(shot).length) item.append(looksLine(missingLooks(shot), 'board-step-note board-looks-line'));
   }
   item.append(...[promptChecks(shot), promptPartsBox(shot)].filter(Boolean));
   const promptPart = element('section', 'prompt-box');
@@ -1292,7 +1382,8 @@ function oldPicture(shot) {
   if (CANVAS?.[shot.label]) [image.width, image.height] = CANVAS[shot.label];
   image.src = old.src;
   image.alt = 'The picture ' + roundLabel(old.round + '.html') + ' made, which the clip starts from';
-  figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : 'Made from the old sketch'));
+  const chosen = chosenPicture(shot)?.file === oldPictureFile(shot);
+  figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : chosen ? 'Made from the old sketch · the clip starts from it' : 'Made from the old sketch'));
   return figure;
 }
 
@@ -1326,9 +1417,10 @@ function clipCard(shot, step) {
   const ends = matchEndLine(shot);
   if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
-  if (played) item.append(clipPoster(played));
+  if (played) item.append(clipPoster(played, fromEarlierPicture(shot, played)));
+  if (played && fromEarlierPicture(shot, played)) item.append(earlierPictureNote(shot, played, 'board-step-note board-earlier'));
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
-  if (others.length) item.append(clipList(others));
+  if (others.length) item.append(clipList(shot, others));
   item.append(...[stepLine(step)].filter(Boolean));
   const start = startImageFor(shot);
   if (step.job) item.append(progressRow(step.job));
@@ -1387,7 +1479,7 @@ function clipSettings(shot) {
 // Make a preview and Make the final. The one to make next is filled: the preview first, the final
 // once there is one, or the pass that didn't work.
 function clipChoice(shot, step, start) {
-  const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
+  const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale && !fromEarlierPicture(shot, clip); });
   const previewed = fresh.some(function isPreview(clip) { return clip.pass === 'draft'; });
   const finished = fresh.some(function isFinal(clip) { return clip.pass === 'final'; });
   const filled = step.state === 'failed' ? step.pass : !previewed && !finished ? 'draft' : previewed && !finished ? 'final' : null;
@@ -1411,10 +1503,11 @@ function clipChoice(shot, step, start) {
 
 // The clip the animatic plays, as a small poster with its pass, length and model; a click plays it on
 // the frame.
-function clipPoster(clip) {
+function clipPoster(clip, earlier = false) {
   const poster = element('button', 'board-poster');
   poster.type = 'button';
   poster.dataset.pass = clip.pass;
+  poster.dataset.earlier = String(earlier);
   const cost = clip.cost === null ? '' : ', ' + (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
   poster.title = 'Play this clip on the frame. ' + clip.file + cost;
   const video = element('video');
@@ -1456,7 +1549,7 @@ function finalModelPick(shot) {
 }
 
 // The other clips of the shot: older ones, and those of an older motion prompt, which no longer play.
-function clipList(clips) {
+function clipList(shot, clips) {
   const list = element('ul', 'board-clip-list');
   for (const clip of clips) {
     const item = element('li', 'board-clip-row');
@@ -1469,6 +1562,7 @@ function clipList(clips) {
     play.addEventListener('click', function onPlay() { previewClip(clip); });
     item.append(play, element('span', 'board-pass-tag', passName(clip.pass)), element('span', '', clip.name + ' · ' + clip.seconds + ' s'));
     if (clip.stale) item.append(element('span', 'board-tag', 'older prompt'));
+    else if (fromEarlierPicture(shot, clip)) item.append(element('span', 'board-tag', 'earlier picture'));
     item.title = clip.file + ', ' + new Date(clip.created).toLocaleString() + (cost ? ', ' + cost : '');
     list.append(item);
   }
@@ -1551,7 +1645,10 @@ async function runJob(job) {
       buffer = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const event = JSON.parse(line);
-        if (event.type === 'status') job.text = event.text;
+        if (event.type === 'status') {
+          job.text = event.text;
+          if (typeof event.share === 'number') job.share = event.share;
+        }
         if (event.type === 'error') failure = event.text;
         if (event.noKey) setAtlasKey({ key: 'none' });
         if (event.type === 'result') {
@@ -1784,7 +1881,12 @@ function renderTimeline() {
     const lane = element('div', 'board-lane');
     lane.style.setProperty('--board-lane-width', laneWidth(item) + 'px');
     for (const label of item.labels) lane.append(shotBlock(BOARD.shots[label]));
-    if (item === board) lane.append(playheadMark(board), ...momentMarks(board), ...joinChips(board));
+    if (item === board) {
+      const chips = joinChips(board);
+      // The chips sit in a row of their own over the cards, clear of every picture and label.
+      lane.dataset.joins = String(chips.length > 0);
+      lane.append(playheadMark(board), ...momentMarks(board), ...chips);
+    }
     // A click anywhere on a lane picks the shot there and puts the playhead at that moment. On a phone,
     // a tap on a shot's card goes to its start.
     lane.addEventListener('click', function onLane(event) {
@@ -1908,11 +2010,12 @@ function shotBlock(shot) {
   block.dataset.over = String(shot.over > 0);
   const approval = shotNotes(shot.label, 'approve')[0];
   block.dataset.approved = shot.approved ? 'locked' : approval ? 'asked' : 'no';
-  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (BOARD.stage === 'concepts' ? '' : '. ' + kindOf(shot).words) + (shot.over > 0 ? '. ' + overWords(shot).replace(/\.$/, '') : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
+  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (BOARD.stage === 'concepts' ? '' : '. ' + kindWords(shot)) + (shot.over > 0 ? '. ' + overWords(shot).replace(/\.$/, '') : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
   block.setAttribute('aria-label', block.title);
   const picture = shotThumb(shot);
   const name = element('span', 'board-block-name', shot.n + ' ' + (shot.beat || shot.id));
-  const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · ' + boardSeconds(shot.over) + ' over' : ''));
+  // The time the narrator runs over, short so a short shot's card shows it whole; the title says it in words.
+  const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · +' + boardSeconds(shot.over) : ''));
   // A phone's card has room for the shot's number and time; its name is in the title.
   const short = element('span', 'board-block-short', shot.n + ' · ' + boardSeconds(shot.duration));
   block.append(picture, name, meta, short);
@@ -1925,10 +2028,13 @@ function shotBlock(shot) {
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
+    const earlier = fromEarlierPicture(shot, clip);
     const mark = element('span', 'board-pass-mark', clip.pass === 'final' ? 'F' : 'P');
     mark.dataset.pass = clip.pass;
-    mark.title = passName(clip.pass) + ' clip, ' + clip.name + ', in the animatic';
+    mark.dataset.earlier = String(earlier);
+    mark.title = passName(clip.pass) + ' clip, ' + clip.name + ', in the animatic' + (earlier ? ': made from an earlier picture' : '');
     block.append(mark);
+    if (earlier) block.append(element('span', 'board-earlier-mark', 'Earlier picture'));
   }
   if (shot.changes.length && !(shot.changes.length === 1 && /^approved/.test(shot.changes[0]))) block.append(element('span', 'board-changed', ''));
   const count = notes.pins.filter(function isOn(pin) { return pin.label === shot.label && !pin.approve; }).length;
@@ -2005,6 +2111,7 @@ function seek(board, seconds) {
   stopVoice();
   if (shot.label !== currentLabel()) showShot(shot.label);
   renderTimeline();
+  document.dispatchEvent(new CustomEvent('board:seek'));
 }
 
 // ---- The 3D set: a shot drawn in 3D plays its camera move on a live canvas over its sketch, from the
@@ -2317,8 +2424,12 @@ function planVoice(board) {
   planMusic(board);
 }
 
+// While it plays: the board's subtitles, else the narrator's line; the super; and the slate. At rest,
+// the slate alone.
 function renderPlayOverlays(shot) {
-  caption.textContent = playing && shot?.vo ? shot.vo : '';
+  const track = playing ? currentBoard().subtitles : null;
+  renderSubtitle(track ? track.chunks.find(function isOn(chunk) { return playhead >= chunk.start && playhead < chunk.end; }) : null);
+  caption.textContent = playing && !track && shot?.vo ? shot.vo : '';
   caption.hidden = !caption.textContent;
   superText.textContent = playing && shot?.super ? shot.super : '';
   superText.hidden = !superText.textContent;
@@ -2328,9 +2439,25 @@ function renderPlayOverlays(shot) {
   if (shot?.composition) superText.hidden = true;
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
-  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
-  slate.dataset.kind = media ? media.kind : '';
+  const still = !playing && BOARD.stage !== 'concepts' ? currentShot() : null;
+  const earlier = media?.clip && fromEarlierPicture(shot, media.clip) ? ' · MADE FROM AN EARLIER PICTURE' : '';
+  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') + earlier : still ? 'Shot ' + still.n + ' · ' + shotTime(still.in) + ' – ' + shotTime(still.out) + ' · ' + boardSeconds(still.duration) : '';
+  slate.dataset.kind = media ? media.kind : still ? 'rest' : '';
   slate.hidden = !slate.textContent;
+}
+
+// A chunk of subtitles, its key word in the brand colour, sized to the frame; none hides them.
+function renderSubtitle(chunk) {
+  subtitle.hidden = !chunk;
+  if (!chunk) return;
+  subtitle.style.setProperty('--frame', deviceWrap.clientWidth + 'px');
+  if (subtitle.dataset.start === String(chunk.start)) return;
+  subtitle.dataset.start = String(chunk.start);
+  subtitle.dataset.look = chunk.look;
+  subtitle.firstChild.replaceChildren(...chunk.words.flatMap(function wordOf(word, index) {
+    const text = index === chunk.key ? element('span', 'subtitle-key', word.text) : word.text;
+    return index ? [' ', text] : [text];
+  }));
 }
 
 function speak(shot) {
@@ -2394,6 +2521,7 @@ function stopPlaying({ ended = false } = {}) {
   renderPlayOverlays(null);
   renderTimeline();
   markScriptRow();
+  document.dispatchEvent(new CustomEvent('board:seek'));
 }
 
 function tick(now) {
@@ -2439,8 +2567,8 @@ function tick(now) {
 
 // ---- The script view is beats.js's beat table.
 
-// The script and Make views take the shot panel's room on a desktop for their tables, and a row opens
-// it again. Going back to the board puts back a panel they folded.
+// The script, Make and Export views take the shot panel's room on a desktop, and a row opens it again.
+// Going back to the board puts back a panel they folded.
 let panelBeforeMake = null;
 
 function setView(view) {
@@ -2458,6 +2586,7 @@ function setView(view) {
   for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   if (view === 'script') renderScript();
   if (view === 'make') renderMakeView();
+  if (view === 'export') renderFilmView();
   renderSafe();
   try { history.replaceState(null, '', stateHash() + viewHash()); }
   catch {}
@@ -2473,6 +2602,7 @@ function viewHash() {
 function renderMarks() {
   const shot = currentShot();
   marks.innerHTML = shot && BOARD.stage !== 'concepts' ? shot.overlay : '';
+  if (!playing) renderPlayOverlays(null);
 }
 
 function renderBoard() {
@@ -2484,6 +2614,7 @@ function renderBoard() {
   renderMarks();
   if (boardView === 'script') renderScript();
   if (boardView === 'make') renderMakeView();
+  if (boardView === 'export') renderFilmView();
 }
 
 // Keys for the storyboard, ahead of the studio's own. Returns true when one did something.
@@ -2498,9 +2629,10 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && !clipVideo.hidden) { showClip(null); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
-  if (key === ' ' && boardView !== 'make') { togglePlay(); return true; }
+  if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
+  if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }
   if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'board') { toggleApprove(currentLabel()); return true; }
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
   // E picks the picture model, which sits in the Make tab's Picture step, above its button.

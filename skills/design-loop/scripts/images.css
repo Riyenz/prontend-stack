@@ -1,0 +1,45 @@
+/* Reference images in notes: the tray under a note's text, its thumbnails and Add image, the small
+   thumbnails of a row in the Notes list, and the larger view a thumbnail opens. Tokens only, from
+   viewer.css. */
+
+.note-images { display: grid; gap: 8px; margin-top: 10px; }
+.note-image-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.note-image-list[hidden] { display: none; }
+.note-image { position: relative; width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 6px; background: var(--chrome-2); }
+.note-image[data-loading="true"] { display: grid; place-items: center; color: var(--text-3); font-size: 11px; }
+.note-image-open { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 5px; background: none; cursor: zoom-in; }
+.note-image-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Remove: a small round mark on the corner, inside a larger target. */
+.note-image-remove { position: absolute; top: -12px; right: -12px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.note-image-remove .icon { box-sizing: content-box; width: 12px; height: 12px; padding: 3px; border: 1px solid var(--line); border-radius: 50%; background: var(--chrome); }
+.note-image-remove:hover { color: var(--text); }
+.note-image-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.note-image-add { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: 600 12px/1 var(--font); cursor: pointer; }
+.note-image-add:hover { background: var(--chrome-3); }
+.note-image-add:disabled { color: var(--text-3); cursor: default; }
+.note-image-add[hidden] { display: none; }
+.note-image-hint { color: var(--text-3); font-size: 11px; line-height: 1.35; }
+.note-image-hint:empty { display: none; }
+/* An image dragged over a note: the box says it takes it. */
+.note-box[data-drop="true"], .prompt-note[data-drop="true"] { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+/* A row of the Notes list: its images, small, under the words. */
+.note-thumbs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.note-thumbs img { display: block; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 4px; background: var(--chrome-2); object-fit: cover; }
+
+/* The larger view, over everything, the phone's note sheet included. */
+.image-view { z-index: 60; }
+.image-view-box { display: grid; gap: 10px; width: min(880px, 100%); margin: 0; }
+.image-view-box img { justify-self: center; max-width: 100%; max-height: calc(100dvh - 180px); border-radius: 6px; background: var(--chrome-2); object-fit: contain; }
+.image-view-path { margin: 0; color: var(--text-2); font: 400 12px/1.4 var(--mono); overflow-wrap: anywhere; user-select: text; }
+.image-view-box .actions { margin-top: 0; justify-content: flex-end; }
+
+@media (max-width: 700px) {
+  .note-image-open, .note-image-remove, .note-image-add { -webkit-tap-highlight-color: transparent; }
+  .note-image-list { gap: 12px; }
+  .note-image { width: 64px; height: 64px; }
+  .note-image-remove { top: -16px; right: -16px; width: 44px; height: 44px; }
+  .note-image-remove .icon { width: 14px; height: 14px; padding: 4px; }
+  .note-image-add { height: 44px; padding: 0 14px; font-size: 14px; }
+  .image-view-box .button { height: 44px; }
+}
