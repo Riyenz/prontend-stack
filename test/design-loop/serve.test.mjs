@@ -135,7 +135,7 @@ console.log('ok  start writes each lab\'s studio.js: the port, the lab and a key
 // ---- Another checkout's start rewrites the plist, and the server moves to it; this one's moves it back.
 const moved = join(sandbox.root, 'moved/skills/design-loop/scripts')
 mkdirSync(moved, { recursive: true })
-for (const name of ['serve.mjs', 'jobs.mjs', 'labs.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
+for (const name of ['serve.mjs', 'jobs.mjs', 'labs.mjs', 'notes-media.mjs', 'chromium.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
 const fromMoved = sandbox.serve(['start'], serverEnv, { script: join(moved, 'serve.mjs') })
 assert.equal(fromMoved.code, 0, fromMoved.err + fromMoved.out)
 assert.deepEqual(sandbox.plistJson().ProgramArguments, [process.execPath, join(moved, 'serve.mjs'), 'run'], 'the plist runs the other checkout\'s serve.mjs')

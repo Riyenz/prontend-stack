@@ -198,6 +198,7 @@ ok('C while it plays stops the animatic at the playhead and holds the compositio
 
 // ---- Footage + motion: the graphics or the footage, and the About switch.
 await page.click(`.board-block[data-shot="${L('owner')}"]`)
+await page.frameLocator('#screen').locator('#mia').waitFor({ state: 'attached' })
 const ownerIn = await shotIn(page, 'owner')
 await seekTo(page, ownerIn + 1.5)
 await page.keyboard.press('c')
@@ -209,7 +210,7 @@ assert.equal(await page.locator('.motion-about').isVisible(), true)
 assert.equal(await page.locator('.motion-about-option[aria-pressed="true"]').innerText(), 'graphics')
 await page.click('.motion-about-option[data-about="footage"]')
 assert.equal((await editing(page)).motion.about, 'footage')
-assert.match(await page.locator('#note-target').innerText(), /^The footage at \d+\.\d\d s · .*\(at x 540, y 1515\)$/)
+assert.match(await page.locator('#note-target').innerText(), /^#.+ · the footage at \d+\.\d\d s \(at x 540, y 1515\)$/, 'it leads with the sketch\'s region, as a pin on any frame does')
 await page.locator('#note-text').fill('Her face is too dark.')
 await shoot(page, 'motion-about-switch.png')
 await page.locator('#note-text').press('Enter')

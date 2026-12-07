@@ -356,10 +356,11 @@ function aboutFootage(pin) {
   return pin.motion.about === 'footage';
 }
 
-// What the note box says the note is on.
+// What the note box says the note is on. A note about the footage leads with the sketch's region, as a
+// pin on any frame does.
 function motionTargetWords(pin) {
   const motion = pin.motion;
-  if (aboutFootage(pin)) return 'The footage at ' + seconds2(pin.at) + (pin.target ? ' · ' + describeTarget(pin.target) : '') + ' ' + boxWords(motion.box);
+  if (aboutFootage(pin)) return (pin.target ? describeTarget(pin.target) + ' · the footage' : 'The footage') + ' at ' + seconds2(pin.at) + ' ' + boxWords(motion.box);
   return (motion.element ? capitalize(motion.element.words) : 'The background') + ' · ' + compositionPlace(motion) + ' at ' + seconds2(motion.t) + ' ' + boxWords(motion.box);
 }
 
@@ -396,6 +397,8 @@ function setAbout(about) {
   if (!isMotionPin(pin) || pin.motion.about === about) return;
   pin.motion.about = about;
   pin.motion.aboutSet = true;
+  // The sketch may still have been loading at the click: look for its region again.
+  if (about === 'footage' && !pin.target) pin.target = footageAt((pin.x + pin.w / 2) / 100, (pin.y + pin.h / 2) / 100);
   if (notes.pins.includes(pin)) {
     pin.sent = false;
     saveNotes();
