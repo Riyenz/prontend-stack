@@ -70,12 +70,6 @@ body[data-board-view="make"] .make-view { display: flex; }
 /* The phone's Make all sheet is drawn only below 700 px. */
 .make-sheet { display: none; }
 
-/* With Make beside Board and Script, a narrow window's top bar keeps one row by dropping the studio's
-   name; its mark and the Storyboard tag stay. */
-@media (min-width: 701px) and (max-width: 1080px) {
-  body[data-board-stage="board"] .brand-name { display: none; }
-}
-
 @media (max-width: 700px) {
   /* Board, Script and Make share the top bar with the round, which drops its "of 3" for them. */
   body[data-board-stage="board"] #round-count { display: none; }
