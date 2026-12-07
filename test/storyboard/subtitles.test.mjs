@@ -1,9 +1,9 @@
 // Subtitles that follow the voice, on by default, in test/storyboard/beats' Leafy reel. It checks the
 // phrases from word times, 3 words at most and broken at pauses; their shift onto the film's timeline
 // by each shot's cut; the words as written, punctuation kept, not as the Say as list has the voice say
-// them; a take cut by hand, timed from the whole take; none on the logo beat and the end card, on a
-// shot whose headline says its line, nor on a shot turned off, and the shot panel saying so; the check
-// for subtitles on a headline; the word being said marked in step with the voice, within a frame; the
+// them; a take cut by hand, timed from the whole take; none on the logo beat and the end card nor on a
+// shot turned off, and on under a headline that says the same words, the shot panel saying so; the
+// checks for subtitles on a headline and for a headline that says the whole line; the word being said marked in step with the voice, within a frame; the
 // Subtitles switch beside Sound; the paused frame's phrase, with the camera move's chip hidden under
 // it; their look and place inside a 9:16 frame at desktop and phone widths, in both themes: white type
 // over footage, dark type on a white pill over motion graphics; and the one drawing the animatic and
@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBoards, readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { checkBoard } from '../../skills/storyboard/scripts/checks.mjs'
 import { readTakes } from '../../skills/storyboard/scripts/media.mjs'
 import { cardsOf, handCutWords, MAX_WORDS, subtitleBox, subtitleBoxShown, subtitleState, subtitleTrack, timeWritten } from '../../skills/storyboard/scripts/subtitles.mjs'
 
@@ -93,11 +94,17 @@ assert.deepEqual([timeOf('$3.99').start, timeOf('$3.99').end], [said[7].start, s
 ok('the words as written, leafy.app and $3.99, each over the time of the words the voice says for it')
 
 // ---- Which shots show them.
-assert.equal(subtitleState({ vo: 'One tap. Done.', super: 'One tap. Done.', voice: { words: said } }), 'headline')
+assert.equal(subtitleState({ vo: 'One tap. Done.', super: 'One tap. Done.', voice: { words: said } }), 'shown', 'a headline that says the line leaves the subtitles on')
 assert.equal(subtitleState({ vo: 'One tap marks it done.', super: 'One tap. Done.', voice: { words: said } }), 'shown', 'a headline that says part of the line leaves the subtitles on')
 assert.equal(subtitleState({ vo: 'Meet Leafy.', subtitles: false, voice: { words: said } }), 'off')
 assert.equal(subtitleState({ vo: 'Meet Leafy.' }), 'unheard')
 assert.equal(subtitleState({ vo: '' }), null)
+// The check: a headline that says the whole line, where the subtitles carry it; key words pass.
+const headlineChecks = (headline, state = 'shown', subtitles = true) => checkBoard({ shots: [{ label: 'A--s1', n: 1, duration: 2, over: 0, super: headline, vo: 'Sino ang late? Sino ang absent?', subtitleState: state }], brief: { brand: [], subtitles }, size: [1080, 1920], total: 2 }).checks.map(check => check.text)
+assert.deepEqual(headlineChecks('Sino ang late? Sino ang absent?'), ['The headline “Sino ang late? Sino ang absent?” says the whole voice line, which the subtitles carry. Make the headline the key words, not the whole line.'])
+assert.deepEqual(headlineChecks('Sino ang late?'), [], 'the key words pass')
+assert.deepEqual(headlineChecks('Sino ang late? Sino ang absent?', 'card'), [], 'a card says its words itself')
+assert.deepEqual(headlineChecks('Sino ang late? Sino ang absent?', 'shown', false), [], 'no subtitles, nothing carries the line')
 assert.equal(subtitleState({ vo: 'Meet Leafy.', voice: { words: said } }, { card: true }), 'card')
 assert.equal(subtitleState({ vo: 'Meet Leafy.', subtitles: false, voice: { words: said } }, { card: true }), 'off', 'turned off says so, even on a card')
 const parted = [{ part: 'hook' }, { part: 'logo' }, { part: 'product' }, { part: 'end' }]
@@ -132,7 +139,8 @@ assert.deepEqual(handTrack.chunks[handTrack.chunks.length - 1].words.map(word =>
 ok('a take cut by hand: its words heard once from the whole take and kept in voice-takes/words/, each line\'s from its cut, then onto the film at its shot')
 
 // ---- The Leafy reel, its brief with no Subtitles line, so they are on: the water shot's headline
-// says its line, the end card is turned off as well, and the hook's caption sits where the subtitles go.
+// says its whole line, the end card is turned off as well, and the hook's caption sits where the
+// subtitles go.
 const repo = mkdtempSync(join(tmpdir(), 'storyboard-subtitles-'))
 const videoDir = join(repo, '.storyboard/subs')
 cpSync(join(here, 'beats'), videoDir, { recursive: true })
@@ -159,10 +167,11 @@ const build = round => execFileSync(process.execPath, [join(scripts, 'round.mjs'
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 const built2 = build('round-2')
 assert.match(built2, /check: shot 1: The subtitles land on the caption: it reaches below y 1335, where they start\./)
+assert.match(built2, /check: shot 4: The headline “One tap\. Done\.” says the whole voice line, which the subtitles carry\. Make the headline the key words, not the whole line\./)
 assert.match(built2, /brief: the Display font's file, fonts\/leafy-sans\.woff2, is not a font file in the video's folder or the project/)
 const round2 = builtBoard('round-2')
 assert.deepEqual(round2.boards[0].subtitles, { on: true, chunks: [] }, 'no take yet, no words')
-assert.deepEqual(Object.values(round2.shots).map(shot => shot.subtitleState), ['unheard', 'card', 'unheard', 'headline', 'off'])
+assert.deepEqual(Object.values(round2.shots).map(shot => shot.subtitleState), ['unheard', 'card', 'unheard', 'unheard', 'off'])
 assert.deepEqual(round2.subtitleBox, { x: 16.67, y: 69.53, w: 66.67, h: 8.85 })
 assert.equal(round2.displayFont, null, 'no file, so the studio\'s font')
 assert.deepEqual(subtitleBox([1080, 1920]), { x: 180, y: 1335, w: 720, h: 170 })
@@ -194,10 +203,10 @@ assert.deepEqual(texts(inShot('hook')), ['Forgot to water', 'again?'], 'broken a
 assert.deepEqual(inShot('logo'), [], 'none on the logo beat')
 assert.equal(texts(inShot('remind')).join(' '), 'It tells you which plant is thirsty, and when.', 'the reminder\'s words as written, with its headline, which says something else')
 assert.equal(inShot('remind')[0].start, round3.shots['A-water--remind'].in + lines[2].words[0].start)
-assert.deepEqual(inShot('water'), [], 'none where the headline says the line')
+assert.equal(texts(inShot('water')).join(' '), 'One tap. Done.', 'on under a headline that says the same words')
 assert.deepEqual(inShot('end'), [], 'none on the end card, turned off')
 assert.ok(subtitles.chunks.every(chunk => chunk.over === 'footage'))
-ok(`the Leafy reel: ${texts(subtitles.chunks).join(' | ')}; none on the logo beat, the watering shot, whose headline says its line, or the end card, turned off; the check for subtitles on the hook's caption`)
+ok(`the Leafy reel: ${texts(subtitles.chunks).join(' | ')}; none on the logo beat or the end card, turned off, and on under the watering shot's headline that says its line; the checks for subtitles on the hook's caption and for that headline`)
 
 // ---- The studio: the animatic marks the word being said in step with the voice, within a frame.
 const browser = await launchChromium()
@@ -272,7 +281,7 @@ const pairOf = async (label, name) => {
 }
 assert.equal(await pairOf('A-water--end', 'Subtitles'), 'Off on this shot')
 assert.equal(await pairOf('A-water--logo', 'Subtitles'), 'None: the card says it')
-assert.equal(await pairOf('A-water--water', 'Subtitles'), 'None: the headline says the line')
+assert.equal(await pairOf('A-water--water', 'Subtitles'), 'With the voice, a phrase at a time')
 assert.equal(await pairOf('A-water--remind', 'Subtitles'), 'With the voice, a phrase at a time')
 assert.equal(await pairOf('A-water--hook', 'Subtitles'), 'With the voice, a phrase at a time')
 const switcher = page.locator('.board-subs-switch')

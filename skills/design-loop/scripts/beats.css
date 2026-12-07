@@ -51,14 +51,18 @@ body[data-board-view="script"] .board-script { display: flex; }
 .beats-notes .prompt-notes { max-width: 640px; }
 .beats-total { flex: none; margin: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
 
-/* ---- The voice-over's words under the board's lane in the timeline, each where it is said, on two
-   rows so neighbours never overlap; a bar under them as long as the shot's line. */
+/* ---- The voice-over's phrases under the board's lane in the timeline, each a block where it is said;
+   a bar under them as long as the shot's line. */
 .board-voice-lane { display: flex; gap: 3px; }
-.board-voice-part { position: relative; flex-basis: 0; min-width: 0; height: 34px; overflow: hidden; }
+.board-voice-part { position: relative; flex-basis: 0; min-width: 0; height: 26px; }
 .board-voice-bar { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--text-3); }
 .board-voice-bar[data-over="true"] { background: var(--board-warn); }
-.board-word { position: absolute; top: 0; overflow: hidden; color: var(--text-2); font: 500 11px/14px var(--font); white-space: nowrap; text-overflow: clip; }
-.board-word[data-row="1"] { top: 14px; }
+/* A phrase: a block at its time, its words cut short with an ellipsis, whole on hover or focus over its
+   neighbours. Dashed when the film shows no subtitles there. */
+.board-phrase { position: absolute; top: 0; display: block; box-sizing: border-box; width: var(--phrase-width); min-width: 0; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--chrome); color: var(--text-2); font: 500 11px/18px var(--font); text-align: left; cursor: pointer; }
+.board-phrase[data-subtitled="false"] { border-style: dashed; background: transparent; }
+.board-phrase-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.board-phrase:hover, .board-phrase:focus { z-index: 3; width: max-content; min-width: var(--phrase-width); max-width: 320px; border-color: var(--text-3); background: var(--chrome); color: var(--text); box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 16%, transparent); }
 .board-voice-all[data-wait="true"] { color: var(--text-3); text-decoration: none; cursor: not-allowed; }
 
 /* ---- The safe zones over the frame. */

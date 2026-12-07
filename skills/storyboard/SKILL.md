@@ -245,6 +245,9 @@ script first » and makes nothing.
   something else in the other.
 - No slogan-like lines: say what happens or what the viewer gets, not a tagline.
 - A caption is one phrase of 3 words or fewer, and none where the headline already says the line.
+- A headline is a short key phrase, never the whole voice line: the subtitles carry the full line,
+  as in the best reels. « Never miss a watering » over « It tells you which plant is thirsty, and
+  when. », not the line again.
 - Each headline comes with three options in `headlines`, the one used first; `super` is one of
   them and `accent` the words in it the brand colour marks. The beat table offers the other two; a
   click on one is a note to use it.
@@ -407,7 +410,8 @@ saying what the headline says; the price shown more than once, or missing on an 
 brand colours in the hook, by name in its prompts or in its picture, where a pixel counts when it
 looks like the colour, close in Lab and as tinted, so a charcoal or black is never a near-black teal;
 the length against the brief;
-a voice line longer than its shot; a headline or caption where the subtitles go. The step bar counts them, « 2 things to check », and opens their
+a voice line longer than its shot; a headline or caption where the subtitles go; a headline that says
+the whole voice line, « Make the headline the key words, not the whole line ». The step bar counts them, « 2 things to check », and opens their
 list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
 user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
 `"allow": { "caption-long": "The client's own line" }`; the list shows it as kept with the reason,
@@ -449,7 +453,7 @@ and every shot lists what changed since then, field by field. The studio shows t
   short phrase under the picture, 3 words or fewer, or none. `sfx`.
 - `allow`: `{ "<check id>": "why it stays" }`, a check kept open on purpose; see the checks below.
 - `subtitles`: `false` shows no subtitles on this shot, where its picture says the line in other
-  words. Left out, the shot shows them, unless it is a card or its headline says its line.
+  words. Left out, the shot shows them, unless it is a card.
 - `start`: the start frame for the image model, in parts; see [The picture prompt](#the-picture-prompt).
   `end`: an end frame, in the same parts, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
@@ -606,8 +610,8 @@ start image says « Uses the app screen ». Clip: the state, a poster of the cli
 for a preview or F for the final, and Preview and Final, each with its price; a shot with no picture
 yet says « Choose a picture first ». A clip made from another picture than the one chosen now is
 marked « Made from an earlier picture », with that picture small and its poster dimmed: Preview is
-the button to press, and the animatic plays the old clip, marked on the timeline and the slate,
-until the new one lands. A click on a row's head opens that shot's Make tab in the
+the button to press, and the animatic plays the old clip, marked on the timeline's card, until the
+new one lands. A click on a row's head opens that shot's Make tab in the
 shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
 voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
 pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
@@ -676,9 +680,11 @@ picture, the one the user chose or else the newest, with the camera move played 
 its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
 check the board as drawn, and « Play the camera move » always does. A motion shot plays its
 composition live, its timeline seeked with the playhead, over the filmed shot's footage on a
-footage + motion shot; each transition plays with both shots on screen for its length. While it
-plays, the slate names what shows: CLIP, PREVIEW, PICTURE, SKETCH or MOTION, with the model. The timeline's cards show the same: the
-clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
+footage + motion shot; each transition plays with both shots on screen for its length. The picture
+shows only what the film shows, playing or paused, with the note pins and the safe zones when they are
+on; the camera move's arrows show over a sketch only. The slate is one line over the frame, « Shot 2 ·
+0:04.1 », the shot and the playhead's time. What plays is the timeline card's to say, and the shot
+panel's: the clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
 motion prompt stays listed but no longer plays.
 
 **Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
@@ -708,8 +714,10 @@ measured length replaces the 2.5 words a second estimate in the timing; a shot w
 cut.
 
 **Word times.** The take's `.json` keeps each line's words, `lines[].words`, each `{ word, start,
-end }` in seconds from the start of its cut, and the timeline shows them under the voice track,
-each where it is said. Time a headline's change, a tap, a caption's swap or a cut to them, not to
+end }` in seconds from the start of its cut, and the timeline shows them under the voice track, a
+phrase at a time as the subtitles split them, each a block where it is said: cut short with an
+ellipsis when it does not fit, whole on hover or focus, and a click puts the playhead on it. A phrase
+the film shows no subtitles for is dashed. Time a headline's change, a tap, a caption's swap or a cut to them, not to
 the 2.5 words a second estimate: « the headline lands on "tap", 1.4 s into the shot ». When the take
 says a line sooner or later than its shot allows, the beat table's Time column says « 3 s → 2.4 s to
 fit the voice », and Fit shots to the voice sends one note with every new length: « Fit shots to the
@@ -734,9 +742,10 @@ are dark type on a white rounded pill with a soft shadow, so they read on a ligh
 sit 1.1 apart, so a phrase on two lines keeps a clear gap.
 
 They run through the whole voice-over and pause only where the picture says the words already: the
-logo beat and the end card (the shots with part `logo` or `end`, or with no parts, the last shot), a
-shot whose headline says its line, and a shot with `"subtitles": false`. The shot panel says which.
-A headline at the top that says something else shows with them. A take cut by hand from one whole
+logo beat and the end card (the shots with part `logo` or `end`, or with no parts, the last shot),
+and a shot with `"subtitles": false`. The shot panel says which. A headline at the top shows with
+them, even one that says the same words: the headline is the key words, the subtitles the whole line,
+and a headline that says the whole line is a check. A take cut by hand from one whole
 take, whose `voice/` records name it and their cut, « cut at 0.00 to 1.68 s », gets its words from
 the whole take: the build hears it once with whisper-cli on this Mac, for nothing, and keeps them in
 `voice-takes/words/<take>.json`. With no whisper-cli, it has no subtitles until a take is made in the

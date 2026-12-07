@@ -6,9 +6,10 @@ import { alike, bare, hearTake } from './take.mjs'
 // Subtitles that follow the voice: the narrator's words on the film's timeline, a phrase of up to 3
 // words at a time in the picture, the word being said marked, for reels watched with the sound off at
 // first. They run through the whole voice-over, unless the brief says "Subtitles: off", and pause
-// where the picture says the words already: a shot whose headline says its line, the logo beat and
-// the end card; a shot's "subtitles": false turns them off on it too. The studio draws them in the
-// animatic's frame, and export burns in the track as it is:
+// only where the picture says the words already, the logo beat and the end card; a shot's
+// "subtitles": false turns them off on it too. A headline that says the same words leaves them on: the
+// headline is the key words, the subtitles the whole line. The studio draws them in the animatic's
+// frame, and export burns in the track as it is:
 //
 //   { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }   in seconds on the film's timeline
 //
@@ -149,14 +150,6 @@ export function phrasesOf(words) {
   return phrases
 }
 
-// Whether a shot's headline says its line: most of the line's words are in it.
-function headlineSays(headline, line) {
-  const said = new Set(writtenWords(headline).map(bare))
-  const own = writtenWords(line).map(bare)
-  if (!own.length || !said.size) return false
-  return own.filter(word => said.has(word)).length / own.length >= 0.75
-}
-
 // The shots whose picture says the words itself, a card: the logo beat and the end card, by their
 // part, or with no parts, the last shot, as the checks take it.
 export function cardsOf(shots) {
@@ -165,14 +158,20 @@ export function cardsOf(shots) {
 }
 
 // Whether a shot shows subtitles: 'shown'; 'off', turned off on the shot; 'card', the logo beat or the
-// end card, which say the words themselves; 'headline', its headline says the line already;
-// 'unheard', no word times for its line yet; or null, no narrator line.
+// end card, which say the words themselves; 'unheard', no word times for its line yet; or null, no
+// narrator line.
 export function subtitleState(shot, { card = false } = {}) {
   if (!shot.vo) return null
   if (shot.subtitles === false) return 'off'
   if (card) return 'card'
-  if (shot.super && headlineSays(shot.super, shot.vo)) return 'headline'
   return shot.voice?.words?.length ? 'shown' : 'unheard'
+}
+
+// A shot's line in the phrases its subtitles show, each a list of the line's words as written,
+// { text, start, end } timed from the shot's start; none while no take gives the line's words times.
+export function linePhrases(shot) {
+  const words = shot.vo ? timeWritten(shot.vo, shot.voice?.words) : null
+  return words ? phrasesOf(words) : []
 }
 
 // The board's subtitle track. shots are its timed shots in play order, each with in, kind, part, vo,
@@ -185,10 +184,8 @@ export function subtitleTrack(shots, { on = false, total = Infinity } = {}) {
   const phrases = []
   for (const shot of shots) {
     if (subtitleState(shot, { card: cards.has(shot) }) !== 'shown') continue
-    const words = timeWritten(shot.vo, shot.voice.words)
-    if (!words) continue
     const over = shot.kind === 'motion' ? 'motion' : 'footage'
-    for (const phrase of phrasesOf(words)) phrases.push({ over, words: phrase.map(word => ({ text: word.text, start: round(shot.in + word.start), end: round(shot.in + word.end) })) })
+    for (const phrase of linePhrases(shot)) phrases.push({ over, words: phrase.map(word => ({ text: word.text, start: round(shot.in + word.start), end: round(shot.in + word.end) })) })
   }
   phrases.sort((a, b) => a.words[0].start - b.words[0].start)
   const chunks = phrases.map(({ over, words }, index) => {

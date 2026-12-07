@@ -12,6 +12,7 @@ export const CHECKS = {
   'off-centre': 'Headline off-centre',
   'caption-long': 'Caption over 3 words',
   'caption-repeats': 'Caption repeats the headline',
+  'headline-line': 'Headline repeats the voice line',
   'price-twice': 'Price shown more than once',
   'price-missing': 'No price on the end card',
   'brand-hook': 'Brand colours in the hook',
@@ -87,6 +88,13 @@ export function repeats(caption, headline) {
   return shared / own.length > 0.5
 }
 
+// Whether a headline says the whole voice line: every word of the line is in it.
+export function saysLine(headline, line) {
+  const said = new Set(words(headline))
+  const own = words(line)
+  return own.length > 0 && own.every(word => said.has(word))
+}
+
 // A price on screen: the brief's Price, or an amount with a currency sign or a period such as /mo.
 const MONEY = /[₱$€£¥₹]\s?\d|\b\d[\d,.]*\s?(?:php|usd|eur|pesos?)\b|\d\s?\/\s?(?:mo|month|yr|year)\b/i
 function showsPrice(text, price) {
@@ -134,6 +142,7 @@ export function checkBoard({ shots, brief, size, total }) {
     }
     if (shot.caption && countWords(shot.caption) > 3) add(shot, 'caption-long', `The caption has ${countWords(shot.caption)} words: “${shot.caption}”. Keep it to one phrase of 3.`)
     if (shot.caption && shot.super && repeats(shot.caption, shot.super)) add(shot, 'caption-repeats', `The caption “${shot.caption}” says what the headline “${shot.super}” says. Drop the caption here.`)
+    if (subtitles && ['shown', 'unheard'].includes(shot.subtitleState) && shot.super && saysLine(shot.super, shot.vo)) add(shot, 'headline-line', `The headline “${shot.super}” says the whole voice line, which the subtitles carry. Make the headline the key words, not the whole line.`)
     if (showsPrice(shot.super, brief.price) || showsPrice(shot.caption, brief.price)) priced.push(shot)
     if (shot.over > 0) add(shot, 'voice-long', `The voice line takes ${seconds(shot.voSeconds)} in a ${seconds(shot.duration)} shot, ${seconds(shot.over)} too long.`)
   }

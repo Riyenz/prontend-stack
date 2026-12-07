@@ -400,7 +400,7 @@ await shoot(phone, 'motion-phone-make.png')
 await phone.context().close()
 ok('phone, 390 x 844, dark: the chips on the strip, the menu inside the screen with 44 px rows, a motion row\'s cell in the Make view')
 
-// ---- The polish, at 1440 x 900 and 390 x 844, light and dark: one tag on the canvas in the studio's
+// ---- The polish, at 1440 x 900 and 390 x 844, light and dark: one short tag over the frame in the studio's
 // type, the kind said once in the panel, the chips in a row of their own clear of every card and its
 // label, and the menu's previews looping, still under reduced motion.
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
@@ -410,9 +410,10 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     const tag = await view.evaluate(() => {
       const slate = document.querySelector('.board-slate')
       const chips = [...document.querySelectorAll('.board-marks .slate')]
-      return { text: slate.hidden ? '' : slate.textContent, kind: slate.dataset.kind, font: getComputedStyle(slate).fontFamily === getComputedStyle(document.body).fontFamily, chips: chips.filter(chip => getComputedStyle(chip).display !== 'none').length }
+      const [box, frame] = [slate.getBoundingClientRect(), document.getElementById('device').getBoundingClientRect()]
+      return { text: slate.hidden ? '' : slate.textContent, font: getComputedStyle(slate).fontFamily === getComputedStyle(document.body).fontFamily, chips: chips.filter(chip => getComputedStyle(chip).display !== 'none').length, above: box.bottom <= frame.top, line: box.height < 24 }
     })
-    assert.deepEqual(tag, { text: `Shot 3 · ${await view.evaluate(id => shotTime(BOARD.shots[id].in) + ' – ' + shotTime(BOARD.shots[id].out), L('panel'))} · 2.5 s`, kind: 'rest', font: true, chips: 0 }, `${size} ${colorScheme}: one tag on the canvas, in the studio's type`)
+    assert.deepEqual(tag, { text: `Shot 3 · ${await view.evaluate(() => shotTime(playhead))}`, font: true, chips: 0, above: true, line: true }, `${size} ${colorScheme}: one short tag over the frame, in the studio's type`)
     if (size === 'desktop') {
       const panel = `${await view.locator('.board-shot-head').innerText()}\n${await view.locator('.board-inspector').innerText()}`
       assert.equal(panel.split('Motion graphics').length - 1, 1, 'the panel says the kind once')
@@ -442,7 +443,7 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     await view.context().close()
   }
 }
-ok('polish at 1440 x 900 and 390 x 844, light and dark: one tag on the canvas in the studio\'s type, the kind once in the panel, the chips clear of the cards and no label cut off, the menu\'s previews looping and still under reduced motion')
+ok('polish at 1440 x 900 and 390 x 844, light and dark: one short tag over the frame in the studio\'s type, the kind once in the panel, the chips clear of the cards and no label cut off, the menu\'s previews looping and still under reduced motion')
 
 // ---- A match out of motion graphics: the filmed shot starts from their last frame, no picture needed.
 const boardFile = join(videoDir, 'round-2/A-reel.board.json')

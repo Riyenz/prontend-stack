@@ -83,7 +83,7 @@ const kept = checkBoard({ ...base, shots: [shot(1, { part: 'hook', caption: 'Whi
 assert.deepEqual([kept.checks[0].kept, kept.problems], ['The client asked for this line', []])
 assert.deepEqual(checkBoard({ ...base, shots: [shot(1, { allow: { 'no-such': 'x' } })] }).problems.length, 1)
 // subtitles.test.mjs checks the subtitles' own.
-assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline'].sort())
+assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline', 'headline-line'].sort())
 ok(`each check catches its case: ${Object.values(CHECKS).join(', ')}; "allow" keeps one with its reason`)
 
 // ---- The rounds: round 1 the script, round 2 a frame per shot, round 3 round 2 with a take of the
@@ -302,15 +302,53 @@ await shoot(four, 'safe-zones-4x5.png')
 await four.context().close()
 ok('4:5: the side margins only, 50 of 1080 px, and no centre line')
 
-// ---- Round 3: the words under the voice track, Fit shots to the voice, every take kept.
+// ---- Round 3: the phrases under the voice track, Fit shots to the voice, every take kept.
 const timed = await open('beats', 'round-3', { hash: 'b=board' })
+const PHRASES = ['Forgot', 'to water again?']
 const lane = timed.locator('.board-voice-lane')
 assert.equal(await lane.locator('.board-voice-part').count(), 5)
-assert.deepEqual(await lane.locator('.board-voice-part').first().locator('.board-word').allTextContents(), ['Forgot', 'to', 'water', 'again?'])
-// Each word sits where it is said: "water" in shot 1 at 0.08 + 2 x 0.35 s of its 3 s.
-const [part, word] = await Promise.all([lane.locator('.board-voice-part').first().boundingBox(), lane.locator('.board-word', { hasText: 'water' }).first().boundingBox()])
-assert.ok(Math.abs((word.x - part.x) / part.width - 0.78 / 3) < 0.01, JSON.stringify({ part, word }))
+assert.deepEqual(await lane.locator('.board-voice-part').first().locator('.board-phrase').allTextContents(), PHRASES)
+// Each phrase starts where its first word is said: "Forgot" in shot 1 at 0.08 s of its 3 s.
+const [part, phrase] = await Promise.all([lane.locator('.board-voice-part').first().boundingBox(), lane.locator('.board-phrase').first().boundingBox()])
+assert.ok(Math.abs((phrase.x - part.x) / part.width - 0.08 / 3) < 0.01, JSON.stringify({ part, phrase }))
 await shoot(timed, 'timeline-words.png', timed.locator('.board-timeline'))
+// The phrases never overlap, each cut short with an ellipsis when it does not fit, whole on hover and
+// on focus, over its neighbours; a click puts the playhead on it. A phone has no row.
+const phraseRow = page => page.evaluate(() => {
+  const texts = [...document.querySelectorAll('.board-phrase-text')].filter(node => node.checkVisibility())
+  const boxes = texts.map(node => node.getBoundingClientRect())
+  const overlap = boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5))
+  return { shown: texts.length, overlap, cut: texts.filter(node => node.scrollWidth > node.clientWidth + 1).length, ellipsis: texts.every(node => getComputedStyle(node).textOverflow === 'ellipsis'), sideways: document.scrollingElement.scrollWidth > innerWidth }
+})
+const whole = locator => locator.evaluate((node) => {
+  const text = node.querySelector('.board-phrase-text')
+  const box = text.getBoundingClientRect()
+  const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+  return text.scrollWidth <= text.clientWidth + 1 && node.contains(top)
+})
+for (const [width, height] of [[1440, 900], [1024, 768]]) {
+  const page = width === 1440 ? timed : await open('beats', 'round-3', { hash: 'b=board', width, height })
+  const row = await phraseRow(page)
+  assert.deepEqual([row.shown > 0, row.overlap, row.ellipsis, row.sideways], [true, false, true, false], `${width}: ${JSON.stringify(row)}`)
+  const firstCut = await page.evaluate(() => [...document.querySelectorAll('.board-phrase')].findIndex(node => { const text = node.querySelector('.board-phrase-text'); return text.scrollWidth > text.clientWidth + 1 }))
+  assert.ok(firstCut >= 0 && row.cut > 0, `${width}: a phrase is cut short: ${JSON.stringify(row)}`)
+  const cut = page.locator('.board-phrase').nth(firstCut)
+  await cut.hover()
+  assert.equal(await whole(cut), true, `${width}: whole on hover`)
+  await page.mouse.move(0, 0)
+  assert.equal(await whole(cut), false, `${width}: cut short again`)
+  await cut.focus()
+  assert.equal(await whole(cut), true, `${width}: whole on focus`)
+  await shoot(page, `timeline-phrases-${width}.png`, page.locator('.board-timeline'))
+  await cut.click()
+  assert.equal(await page.evaluate(() => playhead), Number(await cut.getAttribute('data-at')), `${width}: a click puts the playhead on the phrase`)
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.at), await cut.getAttribute('data-at'), `${width}: and keeps it whole`)
+  if (page !== timed) await page.context().close()
+}
+const phonePhrases = await open('beats', 'round-3', { hash: 'b=board', width: 390, height: 844 })
+assert.deepEqual([await phonePhrases.locator('.board-voice-lane').isVisible(), (await phraseRow(phonePhrases)).sideways], [false, false], 'a phone has no row, so no words over each other')
+await phonePhrases.context().close()
+ok(`the phrases under the voice track: ${PHRASES.join(' | ')} in shot 1, never overlapping, cut short with an ellipsis, whole on hover and focus, at 1440 and 1024 px; none on a phone`)
 // Fit shots to the voice: each shot from where its line starts to where the next starts.
 await timed.keyboard.press('v')
 const fits = await timed.locator('.beats-fit').allTextContents()
@@ -321,7 +359,7 @@ assert.equal(fitNote, 'Fit shots to the voice: shot 1 (hook) 3 s → 2 s; shot 2
 assert.equal(await text(timed.locator('.beats-fit-all')), 'Fit to the voice asked · take back')
 await timed.locator('.beats-fit-all').click()
 assert.equal(await timed.evaluate(() => notes.pins.some(pin => pin.fit)), false, 'pressed again, the note goes')
-ok(`round 3: the words under the voice track, each where it is said; ${fits.join(', ')}; Fit shots to the voice asks for every new length in one note`)
+ok(`round 3: ${fits.join(', ')}; Fit shots to the voice asks for every new length in one note`)
 // Every take kept: "N takes · $X" in the Make view opens their list, failed ones with their error.
 await timed.keyboard.press('m')
 const voiceTakes = timed.locator('.make-head[data-column="voice"] .takes-open')

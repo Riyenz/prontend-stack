@@ -166,18 +166,18 @@ function earlierPictureNote(shot, clip, className) {
   return note;
 }
 
-// A shot's chosen picture, { src, name, file, title }: the one picked, on the canvas or in the Make
-// view, or last made, else the newest made, else the still an earlier round's clip started from, while
-// the sketch is the same. It plays when the shot has no clip, and a clip starts from it. name is the
-// model's, for the slate; title says which picture it is.
+// A shot's chosen picture, { src, file, title }: the one picked, on the canvas or in the Make view, or
+// last made, else the newest made, else the still an earlier round's clip started from, while the
+// sketch is the same. It plays when the shot has no clip, and a clip starts from it. title says which
+// picture it is.
 function chosenPicture(shot) {
   const result = chosenResult(shot.label);
-  if (result) return { src: result.src, name: result.name, file: result.file, title: resultName(result.file).toLowerCase() };
+  if (result) return { src: result.src, file: result.file, title: resultName(result.file).toLowerCase() };
   const old = shot.oldPicture;
-  return old && (old.sameSketch || lastResult[shot.label] === oldPictureFile(shot)) ? { src: old.src, name: roundLabel(old.round + '.html'), file: oldPictureFile(shot), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
+  return old && (old.sameSketch || lastResult[shot.label] === oldPictureFile(shot)) ? { src: old.src, file: oldPictureFile(shot), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
 }
 
-// What a shot shows in the animatic and on the strip, as its slate names it: { kind, clip, picture },
+// What a shot shows in the animatic and on the strip: { kind, clip, picture },
 // kind 'clip' for its final clip, 'preview', 'picture' for its chosen picture, which the camera move
 // plays over, 'sketch', or 'motion' for motion graphics, which play live. On Blockout every filmed
 // shot is its sketch.
@@ -516,8 +516,10 @@ if (BOARD.displayFont) {
   document.head.append(face);
   if (BOARD.displayFont.family) frameSpace.style.setProperty('--board-display-font', '"Board Display", ' + JSON.stringify(BOARD.displayFont.family) + ', "Avenir Next", Futura, sans-serif');
 }
-// The marks for people sit over the film's words.
-deviceWrap.append(stillLayer, clipVideo, frameSpace, marks, caption, slate);
+// The marks for people sit over the film's words. The slate, the shot and the time, is a line over the
+// frame, beside its size: the picture shows what the film shows.
+deviceWrap.append(stillLayer, clipVideo, frameSpace, marks, caption);
+document.getElementById('strip-size').before(slate);
 new ResizeObserver(function scaleFrameSpace() {
   if (deviceWrap.clientWidth) frameSpace.style.transform = 'scale(' + deviceWrap.clientWidth / FRAME[0] + ')';
 }).observe(deviceWrap);
@@ -2074,13 +2076,14 @@ function shotBlock(shot) {
 }
 
 // The voice track under the shots: each line as a bar from its shot's start for as long as its cut
-// runs, and its words at their times from the take, on two rows so short words keep room. A line
-// with no take shows no bar.
+// runs, and over it the line's phrases as the subtitles split them, each a block at its time. A phrase
+// longer than its block ends in an ellipsis and shows whole on hover or focus; a click puts the
+// playhead on it. A line with no take shows no bar.
 function voiceWordsLane(board) {
   const shots = board.labels.map(function shotOf(label) { return BOARD.shots[label]; });
   if (!shots.some(function voiced(shot) { return shot.voice; })) return null;
   const lane = element('div', 'board-voice-lane');
-  lane.setAttribute('aria-label', 'The voice-over\'s words');
+  lane.setAttribute('aria-label', 'The voice-over\'s phrases');
   for (const shot of shots) {
     const part = element('div', 'board-voice-part');
     part.style.flexGrow = String(shot.duration);
@@ -2089,20 +2092,40 @@ function voiceWordsLane(board) {
       bar.style.width = Math.min(100, shot.voice.seconds / shot.duration * 100) + '%';
       bar.dataset.over = String(shot.voice.seconds > shot.duration + 0.05);
       part.append(bar);
-      const words = shot.voice.words ?? [];
-      words.forEach(function placeWord(item, index) {
-        const word = element('span', 'board-word', item.word);
-        word.dataset.row = String(index % 2);
-        word.style.left = item.start / shot.duration * 100 + '%';
-        const after = words[index + 2];
-        word.style.maxWidth = 'calc(' + ((after ? after.start : Math.max(item.end, shot.duration)) - item.start) / shot.duration * 100 + '% - 2px)';
-        word.title = item.word + ' at ' + shotTime(shot.in + item.start);
-        part.append(word);
+      const phrases = shot.phrases ?? [];
+      phrases.forEach(function placePhrase(phrase, index) {
+        const block = phraseBlock(board, shot, phrase, phrases[index + 1]?.start ?? phrase.end);
+        if (block) part.append(block);
       });
     }
     lane.append(part);
   }
   return lane;
+}
+
+// A phrase's block, inside its shot's part of the lane, from its first word until the next phrase
+// starts, at until, as the subtitles keep it on screen: null when the shot is cut before it is said.
+// In the board's second half it opens to the left when shown whole, so it stays on the lane.
+function phraseBlock(board, shot, phrase, until) {
+  const start = Math.min(phrase.start, shot.duration);
+  const end = Math.min(until, shot.duration);
+  if (end - start < 0.05) return null;
+  const at = Math.round((shot.in + phrase.start) * 10) / 10;
+  const subtitled = Boolean(board.subtitles?.on) && shot.subtitleState === 'shown';
+  const block = element('button', 'board-phrase');
+  block.type = 'button';
+  block.dataset.at = String(at);
+  block.dataset.subtitled = String(subtitled);
+  block.setAttribute('aria-label', phrase.text + ', at ' + shotTime(at) + (subtitled ? '' : ', with no subtitles'));
+  block.style.setProperty('--phrase-width', 'calc(' + (end - start) / shot.duration * 100 + '% - 2px)');
+  if ((shot.in + (start + end) / 2) / board.total > 0.5) block.style.right = (1 - end / shot.duration) * 100 + '%';
+  else block.style.left = start / shot.duration * 100 + '%';
+  block.append(element('span', 'board-phrase-text', phrase.text));
+  block.addEventListener('click', function onPhrase() {
+    seek(board, at);
+    document.querySelector('.board-phrase[data-at="' + at + '"]')?.focus({ preventScroll: true });
+  });
+  return block;
 }
 
 function playheadMark(board) {
@@ -2454,19 +2477,16 @@ function planVoice(board) {
   tickVoice();
 }
 
-// While it plays: the board's subtitles, else the narrator's line; the super; and the slate. At rest,
-// the slate alone.
+// While it plays: the board's subtitles, else the narrator's line; the super; and the slate, "Shot 2 ·
+// 0:04.1", the shot and the time, paused too. What plays, its pass and model, is the shot panel's and
+// the strip card's to say.
 function renderPlayOverlays(shot) {
   // The line under the frame, unless the subtitles say it over the frame.
   caption.textContent = playing && shot?.vo && !subtitlesShown(boardOf(playing.variant)) ? shot.vo : '';
   caption.hidden = !caption.textContent;
   renderSuper(playing ? shot : currentShot());
-  const media = playing && shot ? playedMedia(shot) : null;
-  const made = media?.clip?.name ?? media?.picture?.name;
-  const still = !playing && BOARD.stage !== 'concepts' ? currentShot() : null;
-  const earlier = media?.clip && fromEarlierPicture(shot, media.clip) ? ' · MADE FROM AN EARLIER PICTURE' : '';
-  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') + earlier : still ? 'Shot ' + still.n + ' · ' + shotTime(still.in) + ' – ' + shotTime(still.out) + ' · ' + boardSeconds(still.duration) : '';
-  slate.dataset.kind = media ? media.kind : still ? 'rest' : '';
+  const slated = playing ? shot : BOARD.stage !== 'concepts' ? currentShot() : null;
+  slate.textContent = slated ? 'Shot ' + slated.n + ' · ' + shotTime(playhead) : '';
   slate.hidden = !slate.textContent;
   renderSubtitles();
 }
