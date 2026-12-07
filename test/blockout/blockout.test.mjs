@@ -117,14 +117,14 @@ for (const part of [
 ]) assert.ok(copied.includes(part), `the message lacks: ${part}\n${copied}`)
 console.log(`ok  the message for the agent\n\n----- clipboard -----\n${copied}----- end -----\n`)
 
-// Final names the variant on screen, lists its sizes in the confirm panel, and sends them with the
-// blockout skill's Final step.
-assert.equal(await page.locator('#final-label').textContent(), 'Final: export A Stack')
+// Mark final, the step's primary, names the variant on screen, lists its sizes in the confirm panel,
+// and sends them with the blockout skill's Final step.
+assert.equal(await page.locator('#step-primary .label').textContent(), 'Mark A final')
 await page.keyboard.press('2')
-assert.equal(await page.locator('#final-label').textContent(), 'Final: export B Split', 'the label follows a variant switch')
+assert.equal(await page.locator('#step-primary .label').textContent(), 'Mark B final', 'the label follows a variant switch')
 await page.keyboard.press('f')
 await page.locator('#final-dialog').waitFor()
-assert.equal(await page.locator('#final-title').textContent(), 'Mark B Split final and ask your agent to export it')
+assert.deepEqual([await page.locator('#final-title').textContent(), await page.locator('#final-next').textContent()], ['Mark B Split final?', 'Your agent exports its clean PNG, the labelled PNG and the prompt to .blockout/post/final.'])
 assert.equal(await page.locator('#final-list-title').textContent(), 'Sizes')
 assert.deepEqual(await page.locator('#final-screens li').allTextContents(), ['4:5, 1080 × 1350', '9:16, 1080 × 1920'])
 assert.equal(await page.locator('#final-notes').isVisible(), false, 'with every note sent, no notes go with it')
@@ -132,7 +132,7 @@ await page.click('#final-confirm')
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied the final for B Split. Paste into your agent.')
 const finalMessage = await page.evaluate(() => navigator.clipboard.readText())
 assert.equal(finalMessage, 'Blockout final from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nVariant: B-split\nSizes:\n- 1080x1350, 4:5, 1080 × 1350 (file round-1/B-split--1080x1350.*)\n- 1080x1920, 9:16, 1080 × 1920 (file round-1/B-split--1080x1920.*)\n\nNext: use the blockout skill. Apply any notes above as a new round first. Then take B-split in round-1 as final: run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.\n')
-assert.equal(await page.locator('#final-label').textContent(), 'Final sent: B Split')
+assert.deepEqual([await page.locator('#step-primary .label').textContent(), await page.locator('#step-now').textContent()], ['Sent', 'Sent · your agent exports B Split to .blockout/post/final: the clean PNG and its prompt.'])
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')
 console.log(`ok  Final in a blockout round: the panel lists the sizes, and the message asks for the export\n\n----- final, copied -----\n${finalMessage}----- end -----\n`)

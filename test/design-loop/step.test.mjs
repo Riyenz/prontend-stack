@@ -1,13 +1,12 @@
-// The step line and the round's one main action, in every kind of round. A storyboard's script round
-// at 390 x 844 and 1440 x 900, light and dark: the line names the step and what to do next on one line,
-// the bar's third slot reads Approve script with no greyed Pick, approving checks the tab and changes the
-// line, the same tap or key A takes it back, and with no notes Send reads Send approval. Its message holds
-// the Approve script and Next lines, with notes above Next, copied and through a waiting inbox.mjs;
-// the round list tags the round Approved. Then the line and the action on the storyboard's concepts, a
-// frames round (Approve shot, by tap) and a round with every shot locked (Final); a design-loop round
-// (Pick above Send), its concepts and a round with one variant left (Final, then Final sent); a blockout
-// round, and one with one variant, which has no main action, so its slot is left out.
-// studio.test.mjs runs it. Run: node test/design-loop/step.test.mjs [folder for screenshots]
+// The step bar and the step's primary, in every kind of round. Each storyboard step (Idea, Script,
+// Frames, Make, then Export once sent) at 390 x 844 and 1440 x 900, light and dark: the stepper's
+// state, the sentence of what to do now, the primary's label in full and short, its confirm, the
+// message it sends with its decision and Next lines, and the step bar once it went. On a phone the bar
+// folds to one line under the top bar, which opens the steps; the primary is the foot bar's last button.
+// Then: Send notes shows only with something new to send, and notes go with an approval, also through a
+// waiting inbox.mjs; Approve this shot still locks one shot; the round list names each round's step and
+// done steps link to their latest page; and design-loop and blockout pages get the bar with their own
+// steps and words. studio.test.mjs runs it. Run: node test/design-loop/step.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -30,12 +29,12 @@ const build = (script, round) => execFileSync(process.execPath, [join(skills, sc
 cpSync(join(here, '../storyboard/video'), join(repo, '.storyboard/script'), { recursive: true, filter: source => !source.includes('round-2') })
 cpSync(join(repo, '.storyboard/script/round-1'), join(repo, '.storyboard/script/round-2'), { recursive: true })
 for (const round of ['concepts', 'round-1', 'round-2']) build('storyboard/scripts/round.mjs', `.storyboard/script/${round}`)
-// A storyboard with a board round, and one after it with every shot approved and locked.
+// A storyboard with a board round, and one after it with every shot approved and locked: the Make step.
 cpSync(join(here, '../storyboard/video'), join(repo, '.storyboard/video'), { recursive: true })
 cpSync(join(repo, '.storyboard/video/round-2'), join(repo, '.storyboard/video/round-3'), { recursive: true })
 const lockedBoard = join(repo, '.storyboard/video/round-3/A-tour.board.json')
 writeFileSync(lockedBoard, readFileSync(lockedBoard, 'utf8').replace(/"id": "([^"]+)",/g, '"id": "$1", "approved": true,'))
-for (const round of ['round-2', 'round-3']) build('storyboard/scripts/round.mjs', `.storyboard/video/${round}`)
+for (const round of ['concepts', 'round-1', 'round-2', 'round-3']) build('storyboard/scripts/round.mjs', `.storyboard/video/${round}`)
 // A design-loop screen: concepts and a round of 2 variants, and a round with one variant left.
 mkdirSync(join(repo, '.claude/skills/design-lab'), { recursive: true })
 writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({ build: `node ${JSON.stringify(join(here, 'lab/build.mjs'))} {round} {dist}` }))
@@ -45,11 +44,11 @@ for (const round of ['concepts', 'round-1']) {
 }
 cpSync(join(here, 'round-1'), join(repo, '.design-lab/billing/round-2'), { recursive: true, filter: source => !source.includes('B-list') })
 build('design-loop/scripts/round.mjs', '.design-lab/billing/round-2')
-// A blockout of 2 variants, and one of a single variant.
+// A blockout's concepts and a round of 2 variants, and one of a single variant.
 const brief = '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nStyle: A bright, natural photo for a feed post.\n'
-cpSync(join(here, '../blockout/round-1'), join(repo, '.blockout/post/round-1'), { recursive: true })
+for (const round of ['concepts', 'round-1']) cpSync(join(here, '../blockout/round-1'), join(repo, '.blockout/post', round), { recursive: true })
 writeFileSync(join(repo, '.blockout/post/brief.md'), brief)
-build('blockout/scripts/round.mjs', '.blockout/post/round-1')
+for (const round of ['concepts', 'round-1']) build('blockout/scripts/round.mjs', `.blockout/post/${round}`)
 cpSync(join(here, '../blockout/round-1'), join(repo, '.blockout/one/round-1'), { recursive: true, filter: source => !source.includes('B-split') })
 writeFileSync(join(repo, '.blockout/one/brief.md'), brief)
 build('blockout/scripts/round.mjs', '.blockout/one/round-1')
@@ -75,120 +74,221 @@ async function open(path, { device = DESKTOP, theme = 'light', live = false, has
 }
 
 const isPhone = page => page.viewportSize().width < 700
-const stepLine = page => page.locator(isPhone(page) ? '#step-bar' : '#step-line').textContent()
-const sendLabel = page => page.locator(isPhone(page) ? '#bar-send-label' : '#send-button .label').textContent()
-// The bar's buttons as shown, each "label" with [pressed] or [disabled] when it is.
-const bar = page => page.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.textContent.trim() + (button.getAttribute('aria-pressed') === 'true' ? ' [pressed]' : '') + (button.disabled ? ' [disabled]' : '')))
-const checked = page => page.locator('#variants .pick[aria-pressed="true"]').evaluateAll(picks => picks.filter(pick => getComputedStyle(pick).display !== 'none' && getComputedStyle(pick).opacity === '1').map(pick => pick.dataset.label))
+// The steps as "state name", with * on the current one: "done Idea", "current* Script", "later Frames".
+const stepper = page => page.locator('#stepper li').evaluateAll(items => items.map(item => `${item.dataset.state}${item.hasAttribute('aria-current') ? '*' : ''} ${item.textContent}`))
+const sentence = page => page.locator('#step-now').textContent()
+const primary = page => page.locator(isPhone(page) ? '#bar-action .label' : '#step-primary .label').textContent()
+// The foot bar's buttons as shown, by their labels.
+const bar = page => page.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent))
+const sendLabel = async page => await page.locator(isPhone(page) ? '#bar-send' : '#send-button').isVisible() ? page.locator(isPhone(page) ? '#bar-send-label' : '#send-button .label').textContent() : null
 const toastSays = (page, text) => page.waitForFunction(expected => document.getElementById('toast').textContent === expected, text, { timeout: 5000 })
 const shot = async (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
+const tap = (page, selector) => isPhone(page) ? page.locator(selector).tap() : page.click(selector)
 
-// On one line: the line's text fits its box, which is one line high, and the page has no sideways scroll.
-async function oneLine(page) {
-  const [scroll, client, height, lineHeight] = await page.locator('#step-bar').evaluate(line => [line.scrollWidth, line.clientWidth, line.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(line).lineHeight)])
-  assert.ok(scroll <= client && height <= lineHeight + 1.5, `the step line is one line: ${JSON.stringify({ scroll, client, height, lineHeight })}`)
-  assert.ok(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), 'no sideways scroll')
+// The one filled red button: the step's primary. Nothing else on the page has the accent as its fill.
+async function onePrimary(page) {
+  const filled = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = 'var(--accent)'
+    const accent = getComputedStyle(probe).color
+    probe.remove()
+    return [...document.querySelectorAll('button')].filter(button => button.offsetParent && getComputedStyle(button).backgroundColor === accent).map(button => button.id || button.className)
+  })
+  assert.deepEqual(filled, [isPhone(page) ? 'bar-action' : 'step-primary'], 'the primary is the one filled red button')
 }
 
-// Every control a finger can reach is 44 px or more each way.
-function smallTargets(page) {
-  return page.evaluate(() => {
-    const small = []
+// Every control a finger can reach is 44 px or more each way, and the page has no sideways scroll.
+async function phoneFits(page, where) {
+  const small = await page.evaluate(() => {
+    const found = []
     for (const control of document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')) {
       if (control.closest('.pin')) continue
       const rect = control.getBoundingClientRect()
       if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) continue
       const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, rect.left + rect.width / 2)), Math.min(innerHeight - 1, Math.max(0, rect.top + rect.height / 2)))
       if (!hit || !(control === hit || control.contains(hit))) continue
-      if (rect.width < 43.5 || rect.height < 43.5) small.push(`${control.id || control.className || control.tagName} ${Math.round(rect.width)}x${Math.round(rect.height)}`)
+      if (rect.width < 43.5 || rect.height < 43.5) found.push(`${control.id || control.className || control.tagName} ${Math.round(rect.width)}x${Math.round(rect.height)}`)
     }
-    return small
+    return found
   })
+  assert.deepEqual(small, [], `${where}: 44 px targets`)
+  assert.ok(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), `${where}: no sideways scroll`)
+  const whole = await page.locator('#phone-bar .bar-button .label, #step-toggle .label').evaluateAll(labels => labels.filter(label => label.offsetParent).every(label => label.scrollWidth <= label.clientWidth))
+  assert.equal(whole, true, `${where}: every label in the bars is whole`)
 }
 
-// Approve script: the bar's slot on a phone, key A on a desktop.
-async function approve(page) {
-  if (isPhone(page)) await page.locator('#bar-action').tap()
-  else await page.keyboard.press('a')
+// The confirm: its question, what happens next, the notes line, and its button. Then confirm it and read
+// the message, from the copy sheet on a phone or the clipboard on a desktop.
+async function confirmPrimary(page, expected) {
+  await page.keyboard.press('f')
+  await page.locator('#final-dialog').waitFor()
+  const notesLine = await page.locator('#final-notes').isVisible() ? await page.locator('#final-notes').textContent() : null
+  assert.deepEqual([await page.locator('#final-title').textContent(), await page.locator('#final-next').textContent(), notesLine, await page.locator('#final-confirm').textContent()], expected.confirm)
+  await tap(page, '#final-confirm')
+  if (isPhone(page)) {
+    await page.locator('#copy-dialog').waitFor()
+    const text = await page.locator('#copy-text').inputValue()
+    await page.locator('#copy-close').tap()
+    return text
+  }
+  await toastSays(page, expected.toast)
+  return page.evaluate(() => navigator.clipboard.readText())
 }
 
-const SCRIPT_LINE = { phone: 'Step 2 of 4 · Script — approve it to get the frames.', desktop: 'Step 2 of 4 · Script — read it, add notes, or approve it to get the frames.' }
-const APPROVED_LINE = 'Script approved · Send to get the frames.'
-const APPROVE_LINE = 'Approve script: round-2 (A Tour)'
-const NEXT_LINE = 'Next: build round-3 with a frame and prompts per shot, applying any notes above.'
+const STEPS = ['Idea', 'Script', 'Frames', 'Make', 'Export']
+const states = (current, done = false) => STEPS.map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
+const MAKE_SENTENCE = /^0 of 4 shots have a clip\. Left to make: 3 pictures, 4 clips and 4 voice lines, about \$\d+\.\d\d\. Then export\.$/
+const STORYBOARD = [
+  {
+    step: 0,
+    path: '.storyboard/script/concepts.html',
+    now: 'Add notes for new ideas, or use the one on screen to get its script.',
+    label: 'Use idea A',
+    short: 'Use A',
+    confirm: ['Use idea A Pain?', 'Your agent writes its A/V script, timed, and you move on to Script.', null, 'Use and copy'],
+    toast: 'No agent is waiting. Copied your pick of A Pain. Paste into your agent.',
+    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: concepts (.storyboard/script/concepts.html)\nPick: concept 1 (A Pain)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/script/brief.md, then build and check round-1.\n',
+    sent: 'Sent · your agent writes the script of A Pain. This tab moves to it.',
+  },
+  {
+    step: 1,
+    path: '.storyboard/script/round-2.html',
+    now: 'Read the script and add notes for another draft, or approve it to draw the frames.',
+    label: 'Approve script',
+    short: 'Approve',
+    confirm: ['Approve the script?', 'Your agent draws a frame and prompts for every shot, and you move on to Frames.', null, 'Approve and copy'],
+    toast: 'No agent is waiting. Copied your approval of the script. Paste into your agent.',
+    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: round-2 (.storyboard/script/round-2.html)\nApprove script: round-2 (A Tour)\n\nNext: build round-3 with a frame and prompts per shot, applying any notes above. Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, log the approval in brief.md, draw each shot\'s frame, then build and check round-3.\n',
+    sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.',
+  },
+  {
+    step: 2,
+    path: '.storyboard/video/round-2.html',
+    hash: '#b=board',
+    now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.',
+    label: 'Approve frames',
+    short: 'Approve',
+    confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', null, 'Approve and copy'],
+    toast: 'No agent is waiting. Copied your approval of the frames. Paste into your agent.',
+    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\nNext: build round-3 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, set "approved": true on every shot, log the approval in brief.md, then build and check round-3.\n',
+    sent: 'Sent · your agent locks every shot. This tab moves to Make.',
+  },
+  {
+    step: 3,
+    path: '.storyboard/video/round-3.html',
+    hash: '#b=board',
+    now: MAKE_SENTENCE,
+    label: 'Export',
+    short: 'Export',
+    confirm: ['Export the video?', 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. 4 shots have no clip yet: they export with their start frame and prompts.', null, 'Export and copy'],
+    toast: 'No agent is waiting. Copied the export of A Tour. Paste into your agent.',
+    message: /^Storyboard final from the storyboard studio\.\n\nVideo folder: \.storyboard\/video\nRound: round-3 \(\.storyboard\/video\/round-3\.html\)\nFinal export: round-3 \(A Tour\)\nVariant: A-tour\nShots:\n[\s\S]+\nNext: use the storyboard skill\. Apply any notes above as a new round first\. Then take A-tour in round-3 as final: run 5\. Final \(export each shot's clean start frame, its prompts, the shot list and the script\), and give the paths\. A shot with no clip exports with its start frame and prompts\.\n$/,
+    sent: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final.',
+    sentStep: 4,
+  },
+]
 
-// ---- The script round, on a phone and a desktop, light and dark.
-for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
-  for (const theme of ['light', 'dark']) {
-    const where = `${device} ${theme}`
-    const page = await open('.storyboard/script/round-2.html', { device: size, theme })
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme)
-    assert.equal(await stepLine(page), SCRIPT_LINE[device], where)
-    if (device === 'phone') {
-      await oneLine(page)
-      assert.deepEqual(await bar(page), ['Notes', 'Shot', 'Approve script', 'Send'], `${where}: Approve script in the bar's third slot, and no greyed Pick`)
-      assert.equal(await page.locator('#phone-bar button:disabled').count(), 0, `${where}: nothing in the bar is disabled`)
-      const [top, line] = await Promise.all([page.locator('.topbar').boundingBox(), page.locator('#step-bar').boundingBox()])
-      assert.ok(Math.abs(line.y - (top.y + top.height)) < 1, `${where}: the line sits right under the top bar`)
-      assert.deepEqual(await smallTargets(page), [], `${where}: 44 px targets`)
+// ---- Each storyboard step, on a phone and a desktop, light and dark.
+for (const expected of STORYBOARD) {
+  for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+    for (const theme of ['light', 'dark']) {
+      const name = STEPS[expected.step]
+      const where = `${name}, ${device} ${theme}`
+      const page = await open(expected.path, { device: size, theme, hash: expected.hash })
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme)
+      assert.deepEqual(await stepper(page), states(expected.step), `${where}: the stepper`)
+      if (expected.now instanceof RegExp) assert.match(await sentence(page), expected.now, where)
+      else assert.equal(await sentence(page), expected.now, where)
+      assert.equal(await primary(page), device === 'phone' ? expected.short : expected.label, `${where}: the primary`)
+      await onePrimary(page)
+      assert.equal(await sendLabel(page), null, `${where}: with no notes there is no Send`)
+      if (device === 'phone') {
+        assert.equal(await page.locator('#step-toggle .label').textContent(), `Step ${expected.step + 1} of 5 · ${name}`)
+        assert.deepEqual(await bar(page), ['Notes', 'Shot', expected.short], `${where}: Notes, Shot and the primary, last`)
+        assert.equal(await page.locator('#step-detail').isVisible(), false, `${where}: the steps are folded`)
+        const [top, line] = await Promise.all([page.locator('.topbar').boundingBox(), page.locator('#step-strip').boundingBox()])
+        assert.ok(Math.abs(line.y - (top.y + top.height)) < 1 && line.height <= 46, `${where}: one line right under the top bar`)
+        await phoneFits(page, where)
+        await shot(page, `step-${name.toLowerCase()}-phone-${theme}.png`)
+        // The line opens the steps and the sentence; a tap on the scrim folds them.
+        await page.locator('#step-toggle').tap()
+        assert.equal(await page.locator('#step-detail').isVisible(), true, `${where}: the line opens the steps`)
+        assert.deepEqual(await page.locator('#stepper .label').evaluateAll(labels => labels.filter(label => label.offsetParent).map(label => label.textContent)), STEPS, `${where}: the sheet names every step`)
+        const detail = await page.locator('#step-detail').boundingBox()
+        assert.ok(detail.x >= 0 && detail.x + detail.width <= 390 && detail.y + detail.height < 844, `${where}: the sheet fits the screen`)
+        await phoneFits(page, `${where}, steps open`)
+        await shot(page, `step-${name.toLowerCase()}-phone-${theme}-sheet.png`)
+        await page.locator('#step-scrim').tap({ position: { x: 195, y: 800 } })
+        assert.equal(await page.locator('#step-detail').isVisible(), false, `${where}: a tap outside folds them`)
+      }
+      else {
+        const [strip, top, panel] = await Promise.all([page.locator('#step-strip').boundingBox(), page.locator('.topbar').boundingBox(), page.locator('#review-panel').boundingBox()])
+        assert.ok(Math.abs(strip.y - (top.y + top.height)) < 1 && strip.width === 1440 && strip.height >= 47 && strip.height <= 49, `${where}: the bar spans the window under the top bar, 48 px high: ${JSON.stringify(strip)}`)
+        assert.ok(panel.y >= strip.y + strip.height - 0.5, `${where}: the left panel starts under it`)
+        const button = await page.locator('#step-primary').boundingBox()
+        assert.ok(button.x + button.width > 1400, `${where}: the primary sits at the right end`)
+        assert.equal(await page.locator('#step-primary kbd').textContent(), 'F')
+        assert.equal(await page.locator('#phone-bar').isVisible(), false)
+        await shot(page, `step-${name.toLowerCase()}-desktop-${theme}.png`)
+      }
+      const message = await confirmPrimary(page, expected)
+      if (expected.message instanceof RegExp) assert.match(message, expected.message, where)
+      else assert.equal(message, expected.message, where)
+      const after = expected.sentStep ?? expected.step
+      assert.deepEqual(await stepper(page), states(after, true), `${where}: the step is done`)
+      assert.equal(await sentence(page), expected.sent, `${where}: the sentence says what comes`)
+      assert.equal(await primary(page), 'Sent', `${where}: the primary goes quiet`)
+      assert.equal(await page.locator(isPhone(page) ? '#bar-action' : '#step-primary').getAttribute('data-sent'), 'true')
+      await page.keyboard.press('f')
+      assert.equal(await page.locator('#final-dialog').isVisible(), false, `${where}: F does nothing once it went`)
+      if (theme === 'light' && (expected.step === 2 || device === 'desktop')) await shot(page, `step-${name.toLowerCase()}-${device}-sent.png`)
+      await page.context().close()
+      ok(`${where}: the stepper, the sentence, ${device === 'phone' ? expected.short : expected.label}, its confirm and message, then Sent`)
     }
-    else {
-      const [panel, line] = await Promise.all([page.locator('#review-panel').boundingBox(), page.locator('#step-line').boundingBox()])
-      assert.ok(Math.abs(line.y - panel.y) < 1 && line.x >= panel.x && line.x + line.width <= panel.x + panel.width + 0.5, `${where}: the line sits at the top of the left panel`)
-      assert.match(await page.locator('#board-approve').textContent(), /^✓Approve scriptA$/, `${where}: the shot panel's foot holds Approve script, key A`)
-      assert.equal(await page.locator('#main-action').isVisible(), false, `${where}: no second button above Send`)
-      assert.equal(await page.locator('#step-bar').isVisible(), false, `${where}: the phone's line is not drawn`)
-    }
-    assert.deepEqual([await checked(page), await sendLabel(page)], [[], device === 'phone' ? 'Send' : 'Send to agent'])
-    await shot(page, `step-script-${device}-${theme}.png`)
-
-    await approve(page)
-    await toastSays(page, 'Approved the script of A Tour. Send to get the frames.')
-    assert.deepEqual([await stepLine(page), await checked(page), await sendLabel(page)], [APPROVED_LINE, ['A-tour'], 'Send approval'], `${where}: approved, the tab has its check, Send reads Send approval`)
-    if (device === 'phone') {
-      assert.deepEqual(await bar(page), ['Notes', 'Shot', 'Approved [pressed]', 'Send approval'])
-      const fits = await page.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.every(button => [...button.querySelectorAll('.label')].every(label => label.scrollWidth <= label.clientWidth)))
-      assert.equal(fits, true, `${where}: every label in the bar is whole`)
-      await oneLine(page)
-      assert.deepEqual(await smallTargets(page), [], `${where}: 44 px targets once approved`)
-    }
-    else {
-      assert.match(await page.locator('#board-approve').textContent(), /^✓Script approvedA$/)
-      assert.equal(await page.locator('#board-approve').getAttribute('aria-pressed'), 'true')
-      assert.equal(await page.locator('#pick-text').textContent(), 'Script approved: A Tour')
-    }
-    await shot(page, `step-script-approved-${device}-${theme}.png`)
-
-    // One tap, or A again, takes it back.
-    await approve(page)
-    await toastSays(page, 'The script is no longer approved.')
-    assert.deepEqual([await stepLine(page), await checked(page), await sendLabel(page)], [SCRIPT_LINE[device], [], device === 'phone' ? 'Send' : 'Send to agent'], `${where}: undone`)
-
-    // Send with no notes: the head, the approval and the next step.
-    await approve(page)
-    if (device === 'phone') await page.locator('#bar-send').tap()
-    else await page.keyboard.press('ControlOrMeta+Enter')
-    const message = device === 'phone'
-      ? await page.locator('#copy-dialog').waitFor().then(() => page.locator('#copy-text').inputValue())
-      : await toastSays(page, 'No agent is waiting. Copied your approval of the script. Paste into your agent.').then(() => page.evaluate(() => navigator.clipboard.readText()))
-    assert.equal(message, `Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: round-2 (.storyboard/script/round-2.html)\n${APPROVE_LINE}\n\n${NEXT_LINE} Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, log the approval in brief.md, draw each shot's frame, then build and check round-3.\n`, where)
-    if (device === 'phone') await page.locator('#copy-close').tap()
-    assert.equal(await stepLine(page), 'Script approved · sent. The frames come next.', `${where}: the line says it went`)
-    await page.context().close()
-    ok(`${where}: the step line, Approve script in the main slot, approve and undo, Send approval, and the message`)
   }
 }
-console.log(`\n----- Approve script, no notes -----\n${APPROVE_LINE}\n\n${NEXT_LINE} …\n----- end -----\n`)
 
-// The help card lists A as Approve script.
-const helpPage = await open('.storyboard/script/round-2.html')
-await helpPage.keyboard.press('?')
-assert.ok((await helpPage.locator('#help dd').allTextContents()).includes('Approve script: the next round draws a frame and prompts for every shot. Press again to take it back'))
-await helpPage.context().close()
-ok('the keys card lists A as Approve script')
+// The confirm panel itself, for a look.
+if (shotsDir) {
+  const page = await open('.storyboard/video/round-2.html', { hash: '#b=board' })
+  await page.keyboard.press('f')
+  await page.locator('#final-dialog').waitFor()
+  await shot(page, 'step-frames-confirm.png')
+  await page.context().close()
+}
 
-// With a note, through a waiting inbox.mjs: the note above the Next line, the approval after the Round
-// line. The round list then tags the round Approved.
+// ---- Send notes shows only with something new to send, and notes go with an approval.
+for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  const page = await open('.storyboard/video/round-2.html', { device: size, hash: '#b=board' })
+  assert.equal(await sendLabel(page), null)
+  await page.evaluate(() => document.getElementById('general-button').click())
+  await page.locator('#note-text').fill('Warmer light in every frame.')
+  await page.keyboard.press('Enter')
+  await page.locator('#note-text').waitFor({ state: 'hidden' })
+  if (device === 'phone') {
+    if (await page.locator('#sheet-scrim').isVisible()) await page.locator('#sheet-scrim').tap({ position: { x: 195, y: 100 } })
+    assert.deepEqual(await bar(page), ['Notes', 'Shot', 'Send note', 'Approve'], 'phone: Send note comes before the primary')
+    assert.equal(await page.locator('#bar-count').textContent(), '1', 'phone: Notes carries the count')
+    await phoneFits(page, 'phone, with a note')
+    await shot(page, 'step-frames-phone-note.png')
+  }
+  else {
+    assert.equal(await sendLabel(page), 'Send 1 note · another round')
+    const [notesPanel, send] = await Promise.all([page.locator('#notes-panel').boundingBox(), page.locator('#send-button').boundingBox()])
+    assert.ok(send.y >= notesPanel.y && send.y + send.height <= notesPanel.y + notesPanel.height, 'Send notes sits in the Notes section')
+    assert.notEqual(await page.locator('#send-button').evaluate(button => getComputedStyle(button).backgroundColor), await page.locator('#step-primary').evaluate(button => getComputedStyle(button).backgroundColor), 'Send notes is outlined, not filled')
+    await onePrimary(page)
+  }
+  const message = await confirmPrimary(page, { confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', '1 new note goes with it.', 'Approve and copy'], toast: 'No agent is waiting. Copied your approval of the frames with 1 note. Paste into your agent.' })
+  assert.ok(message.startsWith('Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\n## General note\n\nWarmer light in every frame.\n'), message)
+  assert.ok(message.endsWith('\nNext: build round-3 with the notes above, then round-4 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, apply every note above there, log the approval and each note in brief.md, build and check round-3; then copy round-3/ to round-4/, set "approved": true on every shot, build and check round-4. In your reply, say what you changed for each note.\n'), message)
+  assert.equal(await sendLabel(page), null, `${device}: the note went with the approval, so Send goes`)
+  await page.context().close()
+  ok(`${device}: Send notes shows only with a note, and the note goes with Approve frames, its Next line in two rounds`)
+}
+
+// Through a waiting inbox.mjs, with a note: the approval after the Round line, the note, then Next. The
+// round list then tags the round Approved.
 rmSync(join(repo, '.storyboard/script/notes'), { recursive: true, force: true })
 const live = await open('.storyboard/script/round-2.html', { live: true, hash: '#b=script' })
 // Once an agent waits, the Make tab asks it whether there is an Atlas Cloud key; the send waits for that
@@ -203,110 +303,118 @@ await atlasAsked
 await live.click('#general-button')
 await live.locator('#note-text').fill('Cut the second line of the narrator in shot 3.')
 await live.keyboard.press('Enter')
-await live.keyboard.press('a')
-assert.equal(await live.locator('#send-button .label').textContent(), 'Send to agent', 'with a note Send keeps its name')
-await live.keyboard.press('ControlOrMeta+Enter')
-await toastSays(live, 'Sent 1 note and your approval of the script to your agent.')
+assert.equal(await live.locator('#send-status').textContent(), 'Your agent is waiting for notes.', 'the line under Send says the agent waits')
+await live.keyboard.press('f')
+assert.equal(await live.locator('#final-confirm').textContent(), 'Approve and send')
+await live.click('#final-confirm')
+await toastSays(live, 'Sent your approval of the script with 1 note to your agent.')
 assert.equal(await inboxExit, 0)
-const [head, rest] = inboxOut.split(`${APPROVE_LINE}\n`)
+const [head, rest] = inboxOut.split('Approve script: round-2 (A Tour)\n')
 assert.ok(head.endsWith('Round: round-2 (.storyboard/script/round-2.html)\n') && rest, `the approval comes right after the Round line:\n${inboxOut}`)
 const noteAt = rest.indexOf('Cut the second line of the narrator in shot 3.')
-const nextAt = rest.indexOf(`\n${NEXT_LINE} Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, log the approval and each note in brief.md, draw each shot's frame, then build and check round-3. In your reply, say what you changed for each note.\n`)
+const nextAt = rest.indexOf('\nNext: build round-3 with a frame and prompts per shot, applying any notes above. Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, log the approval and each note in brief.md, draw each shot\'s frame, then build and check round-3. In your reply, say what you changed for each note.\n')
 assert.ok(noteAt > 0 && nextAt > noteAt, `the note sits above the Next line:\n${inboxOut}`)
 assert.match(inboxOut, /\nSaved to \.storyboard\/script\/notes\/[\w-]+\.md\n$/)
 await live.keyboard.press('r')
 await live.locator('#round-menu').waitFor()
-assert.deepEqual(await live.locator('#round-menu .round-row').evaluateAll(rows => rows.map(row => [row.querySelector('.round-row-title').firstChild.textContent, row.querySelector('.round-pick')?.textContent ?? ''])), [['Round 2', 'Approved'], ['Round 1', ''], ['Concepts', '']])
+assert.deepEqual(await live.locator('#round-menu .round-row').evaluateAll(rows => rows.map(row => [row.querySelector('.round-row-title').firstChild.textContent, row.querySelector('.round-pick')?.textContent ?? ''])), [['Round 2 · Script', 'Approved'], ['Round 1 · Script', ''], ['Concepts · Idea', '']])
 await live.context().close()
-ok(`with a note, inbox.mjs prints the Approve script line after Round, the note, then Next; the round list tags it Approved\n\n----- inbox.mjs output -----\n${inboxOut}----- end -----\n`)
+ok(`with a note, inbox.mjs prints the Approve script line after Round, the note, then Next; the round list names each round's step and tags it Approved\n\n----- inbox.mjs output -----\n${inboxOut}----- end -----\n`)
 
 // The round after it logs the approval in changes.json; an agent that writes pin 0 for it has it read
-// as the pick, as for a Pick line.
+// as the pick, as for a Pick line, and so for Approve frames.
 mkdirSync(join(repo, '.storyboard/script/round-3'))
-writeFileSync(join(repo, '.storyboard/script/round-3/changes.json'), JSON.stringify({ round: 'round-3', from: 'round-2', notes: [{ pin: 0, variant: 'A-tour', note: APPROVE_LINE, status: 'applied', change: 'Round 3 draws a frame for every shot' }] }))
-const logged = readChanges(join(repo, '.storyboard/script/round-3'))
-assert.deepEqual([logged.changes.notes[0].pin, logged.problems], ['pick', ['changes.json: note 1: pin is 0, read as "pick"; pins start at 1. Write "pick" for the pick or the script\'s approval, "general" for the general note, or null for a note from chat']])
-ok('changes.json: pin 0 on the Approve script line reads as the pick')
+for (const line of ['Approve script: round-2 (A Tour)', 'Approve frames: round-2 (A Tour)']) {
+  writeFileSync(join(repo, '.storyboard/script/round-3/changes.json'), JSON.stringify({ round: 'round-3', from: 'round-2', notes: [{ pin: 0, variant: 'A-tour', note: line, status: 'applied', change: 'Round 3 draws a frame for every shot' }] }))
+  const logged = readChanges(join(repo, '.storyboard/script/round-3'))
+  assert.deepEqual([logged.changes.notes[0].pin, logged.problems], ['pick', ['changes.json: note 1: pin is 0, read as "pick"; pins start at 1. Write "pick" for the pick or an approval of the script or the frames, "general" for the general note, or null for a note from chat']])
+}
+ok('changes.json: pin 0 on the Approve script or Approve frames line reads as the pick')
 
-// ---- The storyboard's other steps.
-const concepts = await open('.storyboard/script/concepts.html', { device: PHONE })
-assert.equal(await stepLine(concepts), 'Step 1 of 4 · Concepts — pick one to write its script.')
-await oneLine(concepts)
-assert.deepEqual(await bar(concepts), ['Notes', 'Shot', 'Pick', 'Send'])
-await concepts.locator('#bar-action').tap()
-assert.deepEqual([await stepLine(concepts), await bar(concepts)], ['Picked A Pain · Send to get its script.', ['Notes', 'Shot', 'Picked [pressed]', 'Send pick']])
-await shot(concepts, 'step-concepts-phone.png')
-await concepts.context().close()
-ok('storyboard concepts: Step 1 of 4, Pick in the bar, then Picked and Send pick')
-
-const frames = await open('.storyboard/video/round-2.html', { device: PHONE, hash: '#b=board' })
-assert.equal(await stepLine(frames), 'Step 3 of 4 · Frames — approve each shot, or add notes.')
-await oneLine(frames)
-assert.deepEqual(await bar(frames), ['Notes', 'Shot', 'Approve shot', 'Send'])
-await frames.locator('#bar-action').tap()
-await toastSays(frames, 'Shot 1 approved. Send to agent to lock it.')
-assert.deepEqual([await bar(frames), await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved')], [['Notes', 'Shot', 'Approved [pressed]', 'Send1'], 'asked'])
-await frames.locator('#bar-action').tap()
-assert.deepEqual([await bar(frames), await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved')], [['Notes', 'Shot', 'Approve shot', 'Send'], 'no'])
+// ---- Approve this shot still locks one shot, with its hint; on a phone it sits in the Shot sheet.
+const frames = await open('.storyboard/video/round-2.html', { hash: '#b=board' })
+assert.deepEqual([await frames.locator('#board-approve').textContent(), await frames.locator('.board-foot-note').textContent()], ['✓Approve this shotA', 'Locks this shot while you change the others.'])
+assert.equal(await frames.locator('.board-foot-note').evaluate(note => getComputedStyle(note).color), await frames.evaluate(() => {
+  const probe = document.body.appendChild(document.createElement('span'))
+  probe.style.color = 'var(--text-2)'
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  return color
+}), 'the hint is secondary text')
+assert.equal(await frames.locator('.board-pill', { hasText: 'approved' }).count(), 0, 'no count of approved shots in the transport')
+await frames.keyboard.press('a')
+await toastSays(frames, 'Shot 1 approved. Send notes to lock it.')
+assert.deepEqual([await frames.locator('#board-approve').textContent(), await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved'), await sendLabel(frames)], ['✓Approved, not sentA', 'asked', 'Send 1 note · another round'], 'A approves the shot on screen, marked on the strip, and Send carries it')
+await frames.keyboard.press('a')
+assert.equal(await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved'), 'no', 'A again takes it back')
+await frames.keyboard.press('?')
+assert.ok((await frames.locator('#help dd').allTextContents()).includes('Approve the shot on screen: it locks that shot while you change the others'))
+assert.equal(await frames.locator('#final-help').textContent(), 'Approve frames: Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', 'F is the step\'s primary on the keys card')
 await frames.context().close()
-const framesDesktop = await open('.storyboard/video/round-2.html', { hash: '#b=board' })
-assert.equal(await stepLine(framesDesktop), 'Step 3 of 4 · Frames — approve each shot, or add notes for another round.')
-await framesDesktop.keyboard.press('a')
-assert.match(await framesDesktop.locator('#board-approve').textContent(), /Approved, not sent/, 'key A approves the shot, as before')
-await framesDesktop.context().close()
-ok('storyboard frames: Step 3 of 4, Approve shot in the bar approves the shot on screen and takes it back; A as before')
+const framesPhone = await open('.storyboard/video/round-2.html', { device: PHONE, hash: '#b=board' })
+await framesPhone.locator('#bar-image').tap()
+await framesPhone.locator('#board-approve').tap()
+await toastSays(framesPhone, 'Shot 1 approved. Send notes to lock it.')
+assert.deepEqual(await bar(framesPhone), ['Notes', 'Shot', 'Send note', 'Approve'], 'the shot\'s approval is a note, so Send note shows')
+await framesPhone.context().close()
+ok('Approve this shot locks one shot by key A or in the Shot sheet, with its hint in secondary text; the keys card names F as Approve frames')
 
-const locked = await open('.storyboard/video/round-3.html', { device: PHONE, hash: '#b=board' })
-assert.equal(await stepLine(locked), 'Step 4 of 4 · Final — export the frames and prompts.')
-assert.deepEqual(await bar(locked), ['Notes', 'Shot', 'Final', 'Send'])
-assert.equal(await locked.locator('#bar-action .final-icon').isVisible(), true, 'Final shows its flag')
-await locked.locator('#bar-action').tap()
-await locked.locator('#final-dialog').waitFor()
-assert.match(await locked.locator('#final-title').textContent(), /^Mark A Tour final and ask your agent to export it$/)
-await locked.context().close()
-ok('storyboard, every shot locked: Step 4 of 4 · Final, and the bar\'s Final opens the Final panel')
+// ---- The round list names each round's step; done steps link to their latest page.
+const make = await open('.storyboard/video/round-3.html', { live: true, hash: '#b=board' })
+assert.equal(await make.locator('#board-tab-make').getAttribute('aria-selected'), 'true', 'the Make step opens the shot panel on its Make tab')
+await make.keyboard.press('r')
+await make.locator('#round-menu').waitFor()
+assert.deepEqual(await make.locator('#round-menu .round-row-title').evaluateAll(titles => titles.map(title => title.firstChild.textContent)), ['Round 3 · Make', 'Round 2 · Frames', 'Round 1 · Script', 'Concepts · Idea'])
+await make.keyboard.press('Escape')
+assert.deepEqual(await make.locator('#stepper button').evaluateAll(buttons => buttons.map(button => button.textContent)), ['Idea', 'Script', 'Frames'], 'the done steps are links')
+await make.locator('#stepper button', { hasText: 'Frames' }).click()
+await make.waitForURL(/round-2\.html/)
+await make.waitForSelector('body[data-ready="true"]')
+assert.deepEqual(await stepper(make), states(2))
+await make.context().close()
+ok('the round list reads Round 3 · Make down to Concepts · Idea; the Make step opens on the Make tab; a done step links to its latest page')
 
-// ---- Design-loop and blockout.
-const round = await open('.design-lab/billing/round-1.html')
-assert.equal(await stepLine(round), 'Step 2 of 3 · Rounds — add notes, or pick the variant to carry forward.')
-const mainAction = () => round.locator('#main-action').evaluate(button => [button.hidden ? 'hidden' : button.textContent, button.getAttribute('aria-pressed')])
-assert.deepEqual(await mainAction(), ['Pick A CardK', 'false'], 'Pick above Send, on a desktop')
-await round.click('#main-action')
-assert.deepEqual([await mainAction(), await stepLine(round), await checked(round), await sendLabel(round)], [['Picked A CardK', 'true'], 'Picked A Card · Send to build the next round from it.', ['A-card'], 'Send pick'])
-const [finalBox, actionBox, lineBox, sendBox] = await Promise.all(['#final-button', '#main-action', '#pick-line', '#send-button'].map(selector => round.locator(selector).boundingBox()))
-assert.ok(finalBox.y + finalBox.height <= actionBox.y && actionBox.y + actionBox.height <= lineBox.y && lineBox.y + lineBox.height <= sendBox.y, 'Final, the pick, the Picked line, then Send')
-await round.keyboard.press('k')
-assert.deepEqual([await mainAction(), await stepLine(round)], [['Pick A CardK', 'false'], 'Step 2 of 3 · Rounds — add notes, or pick the variant to carry forward.'], 'K takes it back')
-await round.context().close()
-const designConcepts = await open('.design-lab/billing/concepts.html', { device: PHONE })
-assert.deepEqual([await stepLine(designConcepts), await bar(designConcepts)], ['Step 1 of 3 · Concepts — pick one to get its variants.', ['Notes', 'Pick', 'Send']])
-await designConcepts.context().close()
+// ---- Design-loop and blockout: the same bar, with their own steps and words.
+const designSteps = (current, done = false) => ['Concepts', 'Rounds', 'Final'].map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
+const blockoutSteps = current => ['Concepts', 'Rounds', 'Text and logo', 'Final'].map((name, index) => `${index < current ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
+const OTHERS = [
+  ['.design-lab/billing/concepts.html', designSteps(0), 'Add notes for new concepts, or use the one on screen to get its variants.', 'Use concept A', 'Use A', ['Notes', 'Use A']],
+  ['.design-lab/billing/round-1.html', designSteps(1), 'Add notes or pick a variant for another round, or mark the one on screen final to build it.', 'Mark A final', 'Final', ['Notes', 'Final']],
+  ['.design-lab/billing/round-2.html', designSteps(2), 'Add notes for another round, or mark it final to build it.', 'Mark A final', 'Final', ['Notes', 'Final']],
+  ['.blockout/post/concepts.html', blockoutSteps(0), 'Add notes for new concepts, or use the one on screen to get its variants.', 'Use concept A', 'Use A', ['Notes', 'Image', 'Use A']],
+  ['.blockout/post/round-1.html', blockoutSteps(1), 'Add notes or pick a variant for another round, or mark the one on screen final to export it.', 'Mark A final', 'Final', ['Notes', 'Image', 'Final']],
+  ['.blockout/one/round-1.html', blockoutSteps(1), 'Generate it and note the result you like, or mark it final to export it.', 'Mark A final', 'Final', ['Notes', 'Image', 'Final']],
+]
+for (const [path, steps, now, label, short, phoneBar] of OTHERS) {
+  for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+    const page = await open(path, { device: size })
+    assert.deepEqual([await stepper(page), await sentence(page), await primary(page)], [steps, now, device === 'phone' ? short : label], `${path}, ${device}`)
+    if (device === 'phone') {
+      assert.deepEqual(await bar(page), phoneBar)
+      await phoneFits(page, `${path}, phone`)
+    }
+    else {
+      await onePrimary(page)
+      if (path.startsWith('.blockout/post/round')) await shot(page, 'step-blockout-desktop.png')
+    }
+    await page.context().close()
+  }
+}
+// The concepts pages of both have no Final: F opens Use concept, never a final.
+for (const path of ['.design-lab/billing/concepts.html', '.blockout/post/concepts.html']) {
+  const page = await open(path)
+  await page.keyboard.press('f')
+  assert.match(await page.locator('#final-title').textContent(), /^Use concept A \w+\?$/, path)
+  assert.equal(await page.locator('#final-screens').isVisible(), false)
+  await page.context().close()
+}
+// One variant left, sent: the Final step done, the sentence names the variant, and the primary is quiet.
 const oneLeft = await open('.design-lab/billing/round-2.html', { device: PHONE })
-assert.deepEqual([await stepLine(oneLeft), await bar(oneLeft)], ['Step 3 of 3 · Final — add notes, or mark it final.', ['Notes', 'Final', 'Send']])
-await oneLeft.locator('#bar-action').tap()
-await oneLeft.locator('#final-confirm').tap()
-await oneLeft.locator('#copy-dialog').waitFor()
-await oneLeft.locator('#copy-close').tap()
-assert.deepEqual([await stepLine(oneLeft), await bar(oneLeft)], ['Final sent · your agent builds it.', ['Notes', 'Final sent [pressed]', 'Send']])
+const finalMessage = await confirmPrimary(oneLeft, { confirm: ['Mark A Card final?', 'Your agent builds it in the repo, following the brief.', null, 'Mark final and copy'] })
+assert.ok(finalMessage.startsWith('Design final from the design-loop studio.\n'), finalMessage)
+assert.deepEqual([await stepper(oneLeft), await sentence(oneLeft), await primary(oneLeft)], [designSteps(2, true), 'Sent · your agent builds A Card in the repo.', 'Sent'])
 await oneLeft.context().close()
-const oneLeftDesktop = await open('.design-lab/billing/round-2.html')
-assert.deepEqual([await stepLine(oneLeftDesktop), await oneLeftDesktop.locator('#main-action').isVisible()], ['Step 3 of 3 · Final — add notes, or mark it final to build it.', false], 'on a desktop Final keeps its own button, and no second one shows')
-await oneLeftDesktop.context().close()
-ok('design-loop: Rounds with Pick above Send; Concepts; one variant left is Final, then Final sent')
-
-const blockout = await open('.blockout/post/round-1.html', { device: PHONE })
-assert.deepEqual([await stepLine(blockout), await bar(blockout)], ['Step 2 of 4 · Rounds — add notes, or pick a variant.', ['Notes', 'Image', 'Pick', 'Send']])
-await oneLine(blockout)
-await blockout.context().close()
-const alone = await open('.blockout/one/round-1.html', { device: PHONE })
-assert.deepEqual([await stepLine(alone), await bar(alone)], ['Step 2 of 4 · Rounds — generate it, or add notes.', ['Notes', 'Image', 'Send']], 'no main action: the slot is left out')
-const widths = await alone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.getBoundingClientRect().width))
-assert.ok(widths[0] > 100 && Math.abs(widths[0] - widths[1]) < 1, `the others widen: ${widths}`)
-await alone.context().close()
-const aloneDesktop = await open('.blockout/one/round-1.html')
-assert.deepEqual([await stepLine(aloneDesktop), await aloneDesktop.locator('#main-action').isVisible()], ['Step 2 of 4 · Rounds — add notes, or generate it and note the result you like.', false])
-await aloneDesktop.context().close()
-ok('blockout: Rounds with Pick; one variant has no main action, so the bar leaves its slot out')
+ok('design-loop and blockout: their steps in the bar, on a phone and a desktop, each with its sentence and primary; concepts use a concept, never a final; one variant left is Mark final, then Sent')
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

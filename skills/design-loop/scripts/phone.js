@@ -1,7 +1,8 @@
-// Prontend Studio on a phone, below 700 px wide, with phone.css: the step line under the top bar; the bar
-// at the foot with Notes, Image, the round's main action (Pick, Approve script, Approve shot or Final,
-// or none) and Send; Notes and the Image panel as bottom sheets, closed by a drag down or a tap outside;
-// the ⋯ menu with Final and Download; a swipe on the canvas to the next or previous variant; a note as a
+// Prontend Studio on a phone, below 700 px wide, with phone.css: the step bar folded to one line under
+// the top bar, "Step 3 of 5 · Frames", which opens the steps and what to do now; the bar at the foot with
+// Notes and its count, Image, Send notes while there is something new to send, and the step's primary,
+// drawn by renderStep; Notes and the Image panel as bottom sheets, closed by a drag down or a tap outside;
+// the ⋯ menu with Download or the devices; a swipe on the canvas to the next or previous variant; a note as a
 // sheet over the keyboard; and the copy sheet's Copy button. It runs after viewer.js and uses its
 // functions and state. Keys work as on a desktop.
 const moreMenu = document.getElementById('more-menu');
@@ -20,31 +21,31 @@ function renderPhoneBar() {
   image.hidden = !WORDS.panel;
   image.querySelector('.label').textContent = WORDS.panel ?? '';
   image.setAttribute('aria-expanded', String(sheet === 'image'));
-  // The round's main action, or no slot at all when its state has none: the others widen.
-  const action = mainAction();
-  const slot = document.getElementById('bar-action');
-  slot.hidden = !action;
-  if (action) {
-    slot.dataset.kind = action.kind;
-    slot.disabled = action.disabled;
-    slot.setAttribute('aria-pressed', String(action.pressed));
-    slot.querySelector('.label').textContent = action.label;
-    slot.title = action.title;
-  }
-  document.getElementById('bar-send-label').textContent = sendName(outgoing(false)) ?? 'Send';
+  // Send notes only while there is something new to send: the others widen.
+  const name = sendName(outgoing(false), true);
+  const send = document.getElementById('bar-send');
+  send.hidden = !name;
+  document.getElementById('bar-send-label').textContent = name ?? 'Send notes';
+  send.title = sendButton.title;
   document.getElementById('bar-count').textContent = unsentCount() || '';
-  document.getElementById('bar-send').title = sendButton.title;
+}
+
+// The step line opens the steps and what to do now under it, over a scrim; a tap outside, the line
+// again or Esc folds them.
+function setStepOpen(open) {
+  document.getElementById('step-strip').dataset.open = String(open);
+  document.getElementById('step-toggle').setAttribute('aria-expanded', String(open));
+  document.body.dataset.stepOpen = String(open);
 }
 
 function toggleSheet(name) {
   setSheet(openSheet() === name ? null : name);
 }
 
-// The menu under ⋯: Final for the variant on screen, Download in a blockout, the devices in a UI round.
+// The menu under ⋯: Download in a blockout or storyboard, the devices in a UI round.
 function setMoreMenu(open) {
   if (open) {
     setRoundMenu(false, false);
-    document.getElementById('more-final-label').textContent = document.getElementById('final-label').textContent;
     for (const row of moreMenu.querySelectorAll('[data-device]')) row.setAttribute('aria-pressed', String(row.dataset.device === document.body.dataset.device));
   }
   moreMenu.hidden = !open;
@@ -138,15 +139,13 @@ document.getElementById('annotate-text').textContent = annotateHint();
 document.getElementById('annotate-done').addEventListener('click', function onAnnotateDone() { setAnnotating(false); });
 document.getElementById('bar-notes').addEventListener('click', function onBarNotes() { toggleSheet('notes'); });
 document.getElementById('bar-image').addEventListener('click', function onBarImage() { setImagePanel(!imagePanelShown(), true); });
-document.getElementById('bar-action').addEventListener('click', function onBarAction() { mainAction()?.run(); });
+document.getElementById('bar-action').addEventListener('click', openPrimary);
+document.getElementById('step-toggle').addEventListener('click', function onStepToggle() { setStepOpen(document.getElementById('step-strip').dataset.open !== 'true'); });
+document.getElementById('step-scrim').addEventListener('click', function onStepScrim() { setStepOpen(false); });
 document.getElementById('bar-send').addEventListener('click', function onBarSend() { sendNotes(false); });
 document.getElementById('sheet-scrim').addEventListener('click', function onScrim() { setSheet(null); });
 for (const handle of document.querySelectorAll('.sheet-handle, .image-panel .panel-head')) handle.addEventListener('pointerdown', startDrag);
 moreButton.addEventListener('click', function onMore() { setMoreMenu(moreMenu.hidden); });
-document.getElementById('more-final').addEventListener('click', function onMoreFinal() {
-  setMoreMenu(false);
-  openFinal();
-});
 document.getElementById('more-download').addEventListener('click', function onMoreDownload() {
   setMoreMenu(false);
   downloadImage(false);
@@ -164,6 +163,13 @@ for (const row of moreMenu.querySelectorAll('[data-device]')) {
 document.addEventListener('pointerdown', function onOutsideMore(event) {
   if (!moreMenu.hidden && !event.target.closest('.more-switcher')) setMoreMenu(false);
 });
+window.addEventListener('keydown', function onStepEscape(event) {
+  if (event.key !== 'Escape' || document.body.dataset.stepOpen !== 'true') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  setStepOpen(false);
+  document.getElementById('step-toggle').focus();
+}, true);
 window.addEventListener('keydown', function onMoreEscape(event) {
   if (event.key !== 'Escape' || moreMenu.hidden) return;
   event.preventDefault();
@@ -202,6 +208,7 @@ PHONE.addEventListener('change', function onLayout() {
   delete document.body.dataset.sheet;
   renderPhoneBar();
   setMoreMenu(false);
+  setStepOpen(false);
   renderNotes();
   document.getElementById('annotate-text').textContent = annotateHint();
   placeNoteBox();

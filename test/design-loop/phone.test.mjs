@@ -1,10 +1,11 @@
 // Prontend Studio on a phone, from the link serve.mjs prints, with mock tailscale and orca CLIs. At
-// 390x844 with touch it checks: the bar at the foot with Notes, Image, Pick and Send; a top bar of the
-// round, light or dark and ⋯; the image across the screen at Fit; no sideways scroll; 44 px targets;
+// 390x844 with touch it checks: the bar at the foot with Notes, Image and the step's primary, Final; a
+// top bar of the round, light or dark and ⋯; the image across the screen at Fit; no sideways scroll; 44 px targets;
 // Notes and the Image panel as sheets of at most 85% of the screen, closed by a tap outside or a drag
 // down; the Atlas Cloud card that says to save the key on the Mac; a swipe to the next and previous
-// variant; a tap in annotate mode that pins a region and opens the note at the foot, focused; Pick;
-// Send to Pxel in Orca; Final and Download under ⋯; dark; the copy sheet with no orca; and Generate in
+// variant; a tap in annotate mode that pins a region and opens the note at the foot, focused; Pick in
+// the Notes sheet; Send notes to Pxel in Orca; Final in the bar and Download under ⋯; dark; the copy
+// sheet with no orca; and Generate in
 // the Image sheet with a key and Atlas Cloud mocked, at rest and in each state. Keys still
 // work on a tablet and on a phone with a keyboard, and at 1440x900, opened from disk, the page draws as
 // it would without the phone's styles and parts. studio.test.mjs runs it after serve.test.mjs.
@@ -122,7 +123,7 @@ const phone = await open(link)
 assert.equal(await phone.evaluate(() => matchMedia('(max-width: 700px)').matches), true)
 const bar = await box(phone, '#phone-bar')
 assert.deepEqual([bar.x, bar.width, bar.y + bar.height], [0, 390, 844], 'the bar spans the foot of the screen')
-assert.deepEqual(await phone.locator('#phone-bar .bar-button:visible').evaluateAll(buttons => buttons.map(button => button.textContent.replace(/\d+/g, '').trim())), ['Notes', 'Image', 'Pick', 'Send'])
+assert.deepEqual(await phone.locator('#phone-bar .bar-button:visible').evaluateAll(buttons => buttons.map(button => button.textContent.replace(/\d+/g, '').trim())), ['Notes', 'Image', 'Final'])
 const topParts = await phone.locator('.topbar button:visible, .topbar a:visible').evaluateAll(parts => parts.map(part => part.id))
 assert.deepEqual(topParts, ['round-trigger', 'theme-button', 'more-button'], 'the top bar has the round and its menu, light or dark, and ⋯')
 for (const hidden of ['.brand', '#help-button', '#download', '#round-prev', '#round-next', '#zoom-button']) assert.equal(await shown(phone, hidden), false, `${hidden} is not in the phone's top bar`)
@@ -133,7 +134,7 @@ assert.deepEqual(await phone.evaluate(() => window.moved ?? []), [], 'nothing sl
 await noSideways(phone, 'on the canvas')
 assert.deepEqual(await smallTargets(phone), [], 'every target on the canvas is 44 px or more')
 await shot(phone, 'phone-canvas-light.png')
-console.log('ok  390x844: the bar with Notes, Image, Pick and Send; the round, light or dark and ⋯ above; the image across the screen; no sideways scroll; 44 px targets')
+console.log('ok  390x844: the bar with Notes, Image and Final; the round, light or dark and ⋯ above; the image across the screen; no sideways scroll; 44 px targets')
 
 // ---- A swipe across the image: to the left the next variant, to the right the one before.
 assert.equal(await variant(phone), 0)
@@ -205,21 +206,24 @@ await tap(phone, '#annotate-done')
 assert.equal(await phone.evaluate(() => document.body.dataset.annotate), 'false')
 console.log('ok  in annotate mode a tap pins the headline and opens the note at the foot with focus; a pin takes taps 20 px round it')
 
-// ---- Pick, and the Notes sheet with the pin.
-await tap(phone, '#bar-action')
-assert.deepEqual([await phone.locator('#bar-action').getAttribute('aria-pressed'), await phone.locator('#bar-action .label').textContent()], ['true', 'Picked'])
-const background = selector => phone.locator(selector).evaluate(element => getComputedStyle(element).backgroundColor)
-assert.equal(await background('#variants [data-index="0"] .mark'), await background('#bar-send'), 'the picked tab shows its mark in the accent')
+// ---- Send note shows with the note; Pick in the Notes sheet, and the sheet with the pin.
 const fits = selector => phone.locator(selector).evaluate(element => element.scrollWidth <= element.clientWidth)
-assert.deepEqual([await phone.locator('#bar-send-label').textContent(), await phone.locator('#bar-count').textContent(), await fits('#bar-send-label')], ['Send', '1', true], 'Send and the count of new notes, in full')
+assert.deepEqual([await phone.locator('#bar-send-label').textContent(), await phone.locator('#bar-count').textContent(), await fits('#bar-send-label')], ['Send note', '1', true], 'Send note and the count of new notes, in full')
 await tap(phone, '#bar-notes')
 await settle(phone)
 assert.deepEqual(await phone.locator('#notes-list .note-row .note-text').allTextContents(), ['Make the headline bigger.'])
 assert.equal(await phone.locator('#notes-hint').isVisible() ? await phone.locator('#notes-hint').textContent() : '', '', 'no hint with a note listed')
+assert.equal(await phone.locator('#pick-this').textContent(), 'Pick A Stack for the next round')
+await tap(phone, '#pick-this')
+await toastSays(phone, 'Picked A Stack. Send it for the next round.')
+assert.deepEqual([await phone.locator('#pick-text').textContent(), await shown(phone, '#pick-clear'), await shown(phone, '#pick-this')], ['Picked: A Stack', true, false])
+const background = selector => phone.locator(selector).evaluate(element => getComputedStyle(element).backgroundColor)
+assert.equal(await background('#variants [data-index="0"] .mark'), await background('#bar-action'), 'the picked tab shows its mark in the accent')
+assert.deepEqual(await smallTargets(phone), [], 'Pick and Clear are 44 px or more')
 await shot(phone, 'phone-notes-light.png')
 await tap(phone, '#bar-notes')
 await settle(phone)
-console.log('ok  Pick in the bar picks the variant on screen, and its tab shows it')
+console.log('ok  Send note shows with a note; Pick in the Notes sheet picks the variant on screen, and its tab shows it')
 
 // ---- The Image sheet: the prompt, and Atlas Cloud's card says to save the key on the Mac.
 await tap(phone, '#bar-image')
@@ -246,24 +250,23 @@ await settle(phone)
 assert.equal(await sheet(phone), null)
 console.log('ok  Image opens as a sheet; its Atlas Cloud card says to save the key on the Mac, with no key field')
 
-// ---- ⋯: Final and Download.
+// ---- ⋯: Download. Final is the bar's primary.
 await tap(phone, '#more-button')
 const rows = await phone.locator('#more-menu .more-row:visible').allTextContents()
-assert.deepEqual([rows.length, rows[0].startsWith('Final'), rows.slice(1)], [3, true, ['Download', 'Download with labels']], `Final and the two downloads, no devices in a blockout: ${rows}`)
+assert.deepEqual(rows, ['Download', 'Download with labels'], 'the two downloads, no devices in a blockout')
 assert.deepEqual(await smallTargets(phone), [], 'every row under ⋯ is 44 px or more')
 const [download] = await Promise.all([phone.waitForEvent('download'), tap(phone, '#more-download')])
 assert.match(download.suggestedFilename(), /^post_round-2_A-stack--1080x1350\.png$/)
 assert.equal(await shown(phone, '#more-menu'), false, 'the menu closes after Download')
-await tap(phone, '#more-button')
-await tap(phone, '#more-final')
+await tap(phone, '#bar-action')
 await phone.locator('#final-dialog').waitFor()
 assert.equal(await onTop(phone, '#final-confirm'), true, 'the Final dialog shows over the bar')
 await tap(phone, '#final-cancel')
 await phone.locator('#final-dialog').waitFor({ state: 'hidden' })
-console.log(`ok  ⋯ holds Final and Download: ${download.suggestedFilename()}`)
+console.log(`ok  ⋯ holds Download: ${download.suggestedFilename()}; Final in the bar opens its dialog over the bar`)
 
 // ---- Send, with no agent waiting: to Pxel in Orca, with the lab's folder and repo.
-assert.equal(await phone.locator('#send-status').textContent(), 'No agent is waiting, so Send goes to Pxel in Orca.')
+assert.equal(await phone.locator('#send-status').textContent(), 'No agent is waiting, so notes go to Pxel in Orca.')
 await tap(phone, '#bar-send')
 await toastSays(phone, 'Sent to Pxel in Orca.')
 const layers = await phone.evaluate(() => ['toast', 'review-panel', 'image-panel', 'phone-bar'].map(id => Number(getComputedStyle(document.getElementById(id)).zIndex)))
@@ -274,7 +277,8 @@ assert.ok(toastBox.y + toastBox.height <= bar.y, 'the toast shows above the bar'
 const [sent] = sandbox.orcaRuns()
 assert.deepEqual(sent.args.slice(0, -1), ['orchestration', 'send', '--to', 'bot:Pxel', '--type', 'handoff', '--subject', 'Studio notes: post round-2', '--body-file'])
 for (const part of ['Make the headline bigger.', `Lab folder: ${labDir}`, `Repo: ${repo}`, 'Pick: A Stack']) assert.ok(sent.body.includes(part), `the message has ${part}:\n${sent.body}`)
-console.log('ok  Send in the bar sends the notes and the pick to Pxel in Orca')
+assert.equal(await shown(phone, '#bar-send'), false, 'once sent, Send note goes')
+console.log('ok  Send note in the bar sends the notes and the pick to Pxel in Orca')
 
 // ---- Dark: the same views.
 await tap(phone, '#theme-button')
@@ -324,7 +328,7 @@ assert.equal(noOrca.code, 0, noOrca.err)
 await keyed.reload()
 await keyed.waitForSelector('body[data-ready="true"]')
 await keyed.waitForFunction(() => document.getElementById('send-status').textContent.includes('copy'))
-assert.equal(await keyed.locator('#send-status').textContent(), 'No agent is waiting, so Send shows the notes for you to copy.')
+assert.equal(await keyed.locator('#send-status').textContent(), 'No agent is waiting, so Send notes shows them for you to copy.')
 await tap(keyed, '#bar-notes')
 await settle(keyed)
 await tap(keyed, '#general-button')
@@ -353,7 +357,7 @@ await toastSays(keyed, 'Copied. Paste it into your agent.')
 assert.equal(await keyed.evaluate(() => window.copied), copyText)
 assert.equal(sandbox.orcaRuns().length, 1, 'orca ran once, for the first Send')
 await keyed.context().close()
-console.log('ok  with no orca, Send shows the notes in a sheet with Copy, which copies them')
+console.log('ok  with no orca, Send note shows the notes in a sheet with Copy, which copies them')
 
 // ---- Generate in the Image sheet, with a key in the Mac's environment and Atlas Cloud mocked: the same
 // rest view as on a desktop, the same states, and every target 44 px or more.

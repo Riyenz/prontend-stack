@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readChanges } from './changes.mjs'
 import { registerLab } from './labs.mjs'
@@ -19,7 +19,9 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // timeline and models: the studio then adds board.css and board.js. modules is HTML put after board.js:
 // for a storyboard with 3D sets, the module scripts that draw them live. repo is the repo the lab is
 // in: the lab is registered with it for serve.mjs, the studio server, which serves every lab built.
-export function writeStudioRound({ designDir, repo, round, folder, screen, canvas = null, prompts = null, generated = null, board = null, modules = '' }) {
+// step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
+// the page carries it, and rounds.js lists it, so the studio names each round's step.
+export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, modules = '' }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
@@ -30,6 +32,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, canva
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))
+    .replace('__STEP__', () => plain(step))
     .replace('__CANVAS__', () => json(canvas))
     .replace('__PROMPTS__', () => json(prompts))
     .replace('__GENERATED__', () => json(generated))
@@ -106,6 +109,15 @@ function textLayers(roundDir) {
   })
 }
 
+// The step a built round page carries in its head, or null for a page built before pages carried one.
+function roundStep(htmlFile) {
+  const head = Buffer.alloc(1024)
+  const fd = openSync(htmlFile, 'r')
+  try { readSync(fd, head, 0, head.length, 0) }
+  finally { closeSync(fd) }
+  return /<meta name="studio-step" content="([\w-]+)">/.exec(head.toString('utf8'))?.[1] ?? null
+}
+
 // Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
 function writeRounds(dir, latest) {
   const summaries = roundSummaries(dir)
@@ -115,7 +127,8 @@ function writeRounds(dir, latest) {
     .sort((a, b) => a.replace(/\.html$/, '').localeCompare(b.replace(/\.html$/, ''), undefined, { numeric: true }))
     .map((file) => {
       const texts = textLayers(join(dir, basename(file, '.html')))
-      return { file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '', ...(texts.length ? { texts } : {}) }
+      const step = roundStep(join(dir, file))
+      return { file, built: Math.round(statSync(join(dir, file)).mtimeMs), summary: summaries[basename(file, '.html')] ?? '', ...(step ? { step } : {}), ...(texts.length ? { texts } : {}) }
     })
   const latestBuilt = rounds.find(round => round.file === latest).built
   const temp = join(dir, '.rounds.js.tmp')

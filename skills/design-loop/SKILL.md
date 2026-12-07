@@ -9,30 +9,32 @@ The user reviews designs as files, never as a running app. Each round is one HTM
 opens in Prontend Studio, this skill's studio. Its top bar holds the screen and its rounds, by
 title, on the left, and Desktop/Tablet/Phone and the zoom in the middle. The variants are tabs
 above the screen. A left panel holds the screens of a variant when it has several, what changed
-since the last round, and the round's notes with Annotate above them, with Final and Send to agent
-pinned at its foot. The real screen, built from the repo's own components with
+since the last round, and the round's notes with Annotate above them and Send notes under them.
+The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
 screen, ↑ ↓ screen, `d t p` device, `z` fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or
-`Ctrl+↵` send notes, `f` final, `l` light or dark studio, `?` all keys. Each variant tab has a Pick check
+`Ctrl+↵` send notes, `f` the step's primary, `l` light or dark studio, `?` all keys. Each variant tab has a Pick check
 at its right end, the same as `k`; see [The pick](#the-pick). A variant switch keeps the screen with the same name. The user keeps one tab open for the
 whole loop: it moves to each new round by itself.
 
-A line at the top of the left panel, or under the top bar on a phone, names the step the round is at
-and what to do next: « Step 1 of 3 · Concepts », « Step 2 of 3 · Rounds » while there are variants
-to pick between, and « Step 3 of 3 · Final » once one is left. The step's main action is the
-button above Send and the third button of the phone's bar: Pick, or Final with one variant left.
+A step bar under the top bar shows the steps, « ✓ Concepts — ● Rounds — ○ Final », one sentence of
+what to do now, and at its right end the step's one primary, the only filled red button (key F):
+Use concept B on the concepts page, and Mark B final in a round. Each opens a short confirm. On a
+phone the bar folds to « Step 2 of 3 · Rounds », which opens it, and the primary is the last button
+of the bar at the foot; the Notes sheet has the Pick button there.
 
 The user marks up a round in that tab. In annotate mode, hover outlines a component and a click
 selects it for a numbered note, on that variant, screen and device. The note box lists the
 containers above it, so a note can cover a whole card or section, or the whole screen. A click on
 the space round the screen, or Add screen note in the panel, notes the whole screen. One general
 note covers the whole round.
-Send to agent, under the notes, hands you every new note as one message
-while `inbox.mjs` waits. When nothing waits, Send puts the message on the clipboard, and the user
-pastes it into the chat. See [Studio notes](#studio-notes). Final, above Send, names the
-variant on screen, such as « Final: build C Unit first ». After a confirm in the studio, it sends
-the user's "final" for that variant the same way. See [Final message](#final-message).
+Send notes, under the notes, hands you every new note as one message for another round
+while `inbox.mjs` waits; it shows only while there is something new to send. When nothing waits,
+it puts the message on the clipboard, and the user pastes it into the chat. See
+[Studio notes](#studio-notes). The primary sends the user's decision the same way, with any new
+notes: Use concept B as a `Pick:` line ([The pick](#the-pick)), and Mark B final as the user's
+"final" for the variant on screen ([Final message](#final-message)).
 
 ```
 1 Understand → 2 Requirements → 3 Concepts (HTML) → user picks
@@ -98,7 +100,7 @@ scope, and the states that matter (empty, full, error, phone). Keep it short; th
 Build 3 concepts in `concepts/` that differ in structure or flow, not in colour or spacing: a
 table against cards against a step-by-step, one page against a modal. When a concept is a flow,
 show its key screens as `<concept>--<screen>` files. Build, check and open them (see below). In the reply, give each concept one line on what it optimises for, and
-recommend one. Wait for the pick. It comes in chat, or from the studio as a `Pick:` line, such as
+recommend one. Wait for the pick. It comes in chat, or from the studio's Use concept as a `Pick:` line, such as
 `Pick: concept 2 (C Timeline)` ([The pick](#the-pick)); act on that without asking again. A note on
 another concept, such as « take the headline from A », means mix them: build from the picked
 concept and take that part from the other.
@@ -121,9 +123,10 @@ notes, or both.
 
 ### The pick
 
-The user picks the one concept or variant to carry forward in the studio: the Pick check on its tab,
-or key `k` on the one on screen. There is one pick per page, and Final stays its own action. Send
-carries it as a `Pick:` line right after the `Round:` line: `Pick: B Counter` in a round, `Pick:
+The user picks the concept to carry forward with Use concept, the primary of the concepts page.
+In a round of variants, the Pick check on a variant's tab, or key `k` on the one on screen, picks
+the one to build the next round from; Send notes then carries it. There is one pick per page, and
+Mark final stays its own action. The pick goes as a `Pick:` line right after the `Round:` line: `Pick: B Counter` in a round, `Pick:
 concept 2 (C Timeline)` on the concepts page, by the concept's place in the tabs. It goes with every
 send while it is picked. With no notes the message is the head, the pick and a `Next:` line:
 
@@ -138,8 +141,8 @@ Next: build the next round from B-counter only, applying any notes above. Use th
 ```
 
 On the concepts page the `Next:` line reads `Next: build round-1 as 3 variants of the picked
-concept, applying any notes above.` A storyboard's script round sends `Approve script: round-2 (A
-Rounds)` in the same place; the storyboard skill says how to apply it. Act on a `Pick:` line without asking again: it is the user's
+concept, applying any notes above.` A storyboard sends `Approve script: round-2 (A Rounds)` or
+`Approve frames: round-4 (A Rounds)` in the same place; the storyboard skill says how to apply them. Act on a `Pick:` line without asking again: it is the user's
 decision for that stage. Notes in the same message apply as [studio notes](#studio-notes); a note
 on another variant or concept, such as « take the headline from A », means mix them, taking that
 part across. Log the pick in `brief.md` with the new round's line.
@@ -194,7 +197,7 @@ the pick, the general note and a Go back included:
 - `round` is the new round and `from` the round it was built from: the round the message names,
   or after a Go back the older round. A `changes.json` that came along with a copied folder names
   the old round, and the studio ignores it.
-- `pin` is the pin's number, from 1, `"pick"` for the `Pick:` or `Approve script:` line, `"general"` for the general
+- `pin` is the pin's number, from 1, `"pick"` for the `Pick:`, `Approve script:` or `Approve frames:` line, `"general"` for the general
   note, `"go back"` for a Go back, or `null` for a note from chat. Never 0: the studio shows a
   number only for a pin. `variant`, `screen` and `device` come from the message's `## Variant`,
   `### Screen` and device lines; the pick's `variant` is the one picked. Leave them out for the
@@ -213,7 +216,7 @@ round. A rebuild of the same round keeps its old pins, which can then point at m
 ### Final message
 
 A message that starts `Design final from the design-loop studio.` is the user's "final" for one
-variant, sent with the studio's Final button. It names the screen folder, the round and the
+variant, sent with the studio's Mark final. It names the screen folder, the round and the
 variant, and lists the variant's screens. Then it gives the notes the user had not sent yet, in
 the studio notes format, and ends with a `Next:` line. Do not ask again whether it is final. Do
 these steps in order:
@@ -307,7 +310,7 @@ node <skill>/scripts/inbox.mjs .design-lab/<screen>
 ```
 
 It waits up to 110 minutes on a private port of this machine and writes `inbox.js`, so the
-studio says the agent is waiting and Send goes straight to it. Only a local file can read the
+studio says the agent is waiting and Send notes goes straight to it. Only a local file can read the
 token in `inbox.js`, so a web page cannot send notes to it. When the user sends, it saves the
 message in `notes/`, prints it and ends. Run it only where a background command that ends wakes
 you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. When it ends with
@@ -336,7 +339,7 @@ While it runs, this prints the link to the lab's latest round, such as
 round's path. The link holds a secret: write it only in your reply to the user. Not running, it
 exits 1; give the path alone. `start` refuses with one line when Tailscale is not up on the Mac.
 
-On the phone, Send goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
+On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
 sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to `bot:Pxel`, or to
 the `orcaTo` in `~/.cache/prontend/config.json`. Its body is the studio's message with two more
 lines, `Lab folder:` and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that

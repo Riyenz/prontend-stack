@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="studio-step" content="__STEP__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>__TITLE__ · Prontend Studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%231c1a17'/%3E%3Ccircle cx='10' cy='10' r='4.6' fill='none' stroke='%23fbfaf7' stroke-width='1.6'/%3E%3Cpath d='M10 3v14M3 10h14' stroke='%23fbfaf7' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%23d9381e'/%3E%3C/svg%3E">
@@ -88,9 +89,8 @@ applyTheme();
     <button type="button" class="icon-button" id="theme-button" title="Dark mode, key L" aria-label="Dark mode"><svg class="icon theme-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.25 4.25 0 0 0 6.85 6.85z"/></svg><svg class="icon theme-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg></button>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
     <div class="more-switcher phone-only">
-      <button type="button" class="icon-button" id="more-button" aria-expanded="false" aria-controls="more-menu" aria-label="More: Final, Download"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg></button>
+      <button type="button" class="icon-button" id="more-button" aria-expanded="false" aria-controls="more-menu" aria-label="More"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg></button>
       <div class="round-menu more-menu" id="more-menu" role="group" aria-label="More" hidden>
-        <button type="button" class="more-row" id="more-final"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 14.25V2.25M3.75 2.75h8.5l-2 3.25 2 3.25h-8.5"/></svg><span class="label" id="more-final-label">Final</span></button>
         <button type="button" class="more-row canvas-only" id="more-download"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span></button>
         <button type="button" class="more-row canvas-only" id="more-labels"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download with labels</span></button>
         <button type="button" class="more-row device-only" data-device="desktop" aria-pressed="false"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.25"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg><span class="label">Desktop</span></button>
@@ -100,7 +100,15 @@ applyTheme();
     </div>
   </div>
 </header>
-<p class="step-bar phone-only" id="step-bar" role="status"></p>
+<div class="step-strip" id="step-strip" data-open="false">
+  <button type="button" class="step-toggle phone-only" id="step-toggle" aria-expanded="false" aria-controls="step-detail"><span class="label" id="step-toggle-label"></span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+  <div class="step-detail" id="step-detail">
+    <ol class="stepper" id="stepper" aria-label="Steps"></ol>
+    <p class="step-now" id="step-now" role="status"></p>
+  </div>
+  <button type="button" class="step-primary" id="step-primary"><span class="label"></span><svg class="icon next-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 8h10.5M9 3.75 13.25 8 9 12.25"/></svg><svg class="icon sent-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg><kbd>F</kbd></button>
+</div>
+<div class="step-scrim phone-only" id="step-scrim"></div>
 <div class="older-strip" id="older-strip" hidden>
   <span id="older-text"></span>
   <button type="button" class="button" id="go-latest">Go to latest</button>
@@ -109,7 +117,6 @@ applyTheme();
 <div class="workspace">
   <aside class="panel review-panel" id="review-panel" aria-label="Review">
     <div class="sheet-handle phone-only" aria-hidden="true"></div>
-    <p class="step-line" id="step-line" role="status"></p>
     <div class="panel-scroll">
       <section class="panel-section screens-control">
         <h2 class="section-title">Screens <span class="keys"><span class="detail" id="position"></span><kbd>↑</kbd><kbd>↓</kbd></span></h2>
@@ -131,14 +138,12 @@ applyTheme();
           <button type="button" class="text-button" id="screen-button" title="A note on the whole screen of this variant, at this device">Add screen note</button>
           <button type="button" class="text-button" id="general-button" title="One note for every variant in the round">Add general note</button>
         </div>
+        <div class="send-area">
+          <p class="pick-line" id="pick-line" hidden><span id="pick-text"></span><button type="button" class="text-button" id="pick-this"></button><button type="button" class="text-button" id="pick-clear" title="Clear the pick, so Send carries no pick">Clear</button></p>
+          <button type="button" class="send" id="send-button" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send notes</span><kbd class="send-key">⌘↵</kbd></button>
+          <p class="send-status" id="send-status"></p>
+        </div>
       </section>
-    </div>
-    <div class="send-panel">
-      <button type="button" class="final" id="final-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 14.25V2.25M3.75 2.75h8.5l-2 3.25 2 3.25h-8.5"/></svg><span class="label" id="final-label">Final</span><kbd>F</kbd></button>
-      <button type="button" class="final main-action" id="main-action" aria-pressed="false" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg><span class="label">Pick</span><kbd>K</kbd></button>
-      <p class="pick-line" id="pick-line" hidden><span id="pick-text"></span><button type="button" class="text-button" id="pick-clear" title="Clear the pick, so Send carries no pick">Clear</button></p>
-      <button type="button" class="send" id="send-button"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send to agent</span><span class="count unsent-count"></span><kbd class="send-key">⌘↵</kbd></button>
-      <p class="send-status" id="send-status"></p>
     </div>
   </aside>
   <main class="centre" id="centre">
@@ -268,10 +273,10 @@ applyTheme();
 </div>
 <div class="sheet-scrim phone-only" id="sheet-scrim"></div>
 <nav class="phone-bar phone-only" id="phone-bar" aria-label="Review">
-  <button type="button" class="bar-button" id="bar-notes" aria-expanded="false" aria-controls="review-panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="label">Notes</span></button>
+  <button type="button" class="bar-button" id="bar-notes" aria-expanded="false" aria-controls="review-panel"><span class="bar-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="count" id="bar-count"></span></span><span class="label">Notes</span></button>
   <button type="button" class="bar-button" id="bar-image" aria-expanded="false" aria-controls="image-panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.25"/><path d="M2.25 10.75 5.5 7.5l3 3 1.75-1.75 3.5 3.5"/></svg><span class="label">Image</span></button>
-  <button type="button" class="bar-button" id="bar-action" aria-pressed="false" hidden><svg class="icon check-icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="pick-disc" cx="8" cy="8" r="6.25"/><path class="pick-tick" d="M5.25 8.25 7.1 10.1 10.75 6.25"/></svg><svg class="icon final-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 14.25V2.25M3.75 2.75h8.5l-2 3.25 2 3.25h-8.5"/></svg><span class="label">Pick</span></button>
-  <button type="button" class="bar-button bar-send" id="bar-send"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label" id="bar-send-label">Send</span><span class="count" id="bar-count"></span></button>
+  <button type="button" class="bar-button bar-send" id="bar-send" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label" id="bar-send-label">Send notes</span></button>
+  <button type="button" class="bar-button bar-primary" id="bar-action"><span class="label">Next</span><svg class="icon next-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 8h10.5M9 3.75 13.25 8 9 12.25"/></svg><svg class="icon sent-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg></button>
 </nav>
 <form class="note-box" id="note-box" hidden>
   <div class="note-head"><span id="note-title"></span><span class="detail" id="note-where"></span></div>
@@ -293,7 +298,7 @@ applyTheme();
       <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Previous or next round</dd>
       <dt><kbd>R</kbd></dt><dd>List every round with what changed</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Show a concept or variant, on the same screen</dd>
-      <dt><kbd>K</kbd></dt><dd>Pick the concept or variant on screen to carry forward, or press again to clear it. Send takes the pick to your agent</dd>
+      <dt class="pick-key"><kbd>K</kbd></dt><dd class="pick-key">Pick the variant on screen to carry forward, or press again to clear it. Send takes the pick to your agent for the next round</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt class="device-only"><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd class="device-only">Desktop, tablet, phone</dd>
       <dt><kbd>Z</kbd></dt><dd>Fit the screen, or show it at actual size</dd>
@@ -311,7 +316,7 @@ applyTheme();
       <dt class="canvas-only text-key"><kbd>T</kbd></dt><dd class="canvas-only text-key">With text: show the result with the headline, captions and logo your agent set over it, at the exact size</dd>
       <dt class="canvas-only"><kbd>]</kbd></dt><dd class="canvas-only" id="image-help">Hide or show the Image panel, for the whole canvas</dd>
       <dt><kbd>L</kbd></dt><dd>Light or dark studio. The design keeps its own colours</dd>
-      <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent, or copy them to paste</dd>
+      <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent for another round, or copy them to paste</dd>
       <dt><kbd>F</kbd></dt><dd id="final-help"></dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a note or this card, then stop annotating</dd>
       <dt><kbd>?</kbd></dt><dd>Show or hide this card</dd>
@@ -321,6 +326,7 @@ applyTheme();
 <div class="overlay" id="final-dialog" hidden>
   <div class="dialog final-dialog" role="dialog" aria-modal="true" aria-labelledby="final-title">
     <h2 id="final-title"></h2>
+    <p class="final-next" id="final-next"></p>
     <h3 class="final-list-title" id="final-list-title"></h3>
     <ul class="final-screens" id="final-screens"></ul>
     <p id="final-notes"></p>
