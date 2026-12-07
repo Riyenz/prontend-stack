@@ -327,7 +327,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   /* Make on a phone: 44 px for the play buttons, the folds and the clip buttons. */
   .board-round, .board-clip-row .board-round { width: 44px; height: 44px; }
   .board-clip-button { min-height: 44px; }
-  .board-more summary { display: flex; align-items: center; min-height: 44px; }
+  .board-more summary { box-sizing: border-box; min-height: 44px; padding-block: 12px; line-height: 20px; }
   .board-step { padding: 14px; }
   .board-step .board-actions > .board-main { flex: 1 1 100%; justify-content: center; }
   .board-choice { grid-template-columns: minmax(0, 1fr); }

@@ -252,7 +252,7 @@ assert.equal(await pictureCard.locator(':scope > .board-step-note').innerText(),
 assert.equal(await words(page.locator('#board-picture-button')), await page.evaluate(() => 'Make another · ' + (modelChoice(pickedModel).about ? 'about ' : '') + money(modelChoice(pickedModel).prices['A-tour--end'])))
 await pictureCard.locator('.result-thumb').click()
 assert.equal(await pictureCard.locator('.result-thumb').getAttribute('aria-pressed'), 'true')
-assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Picture 1 · Nano Banana 2.1 · 37 s · $0.061 · on the canvas')
+assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Nano Banana 2.1 · 37 s · $0.061', 'one caption: the model, the time it took and its cost')
 assert.match(await pictureCard.locator('.result-thumb').getAttribute('aria-label'), /^Picture 1, Nano Banana 2\.1, \d\d:\d\d, \$0\.061$/, 'what made it is in what a screen reader gets')
 assert.equal(await pill(page, 'Moving clip'), 'Not made')
 assert.match(await card(page, 'Moving clip').locator('.board-clip-button[data-pass="draft"]').getAttribute('class'), /\bprimary\b/, 'the clip is next once the picture is on the canvas')

@@ -944,7 +944,9 @@ function setting(name, control) {
 function pictureCaption(made) {
   const picked = made.includes(resultOnCanvas) ? resultOnCanvas : null;
   if (!picked) return element('p', 'board-step-note', 'Click a picture to put it on the canvas: the clip starts from it.');
-  return element('p', 'board-picture-caption', [resultName(picked.file), picked.name, resultTook(picked), picked.cost === undefined ? '' : money(picked.cost), 'on the canvas'].filter(Boolean).join(' · '));
+  const caption = element('p', 'board-picture-caption', [picked.name, resultTook(picked), picked.cost === undefined ? '' : money(picked.cost)].filter(Boolean).join(' · '));
+  caption.title = resultName(picked.file) + ', on the canvas: the clip starts from it';
+  return caption;
 }
 
 // A picture an earlier round made, which the clip starts from while the sketch stays the same.
