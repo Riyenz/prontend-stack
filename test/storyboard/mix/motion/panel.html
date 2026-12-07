@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<script src="vendor/gsap.min.js"></script>
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #eef9f7; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: system-ui, sans-serif; }
+  .layer { position: absolute; inset: 0; }
+  #panel { position: absolute; left: 140px; top: 620px; width: 800px; height: 760px; border-radius: 48px; background: #fff; box-shadow: 0 40px 80px rgba(15, 59, 51, 0.18); }
+  #panel h2 { margin: 72px 64px 0; color: #0f3b33; font-size: 64px; }
+  #tap { position: absolute; left: 64px; right: 64px; bottom: 72px; height: 180px; border-radius: 28px; background: #10a37f; color: #fff; font-size: 64px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<!-- A test composition: a white panel rises from below the frame and settles. -->
+<div id="root" data-composition-id="panel" data-start="0" data-duration="2.5" data-width="1080" data-height="1920">
+  <div class="layer clip" data-start="0" data-duration="2.5" data-track-index="0">
+    <div id="panel"><h2>Monday</h2><div id="tap">Clock in</div></div>
+  </div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true })
+  tl.fromTo('#panel', { y: 1400, rotation: 6 }, { y: 0, rotation: 0, duration: 1.1, ease: 'power3.out', immediateRender: true }, 0)
+  tl.fromTo('#tap', { scale: 1 }, { scale: 0.94, duration: 0.15, yoyo: true, repeat: 1, ease: 'power1.inOut', immediateRender: false }, 1.6)
+  tl.set({}, {}, 2.5)
+  window.__timelines['panel'] = tl
+</script>
+</body>
+</html>

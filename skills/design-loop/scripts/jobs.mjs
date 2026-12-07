@@ -18,7 +18,7 @@ const SCRIPTS = {
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice', 'cast.mjs': 'cast' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'cast.mjs': 'cast' }
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
@@ -39,10 +39,12 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !isLabel(job.label) || !['draft', 'final'].includes(job.pass) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
     return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--pass', job.pass, ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
   },
-  // VO: { round, labels }, an empty list for every line with no clip yet.
+  // A take of a board's whole voice-over: { round, variant }, or with use a take's file, that take to
+  // play, which costs nothing. A page built before takes sends { round, labels }: its board's.
   voice(job, screenDir) {
-    if (!NAME.test(String(job.round)) || !Array.isArray(job.labels) || !job.labels.every(isLabel)) return null
-    return [SCRIPTS.voice, screenDir, '--round', job.round, ...job.labels.flatMap(label => ['--shot', label])]
+    const variant = job.variant ?? (Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : null)
+    if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
+    return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
   },
   // A person's look: { round, person, model, count } makes options, { round, person, approve } approves
   // one, a file in cast/.
@@ -53,8 +55,8 @@ const ARGS = {
     return [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--model', job.model, '--count', String(job.count)]
   },
 }
-// Jobs that send nothing to Atlas Cloud, so they need no key.
-const keyless = (kind, job) => kind === 'cast' && job.approve != null
+// Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look.
+const keyless = (kind, job) => Boolean(job.use) || (kind === 'cast' && job.approve != null)
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
 // object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is

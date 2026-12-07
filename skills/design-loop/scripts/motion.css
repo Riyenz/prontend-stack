@@ -1,0 +1,109 @@
+/* Motion graphics and transitions in the storyboard: each shot's kind as an icon and words, the chips at
+   the strip's cuts and the menu one opens, and the layer the animatic plays compositions and
+   transitions on, over the frame and under its marks. It takes viewer.css's and board.css's tokens. */
+
+.board-kind { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.board-kind-icon { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.board-kind-icon svg { display: block; width: 100%; height: 100%; }
+.board-kind[data-kind="motion"] .board-kind-icon, .board-kind[data-kind="footage+motion"] .board-kind-icon { color: var(--accent); }
+.board-av-see .board-kind { margin-top: 2px; }
+
+/* On a card of the strip: the icon at the foot of the picture, on a dark disc. */
+.board-kind-mark { position: absolute; top: 34px; left: 7px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); }
+.board-kind-mark[data-kind="motion"], .board-kind-mark[data-kind="footage+motion"] { background: var(--accent); color: var(--on-accent); }
+
+/* The chip at each cut, over the gap between two cards: a button round a pill. */
+.board-join { position: absolute; z-index: 2; top: 20px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; transform: translateX(-50%); }
+.board-join-pill { display: inline-flex; align-items: center; gap: 0.3em; height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--text-2); font: 600 10.5px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 14%, transparent); }
+.board-join:hover .board-join-pill { background: var(--chrome-3); color: var(--text); }
+.board-join:focus-visible { outline: none; }
+.board-join:focus-visible .board-join-pill { outline: 2px solid var(--selected); outline-offset: 1px; }
+.board-join[data-type="cut"] .board-join-pill { color: var(--text-3); }
+.board-join[data-type="match"] .board-join-pill { border-color: var(--accent); color: var(--accent); }
+.board-join[data-changed="true"] .board-join-pill { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.board-av-join[data-type] { border-color: var(--text-3); color: var(--text); }
+
+/* The menu: a transition a row, each with a tiny looping preview and, for one that takes time, its
+   length. */
+.board-join-menu { position: fixed; z-index: 50; display: grid; gap: 4px; width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 20%, transparent); }
+.board-join-menu[hidden] { display: none; }
+.board-join-head { display: grid; gap: 1px; padding: 2px 6px 6px; }
+.board-join-head strong { font-size: 13px; }
+.board-join-head span { overflow: hidden; color: var(--text-2); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.board-join-list { display: grid; gap: 2px; }
+.board-join-item { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.board-join-item:has([aria-checked="true"]) { background: var(--chrome-3); }
+.board-join-pick { display: grid; flex: 1; grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; align-items: center; min-width: 0; min-height: 44px; padding: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.board-join-pick:hover { background: var(--chrome-2); }
+.board-join-pick:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
+.board-join-pick .board-join-preview { grid-row: span 2; }
+.board-join-name { font-size: 13px; font-weight: 650; }
+.board-join-pick[aria-checked="true"] .board-join-name::after { content: ' ✓'; color: var(--accent); }
+.board-join-hint { overflow: hidden; color: var(--text-2); font-size: 11.5px; line-height: 1.3; }
+.board-join-length { display: inline-flex; flex: none; align-items: center; gap: 2px; padding-right: 4px; }
+.board-join-step { justify-content: center; width: 28px; height: 28px; padding: 0; font-size: 15px; }
+.board-join-step:disabled { opacity: 0.4; cursor: default; }
+.board-join-seconds { min-width: 4ch; color: var(--text-2); font: 600 11.5px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
+
+/* The tiny previews: shot A, grey, gives way to shot B, the accent, as each transition does, on a loop. */
+.board-join-preview { position: relative; display: block; width: 44px; height: 28px; overflow: hidden; border-radius: 4px; background: var(--board-caption); }
+.board-join-a, .board-join-b { position: absolute; inset: 0; border-radius: inherit; }
+.board-join-a { background: var(--text-3); }
+.board-join-b { background: var(--accent); }
+.board-join-preview[data-type="match"] .board-join-a::after, .board-join-preview[data-type="match"] .board-join-b::after { content: ''; position: absolute; top: 50%; left: 50%; width: 12px; height: 12px; margin: -6px; border: 2px solid var(--board-caption-text); border-radius: 50%; }
+.board-join-preview .board-join-b { animation: 2s linear infinite join-cut; }
+.board-join-preview[data-type="fade"] .board-join-b { animation-name: join-fade; }
+.board-join-preview[data-type="dip"] .board-join-a { animation: 2s linear infinite join-dip-out; }
+.board-join-preview[data-type="dip"] .board-join-b { animation-name: join-dip-in; }
+.board-join-preview[data-type="push"] .board-join-a { animation: 2s ease-in-out infinite join-push-out; }
+.board-join-preview[data-type="push"] .board-join-b { animation: 2s ease-in-out infinite join-push-in; }
+.board-join-preview[data-type="zoom"] .board-join-a { z-index: 1; animation: 2s ease-in-out infinite join-zoom-out; }
+.board-join-preview[data-type="zoom"] .board-join-b { animation: 2s ease-in-out infinite join-zoom-in; }
+@keyframes join-cut { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes join-fade { 0%, 30% { opacity: 0; } 70%, 100% { opacity: 1; } }
+@keyframes join-dip-out { 0%, 25% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes join-dip-in { 0%, 52% { opacity: 0; } 75%, 100% { opacity: 1; } }
+@keyframes join-push-out { 0%, 30% { transform: translateX(0); } 70%, 100% { transform: translateX(-100%); } }
+@keyframes join-push-in { 0%, 30% { transform: translateX(100%); } 70%, 100% { transform: translateX(0); } }
+@keyframes join-zoom-out { 0%, 30% { opacity: 1; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes join-zoom-in { 0%, 30% { opacity: 0; transform: scale(0.8); } 70%, 100% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .board-join-preview *, .board-join-preview *::after { animation: none !important; }
+  .board-join-preview .board-join-b { clip-path: inset(0 0 0 50%); }
+}
+
+/* The live layer over the frame: a group a shot, its composition scaled from its own size, and its
+   footage under it while it is in a transition; the colour a dip or a zoom goes through under both. */
+.motion-stage { position: absolute; inset: 0; overflow: hidden; isolation: isolate; pointer-events: none; }
+.motion-stage[data-shown="false"] { visibility: hidden; }
+.motion-colour { position: absolute; inset: 0; }
+.motion-colour[hidden] { display: none; }
+.motion-shot { position: absolute; inset: 0; overflow: hidden; transform-origin: 50% 50%; will-change: transform, opacity; }
+.motion-shot[data-shown="false"] { visibility: hidden; }
+/* A composition with no background of its own stays see-through over the footage in either theme. */
+.motion-frame { position: absolute; top: 0; left: 0; border: 0; background: transparent; color-scheme: normal; transform-origin: 0 0; pointer-events: none; }
+.motion-footage { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.motion-footage[hidden] { display: none; }
+img.motion-footage { background: var(--paper); }
+/* A footage+motion shot at rest: its graphics' still over the sketch. */
+.motion-rest { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.motion-rest[hidden] { display: none; }
+body[data-playing="true"] .motion-rest { display: none; }
+
+/* The shot panel and the Make view. */
+.board-motion { display: grid; gap: 6px; justify-items: start; }
+.board-motion .board-step-note { margin: 0; }
+.board-motion-step { display: grid; gap: 8px; justify-items: start; }
+.board-motion-line { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.board-match-end { color: var(--text); font-weight: 600; }
+.board-match-end::before { content: '◆ '; color: var(--accent); }
+.make-cell[data-kind="motion"] { display: grid; gap: 6px; align-content: start; }
+.make-cell[data-kind="motion"] .make-line { margin: 0; color: var(--text-2); font-size: 12.5px; }
+
+@media (max-width: 700px) {
+  .board-kind-mark { top: 24px; left: 6px; width: 16px; height: 16px; }
+  /* A 44 px target round the small chip, its length left to the menu so it keeps off the cards. */
+  .board-join { top: 1px; min-width: 44px; height: 44px; }
+  .board-join-secs { display: none; }
+  .board-join-step { width: 36px; height: 36px; }
+}

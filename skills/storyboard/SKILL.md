@@ -1,6 +1,6 @@
 ---
 name: storyboard
-description: Plan a short video shot by shot with the user before a video model makes it - a brief, 3 concepts, an A/V script with a VO budget, then storyboard rounds with a grey-box frame and prompts per shot in Prontend Studio, played as an animatic, with notes at a moment, approve and lock, and what changed since the last round, until final; then exported as start frames, shots.md and script.md, or made on Atlas Cloud from the studio - VO with Gemini TTS, draft clips on Kling 3.0, final clips on Seedance 2.0. For app demos, product ads, explainers and social reels, with real app screens as locked start frames. Use when asked to storyboard, plan a video or reel, write a shot list or an A/V script, or make an animatic.
+description: Plan a short video shot by shot with the user before a video model makes it - a brief, 3 concepts, an A/V script with a VO budget, then storyboard rounds with a grey-box frame and prompts per shot in Prontend Studio, played as an animatic, with notes at a moment, approve and lock, and what changed since the last round, until final; then exported as start frames, shots.md and script.md, or made on Atlas Cloud from the studio - VO with Gemini TTS, draft clips on Kling 3.0, final clips on Seedance 2.0. For app demos, product ads, explainers and social reels, with real app screens as locked start frames. A shot is filmed by a video model, motion graphics written as a HyperFrames composition with the repo's motion kit, or both, joined by cuts, fades, dips, pushes, zooms and matches. Use when asked to storyboard, plan a video or reel, write a shot list or an A/V script, or make an animatic.
 ---
 
 # Storyboard
@@ -10,7 +10,9 @@ it runs, how the camera moves, what the voice says over it and what text sits on
 is that agreement. It ends at one start frame and one motion prompt per shot, ready for an
 image-to-video model, and an A/V script for the edit. At any round the studio can read the VO
 aloud, draw a shot's still and make its clip on Atlas Cloud, and the animatic plays what comes
-back in the shot's place; see [Clips and VO](#clips-and-vo).
+back in the shot's place; see [Clips and VO](#clips-and-vo). A video can mix filmed shots with
+motion graphics built from the app's screens, and join them with transitions; see
+[Motion graphics and transitions](#motion-graphics-and-transitions).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
 own views: the shots on a timeline under the frame, a shot panel, the script (key V), the Make view
@@ -47,8 +49,8 @@ new round by itself.
 → 2 Concepts, the Idea step: three ways in, a card per beat → Use idea
 → 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
 → 4 Board rounds, the Frames step: a frame and prompts per shot → notes … → Approve frames
-→ Make: every shot locked; voice, picture and clip per shot, in the studio's Make view → Export
-→ 5 Final, the Export step: start frames + shots.md + script.md
+→ Make: every shot locked; the voice-over in one take, a picture and clip per shot, in the studio's Make view → Export
+→ 5 Final, the Export step: start frames + shots.md + script.md + voice-over.mp3
 ```
 
 The user decides at 4 points: the concept, the script, the frames and the export. Notes in
@@ -70,7 +72,11 @@ there that ignores it all):
   generated/        stills from Make the picture: <round>-<label>-<n>.png and .json
   cast/             each person's looks, <id>-<n>.png and .json, and approved.json, from cast.mjs
   clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
-  voice/            <shot id>-<n>.mp3 and .json, from voice.mjs
+  voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
+                    use.json, the take each board plays
+  voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
+  motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
+  motion/frames/    each composition's still and first and last frames, from round.mjs
   final/            from export.mjs
   rounds.js, inbox.js, notes/   as in design-loop
 ```
@@ -134,6 +140,10 @@ Subject Phone: a black phone in a clear case, its screen dark.
   say, and why.
 - **Draft model:** and **Final model:** change the clip models for the whole video; see
   [Clips and VO](#clips-and-vo).
+- **Motion kit:** the folder of the repo's motion kit, such as `.claude/skills/app-demo-3d`, whose
+  skill and template the motion shots are written with. **HyperFrames:** the version the repo pins
+  for rendering, such as `0.8.164`, from its own scripts: the export renders the film with it.
+  Ask for both when the video has motion shots and the repo has a kit.
 
 For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
@@ -142,9 +152,11 @@ redrawn by a model.
 ## 2. Concepts
 
 Three concepts in `concepts/`, each a board with 4 to 6 shots of `id`, `beat`, `duration` and a
-one-line `action`, and nothing else: three ways into the same message, such as the problem, the
-outcome and a straight tour. The studio shows each as cards on a timeline. The user picks one, in
-chat or with Use idea in the studio, which sends a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Next: build
+one-line `action`, and each shot's `kind` when the repo has a motion kit, and nothing else: three
+ways into the same message, such as the problem, the outcome and a straight tour. With a kit, at
+least one concept is the mix in [Motion graphics and transitions](#motion-graphics-and-transitions).
+The studio shows each as cards on a timeline. The user picks one, in chat or with Use idea in the
+studio, which sends a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Next: build
 round-1 as the A/V script of the picked concept` ([The pick](../design-loop/SKILL.md#the-pick)). Act
 on it without asking again. A note on another concept, such as « take the hook from A », means mix
 them: write the script from the picked concept and take that part from the other.
@@ -182,8 +194,9 @@ node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara --appr
 
 ## 3. Script round
 
-`round-1/` holds one board, the picked concept as an A/V script: every shot with its `size`,
-`angle`, `move`, `action`, `vo`, `super`, `sfx` and `duration`, no frames yet. The studio shows
+`round-1/` holds one board, the picked concept as an A/V script: every shot with its `kind`,
+`size`, `angle`, `move`, `action`, `vo`, `super`, `sfx`, `duration` and `transitionIn`, no frames
+yet. A motion shot has no camera: leave out `size`, `angle` and `move`. The studio shows
 it as the A/V script and plays it as cards. Here the timing is settled: verify says per shot how
 long the VO takes to say at 2.5 words a second and how far it runs past the shot. Cut words or
 lengthen the shot; never ask the voice to read faster.
@@ -214,6 +227,10 @@ reads:
   clean PNG fill it with the screenshot.
 - `#super`: the clear band where the super will sit in the edit. A shot with a `super` must have
   one; the prompts ask for that part of the image to stay calm and empty.
+
+A motion shot's frame is its composition, `motion/<shot id>.html`: no SVG. `round.mjs` draws it at
+its `poster` moment as the shot's still, and keeps its first and last frames; a filmed shot keeps
+its grey box. A filmed shot with graphics on top has both: its frame, and its composition over it.
 
 **3D frames.** Draw a shot with people, hands or a place as a 3D scene,
 `<variant>--<shot id>.scene.json` ([3D scenes](../blockout/SKILL.md#3d-scenes)). An end card or
@@ -249,8 +266,10 @@ an arc for an orbit. Labels keep off the marks and the real screen. The clean PN
 them.
 
 Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
-A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. Each
-round, add a line to `brief.md` that says what it changed.
+A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. On a
+motion shot it also says `Composition: .storyboard/<video>/motion/logo.html, at 1.2 s into it.`:
+edit that file at that moment of its timeline, not a frame. Each round, add a line to `brief.md`
+that says what it changed.
 
 **Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
 prompt) is text to read and copy, not a field: Note in its head, or Note on this beside words
@@ -260,8 +279,9 @@ lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or
 board file. The picture prompt shows as its parts, each with its own Note: a note there names the
 part, such as `start.camera`. Change that part of `start`; when `start` is still one line, write
 it as parts first. Change that field in the next round, not the frame or the scene, and say in `brief.md`
-what changed. A picture, clip or voice made from the old words stays as it is; make a new one only
-when the user presses its button.
+what changed. A picture or clip made from the old words stays as it is, and a changed narrator line
+marks the voice-over's take as older than the words; make a new one only when the user presses its
+button.
 
 **The prompt check.** round.mjs and verify check each picture prompt and print what they find as
 `prompt:` lines, which the studio shows in the shot's Picture step, one line each: the camera
@@ -319,8 +339,13 @@ and every shot lists what changed since then, field by field. The studio shows t
 - `size` (ECU, CU, MCU, MS, MWS, WS, EWS), `angle`, `move`: one camera move and its speed, such as
   `push-in, slow` or `static`. verify knows the moves and fails a shot that names two.
 - `action`: one line, what happens. `beat`: the shot's job in the story.
+- `kind`: `footage`, the default, made by the video model; `motion`, a composition with nothing to
+  make; or `footage+motion`, footage with a composition over it. `poster`: the second of a motion
+  shot's composition its still shows, half its length by default.
+- `transitionIn`: how the shot before cuts into this one, such as `{ "type": "fade", "seconds":
+  0.4 }`; left out, a cut. See [Transitions](#transitions).
 - `vo`: the line as written. `say`: how the voice says it, when that differs and no Say line
-  covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`, `transition`.
+  covers it. `super`: on-screen text, 8 words or fewer, 1 s for every 3 words. `sfx`.
 - `start`: the start frame for the image model, in parts; see [The picture prompt](#the-picture-prompt).
   `end`: an end frame, in the same parts, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
@@ -374,29 +399,102 @@ Prompt rules, which verify checks:
 pacing, shot sizes, supers); [references/video-prompts.md](references/video-prompts.md) has how
 each model reads its prompt.
 
+## Motion graphics and transitions
+
+A shot is one of three kinds, which the studio names with an icon and plain words in the strip,
+the shot panel, the script and the Make view:
+
+- **Footage**, « Filmed look · made by the video model »: a frame, a picture and a clip, as above.
+- **Motion**, « Motion graphics · built from the app's screens »: a HyperFrames composition,
+  `motion/<shot id>.html`, written with the brief's motion kit. It costs nothing: no picture, no
+  clip. It plays live in the studio and is rendered with the whole film at export.
+- **Footage + motion**, « Filmed look with graphics on top »: footage, with a composition over it,
+  such as a caption card or a ring round a tap. Both parts are kept.
+
+**The default mix** for an app reel, unless the brief says otherwise: a filmed hook that shows the
+owner's pain; a motion logo beat, joined to the hook by a Match or a Zoom; motion product scenes
+built from the real screens, joined by Cuts and Pushes; and a motion end card. Filmed shots with
+graphics on top carry proof, such as the owner reading a live list. Offer the mix as one of the
+concepts, and say why each shot is the kind it is.
+
+**Writing a composition.** Read the kit's skill and template first and follow them; this is what
+the storyboard adds. One composition a shot, `motion/<shot id>.html`, at the Output size:
+
+- Its root has `data-composition-id` set to the shot's id, `data-width` and `data-height` at the
+  Output size, and `data-duration`, the shot's length. Its script ends with one paused GSAP
+  timeline registered as `window.__timelines["<shot id>"]`, its length the shot's. A kit that names
+  one film-long timeline, such as `main`, is split a shot a composition: each its own id.
+- A part that shows for a while is a `.clip` with `data-start` and `data-duration`, in seconds of
+  the shot.
+- Everything it loads lives in `motion/`: copy the kit's CSS and scripts, GSAP, the fonts and each
+  real screen it shows in, and load them by relative paths. The build refuses a load from anywhere
+  else, so the studio, the phone link and the export find the same files.
+- On a footage + motion shot the page is see-through: no background on `html`, `body` or the root.
+- Sound effects stay out: the voice and the sound are laid in the edit.
+
+`round.mjs` opens each composition in Chromium, checks the rules above, and saves its still at
+`poster`, its first frame and its last frame to `motion/frames/`. A problem names the file and the
+fix; a composition that runs longer or shorter than its shot is a `timing:` line.
+
+### Transitions
+
+Each shot but the first has `transitionIn`, the way the shot before turns into it. The studio
+shows it as a chip between two cards on the strip, « Cut », « Fade 0.4 s », « Match »; a click
+opens a menu of the types, each with a tiny looping preview, and the length for one that takes
+time. A choice plays at once and is sent with the notes as `Transition into shot 4: Fade 0.4 s`,
+with the `transitionIn` to write on that shot. Write it in the round's board file.
+
+| type | Default length | What it does |
+|---|---|---|
+| `cut` | none | Straight to the next shot. Leave `transitionIn` out. |
+| `fade` | 0.4 s | The next shot fades in over the one before. |
+| `dip` | 0.6 s | Out to a colour and in from it: `color`, else the motion kit's backdrop. |
+| `push` | 0.5 s | The next shot slides in and pushes the one before out: `direction` left, right, up or down. |
+| `zoom` | 0.5 s | The shot before zooms through into the next, over the backdrop colour. |
+| `match` | none | A cut on the same picture: see below. |
+
+`seconds` runs 0.1 to 2 and stays inside the shot. A transition plays over the first `seconds` of
+the shot it leads into, while the shot before keeps playing under it: shot times stay as they are.
+The animatic plays both shots for that time.
+
+**Match.** Into a motion shot from a filmed one, the filmed clip ends on the composition's first
+frame: Make the clip sends that frame as the model's end image (Kling's `end_image`, Seedance's
+`last_image`), and the shot's Clip step says « Ends on shot 4's first frame ». Such a clip is trimmed
+from its start, not its end, so its last frame lands on the cut; the animatic plays it so. Out of a motion shot
+into a filmed one, the clip starts from the composition's last frame and needs no picture. Between
+filmed shots it is `continues`. Between motion shots, draw the last and first frames alike. Draw
+the motion shot's first frame as a place the footage can end on: the logo's ring on the owner's
+phone, a panel the size of the screen in the shot.
+
+`transitionIn` is new: a board that still has `"transition"` on a shot is refused. Move it to the
+next shot as `transitionIn`.
+
 ## Clips and VO
 
 These cost money. Run nothing that costs money unless the user presses its button in the studio or
-asks you in words: never make a picture, a voice or a clip on your own, to try a prompt, to fill a
+asks you in words: never make a picture, a voice-over or a clip on your own, to try a prompt, to fill a
 gap before export or to check your work. They work in any board round. In the Make step the studio
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
 clip and says what is left and about what it costs.
 
 **The Make view** (key M, or Make next to Board and Script) opens with the [Cast](#the-cast), a card
 a person with their approved look, name, shots and state, then a table of the board on screen: a row a
-shot, its sketch, number, name and length at its head, and three columns. Voice: the step's state, a
-play row once made, « Not needed » for a shot with no line, and its own Make with its price.
+shot, its sketch, number, name and length at its head, and three columns. Voice: the state of the
+shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
+line, and « Words changed since this take. » when a line changed; the column's head makes the one take
+of every line.
 Picture: the state, the pictures made as small thumbnails, the chosen one ringed, and Make; a click
 on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is
 its start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays,
 marked P for a preview or F for the final, and Preview and Final, each with its price; a shot with no
 picture yet says « Choose a picture first ». A click on a row's head opens that shot's Make tab in the
-shot panel. Each column's head has **Make all**, for what is missing only: « Make all voices »,
-« Make pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
+shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
+voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
+pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
 shots » and « Make finals for 4 shots », counting only the shots with a chosen picture. With rows
 ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
 for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
-$1.20 so far · about $2.40 left to make everything », counted from every picture, clip and voice the
+$1.20 so far · about $2.40 left to make everything », counted from every picture, clip, take and look the
 video has, at what Atlas Cloud billed. On a phone the rows are cards, and Make all opens a sheet.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
@@ -413,13 +511,14 @@ band », « Something in the caption band », « A drawn phone screen ». It war
 the user makes another or keeps it.
 
 **Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
-prompt to an image-to-video model. The studio calls a draft a preview. A draft is cheap, to judge
-timing and motion in the animatic; a final is the clip the edit uses. Both take the same prompt;
-each model gets its own fields, and the shortest length it takes that covers the shot and a
-quarter second more, room to cut in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s.
-The price on each button follows. A preview always costs less than its final: where the brief's
-draft model would not, the shot's preview is made on the skill's draft model or the cheapest one
-that does, and verify says so in a `cost:` line; with none, the shot has no preview.
+prompt to an image-to-video model, and the next shot's first frame as its end image when that shot
+matches into motion graphics. The studio calls a draft a preview. A draft is cheap, to judge timing
+and motion in the animatic; a final is the clip the edit uses. Both take the same prompt; each model
+gets its own fields, and the shortest length it takes that covers the shot and a quarter second more,
+room to cut in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s. The price on each button
+follows. A preview always costs less than its final: where the brief's draft model would not, the
+shot's preview is made on the skill's draft model or the cheapest one that does, and verify says so in
+a `cost:` line; with none, the shot has no preview.
 
 | Pass | Model | Price a second | Lengths | Notes |
 |---|---|---|---|---|
@@ -431,40 +530,70 @@ their limits in `scripts/video-models.mjs`. Clips are made silent: the voice and
 in the edit, and `audio` cues are notes for it. A shot with `"clipSound": true` is made with sound,
 its cues in the prompt, and its Make tab shows « Clip sound: on », which the user can turn off for
 the next make; both buttons and the line under them, « A preview costs $0.21, the final $0.36. »,
-follow it. The clip starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
-shot's chosen picture; the clean frame for a real screen. It is saved as
+follow it. The clip starts from, in order: the last frame of a motion shot before it that matches
+into it; the last frame of the shot before's clip when the shot `continues`, or matches out of a
+filmed shot; the shot's chosen picture; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
 the cost Atlas billed, and its last frame. The round is built again with it.
+
+**Motion shots have nothing to make.** Their Make tab says « Motion graphics · plays live here.
+Rendered with the whole film at export. », with no button that costs money; the Make view gives
+them one cell across Picture and Clip, and its counts and Make all leave them out.
 
 **What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
 board: another shot or Play never turns it. It starts on Result in the Make step and once anything is
 made. On Result each shot plays, in order, its newest final; else its newest draft; else its chosen
 picture, the one the user chose or else the newest, with the camera move played over it; else
 its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
-check the board as drawn, and « Play the camera move » always does. While it plays, the slate names
-what shows: CLIP, PREVIEW, PICTURE or SKETCH, with the model. The timeline's cards show the same: the
+check the board as drawn, and « Play the camera move » always does. A motion shot plays its
+composition live, its timeline seeked with the playhead, over the filmed shot's footage on a
+footage + motion shot; each transition plays with both shots on screen for its length. While it
+plays, the slate names what shows: CLIP, PREVIEW, PICTURE, SKETCH or MOTION, with the model. The timeline's cards show the same: the
 clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
 motion prompt stays listed but no longer plays.
 
-**Make the voice** (Make tab, step 1), or **Voice for N lines** on the timeline, reads lines with
+**Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
+take · $0.07 » on the timeline) reads every narrator line of the board in one take, so the lines share
+one tone, pace and level. Lines made one at a time sound like different reads. It is one request to
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
-Voice paragraph, then "Say only the words after the colon, nothing else:" and the spoken line. Each
-clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<shot id>-<n>.mp3`,
-and measured: the measured length replaces the 2.5 words a second estimate in the timing, and the
-animatic plays it (Sound: on). A line whose words change needs a new take.
+Voice paragraph once, then "Read the lines after the colon in order as one continuous voiceover,
+nothing else, with a one-second pause between lines:" and the spoken lines, one a row in shot order.
+A real take of 16 s cost $0.04 and paused 0.4 to 0.6 s between lines. The take is trimmed of silence
+at its ends and evened to -16 LUFS once, kept as `voice-takes/take-<n>.mp3` with a `.json` of the
+text, model, voice, cost and where each line was cut, and cut into `voice/<shot id>-take<n>.mp3`:
+ffmpeg's silencedetect finds the pauses, and each break between two lines is the pause nearest where
+the characters before it put it, longer pauses preferred, so a breath inside a line is never taken
+for a break. When the take has too few pauses, or a cut comes out far from its share, it is cut by
+each line's share of the characters inside the nearest silences, and the job's result says so: listen
+to each line. With `whisper-cli` and `~/models/ggml-small.bin` (or `WHISPER_MODEL`) on the Mac, each
+cut is checked to hold its own line, and the result names a cut that may not. Each cut's measured
+length replaces the 2.5 words a second estimate in the timing; a shot with no line has no cut.
+
+A new take replaces every line at once and is the one played; earlier takes stay, and the Voice
+card's « Take that plays » menu picks one, for nothing (`--use <n>`). When a line's words change, every
+line's card says « Words changed since this take. », the changed line loses its cut, and the card
+offers a new take of the whole voice-over. Never make one line on its own to patch a take. A shot's
+Voice card plays its cut, with « Play the whole take » beside it.
+
+The animatic (Sound: on) loads every line before it plays. With a take that says the board's words,
+it plays the take as one track, from the cut of the shot where play starts. With no take, or one older
+than the words, each shot's cut starts with its shot and plays to its end, on past the shot change
+and under the next line when it runs long; the timeline and the shot panel flag that shot: « The
+line runs 0.2 s past this shot. ». Pause stops the voice; a click on the timeline plays it on from
+there.
 
 The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
 shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
 Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
 Atlas's error in a line and Try again; the Make view's cells show the same. Jobs run side by side,
-one per shot and step, 4 at most; the rest wait in line and start by themselves. What comes back
+one per shot and step and one voice-over per board, 4 at most; the rest wait in line and start by themselves. What comes back
 lands in its card and its cell at once, and the tab never reloads for it. When no inbox runs, the
 button copies a message with the command instead, and Make all copies one with a command a shot. The
 user pressed the button, so run them:
 
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
-node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--door]...
+node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--use <n>]
 ```
 
 Both build the round file again when they finish, quietly: `rounds.js` stays as it was, so an open
@@ -492,7 +621,13 @@ It writes `final/`: per shot, the start frame as a clean PNG at the Output size 
 with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and the settings
 for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far, and
 the images each picture prompt names, in order, each person's approved look copied in as
-`look-<id>.png`; and `script.md`, the A/V script with timecodes. It stops when verify would fail.
+`look-<id>.png`; `script.md`, the A/V script with timecodes, each shot's kind, composition and way in;
+and `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
+beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
+still. It warns when the take is older than the words. It stops when verify would fail. Rendering
+the whole film, footage and compositions joined by their transitions, with the brief's HyperFrames
+version, comes next; until then the edit takes the clips, the compositions, the voice-over and
+`script.md`.
 
 ## Build, check, open
 
@@ -509,7 +644,7 @@ node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # in the background,
 line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
-and stops, and each 3D set draws live. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
+and stops, each 3D set draws live, and each composition loads with its timeline. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:` and `layout:` line, before the user sees the round. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
 

@@ -1,21 +1,29 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { CAST_DIR } from './people.mjs'
 
-// What the models made for a video, kept by shot id, so a shot keeps its clips and VO from round to
-// round while it stays the same:
+// What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
+// to round while it stays the same:
 //
 //   <video folder>/clips/<shot id>-<pass>-<n>.mp4    a clip from clip.mjs, with .json beside it and
 //                                                    -last.png, its last frame, for a continuous shot
-//   <video folder>/voice/<shot id>-<n>.mp3           a VO line from voice.mjs, with .json beside it
+//   <video folder>/voice-takes/take-<n>.mp3          one take of a board's whole voice-over from
+//                                                    voice.mjs, with .json beside it: the text, model,
+//                                                    voice, cost and where each line was cut
+//   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut at its pauses
+//   <video folder>/voice-takes/use.json              the take each board plays, by variant
 //
 // Nothing is ever overwritten: a new file takes the next n. A clip belongs to the motion prompt and
-// start image it was made from, and a VO clip to the words it says: when the shot changes, its old
-// ones stay on disk and the studio marks them as made from an earlier version.
+// start image it was made from, and a take to the words it says: when the shot changes, its old ones
+// stay on disk and the studio marks them as made from an earlier version. voice/<shot id>-<n>.mp3,
+// a line read on its own before takes, stays on disk and counts in what was spent, but never plays:
+// read alone, a line sounds unlike the others.
 
 export const CLIPS_DIR = 'clips'
 export const VOICE_DIR = 'voice'
+export const TAKES_DIR = 'voice-takes'
+const USE_FILE = 'use.json'
 
 // The n after the highest file in dir that starts with prefix and then a number.
 export function nextNumber(dir, prefix) {
@@ -28,15 +36,20 @@ export function nextNumber(dir, prefix) {
   return Math.max(0, ...taken) + 1
 }
 
+// Every JSON record in a folder that parses.
+function readJson(folder) {
+  if (!existsSync(folder)) return []
+  return readdirSync(folder).filter(name => name.endsWith('.json')).flatMap((file) => {
+    try { return [JSON.parse(readFileSync(join(folder, file), 'utf8'))] }
+    catch { return [] }
+  })
+}
+
 // Every record in dir, by shot id, newest first.
 function readRecords(videoDir, dir, media) {
   const folder = join(videoDir, dir)
   const byShot = new Map()
-  if (!existsSync(folder)) return byShot
-  for (const file of readdirSync(folder).filter(name => name.endsWith('.json'))) {
-    let record
-    try { record = JSON.parse(readFileSync(join(folder, file), 'utf8')) }
-    catch { continue }
+  for (const record of readJson(folder)) {
     if (!record?.shot || !record.file?.endsWith(media) || !existsSync(join(folder, record.file))) continue
     if (!byShot.has(record.shot)) byShot.set(record.shot, [])
     byShot.get(record.shot).push(record)
@@ -46,37 +59,123 @@ function readRecords(videoDir, dir, media) {
 }
 
 export const readClips = videoDir => readRecords(videoDir, CLIPS_DIR, '.mp4')
-export const readVoice = videoDir => readRecords(videoDir, VOICE_DIR, '.mp3')
 
-// A shot's VO clip as the studio plays it: the newest made from the words the voice reads now, and
-// whether older ones say other words.
-export function voiceFor(id, spoken, voice) {
-  const records = voice.get(id) ?? []
-  const current = records.find(record => record.said === spoken)
+// A take as the storyboard reads it: { file, src, number, variant, voice, seconds, created, took, cost,
+// by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at }, at where its
+// cut starts in the take, in seconds. by is 'pauses' or 'share', how it was cut (take.mjs).
+export function takeOf(record) {
   return {
-    voice: current ? voiceShown(current) : null,
-    voiceStale: !current && records.length > 0,
+    file: record.file,
+    src: `${TAKES_DIR}/${record.file}`,
+    number: record.take ?? null,
+    variant: record.variant,
+    voice: record.voice,
+    seconds: record.seconds ?? null,
+    created: record.created,
+    took: record.took ?? null,
+    cost: record.cost ?? record.estimate ?? null,
+    by: record.cut ?? null,
+    note: record.note ?? null,
+    warnings: record.warnings ?? [],
+    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null })),
   }
 }
 
-// A VO clip's record as the studio has it: { src, seconds, file, name, took, cost }, took the seconds it
-// took to make. voice.mjs sends the same with its result, so the open studio shows it at once.
-export function voiceShown(record) {
-  return { src: `${VOICE_DIR}/${record.file}`, seconds: record.seconds, file: record.file, name: record.voice, took: record.took ?? null, cost: record.cost ?? record.estimate ?? null }
+// Every take of the voice-over, newest first. A take voice.mjs made has its .json in voice-takes/. One
+// cut by hand before voice.mjs made takes has none: its lines are voice/ records whose take field
+// names its file in voice-takes/, and its cost is theirs.
+export function readTakes(videoDir) {
+  const takes = new Map()
+  const here = (dir, file) => existsSync(join(videoDir, dir, String(file)))
+  for (const record of readJson(join(videoDir, TAKES_DIR))) {
+    if (!Array.isArray(record?.lines) || !record.file?.endsWith('.mp3') || !here(TAKES_DIR, record.file) || !record.lines.every(line => here(VOICE_DIR, line.file))) continue
+    takes.set(record.file, takeOf(record))
+  }
+  const byHand = new Map()
+  for (const record of readJson(join(videoDir, VOICE_DIR))) {
+    const file = new RegExp(`${TAKES_DIR}/([\\w.-]+\\.mp3)`).exec(record?.take ?? '')?.[1]
+    if (!file || takes.has(file) || !record.shot || !here(TAKES_DIR, file) || !here(VOICE_DIR, record.file)) continue
+    if (!byHand.has(file)) byHand.set(file, [])
+    byHand.get(file).push(record)
+  }
+  for (const [file, records] of byHand) {
+    records.sort((a, b) => String(a.created).localeCompare(String(b.created)))
+    const last = records[records.length - 1]
+    takes.set(file, takeOf({
+      file,
+      variant: String(last.label ?? '').split('--')[0],
+      voice: last.voice,
+      created: last.created,
+      cost: records.reduce((sum, record) => sum + (Number(record.cost ?? record.estimate) || 0), 0),
+      lines: records.map(record => ({ shot: record.shot, said: record.said, file: record.file, seconds: record.seconds })),
+    }))
+  }
+  return [...takes.values()].sort((a, b) => String(b.created).localeCompare(String(a.created)) || String(b.file).localeCompare(String(a.file), undefined, { numeric: true }))
 }
 
-// What the video has cost so far, in US dollars: every picture with its check, clip, voice line and
-// person's look kept for it in any round, at what Atlas Cloud billed, else the estimate made when it was
-// sent. The studio's Make view adds what lands while it is open.
+// The take each board plays, by variant: the one picked, else the newest. voice.mjs picks each new take.
+export function readUse(videoDir) {
+  try { return JSON.parse(readFileSync(join(videoDir, TAKES_DIR, USE_FILE), 'utf8')) ?? {} }
+  catch { return {} }
+}
+
+export function writeUse(videoDir, variant, file) {
+  const path = join(videoDir, TAKES_DIR, USE_FILE)
+  writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readUse(videoDir), [variant]: file }, null, 2)}\n`)
+  renameSync(`${path}.tmp`, path)
+}
+
+// A board's takes, newest first, and the one it plays.
+export function takesFor(takes, use, variant) {
+  const own = takes.filter(take => take.variant === variant)
+  return { takes: own, chosen: own.find(take => take.file === use[variant]) ?? own[0] ?? null }
+}
+
+// Whether a take says other words than the board's lines now, { id, spoken } in shot order: a line
+// changed, came or went. A take with its cut points plays as one track, so it is older too once the
+// board's shots move; a take cut by hand has none, and its lines may be in any order.
+export function takeStale(take, lines) {
+  const said = line => take.lines.find(item => item.shot === line.id)?.said
+  if (take.lines.length !== lines.length || lines.some(line => said(line) !== line.spoken)) return true
+  return take.lines.every(line => typeof line.at === 'number') && lines.some((line, index) => take.lines[index].shot !== line.id)
+}
+
+// A shot's line in a take as the studio plays it, while the take says its words: { src, seconds, at,
+// file, name, took, take }, name the voice's and take the take's src. null otherwise.
+export function cutFor(take, id, spoken) {
+  const line = take?.lines.find(item => item.shot === id && item.said === spoken)
+  return line ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: take.voice, took: take.took, take: take.src } : null
+}
+
+// A take as the studio lists it on the Voice card: its name, length, how it was cut, whether the
+// board's words changed since, and its lines by shot id, so the studio can play any take it picks.
+export function takeShown(take, lines) {
+  return {
+    src: take.src,
+    file: take.file,
+    name: take.number ? `Take ${take.number}` : `Take of ${String(take.created).slice(0, 10)}`,
+    voice: take.voice,
+    seconds: take.seconds,
+    created: take.created,
+    took: take.took,
+    cost: take.cost,
+    by: take.by,
+    note: take.note,
+    warnings: take.warnings,
+    stale: takeStale(take, lines),
+    lines: Object.fromEntries(take.lines.map(line => [line.shot, { src: line.src, seconds: line.seconds, at: line.at, said: line.said }])),
+  }
+}
+
+// What the video has cost so far, in US dollars: every picture with its check, clip, take and person's
+// look kept for it in any round, and every line read on its own before takes, at what Atlas Cloud
+// billed, else the estimate made when it was sent. A take's cuts cost nothing of their own. The studio's
+// Make view adds what lands while it is open.
 export function spentOn(videoDir) {
   let total = 0
-  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [CAST_DIR, '.png']]) {
+  for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3'], [CAST_DIR, '.png']]) {
     const folder = join(videoDir, dir)
-    if (!existsSync(folder)) continue
-    for (const file of readdirSync(folder).filter(name => name.endsWith('.json'))) {
-      let record
-      try { record = JSON.parse(readFileSync(join(folder, file), 'utf8')) }
-      catch { continue }
+    for (const record of readJson(folder)) {
       if (!record?.file?.endsWith(media) || !existsSync(join(folder, record.file))) continue
       total += (Number(record.cost ?? record.estimate ?? 0) || 0) + (Number(record.check?.cost) || 0)
     }
@@ -106,6 +205,8 @@ export function clipShown(record, motion) {
     still: record.start?.kind === 'still' ? record.start.file ?? null : null,
     round: record.round ?? null,
     lastFrame: record.lastFrame ? `${CLIPS_DIR}/${record.lastFrame}` : null,
+    // The shot whose first frame the clip ends on, for a match: the animatic lines its end up with the cut.
+    endsOn: record.end?.shot ?? null,
     took: record.took ?? null,
     stale: record.prompt !== motion,
   }

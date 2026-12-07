@@ -67,13 +67,13 @@ const LOOPS = {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
       script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
       frames: { step: 'Frames', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'final', now: 'Make the voices, pictures and clips in the Make view, then export.' },
+      make: { step: 'Make', primary: 'final', now: 'Make the voice-over, pictures and clips in the Make view, then export.' },
       sent: { step: 'Export', primary: null, now: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.' },
     },
     primaries: {
       pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
       script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'Your agent draws a frame and prompts for every shot, and you move on to Frames.', verb: 'Approve' },
-      frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: voice, pictures and clips.', verb: 'Approve' },
+      frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: the voice-over, pictures and clips.', verb: 'Approve' },
       final: { label: 'Export', short: 'Export', ask: 'Export the video?', next: 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.', verb: 'Export' },
     },
   },
@@ -3278,7 +3278,7 @@ function noteLines(picked) {
       label = pin.label;
       device = null;
       const shot = BOARD?.shots[pin.label];
-      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.composition ? ', composition ' + shot.composition.file : shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
     }
     if (pin.device !== device) {
       device = pin.device;
@@ -3289,6 +3289,8 @@ function noteLines(picked) {
     if (pin.layer === 'text') lines.push(textLayerLine(pin));
     else if (pin.result) lines.push((BOARD ? '  Made picture: ' : '  Generated image: ') + FOLDER + '/generated/' + pin.result + (resultByFile(pin.result) ? ', by ' + resultByFile(pin.result).model : '') + '. The pin is where the ' + (BOARD ? 'sketch' : 'blockout') + '\'s region sits under it.');
     if (pin.at !== undefined) lines.push('  At: ' + videoTime(pin.at) + ' into the video.');
+    // A storyboard adds what a note on motion graphics or a transition is about.
+    if (typeof boardPinLines === 'function') lines.push(...boardPinLines(pin));
     if (pin.ratio) lines.push('  Ratio: ' + pin.ratio.action + ' ' + pin.ratio.name + ', ' + pin.ratio.size.join(' × ') + (pin.ratio.action === 'add' ? ', as the new screen ' + pin.ratio.screen : ', in place of ' + pin.ratio.from.join(' × ')) + '.');
     if (pin.whole) continue;
     if (pin.target) lines.push((pin.target.region ? '  Region: ' : '  Element: ') + describeTarget(pin.target));

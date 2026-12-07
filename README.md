@@ -293,10 +293,10 @@ at 1440 x 900 and 390 x 844 in both themes.
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the
 lock and what changed. It drives the studio (the shot panel's tabs, approve, a note at a moment,
 the animatic with a 3D set drawn live, a shot's camera move, the A/V script), makes a final clip
-and VO for every line against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
+and the voice-over, one take of every line cut per shot, against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
 exports the final round. A round built from an older round is checked against the round its
-`changes.json` names in `from`. It needs ffmpeg. Then `phone.test.mjs`, which can also run on its own,
+`changes.json` names in `from`. It needs ffmpeg, and macOS's `say` for speech. Then `phone.test.mjs`, which can also run on its own,
 with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the frame at least 45% of the
 height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
 length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that
@@ -310,16 +310,35 @@ of the newest; on Blockout every sketch; the timeline's cards as they play; and 
 turning through the board, at 1440 x 900 and 390 x 844, light and dark. Last `make.test.mjs`, which
 can also run on its own: the Make tab against the mock with `inbox.mjs`, each step's states (Not
 made, Making…, Waiting in line, Made ✓, Didn't work) and what comes back landing in its card with no
-reload, three jobs side by side and a fifth waiting in line, silent clips and `clipSound`, the key's
+reload, the voice-over and pictures side by side and a fifth waiting in line, silent clips and `clipSound`, the key's
 one line and ⋮, notes on each prompt and their lines in the message, the phone at 390 x 844, both
 themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt. Last
 `makeview.test.mjs`, which can also run on its own: the Make view against the same mock, with fixture
-pictures, clips and a voice. It opens by itself in the Make step and by M or its tab; each cell's
-states and price; Make all per column for what is missing only, and for the rows selected; the
+pictures and clips. It opens by itself in the Make step and by M or its tab; each cell's states and
+price; Make all per column for what is missing only, and for the rows selected; the Voice head's one
+take of every line; the
 confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
-the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
+the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Last
+`voice.test.mjs`, which can also run on its own: the voice-over as one take, against the mock with real
+speech made on the Mac with `say`, so it spends nothing. One request with every line in order; the
+cuts at the pauses, an unusually short line and a breath longer than a real break among them, checked
+with `whisper-cli` when it is on the Mac; the fallback to each line's share when the take has too few
+pauses; a new take replacing every cut, and an older one picked to play; a line's words changed; the
+Voice card, the Make view's Voice column and the timeline; the animatic playing the take in time from
+shot 1 and shot 3, a cut playing on past its shot under the next line, pause and scrub; and export's
+`voice-over.mp3`. Last
+`motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
+filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
+It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the
+motion shot's frame; the kinds in the strip, the shot panel, the script and the Make view; the chips
+at the cuts, their menu and the note it sends; a note on a motion shot naming its composition and
+time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
+through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
+`end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
+from their last frame; the phone at 390 x 844; light and dark. Last
 `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
 people in more than one shot: the cast and the Cast strip's states, making options and approving a
 look, the images each picture sends (each person's look and the picture of the shot it continues

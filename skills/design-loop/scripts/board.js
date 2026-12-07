@@ -4,10 +4,10 @@
 // file adds the timeline with the animatic under the stage, the shot panel on the right, the A/V
 // script view, and the live 3D set a shot's camera move plays on. Notes, pins, Send, Final, rounds
 // and the theme stay viewer.js's: a note at a moment, an approval and a model pick are notes like
-// any other, so they reach the agent the same way. A preview clip, a final clip and the voice run the
-// storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs; what comes back shows in the open
-// page at once, and the tab then follows the round they build again, on the same shot, tab and
-// scroll. The panel speaks plainly (the narrator, text on screen, a preview); the A/V script keeps the
+// any other, so they reach the agent the same way. A preview clip, a final clip and a take of the
+// voice-over run the storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs; what comes
+// back shows in the open page at once, and the tab then follows the round they build again, on the
+// same shot, tab and scroll. The panel speaks plainly (the narrator, text on screen, a preview); the A/V script keeps the
 // film terms.
 
 const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
@@ -44,11 +44,13 @@ let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
 let playing = null;
-// Sound in the animatic: each shot's voice, and the browser's voice for a line with none yet.
+// Sound in the animatic: each shot's line of the voice-over, and the browser's voice for a line with
+// none yet.
 let voiceOn = true;
 try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
-// The jobs of the Make tab and the Make view by "<label> <kind>", kind picture, voice or clip: { key,
+// The jobs of the Make tab and the Make view by "<label> <kind>", kind picture, voice or clip, and a
+// take of the voice-over by "<variant> voice", one for all the board's lines: { key,
 // label, kind, pass, model, path, body, what, doing, expected, offline, land, batch, state, started,
 // text, controller, landed, quiet }, state running or waiting in line, batch the Make all that started
 // it, if one did. jobEnds holds how one that didn't work ended, { pass, text }, until the next job of
@@ -141,8 +143,10 @@ function chosenPicture(shot) {
 
 // What a shot shows in the animatic and on the strip, as its slate names it: { kind, clip, picture },
 // kind 'clip' for its final clip, 'preview', 'picture' for its chosen picture, which the camera move
-// plays over, or 'sketch'. On Blockout every shot is its sketch.
+// plays over, 'sketch', or 'motion' for motion graphics, which play live. On Blockout every filmed
+// shot is its sketch.
 function shownMedia(shot) {
+  if (shot.kind === 'motion') return { kind: 'motion' };
   if (!resultMode) return { kind: 'sketch' };
   const clip = clipToPlay(shot);
   if (clip) return { kind: clip.pass === 'final' ? 'clip' : 'preview', clip };
@@ -152,7 +156,7 @@ function shownMedia(shot) {
 
 // What plays now for a shot: its sketch while one shot's camera move plays on its own.
 function playedMedia(shot) {
-  return playing?.sketch ? { kind: 'sketch' } : shownMedia(shot);
+  return playing?.sketch && shot.kind !== 'motion' ? { kind: 'sketch' } : shownMedia(shot);
 }
 
 // Whether anything in the board is made: a picture, a clip or an earlier round's still.
@@ -166,10 +170,16 @@ function shotBefore(shot) {
 }
 
 // What a clip of the shot starts from, and whether it can be made: { ready, still, text }. A drawn
-// still is the shot's chosen picture.
+// still is the shot's chosen picture. A match out of motion graphics starts from their last frame; a
+// match out of a filmed shot, as a shot that continues it, from its clip's last frame. Both follow the
+// transition the round was built with, as the clip is made from the round.
 function startImageFor(shot) {
-  if (shot.continues) {
-    const before = shotBefore(shot);
+  const before = shotBefore(shot);
+  const match = builtJoin(shot).type === 'match' && before;
+  if (match && before.kind === 'motion') {
+    return before.composition ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s motion graphics.' } : { ready: false, still: null, text: 'Needs shot ' + before.n + '\'s motion graphics first: its last frame starts this one.' };
+  }
+  if (shot.continues || match) {
     const clip = before && before.clips.find(function hasLast(item) { return !item.stale && item.lastFrame; });
     return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
@@ -414,7 +424,8 @@ const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
 const superText = element('div', 'board-super');
 const slate = element('div', 'board-slate');
-// The shot's clip plays over its frame, muted: the VO and its sound come from voAudio.
+// The shot's clip plays over its frame, muted: the voice comes from its own audio, voAudio for a
+// line or take played from a card.
 const clipVideo = element('video', 'board-clip');
 clipVideo.muted = true;
 clipVideo.playsInline = true;
@@ -539,6 +550,7 @@ function renderShotHead(shot) {
   nav.append(hideButton);
   top.append(count, nav);
   const title = element('h2', 'board-title', shot.beat || pretty(shot.id));
+  const kind = BOARD.stage === 'concepts' ? null : kindTag(shot);
   const bottom = element('div', 'board-shot-row');
   bottom.append(element('span', 'board-when', shotTime(shot.in) + ' – ' + shotTime(shot.out) + ' · ' + secondsWords(shot.duration)));
   if (BOARD.from) {
@@ -551,7 +563,7 @@ function renderShotHead(shot) {
   }
   const people = shotPeople(shot);
   if (people.length) bottom.append(faceChips(people));
-  shotHead.append(top, title, bottom);
+  shotHead.append(...[top, title, kind, bottom].filter(Boolean));
 }
 
 // Who is in the shot: a small face and a name each, the face their approved look.
@@ -582,7 +594,7 @@ function renderTabs(shot) {
   if (shotTabs.hidden) return;
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)].filter(function isNeeded(step) { return step.needed; });
   const done = steps.filter(function isDone(step) { return step.done; }).length;
-  for (const [tab, name] of [['story', 'Story'], ['make', 'Make · ' + done + ' of ' + steps.length + ' done']]) {
+  for (const [tab, name] of [['story', 'Story'], ['make', steps.length ? 'Make · ' + done + ' of ' + steps.length + ' done' : 'Make']]) {
     const button = element('button', '', name);
     button.type = 'button';
     button.id = 'board-tab-' + tab;
@@ -653,7 +665,8 @@ function storyPane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'story';
   pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
-  if (BOARD.stage !== 'concepts') pane.append(block('Camera', cameraCard(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Motion graphics', motionStory(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'motion') pane.append(block('Camera', cameraCard(shot)));
   if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
   if (BOARD.stage !== 'concepts') {
     const pairs = element('dl', 'board-pairs');
@@ -759,6 +772,12 @@ function narratorCard(shot) {
   return card;
 }
 
+// "The line runs 0.2 s past this shot.": the animatic plays it on over the next shot, and the next
+// line starts on time over its tail.
+function overWords(shot) {
+  return 'The line runs ' + boardSeconds(shot.over) + ' past this shot.';
+}
+
 function fitBar(shot) {
   const fit = element('div', 'board-fit');
   fit.dataset.over = String(shot.over > 0);
@@ -768,7 +787,7 @@ function fitBar(shot) {
   fill.style.width = Math.min(100, shot.voSeconds / shot.duration * 100) + '%';
   bar.append(fill);
   const words = shot.over > 0
-    ? 'Runs over: ' + boardSeconds(shot.voSeconds) + ' for the shot\'s ' + boardSeconds(shot.duration) + '. Cut ' + boardSeconds(shot.over)
+    ? overWords(shot) + ' ' + boardSeconds(shot.voSeconds) + ' for the shot\'s ' + boardSeconds(shot.duration) + '. Cut words, or make the shot longer.'
     : 'Fits: ' + boardSeconds(shot.voSeconds) + ' of the shot\'s ' + boardSeconds(shot.duration);
   fit.append(bar, element('span', 'board-meter', words));
   return fit;
@@ -792,6 +811,7 @@ const STEP_PILLS = {
   failed: ['Didn\'t work', 'error'],
   ready: ['Ready ✓', 'ok'],
   none: ['Not needed', 'muted'],
+  stale: ['Words changed', 'error'],
 };
 
 // Where a step stands: { needed, done, state, pill, tone, line }. state is a key of STEP_PILLS: ready
@@ -811,19 +831,24 @@ function jobStep(shot, kind, done) {
   return ended ? stepOf('failed', { done, pass: ended.pass, line: ended.text }) : null;
 }
 
+// A shot's voice is its line in the take of the whole voice-over its board plays: made while the take
+// says its words, and marked when any line of the board changed since the take, as a new take of all
+// of them is what fixes it.
 function voiceStep(shot) {
   if (!shot.vo) return stepOf('none');
   const done = Boolean(shot.voice);
-  const job = jobStep(shot, 'voice', done);
+  const job = jobStep({ label: shot.variant }, 'voice', done);
   if (job) return job;
+  if (shot.voiceStale) return stepOf('stale', { done, line: 'Words changed since this take.' });
   if (done) return stepOf('made', { done });
-  return stepOf('todo', { line: shot.voiceStale ? 'The line changed since its last take.' : '' });
+  return stepOf('todo');
 }
 
 function pictureStep(shot) {
+  if (shot.kind === 'motion') return stepOf('none');
   if (!shot.drawn) return stepOf('blocked', { line: 'Needs the sketch first. The next round draws it.' });
   if (shot.still === 'frame') return stepOf('ready', { done: true, line: startImageFor(shot).text });
-  if (shot.continues) {
+  if (shot.continues || (builtJoin(shot).type === 'match' && shotBefore(shot))) {
     const start = startImageFor(shot);
     return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
@@ -839,6 +864,7 @@ function pictureStep(shot) {
 
 // A preview is made, not done: the final is the clip the edit uses.
 function clipStep(shot) {
+  if (shot.kind === 'motion') return stepOf('none');
   const played = clipToPlay(shot);
   const done = played?.pass === 'final';
   const job = jobStep(shot, 'clip', done);
@@ -852,7 +878,7 @@ function clipStep(shot) {
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
 function makeSteps(shot) {
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
-  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made'].includes(step.state); });
+  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale'].includes(step.state); });
   return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
 
@@ -958,7 +984,7 @@ function spanWords(seconds) {
 // The step a job is at, in plain words, from the status lines the scripts and Atlas Cloud send.
 function stageWords(status) {
   const text = String(status ?? '');
-  if (/saved|saving|building|of voice|download/i.test(text)) return 'Saving';
+  if (/saved|saving|building|cutting|download/i.test(text)) return 'Saving';
   if (/processing|running|in_progress|generating/i.test(text)) return 'Making';
   if (/waiting for|queued|queue|created|starting|pending/i.test(text)) return 'In the queue';
   if (/upload|drawing the clean|reading \d/i.test(text)) return 'Sending';
@@ -970,9 +996,9 @@ function average(values, otherwise) {
   return known.length ? known.reduce(function add(sum, value) { return sum + value; }, 0) / known.length : otherwise;
 }
 
-// About how long a line takes to read, from the lines read before, else the voice model's usual time.
-function voiceSeconds() {
-  return average(Object.values(BOARD.shots).map(function took(shot) { return shot.voice?.took; }), BOARD.voice.typical ?? 7);
+// About how long a take of the voice-over takes, from the takes before, else the voice model's usual time.
+function takeSeconds() {
+  return average(BOARD.boards.flatMap(function takesOf(board) { return boardTakes(board).map(function took(take) { return take.took; }); }), BOARD.voice.typical ?? 15);
 }
 
 // About how long a clip takes on a model, from its clips before, else the model's usual time.
@@ -1010,6 +1036,11 @@ function makePane(shot) {
   pane.dataset.tab = 'make';
   const [voice, picture, clip] = makeSteps(shot);
   const steps = element('ol', 'board-steps');
+  if (shot.kind === 'motion') {
+    steps.append(...motionMakeSteps(shot, voice));
+    pane.append(steps);
+    return pane;
+  }
   steps.append(voiceCard(shot, voice), pictureCard(shot, picture), clipCard(shot, clip));
   pane.append(pictureParts.atlas, steps);
   return pane;
@@ -1018,19 +1049,27 @@ function makePane(shot) {
 // Every card keeps one order: what was made, the settings that decide what the button makes and what
 // it costs, the button, then what the model is asked for.
 
-// The voice: its take to play once made, the button, then the narrator's line to note like a prompt,
-// and how it is read where that differs.
+// The voice: the shot's line in the board's take to play, with the whole take beside it, and the takes
+// to pick the one that plays; then the button for a new take of the whole voice-over, and the
+// narrator's line to note like a prompt, with how it is read where that differs.
 function voiceCard(shot, step) {
-  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator reads this line.' : 'This shot has no narrator line.', step);
+  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator reads every line in one take; this is the shot\'s.' : 'This shot has no narrator line.', step);
   if (!shot.vo) return item;
-  if (shot.voice) item.append(take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }));
-  item.append(...[stepLine(step)].filter(Boolean));
+  const board = boardOf(shot.variant);
+  const played = playedTake(board);
+  if (shot.voice || played) {
+    const row = shot.voice ? take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }) : element('div', 'board-take');
+    if (played) row.append(wholeTakeButton(board));
+    item.append(row);
+  }
+  if (boardTakes(board).length > 1) item.append(takeMenu(board));
+  item.append(...[stepLine(step), takeNote(played), shot.over > 0 ? element('p', 'board-step-note board-over-note', overWords(shot)) : null].filter(Boolean));
   if (step.job) item.append(progressRow(step.job));
   else {
-    const button = mainButton(step.state === 'failed' ? 'Try again' : shot.voice ? 'Make another' : 'Make the voice', money(voiceCost([shot])), buttonLook(step));
+    const button = mainButton(step.state === 'failed' ? 'Try again' : played ? 'New take of the whole voice-over' : 'Make the voice-over', money(takeCost(board)), buttonLook(step));
     button.classList.add('board-voice-button');
-    button.title = 'Read the line with ' + BOARD.voice.name + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
-    button.addEventListener('click', function onVoice() { makeVoice([shot.label]); });
+    button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.addEventListener('click', function onVoice() { makeTake(board.variant); });
     item.append(actions(button));
   }
   const line = promptBox(shot.label, 'vo', shot.vo, 'The narrator\'s line');
@@ -1047,6 +1086,94 @@ function take(text, name, onPlay) {
   play.addEventListener('click', onPlay);
   row.append(play, element('span', '', text));
   return row;
+}
+
+// ---- The voice-over: one take of every narrator line of a board, cut into a line per shot. BOARD
+// gives each board its takes, newest first, and the one it plays; a new take or a pick changes them
+// here at once.
+
+function boardTakes(board) {
+  return board.takes ?? [];
+}
+
+function playedTake(board) {
+  return boardTakes(board).find(function isPlayed(item) { return item.src === board.take; }) ?? null;
+}
+
+function voiceShots(board) {
+  return board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function speaks(shot) { return shot.vo; });
+}
+
+function takeJob(board) {
+  return jobOf(board.variant, 'voice');
+}
+
+// What a new take costs: the direction once, then every line on its own row.
+function takeCost(board) {
+  return (BOARD.voice.lead + voiceShots(board).reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * BOARD.voice.pricePerThousand;
+}
+
+// The board's lines as a take says them: each shot plays its line while the take says its words.
+function useTake(board, picked) {
+  board.take = picked.src;
+  for (const shot of voiceShots(board)) {
+    const line = picked.lines[shot.id];
+    shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src } : null;
+    shot.voiceStale = picked.stale;
+  }
+}
+
+function wholeTakeButton(board) {
+  const button = element('button', 'text-button board-whole-take', 'Play the whole take');
+  button.type = 'button';
+  button.title = 'Every line of ' + playedTake(board).name + ', as it was read in one go';
+  button.addEventListener('click', function onWhole() { playTake(board); });
+  return button;
+}
+
+// "Take 3 · 13.2 s", newest first, to pick the take the board plays.
+function takeMenu(board) {
+  const menu = element('select', 'make-model board-take-menu');
+  menu.dataset.focus = board.variant + ' take';
+  for (const each of boardTakes(board)) {
+    const option = element('option', '', each.name + (each.seconds ? ' · ' + boardSeconds(each.seconds) : '') + (each.stale ? ' · older words' : ''));
+    option.value = each.src;
+    option.selected = each.src === board.take;
+    menu.append(option);
+  }
+  menu.addEventListener('change', function onPick() { pickTake(board, menu.value); });
+  const box = element('div', 'board-settings');
+  box.append(setting('Take that plays', menu));
+  return box;
+}
+
+// How the take was cut, when not at its pauses, and a line a check heard in the wrong cut.
+function takeNote(played) {
+  const lines = played ? [played.note, ...(played.warnings ?? [])].filter(Boolean) : [];
+  return lines.length ? element('p', 'board-step-note board-take-note', lines.join(' ')) : null;
+}
+
+// Plays another take of the board: here at once, and kept for the round through the helper, which
+// builds it again with that take's lengths in the timing. It costs nothing.
+function pickTake(board, src) {
+  const picked = boardTakes(board).find(function isPicked(item) { return item.src === src; });
+  if (!picked) return;
+  stopPlaying();
+  useTake(board, picked);
+  renderBoard();
+  const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --use ' + picked.file;
+  if (!inbox) {
+    showToast(picked.name + ' plays here. No helper is running: ask your agent to run ' + command + ' to keep it.');
+    return;
+  }
+  helperFetch('/voice', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, use: picked.file }) })
+    .then(function read(response) { return response.text(); })
+    .then(function kept(text) {
+      const failed = text.split('\n').filter(Boolean).map(function parse(line) { return JSON.parse(line); }).find(function isError(event) { return event.type === 'error'; });
+      showToast(failed ? 'Could not keep ' + picked.name + ': ' + failed.text : variantName(board.variant) + ' plays ' + picked.name + '.');
+      followPendingRound();
+    })
+    .catch(function lost() { showToast(picked.name + ' plays here. The helper did not answer: ask your agent to run ' + command + ' to keep it.'); });
 }
 
 // The picture the clip starts from: the pictures made as thumbnails, the one on the canvas ringed, each
@@ -1184,6 +1311,8 @@ function otherTool(copy, joint, extra) {
 // its model and price; and folded, how it moves.
 function clipCard(shot, step) {
   const item = stepCard(3, 'Moving clip', clipHint(shot), step);
+  const ends = matchEndLine(shot);
+  if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
   if (played) item.append(clipPoster(played));
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
@@ -1198,7 +1327,7 @@ function clipCard(shot, step) {
   }
   const motion = shot.prompts.motion;
   const model = passModel(shot, 'final');
-  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
+  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end || ends ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
   item.append(disclosure('motion', 'How it moves',
     motion ? promptBox(shot.label, 'motion', motion, 'How it moves, for the video model') : null,
     motion ? otherTool(copyButton(motion, 'motion prompt', '', 'Copy the prompt'), ' · ', facts.join(' · ')) : null,
@@ -1334,10 +1463,6 @@ function clipList(clips) {
   return list;
 }
 
-function voiceCost(shots) {
-  return shots.reduce(function sum(total, shot) { return total + (BOARD.voice.lead + shot.spoken.length) / 1000 * BOARD.voice.pricePerThousand; }, 0);
-}
-
 // ---- Making: every picture, voice and clip being made, one job a shot and kind, side by side. Up to
 // MAX_JOBS run at once; more wait in line and start by themselves. Each has its own progress, Cancel
 // and result in its card, which shows what comes back at once. The scripts build the round file again
@@ -1438,7 +1563,7 @@ async function runJob(job) {
     if (!job.quiet) showToast('Cancelled the ' + job.what + '.' + (job.landed ? ' Kept what came back first.' : ''));
   }
   else if (!job.landed) {
-    const text = failure ? failureWords(failure, job.model, { thing: job.thing ?? job.kind, otherwise: keyFree(failure).split('\n')[0] }) : 'Nothing came back.';
+    const text = failure ? failureWords(failure, job.model, { thing: job.thing ?? (job.kind === 'voice' ? 'voice-over' : job.kind), otherwise: keyFree(failure).split('\n')[0] }) : 'Nothing came back.';
     jobEnds.set(job.key, { pass: job.pass, text });
     showToast(job.what.charAt(0).toUpperCase() + job.what.slice(1) + ': ' + text);
   }
@@ -1514,36 +1639,31 @@ function makeClip(label, pass, still, batch = null) {
   });
 }
 
-// The voice of each line named, or with none named every line with no voice yet: a job a line.
-function makeVoice(labels, batch = null) {
-  const shots = labels.length ? labels.map(function shotOf(label) { return BOARD.shots[label]; }) : currentBoard().labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function needs(shot) { return shot.vo && !shot.voice; });
+// A new take of the board's whole voice-over: one job, every line read at once so they sound alike, and
+// cut per shot. What comes back plays at once: the board's take, each shot's line in it.
+function makeTake(variant, batch = null) {
+  const board = boardOf(variant);
+  const shots = voiceShots(board);
   if (!shots.length) return;
-  if (!inbox) {
-    const what = shots.length === 1 ? 'voice for shot ' + shots[0].n : 'voice for ' + shots.length + ' lines';
-    const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + labels.map(function shotFlag(label) { return ' --shot ' + label; }).join('');
-    const message = ['Make the ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + BOARD.voice.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio plays the voice.'].join('\n');
-    copyToClipboard(message, 'message for your agent: no helper is running. Paste it into your agent');
-    return;
-  }
-  for (const shot of shots) {
-    startJob({
-      batch,
-      label: shot.label,
-      kind: 'voice',
-      model: { name: 'The voice model' },
-      path: '/voice',
-      body: { round: ROUND, labels: [shot.label] },
-      what: 'voice for shot ' + shot.n,
-      doing: 'Making the voice',
-      expected: voiceSeconds(),
-      offline: function offline() { copyToClipboard('Make the voice for shot ' + shot.n + ': run voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + '.', 'message for your agent: its helper stopped. Paste it into your agent'); },
-      land: function land(event) {
-        if (!event.shown) return;
-        shot.voice = event.shown;
-        shot.voiceStale = false;
-      },
-    });
-  }
+  const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + variant;
+  const message = ['Make a take of the whole voice-over of ' + variantName(variant) + ' in ' + roundLabel(ROUND + '.html') + ' with ' + BOARD.voice.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It reads every line in one take, cuts it per shot and builds the round again, so the studio plays it.'].join('\n');
+  startJob({
+    batch,
+    label: variant,
+    kind: 'voice',
+    model: { name: 'The voice model' },
+    path: '/voice',
+    body: { round: ROUND, variant },
+    what: 'voice-over',
+    doing: 'Reading ' + shots.length + (shots.length === 1 ? ' line' : ' lines') + ' in one take',
+    expected: takeSeconds(),
+    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    land: function land(event) {
+      if (!event.shown) return;
+      board.takes = [event.shown, ...boardTakes(board).filter(function isOther(item) { return item.src !== event.shown.src; })];
+      useTake(board, event.shown);
+    },
+  });
 }
 
 // ---- The timeline: one track per board, each shot as wide as its time, then a ruler and the playhead.
@@ -1588,15 +1708,16 @@ function renderTimeline() {
   }
   const spacer = element('span', 'board-spacer');
   extras.append(spacer);
-  const missing = BOARD.stage === 'board' ? board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function needs(shot) { return shot.vo && !shot.voice; }) : [];
-  if (missing.length) {
+  // A take of the whole voice-over, while the board has none that says its words.
+  const played = playedTake(board);
+  if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
     const all = element('button', 'text-button board-voice-all');
     all.type = 'button';
-    all.textContent = 'Voice for ' + missing.length + (missing.length === 1 ? ' line' : ' lines') + ' · ' + money(voiceCost(missing));
-    all.title = 'Read every narrator line with no voice yet, with ' + BOARD.voice.name;
+    all.textContent = 'Voice-over · one take · ' + money(takeCost(board));
+    all.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike' + (played ? ': the words changed since ' + played.name : '');
     all.addEventListener('click', function onAll() {
       setTransportMenu(false);
-      makeVoice([]);
+      makeTake(board.variant);
     });
     extras.append(all);
   }
@@ -1609,6 +1730,7 @@ function renderTimeline() {
     voiceOn = !voiceOn;
     try { localStorage.setItem(BOARD_VOICE_KEY, voiceOn ? 'on' : 'off'); }
     catch {}
+    if (playing) planVoice(boardOf(playing.variant));
     renderTimeline();
   });
   const note = element('button', 'text-button board-note-here');
@@ -1639,7 +1761,7 @@ function renderTimeline() {
     const lane = element('div', 'board-lane');
     lane.style.setProperty('--board-lane-width', laneWidth(item) + 'px');
     for (const label of item.labels) lane.append(shotBlock(BOARD.shots[label]));
-    if (item === board) lane.append(playheadMark(board), ...momentMarks(board));
+    if (item === board) lane.append(playheadMark(board), ...momentMarks(board), ...joinChips(board));
     // A click anywhere on a lane picks the shot there and puts the playhead at that moment. On a phone,
     // a tap on a shot's card goes to its start.
     lane.addEventListener('click', function onLane(event) {
@@ -1658,6 +1780,7 @@ function renderTimeline() {
   ruler.dataset.total = String(board.total);
   timeline.replaceChildren(head, tracks, ruler);
   placeRuler();
+  placeJoinChips();
   const strip = tracks.querySelector('.board-track[data-current="true"]');
   strip.scrollLeft = scrolled;
   revealCard(strip);
@@ -1758,7 +1881,7 @@ function shotBlock(shot) {
   block.dataset.over = String(shot.over > 0);
   const approval = shotNotes(shot.label, 'approve')[0];
   block.dataset.approved = shot.approved ? 'locked' : approval ? 'asked' : 'no';
-  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (shot.over > 0 ? '. The narrator runs ' + boardSeconds(shot.over) + ' over' : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
+  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (BOARD.stage === 'concepts' ? '' : '. ' + kindOf(shot).words) + (shot.over > 0 ? '. ' + overWords(shot).replace(/\.$/, '') : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
   block.setAttribute('aria-label', block.title);
   const picture = shotThumb(shot);
   const name = element('span', 'board-block-name', shot.n + ' ' + (shot.beat || shot.id));
@@ -1766,6 +1889,12 @@ function shotBlock(shot) {
   // A phone's card has room for the shot's number and time; its name is in the title.
   const short = element('span', 'board-block-short', shot.n + ' · ' + boardSeconds(shot.duration));
   block.append(picture, name, meta, short);
+  if (BOARD.stage !== 'concepts') {
+    const kind = kindIcon(shot);
+    kind.classList.add('board-kind-mark');
+    kind.dataset.kind = shot.kind ?? 'footage';
+    block.append(kind);
+  }
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
@@ -1809,10 +1938,12 @@ function seek(board, seconds) {
   playhead = Math.round(seconds * 10) / 10;
   const shot = shotAt(board, playhead);
   if (playing && playing.variant === board.variant) {
-    playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null };
+    playing = { ...playing, from: playhead, startedAt: performance.now(), label: null };
+    planVoice(board);
     return;
   }
   stopPlaying();
+  stopVoice();
   if (shot.label !== currentLabel()) showShot(shot.label);
   renderTimeline();
 }
@@ -1994,26 +2125,136 @@ function previewClip(clip) {
 }
 
 function playVoice(shot) {
-  voAudio.pause();
-  voAudio.src = shot.voice.src;
-  voAudio.currentTime = 0;
+  playAudio(shot.voice.src, 0);
+}
+
+function playTake(board) {
+  playAudio(playedTake(board).src, 0);
+}
+
+function playAudio(src, at) {
+  stopPlaying();
+  stopVoice();
+  voAudio.src = src;
+  voAudio.currentTime = at;
   voAudio.play().catch(function noPlay() {});
 }
 
-// Sound as a shot starts, at, seconds into it: its VO clip, else the browser reads the line.
-function soundFor(shot, at) {
+// ---- The voice in the animatic. Every line of the board is loaded before play starts, one audio
+// element a file, so each starts on its time with no wait. A take that says the board's words plays
+// as one track, sought to the cut of the shot where play starts, so the lines flow as they were read.
+// Otherwise each shot's line of its take starts as its shot starts and plays to its end, past the shot
+// change and over the next line if it runs that long: a line is never cut. A line with no recording
+// the browser's voice reads. Pause stops it all; a seek plans it again from the playhead.
+
+const lineAudio = new Map();
+// An audio element sounds some milliseconds after it is told to play. voiceLead is how many: 40 ms, a
+// typical start, until a line started ahead of its time measures it (the first line of a page, due as
+// play starts, can take far longer, so it teaches nothing). Each line due later starts that much early.
+// Seeking an audio element while it plays stalls it, so once a line sounds the board keeps time by it
+// instead: the board's clock follows the line that started last.
+const VOICE_SLACK = 0.03;
+let voiceLead = 0.04;
+
+function audioFor(src) {
+  let audio = lineAudio.get(src);
+  if (!audio) {
+    audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = src;
+    audio.load();
+    lineAudio.set(src, audio);
+  }
+  return audio;
+}
+
+// The take the board plays as one track: it says every line as the board has it, and knows where
+// each line starts in it. null when the take is missing, older than the words, or cut by hand.
+function takeTrack(board) {
+  const played = playedTake(board);
+  const shots = voiceShots(board);
+  if (!played || played.stale || !shots.length || shots.some(function unknown(shot) { return !shot.voice || typeof shot.voice.at !== 'number'; })) return null;
+  return played;
+}
+
+function preloadVoice(board) {
+  const track = takeTrack(board);
+  if (track) audioFor(track.src);
+  else for (const shot of voiceShots(board)) if (shot.voice) audioFor(shot.voice.src);
+}
+
+// What plays from the board's second at, up to until: the take, from the shot whose line is sounding
+// there, or from the next shot that speaks when it starts; else every line still to start or still
+// sounding, each at its shot's start. One shot played on its own plays its own line, so never the take.
+// { starts: [{ audio, from, seek, ahead }], speak: [shot], spoken: Set }: each audio starts at the
+// board's second from, seek seconds into it, ahead when that is after at; each shot in speak, the
+// browser reads as it starts.
+function voicePlan(board, at, until) {
+  const shots = voiceShots(board).filter(function before(shot) { return until === null || shot.in < until; });
+  const track = until === null ? takeTrack(board) : null;
+  if (track) {
+    const here = shots.find(function sounding(shot) { return shot.in <= at && at < shot.in + shot.voice.seconds; });
+    const next = here ?? shots.find(function after(shot) { return shot.in >= at; });
+    return { starts: next ? [{ audio: audioFor(track.src), from: here ? at : next.in, seek: next.voice.at + (here ? at - here.in : 0), ahead: !here }] : [], speak: [], spoken: new Set() };
+  }
+  const starts = shots.filter(function sounds(shot) { return shot.voice && shot.in + shot.voice.seconds > at; }).map(function startOf(shot) {
+    return { audio: audioFor(shot.voice.src), from: Math.max(at, shot.in), seek: Math.max(0, at - shot.in), ahead: shot.in > at };
+  });
+  return { starts, speak: shots.filter(function unread(shot) { return !shot.voice && shot.in >= at - 0.3; }), spoken: new Set() };
+}
+
+function boardNow() {
+  return playing.from + (performance.now() - playing.startedAt) / 1000;
+}
+
+// Starts what is due by the playhead, voiceLead early, and keeps the board in time with the last.
+function tickVoice() {
+  const plan = playing.voice;
+  if (!plan || !voiceOn) return;
+  for (const start of plan.starts.filter(function due(item) { return !item.started && item.from - voiceLead <= playhead; })) {
+    start.started = true;
+    start.audio.currentTime = Math.max(start.seek, voiceWanted(start) + voiceLead);
+    start.set = start.audio.currentTime;
+    start.audio.play().catch(function noPlay() {});
+    plan.last = start;
+  }
+  if (plan.last) followVoice(plan.last);
+  for (const shot of plan.speak.filter(function due(item) { return !plan.spoken.has(item) && item.in <= playhead; })) {
+    plan.spoken.add(shot);
+    if (playhead - shot.in < 0.3) speak(shot);
+  }
+}
+
+// The second of its audio that a start should sound at now.
+function voiceWanted(start) {
+  return start.seek + boardNow() - start.from;
+}
+
+// Once the line sounds, the lead learns how late it came, and the board moves to where the line is.
+function followVoice(start) {
+  const audio = start.audio;
+  if (audio.paused || audio.ended || audio.currentTime === start.set) return;
+  const off = audio.currentTime - voiceWanted(start);
+  if (start.set !== null && start.ahead) voiceLead = Math.max(0, Math.min(0.3, voiceLead - off));
+  start.set = null;
+  // Off by more than the slack, the board jumps to the line; less, it eases half the way a frame,
+  // so an audio clock a little fast or slow is followed and its jitter never shakes the picture.
+  playing.startedAt -= off * (Math.abs(off) > VOICE_SLACK ? 1000 : 500);
+}
+
+function stopVoice() {
+  for (const audio of lineAudio.values()) audio.pause();
   voAudio.pause();
   try { speechSynthesis.cancel(); }
   catch {}
-  if (!voiceOn || !shot.vo) return;
-  if (!shot.voice) {
-    if (at < 0.3) speak(shot);
-    return;
-  }
-  if (at >= shot.voice.seconds) return;
-  voAudio.src = shot.voice.src;
-  voAudio.currentTime = at;
-  voAudio.play().catch(function noPlay() {});
+}
+
+// Plays the board's voice from the playhead: stops what plays, and plans it again. A line due now
+// starts here, in the press or click that plays, not a frame later.
+function planVoice(board) {
+  stopVoice();
+  playing.voice = voiceOn ? voicePlan(board, playhead, playing.until) : null;
+  tickVoice();
 }
 
 function renderPlayOverlays(shot) {
@@ -2023,9 +2264,11 @@ function renderPlayOverlays(shot) {
   superText.hidden = !superText.textContent;
   if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
   else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
+  // Motion graphics carry their own words on screen.
+  if (shot?.composition) superText.hidden = true;
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
-  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (made ? ' · ' + made : '') : '';
+  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
   slate.dataset.kind = media ? media.kind : '';
   slate.hidden = !slate.textContent;
 }
@@ -2055,10 +2298,13 @@ function startPlaying(until, { sketch = false } = {}) {
   if (annotating) setAnnotating(false);
   if (looking) setLooking(null);
   if (playhead >= board.total - 0.05) playhead = 0;
-  playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null, until: typeof until === 'number' ? until : null, sketch };
+  playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null, until: typeof until === 'number' ? until : null, sketch, voice: null };
+  preloadVoice(board);
+  planVoice(board);
   document.body.dataset.playing = 'true';
   hideLabels(true);
   prepareLive(board.labels.map(function shotOf(label) { return BOARD.shots[label]; }));
+  prepareMotion(board);
   renderTimeline();
   requestAnimationFrame(tick);
 }
@@ -2071,18 +2317,18 @@ function playShot(shot) {
   startPlaying(shot.out - 0.02, { sketch: true });
 }
 
-function stopPlaying() {
+// At the end of the board or of a shot played on its own, a line still sounding plays to its end.
+function stopPlaying({ ended = false } = {}) {
   if (!playing) return;
   playing = null;
   document.body.dataset.playing = 'false';
-  try { speechSynthesis.cancel(); }
-  catch {}
-  voAudio.pause();
+  if (!ended) stopVoice();
   showClip(null);
   showStill(null);
   moveFrame(screenSvg(), null, 0);
   moveFrame(stillImage, null, 0);
   showLive(null);
+  composeMotion(null);
   hideLabels(false);
   renderPlayOverlays(null);
   renderTimeline();
@@ -2096,9 +2342,10 @@ function tick(now) {
   const end = playing.until ?? board.total;
   if (playhead >= end) {
     playhead = playing.until === null ? board.total : playing.from;
-    stopPlaying();
+    stopPlaying({ ended: true });
     return;
   }
+  tickVoice();
   const shot = shotAt(board, playhead);
   const media = playedMedia(shot);
   // A new shot, or the switch turned while it plays.
@@ -2107,9 +2354,8 @@ function tick(now) {
     playing.label = shot.label;
     playing.kind = media.kind;
     if (entered && shot.label !== currentLabel()) showShot(shot.label);
-    showClip(media.clip ?? null, playhead - shot.in);
+    showClip(media.clip ?? null, playhead - shot.in + clipLead(shot, media.clip));
     showStill(media.picture ?? null);
-    if (entered) soundFor(shot, playhead - shot.in);
     renderTimeline();
     markScriptRow();
   }
@@ -2120,6 +2366,7 @@ function tick(now) {
   showLive(onSet ? shot : null, progress);
   moveFrame(screenSvg(), media.kind === 'sketch' && !onSet ? shot : null, progress);
   moveFrame(stillImage, media.kind === 'picture' ? shot : null, progress);
+  composeMotion(board, playhead);
   renderPlayOverlays(shot);
   const mark = document.getElementById('board-playhead');
   if (mark) mark.style.left = playhead / board.total * 100 + '%';
@@ -2162,7 +2409,8 @@ function scriptRow(shot) {
     see.append(picture);
   }
   see.append(element('strong', 'board-av-name', shot.beat || pretty(shot.id)));
-  if (shot.plain && BOARD.stage !== 'concepts') {
+  if (BOARD.stage !== 'concepts') see.append(kindTag(shot));
+  if (shot.plain && BOARD.stage !== 'concepts' && shot.kind !== 'motion') {
     see.append(element('span', 'board-av-camera', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera')));
     if (shot.plain.film) see.append(element('span', 'board-film', shot.plain.film));
   }
@@ -2170,6 +2418,12 @@ function scriptRow(shot) {
   const chips = element('div', 'board-av-chips');
   if (shot.super) chips.append(element('span', 'board-chip', 'On screen: ' + shot.super));
   if (shot.realUI) chips.append(element('span', 'board-chip', 'Real app screen'));
+  if (shot.composition) chips.append(element('span', 'board-chip', shot.composition.file));
+  if (shot.n > 1 && shot.transitionIn && shot.transitionIn.type !== 'cut') {
+    const join = element('span', 'board-chip board-av-join', 'In: ' + shot.transitionIn.name);
+    join.dataset.type = shot.transitionIn.type;
+    chips.append(join);
+  }
   if (chips.childElementCount) see.append(chips);
   const hear = element('div', 'board-av-hear');
   hear.append(shot.vo ? element('p', 'board-av-line', '“' + shot.vo + '”') : element('p', 'board-none', 'No narrator'));
@@ -2246,6 +2500,7 @@ function renderMarks() {
 }
 
 function renderBoard() {
+  if (BOARD.stage === 'board') preloadVoice(currentBoard());
   renderStep();
   renderInspector();
   renderTimeline();

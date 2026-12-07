@@ -214,11 +214,21 @@ for (const path of [`/${wrong}/${labId}/round-1.html`, `/${labId}/round-1.html`,
 for (const path of [`/${wrong}/${labId}/api/notes`, `/${labId}/api/notes`, `/${wrong}/${labId}/api/generate`, `/${wrong}/${labId}/api/atlas/key`]) {
   assert.equal((await keep(post(path, { round: 'round-1', text: 'Pin 1: injected' }))).status, 404, `the API with a wrong or missing token: ${path}`)
 }
-for (const path of ['brief.md', 'round-1/A-stack--1080x1350.svg', '..%2Fpost%2Fbrief.md', '%2E%2E/%2E%2E/repo', '.inbox.js.tmp', 'notes/x.md', 'generated/x.json']) {
-  assert.equal((await keep(ask(at(path)))).status, 404, `only round pages, rounds.js, inbox.js and media are served: ${path}`)
+for (const path of ['brief.md', 'round-1/A-stack--1080x1350.svg', '..%2Fpost%2Fbrief.md', '%2E%2E/%2E%2E/repo', '.inbox.js.tmp', 'notes/x.md', 'generated/x.json', 'motion/.secret.js', 'motion/..%2Fbrief.md', 'motion/notes.md', 'motion']) {
+  assert.equal((await keep(ask(at(path)))).status, 404, `only round pages, rounds.js, inbox.js, media and motion graphics are served: ${path}`)
+}
+// A storyboard's motion graphics load their kit, GSAP and fonts from motion/, at any depth.
+mkdirSync(join(labDir, 'motion/kit/fonts'), { recursive: true })
+writeFileSync(join(labDir, 'motion/logo.html'), '<!doctype html><div data-composition-id="logo"></div>')
+writeFileSync(join(labDir, 'motion/kit/engine.css'), 'body { margin: 0; }')
+writeFileSync(join(labDir, 'motion/kit/fonts/sans.woff2'), 'woff2')
+writeFileSync(join(labDir, 'motion/notes.md'), 'not served')
+for (const [path, type] of [['motion/logo.html', 'text/html; charset=utf-8'], ['motion/kit/engine.css', 'text/css; charset=utf-8'], ['motion/kit/fonts/sans.woff2', 'font/woff2']]) {
+  const answer = await keep(ask(at(path)))
+  assert.deepEqual([answer.status, answer.headers['content-type']], [200, type], path)
 }
 assert.equal(sandbox.orcaRuns().length, 0, 'no wrong-token request reached orca')
-console.log('ok  a wrong or missing token gets 404, on a page, rounds.js, inbox.js and the API; nothing but round pages, rounds.js, inbox.js and media is served')
+console.log('ok  a wrong or missing token gets 404, on a page, rounds.js, inbox.js and the API; nothing but round pages, rounds.js, inbox.js, media and motion/ is served')
 
 // ---- Origins: only the served pages themselves.
 for (const headers of [{ Origin: 'https://evil.example' }, { Origin: 'null' }, { Origin: `http://${TAILSCALE_NAME}:${port}` }, { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` }, { Host: `evil.example:${port}` }]) {

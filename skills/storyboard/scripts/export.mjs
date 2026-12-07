@@ -8,10 +8,11 @@ import { findVideoModel } from './video-models.mjs'
 
 // Exports the final board of a round into <video folder>/final/: for each shot, its start frame as a
 // clean PNG at the video's size (no labels, no marks: the image the model gets) and as a board PNG
-// with them, for people; shots.md with every shot's fields and its prompts ready to send, with the
-// settings for each tool on a line of their own, and the images each start-frame prompt names after the
-// start frame, each person's approved look copied in as look-<id>.png; and script.md, the A/V script
-// with timecodes.
+// with them, for people, and its line of the voice-over as <shot>.voice.mp3; voice-over.mp3, the
+// board's whole take, the one to lay down; shots.md with every shot's fields and its prompts ready to
+// send, with the settings for each tool on a line of their own, and the images each start-frame prompt
+// names after the start frame, each person's approved look copied in as look-<id>.png; and script.md,
+// the A/V script with timecodes.
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
@@ -46,7 +47,13 @@ if (problems.length) {
 const finalDir = join(videoDir, 'final')
 mkdirSync(finalDir, { recursive: true })
 for (const file of readdirSync(finalDir)) {
-  if (file.endsWith('.png')) rmSync(join(finalDir, file))
+  if (file.endsWith('.png') || file.endsWith('.mp3')) rmSync(join(finalDir, file))
+}
+// The take the board plays: in the edit it is laid down whole, and each shot's cut of it sits beside it.
+const take = board.takes.find(item => item.src === board.take) ?? null
+if (take) {
+  copyFileSync(join(videoDir, take.src), join(finalDir, 'voice-over.mp3'))
+  console.log(relative(process.cwd(), join(finalDir, 'voice-over.mp3')))
 }
 const workDir = join(videoDir, '.build', basename(roundDir))
 mkdirSync(workDir, { recursive: true })
@@ -60,17 +67,29 @@ for (const label of board.labels) {
   const screen = result.screens.find(item => item.label === label)
   await shotPngs(browser, { ...screen, overlay: shot.overlay }, result.size, { workDir, board: join(finalDir, `${name}.board.png`), clean: join(finalDir, `${name}.start.png`) })
   console.log(relative(process.cwd(), join(finalDir, `${name}.start.png`)))
+  if (shot.voice) copyFileSync(join(videoDir, shot.voice.src), join(finalDir, `${name}.voice.mp3`))
   sections.push(shotSection(shot, name))
-  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
+  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
 }
 await browser.close()
 
 const look = result.brief.look ? `Look, in every start-frame prompt: ${result.brief.look}\n\n` : ''
-writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.\n\n${sections.join('\n')}`)
+writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}${voiceOver()}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.\n\n${sections.join('\n')}`)
 const words = board.labels.reduce((sum, label) => sum + result.shots[label].words, 0)
 writeFileSync(join(finalDir, 'script.md'), `# ${basename(videoDir)}: A/V script\n\n${board.labels.length} shots, ${seconds(board.total)}, ${words} words of VO at ${result.board.pace} words a second.\n\n| # | Time | Video | Audio |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n`)
 console.log(relative(process.cwd(), join(finalDir, 'shots.md')))
 console.log(relative(process.cwd(), join(finalDir, 'script.md')))
+
+// What shots.md says of the voice-over: the take to lay down, or that there is none yet.
+function voiceOver() {
+  if (!board.labels.some(label => result.shots[label].vo)) return ''
+  if (!take) {
+    console.error('No voice-over take yet: make one in the studio\'s Make view, then export again.')
+    return 'Voice-over: no take yet. Make one in the studio\'s Make view, then export again.\n\n'
+  }
+  if (take.stale) console.error(`The words changed since ${take.name} of the voice-over: make a new take before the final edit.`)
+  return `Voice-over: voice-over.mp3, every narrator line in one take (${take.name}, ${take.voice}${take.seconds ? `, ${seconds(take.seconds)}` : ''}). Lay it down whole as the voice track: one read keeps one tone, pace and level from line to line. Each shot's <shot>.voice.mp3 is its line cut from the same take, to place a line by hand.${take.stale ? ' The words changed since this take: make a new take before the final edit.' : ''}\n\n`
+}
 
 // An image a start-frame prompt names after the start frame: a person's look, or the picture of the shot
 // it continues from.
@@ -88,12 +107,17 @@ function shotSection(shot, name) {
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
-  if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, clip ${shot.voice.src}` : ''}`)
+  if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, cut ${name}.voice.mp3` : ''}`)
   if (shot.super) lines.push(`- Super, set in the edit: ${shot.super}`)
   if (shot.sfx) lines.push(`- SFX / music: ${shot.sfx}`)
-  if (shot.transition) lines.push(`- Out: ${shot.transition}`)
+  if (shot.n > 1) lines.push(`- In: ${shot.transitionIn.name}${shot.transitionIn.color ? `, through ${shot.transitionIn.color}` : ''}${shot.transitionIn.direction && shot.transitionIn.direction !== 'left' ? `, ${shot.transitionIn.direction}` : ''}`)
+  if (shot.composition) lines.push(`- ${shot.kind === 'motion' ? 'Motion graphics' : 'Graphics over the footage'}: ${shot.composition.file}, ${seconds(shot.composition.duration)}, rendered with the whole film`)
   if (shot.realUI) lines.push(`- Real UI: ${shot.realUI}`)
   if (shot.continues) lines.push('- Continues the shot before: its start frame is that clip\'s last frame')
+  if (shot.kind === 'motion') {
+    lines.push('', `Board: ${name}.board.png · Still: ${name}.start.png, the composition at ${seconds(shot.poster)}`, '', 'No model makes this shot: it is its composition, played in the film as it is.', '')
+    return lines.join('\n')
+  }
   lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png`, '')
   if (shot.prompts.start) lines.push('### Start frame, image model', '', `> Set in your image tool: ${result.board.size}`, `> Send these images, in this order: ${[`${name}.start.png`, ...shot.references.map(referenceFile)].map((file, index) => `${index + 1} ${file}`).join(', ')}`, '', shot.prompts.start, '')
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')

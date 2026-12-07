@@ -79,20 +79,24 @@ export function videoModelChoices() {
   return VIDEO_MODELS.map(({ id, name, durations, end, negative, audio, lastFrame, price, soundPrice, typical, note }) => ({ id, name, durations, end: Boolean(end), negative: Boolean(negative), audio: Boolean(audio), lastFrame: Boolean(lastFrame), price, soundPrice: soundPrice ?? price, typical, note }))
 }
 
-// The voice for VO lines: Gemini 2.5 Pro TTS on Atlas Cloud, which reads plain text and takes its
-// direction (who speaks, how, at what pace) as words before the line. It returns a WAV at 24 kHz.
-// brief.md's "Voice name:" line picks another of its voices.
-// typical is about how many seconds a line takes: real runs took 6.5 to 6.9 s.
-export const VOICE_MODEL = { id: 'google/gemini-2.5-pro-tts', name: 'Gemini 2.5 Pro TTS', pricePerThousand: 0.08, typical: 7 }
+// The voice for the voice-over: Gemini 2.5 Pro TTS on Atlas Cloud, which reads plain text and takes
+// its direction (who speaks, how, at what pace) as words before the lines. It returns a WAV at 24 kHz.
+// brief.md's "Voice name:" line picks another of its voices. typical is about how many seconds a take
+// of a whole voice-over takes: a guess from single lines, which took 6.5 to 6.9 s.
+export const VOICE_MODEL = { id: 'google/gemini-2.5-pro-tts', name: 'Gemini 2.5 Pro TTS', pricePerThousand: 0.08, typical: 15 }
 export const VOICE_NAMES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']
 export const DEFAULT_VOICE = 'Leda'
 export const DEFAULT_DIRECTION = 'Say this warmly and clearly, at a calm, unhurried pace.'
-const ONLY_THE_LINE = 'Say only the words after the colon, nothing else:'
+// The pause between lines is asked for in words. On a real take (2026-12-07) Gemini read this in one
+// go and left 0.4 to 0.6 s between lines, while a breath inside a line ran up to 0.45 s: take.mjs
+// finds the breaks by where they fall, not by length alone.
+const READ_IN_ORDER = 'Read the lines after the colon in order as one continuous voiceover, nothing else, with a one-second pause between lines:'
 
-// The text the voice model gets for one line: the direction, then the words to say.
-export function voiceText(direction, spoken) {
-  const lead = (direction || DEFAULT_DIRECTION).trim().replace(/:\s*$/, '.')
-  return `${/after the colon/i.test(lead) ? lead.replace(/\.$/, ':') : `${lead} ${ONLY_THE_LINE}`} ${spoken}`
+// The text the voice model gets for one take: the direction once, then every line as the voice says
+// it, one a row, in shot order.
+export function takeText(direction, lines) {
+  const lead = (direction || DEFAULT_DIRECTION).trim().replace(/\s*say only the words after the colon[^:]*:\s*$/i, '').replace(/:\s*$/, '.')
+  return `${lead} ${READ_IN_ORDER}${lines.map(line => `\n${line}`).join('')}`
 }
 
 export function voiceCost(text) {

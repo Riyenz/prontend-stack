@@ -137,7 +137,7 @@ async function confirmPrimary(page, expected) {
 
 const STEPS = ['Idea', 'Script', 'Frames', 'Make', 'Export']
 const states = (current, done = false) => STEPS.map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
-const MAKE_SENTENCE = /^0 of 4 shots have a final clip\. Left to make: 4 voices, 2 pictures and 4 final clips, about \$\d+\.\d\d\. Then export\.$/
+const MAKE_SENTENCE = /^0 of 4 shots have a final clip\. Left to make: the voice-over, 2 pictures and 4 final clips, about \$\d+\.\d\d\. Then export\.$/
 const STORYBOARD = [
   {
     step: 0,
@@ -168,7 +168,7 @@ const STORYBOARD = [
     now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.',
     label: 'Approve frames',
     short: 'Approve',
-    confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', null, 'Approve and copy'],
+    confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: the voice-over, pictures and clips.', null, 'Approve and copy'],
     toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
     message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\nNext: build round-3 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, set "approved": true on every shot, log the approval in brief.md, then build and check round-3.\n',
     sent: 'Sent · your agent locks every shot. This tab moves to Make.',
@@ -283,7 +283,7 @@ for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.notEqual(await page.locator('#send-button').evaluate(button => getComputedStyle(button).backgroundColor), await page.locator('#step-primary').evaluate(button => getComputedStyle(button).backgroundColor), 'Send notes is outlined, not filled')
     await onePrimary(page)
   }
-  const message = await confirmPrimary(page, { confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', '1 new note goes with it.', 'Approve and copy'], toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' })
+  const message = await confirmPrimary(page, { confirm: ['Approve the frames?', 'Your agent locks all 4 shots, and you move on to Make: the voice-over, pictures and clips.', '1 new note goes with it.', 'Approve and copy'], toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' })
   assert.ok(message.startsWith('Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: round-2 (.storyboard/video/round-2.html)\nApprove frames: round-2 (A Tour)\n\n## General note\n\nWarmer light in every frame.\n'), message)
   assert.ok(message.endsWith('\nNext: build round-3 with the notes above, then round-4 as the Make step, with every shot locked. Use the storyboard skill: in .storyboard/video, copy round-2/ to round-3/, apply every note above there, log the approval and each note in brief.md, build and check round-3; then copy round-3/ to round-4/, set "approved": true on every shot, build and check round-4. In your reply, say what you changed for each note.\n'), message)
   assert.equal(await sendLabel(page), null, `${device}: the note went with the approval, so Send goes`)
@@ -353,7 +353,7 @@ await frames.keyboard.press('a')
 assert.equal(await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved'), 'no', 'A again takes it back')
 await frames.keyboard.press('?')
 assert.ok((await frames.locator('#help dd').allTextContents()).includes('Approve the shot on screen: it locks that shot while you change the others'))
-assert.equal(await frames.locator('#final-help').textContent(), 'Approve frames: Your agent locks all 4 shots, and you move on to Make: voice, pictures and clips.', 'F is the step\'s primary on the keys card')
+assert.equal(await frames.locator('#final-help').textContent(), 'Approve frames: Your agent locks all 4 shots, and you move on to Make: the voice-over, pictures and clips.', 'F is the step\'s primary on the keys card')
 await frames.context().close()
 const framesPhone = await open('.storyboard/video/round-2.html', { device: PHONE, hash: '#b=board' })
 await framesPhone.locator('#bar-image').tap()

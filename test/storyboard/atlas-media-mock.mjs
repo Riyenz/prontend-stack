@@ -2,7 +2,8 @@
 // generateVideo, generateAudio, generateImage, poll and the output URLs, as the docs at atlascloud.ai
 // describe them, and the picture check's generateContent. It records every request so a test can check
 // what went out. mode 'failed' makes predictions fail, and 'hold' keeps them processing until the mode
-// changes back; check is what the picture check finds, such as { teeth: true }.
+// changes back. state.audio, when set, is the audio from then on; state.check is what the picture check
+// finds, such as { teeth: true }.
 import { createServer } from 'node:http'
 
 export const MOCK_KEY = 'mock-key-5b2e91'
@@ -24,7 +25,7 @@ export async function startMediaMock({ video, audio, image, lastFrame, key = MOC
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(json))
     }
-    const output = { '/outputs/clip.mp4': ['video/mp4', video], '/outputs/line.wav': ['audio/wav', audio], '/outputs/last.png': ['image/png', lastFrame], '/outputs/picture.png': ['image/png', image] }[url.pathname]
+    const output = { '/outputs/clip.mp4': ['video/mp4', video], '/outputs/line.wav': ['audio/wav', state.audio ?? audio], '/outputs/last.png': ['image/png', lastFrame], '/outputs/picture.png': ['image/png', image] }[url.pathname]
     if (output) {
       response.writeHead(200, { 'Content-Type': output[0] })
       return response.end(output[1])

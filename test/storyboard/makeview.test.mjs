@@ -1,10 +1,10 @@
 // The storyboard's Make view (key M), with inbox.mjs and a mock of Atlas Cloud, so no key is needed and
-// nothing is spent. A Make-step board of 4 shots: shot 1 with two pictures, shot 2 a picture and a
-// preview, shot 3 the real app screen, a final and its voice, shot 4 nothing. It opens on the Make view
-// by itself, and by key and by its tab from the others; each cell's states, its Make button and price;
-// Make all per column for what is missing only, and for the rows selected; the confirm for a batch over
-// $1; Cancel all and a cell's own Cancel; jobs running 4 at a time, the rest waiting in line, landing in
-// their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
+// nothing is spent. A Make-step board of 4 shots with no voice-over yet: shot 1 with two pictures, shot 2
+// a picture and a preview, shot 3 the real app screen and a final, shot 4 nothing. It opens on the Make
+// view by itself, and by key and by its tab from the others; each cell's states, its Make button and
+// price; Make all per column for what is missing only, and for the rows selected, and the Voice head's
+// one take of every line; the confirm for a batch over $1; Cancel all and a cell's own Cancel; jobs
+// running 4 at a time, the rest waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
 // need a chosen picture; the totals and the step bar's Make sentence; the export confirm naming the
 // shots with no final clip. Then the phone's list of cards and its Make all sheet at 390 x 844, and both
 // themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
+import { sayTake } from './say-take.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
@@ -55,8 +56,8 @@ execFileSync(process.execPath, [join(skills, 'storyboard/scripts/verify.mjs'), '
 const before = builtBoard()
 const browser = await launchChromium()
 const painter = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-for (const dir of ['generated', 'clips', 'voice']) mkdirSync(join(videoDir, dir))
-const COSTS = { picture: 0.039, preview: 0.3213, final: 0.36, voice: 0.0192 }
+for (const dir of ['generated', 'clips']) mkdirSync(join(videoDir, dir))
+const COSTS = { picture: 0.039, preview: 0.3213, final: 0.36 }
 for (const [file, label, colour, created] of [
   ['round-3-A-tour--hook-1.png', 'A-tour--hook', '#7b4bd6', '2026-12-01T10:00:00.000Z'],
   ['round-3-A-tour--hook-2.png', 'A-tour--hook', '#e07a2e', '2026-12-01T11:00:00.000Z'],
@@ -75,21 +76,20 @@ for (const [id, pass, colour, model, name, seconds, start, cost] of [
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${colour}:size=640x360:rate=24`, '-t', String(seconds), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(videoDir, 'clips', file)])
   writeFileSync(join(videoDir, 'clips', `${id}-${pass}-1.json`), JSON.stringify({ file, shot: id, label: `A-tour--${id}`, round: 'round-3', pass, model, name, prompt: before.shots[`A-tour--${id}`].prompts.motion, seconds, start, estimate: cost, cost, created: '2026-12-01T12:00:00.000Z' }))
 }
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000', '-t', '1.6', join(videoDir, 'voice', 'live-1.mp3')])
-writeFileSync(join(videoDir, 'voice', 'live-1.json'), JSON.stringify({ file: 'live-1.mp3', shot: 'live', label: 'A-tour--live', round: 'round-3', line: before.shots['A-tour--live'].vo, said: before.shots['A-tour--live'].spoken, voice: 'Leda', model: before.voice.model, seconds: 1.6, estimate: COSTS.voice, cost: COSTS.voice, created: '2026-12-01T12:00:00.000Z' }))
 build()
 const board = builtBoard()
-const SPENT = 3 * COSTS.picture + COSTS.preview + COSTS.final + COSTS.voice
+const SPENT = 3 * COSTS.picture + COSTS.preview + COSTS.final
 assert.equal(board.spent, Math.round(SPENT * 10000) / 10000, 'the round holds what the video has cost so far')
-assert.deepEqual(['hook', 'tap-in', 'live', 'end'].map(id => [board.shots[`A-tour--${id}`].clips.map(clip => clip.pass).join(), Boolean(board.shots[`A-tour--${id}`].voice)]), [['', false], ['draft', false], ['final', true], ['', false]])
-ok('fixture: shot 1 two pictures, shot 2 a picture and a preview, shot 3 the app screen, a final and its voice, shot 4 nothing; the round holds what was spent')
+assert.deepEqual(['hook', 'tap-in', 'live', 'end'].map(id => [board.shots[`A-tour--${id}`].clips.map(clip => clip.pass).join(), Boolean(board.shots[`A-tour--${id}`].voice)]), [['', false], ['draft', false], ['final', false], ['', false]])
+ok('fixture: shot 1 two pictures, shot 2 a picture and a preview, shot 3 the app screen and a final, shot 4 nothing, no voice-over; the round holds what was spent')
 
 const mockMedia = join(repo, 'media')
 mkdirSync(mockMedia)
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24', '-t', '4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(mockMedia, 'clip.mp4')])
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000', '-t', '1.5', join(mockMedia, 'line.wav')])
 const cleanFrame = readFileSync(join(videoDir, 'round-3-shots/A-tour--end.clean.png'))
-const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: readFileSync(join(mockMedia, 'line.wav')), image: cleanFrame, lastFrame: cleanFrame })
+// The voice model's take: every line read on this Mac with say.
+const takeAudio = sayTake(join(mockMedia, 'take.wav'), Object.values(board.shots).map(shot => shot.spoken))
+const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: takeAudio, image: cleanFrame, lastFrame: cleanFrame })
 const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/video'], { cwd: repo, env })
 // A check that fails ends the test early: the inbox goes with it.
@@ -124,11 +124,12 @@ const allButton = (target, action) => target.locator(`.make-all[data-action="${a
 const toast = target => target.locator('#toast').textContent()
 const IDS = ['hook', 'tap-in', 'live', 'end']
 const pills = (target, kind) => Promise.all(IDS.map(id => pill(target, id, kind)))
-// Prices as the shot panel's buttons give them: the voice, a picture on the model picked, a clip.
+// Prices as the shot panel's buttons give them: the take of every line, a picture on the model
+// picked, a clip.
 const prices = target => target.evaluate(() => {
   const shot = id => BOARD.shots['A-tour--' + id]
   return {
-    voice: Object.fromEntries(['hook', 'tap-in', 'live', 'end'].map(id => [id, voiceCost([shot(id)])])),
+    take: takeCost(currentBoard()),
     picture: Object.fromEntries(['hook', 'tap-in', 'end'].map(id => [id, modelChoice(pickedModel).prices[shot(id).label]])),
     draft: Object.fromEntries(['hook', 'tap-in', 'end'].map(id => [id, clipRate(passModel(shot(id), 'draft'), shot(id)) * shot(id).clipSeconds.draft])),
     final: Object.fromEntries(['hook', 'tap-in', 'end'].map(id => [id, clipRate(passModel(shot(id), 'final'), shot(id)) * shot(id).clipSeconds.final])),
@@ -149,10 +150,8 @@ ok('the Make view opens by itself in the Make step: a row per shot, the Voice, P
 
 // ---- Each cell's states at rest.
 const price = await prices(page)
-assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Made ✓', 'Not made'])
-assert.equal(await words(cell(page, 'hook', 'voice').locator('.board-main')), `Make · ${money(price.voice.hook)}`)
-assert.match(await words(cell(page, 'live', 'voice').locator('.board-take')), /^▶ 1\.6 s · Leda$/, 'a play row once made')
-assert.equal(await words(cell(page, 'live', 'voice').locator('.board-main')), `Make another · ${money(price.voice.live)}`)
+assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Not made', 'Not made'])
+assert.equal(await cell(page, 'hook', 'voice').locator('button').count(), 0, 'no Make in a voice cell: the Voice head makes the one take')
 assert.deepEqual(await pills(page, 'picture'), ['Made ✓', 'Made ✓', 'Ready ✓', 'Not made'])
 assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => [thumb.dataset.file, thumb.getAttribute('aria-pressed')])), [['round-3-A-tour--hook-2.png', 'true'], ['round-3-A-tour--hook-1.png', 'false']], 'the made pictures, the newest chosen and ringed')
 assert.equal(await words(cell(page, 'live', 'picture')), 'Ready ✓ Uses the app screen')
@@ -163,12 +162,12 @@ assert.deepEqual(await cell(page, 'hook', 'clip').locator('.board-main').evaluat
 assert.deepEqual([await cell(page, 'tap-in', 'clip').locator('.make-pass').textContent(), await cell(page, 'live', 'clip').locator('.make-pass').textContent()], ['P', 'F'], 'a poster marked P or F')
 assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
 assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
-ok('the cells: Not made with Make and its price; Made ✓ with a play row, the pictures with the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
+ok('the cells: Not made with Make and its price, but for a voice; Made ✓ with the pictures, the chosen one ringed, a poster marked P or F; Uses the app screen; Choose a picture first')
 
-// ---- Make all counts only what is missing: shot 3's voice is made; shot 2 has its preview and shot 3
-// its final; shot 4 has no picture to start a clip from.
+// ---- Make all counts only what is missing: shot 2 has its preview and shot 3 its final; shot 4 has no
+// picture to start a clip from. The Voice head makes one take of every line.
 const sumOf = (table, ids) => ids.reduce((total, id) => total + table[id], 0)
-assert.equal(await words(allButton(page, 'voice')), `Make all voices · ${money(sumOf(price.voice, ['hook', 'tap-in', 'end']))}`)
+assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`)
 assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(price.picture.end)}`)
 assert.equal(await words(allButton(page, 'draft')), `Make previews for 1 shot · ${money(price.draft.hook)}`)
 assert.equal(await words(allButton(page, 'final')), `Make finals for 2 shots · ${money(sumOf(price.final, ['hook', 'tap-in']))}`)
@@ -177,12 +176,12 @@ await page.locator('.make-count button', { hasText: '2' }).click()
 assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(2 * price.picture.end)}`, 'How many moves the price')
 assert.equal(await words(cell(page, 'end', 'picture').locator('.board-main')), `Make 2 · ${money(2 * price.picture.end)}`)
 await page.locator('.make-count button', { hasText: '1' }).click()
-ok('Make all for what is missing only: all voices but the one made, pictures for the 1 shot with none, a preview for the 1 shot with a chosen picture and no clip, finals for the 2 that can start; How many moves the price')
+ok('Make all for what is missing only: the voice-over in one take, pictures for the 1 shot with none, a preview for the 1 shot with a chosen picture and no clip, finals for the 2 that can start; How many moves the price')
 
 // ---- The totals, and the step bar's Make sentence counting the same.
-const leftCost = sumOf(price.voice, ['hook', 'tap-in', 'end']) + price.picture.end + sumOf(price.final, ['hook', 'tap-in', 'end'])
+const leftCost = price.take + price.picture.end + sumOf(price.final, ['hook', 'tap-in', 'end'])
 assert.equal(await page.locator('#make-totals').textContent(), `Spent ${money(SPENT)} so far · about ${money(leftCost)} left to make everything`)
-assert.equal(await page.locator('#step-now').textContent(), `1 of 4 shots have a final clip. Left to make: 3 voices, 1 picture and 3 final clips, about ${money(leftCost)}. Then export.`)
+assert.equal(await page.locator('#step-now').textContent(), `1 of 4 shots have a final clip. Left to make: the voice-over, 1 picture and 3 final clips, about ${money(leftCost)}. Then export.`)
 ok(`the totals: "${await page.locator('#make-totals').textContent()}", and the step bar's sentence counts the same`)
 
 // ---- Export stays the step's primary; its confirm names the shots with no final clip.
@@ -289,40 +288,43 @@ ok('a picture chosen from its cell: ringed, on the canvas in the Board view, the
 // ---- Rows selected: Make all reads "for N selected", for those rows alone.
 await row(page, 'hook').locator('.make-check input').check()
 await row(page, 'end').locator('.make-check input').check()
-assert.equal(await words(allButton(page, 'voice')), `Make voices for 2 selected · ${money(sumOf(price.voice, ['hook', 'end']))}`)
+assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`, 'the take is of every line, selected or not')
 assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 selected · ${money(price.picture.end)}`)
 assert.equal(await words(allButton(page, 'draft')), `Make previews for 1 selected · ${money(price.draft.hook)}`)
 assert.equal(await words(allButton(page, 'final')), `Make finals for 1 selected · ${money(price.final.hook)}`)
 assert.equal(await page.locator('.make-head-shot input').evaluate(box => box.indeterminate), true)
 assert.equal(await words(page.locator('.make-selected')), '2 selected · Clear')
 await page.locator('.make-selected .text-button').click()
-assert.equal(await words(allButton(page, 'voice')), `Make all voices · ${money(sumOf(price.voice, ['hook', 'tap-in', 'end']))}`)
-ok('rows selected: each Make all reads "for N selected" and counts those rows alone; Clear lets go of them')
+assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(price.picture.end)}`)
+ok('rows selected: each Make all reads "for N selected" and counts those rows alone, but the voice-over, one take of every line; Clear lets go of them')
 
-// ---- Didn't work: Atlas Cloud's error in a line, and the cell's button to try again.
+// ---- Didn't work: Atlas Cloud's error in a line on every voice cell, and the head's button again.
 mock.state.mode = 'failed'
-await cell(page, 'hook', 'voice').locator('.board-main').click()
+await allButton(page, 'voice').click()
 await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--hook"] .make-cell[data-kind="voice"] .make-pill')?.textContent === 'Didn\'t work', null, { timeout: 20000 })
+assert.deepEqual(await pills(page, 'voice'), ['Didn\'t work', 'Didn\'t work', 'Didn\'t work', 'Didn\'t work'])
 assert.match(await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent(), /couldn't make/)
-ok(`didn't work: the pill, "${await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent()}", and Make again`)
+assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`)
+ok(`didn't work: every voice cell's pill, "${await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent()}", and the head's Make the voice-over again`)
 
-// ---- Mid-batch: 3 voices, a picture and a preview pressed; 4 run side by side, the 5th waits in line.
-// The failed voice counts as missing.
+// ---- Mid-batch: the voice-over, three pictures and a preview pressed; 4 run side by side, the 5th
+// waits in line.
 mock.state.mode = 'hold'
 await page.evaluate(() => { window.samePage = true })
 let loads = 0
 page.on('load', () => { loads += 1 })
-const jobStates = () => page.evaluate(() => [...jobs.values()].map(job => `${BOARD.shots[job.label].n} ${job.kind} ${job.state}${job.batch ? ' ' + job.batch : ''}`).sort())
+const jobStates = () => page.evaluate(() => [...jobs.values()].map(job => `${BOARD.shots[job.label]?.n ?? job.label} ${job.kind} ${job.state}${job.batch ? ' ' + job.batch : ''}`).sort())
 await allButton(page, 'voice').click()
 await allButton(page, 'picture').click()
+await cell(page, 'hook', 'picture').locator('.board-main').click()
+await cell(page, 'tap-in', 'picture').locator('.board-main').click()
 await allButton(page, 'draft').click()
-assert.deepEqual(await jobStates(), ['1 clip waiting draft', '1 voice running voice', '2 voice running voice', '4 picture running picture', '4 voice running voice'])
-assert.deepEqual(await pills(page, 'voice'), ['Making…', 'Making…', 'Made ✓', 'Making…'])
+assert.deepEqual(await jobStates(), ['1 clip waiting draft', '1 picture running', '2 picture running', '4 picture running picture', 'A-tour voice running voice'])
+assert.deepEqual(await pills(page, 'voice'), ['Making…', 'Making…', 'Making…', 'Making…'], 'every line is in the one take being made')
 assert.deepEqual([await pill(page, 'end', 'picture'), await pill(page, 'hook', 'clip')], ['Making…', 'Waiting in line'])
 assert.equal(await cell(page, 'hook', 'clip').locator('.board-progress-line').textContent(), 'Waiting in line · it starts when one of the 4 being made ends')
-assert.equal(await allButton(page, 'voice').count(), 0, 'nothing left to press while every voice is being made')
-assert.equal(await words(page.locator('.make-batch[data-action="voice"]')), 'Making 3 voices · Cancel all')
-assert.equal(await cell(page, 'tap-in', 'voice').locator('.board-progress-cancel').count(), 1, 'each cell keeps its own Cancel')
+assert.equal(await allButton(page, 'voice').count(), 0, 'nothing left to press while the voice-over is being made')
+assert.equal(await words(page.locator('.make-batch[data-action="voice"]')), 'Making the voice-over · Cancel')
 await page.waitForFunction(() => [...jobs.values()].filter(job => job.state === 'running').every(job => /processing/.test(job.text)), null, { timeout: 20000 })
 await page.waitForFunction(() => [...document.querySelectorAll('.make-cell .board-progress-stage')].some(line => line.textContent === 'Making'))
 await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
@@ -333,19 +335,24 @@ const darkBackground = await page.locator('.make-scroll').evaluate(node => getCo
 await shoot(page, 'make-view-mid-batch-1440-dark.png')
 await page.keyboard.press('l')
 assert.notEqual(await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor), darkBackground, 'the table follows the theme')
-ok('mid-batch: 3 voices, a picture and a preview pressed; 4 run side by side, each cell with its bar, the step Atlas Cloud is at and Cancel; the 5th says Waiting in line; light and dark')
+ok('mid-batch: the voice-over, three pictures and a preview pressed; 4 run side by side, each cell with its bar, the step Atlas Cloud is at and Cancel; every voice cell in the one take; the 5th says Waiting in line; light and dark')
 
-// ---- A cell's own Cancel takes its job out of the line; Cancel all stops the column's batch at once.
+// ---- A cell's own Cancel takes its job out of the line or stops it; the Voice head's Cancel stops the
+// take.
 await cell(page, 'hook', 'clip').locator('.board-progress-cancel').click()
 assert.equal(await pill(page, 'hook', 'clip'), 'Not made')
 assert.match(await toast(page), /^Took the preview clip of shot 1 out of the line\.$/)
+for (const id of ['hook', 'tap-in']) await cell(page, id, 'picture').locator('.board-progress-cancel').click()
+await page.waitForFunction(() => jobs.size === 2)
 await page.locator('.make-batch[data-action="voice"] .text-button').click()
-assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Made ✓', 'Not made'])
-assert.equal(await toast(page), 'Cancelled 3 voices.')
+await page.waitForFunction(() => jobs.size === 1)
+assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Not made', 'Not made'])
+assert.equal(await toast(page), 'Cancelled the voice-over.')
 assert.deepEqual(await jobStates(), ['4 picture running picture'], 'the picture of another column keeps going')
-ok('a cell\'s Cancel takes its job out of the line; Cancel all stops every voice of the batch with one line, and the picture keeps going')
+ok('a cell\'s Cancel takes its job out of the line or stops it; the Voice head\'s Cancel stops the take of every line with one line, and the picture keeps going')
 
-// ---- What comes back lands in its cell, with no reload: the picture, then every voice.
+// ---- What comes back lands in its cell, with no reload: the picture, then the take, cut into every
+// voice cell.
 mock.state.mode = 'ok'
 await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Made ✓', null, { timeout: 30000 })
 assert.equal(await cell(page, 'end', 'picture').locator('.make-thumb[aria-pressed="true"]').count(), 1, 'the new picture is chosen')
@@ -353,9 +360,10 @@ assert.deepEqual(await cell(page, 'end', 'clip').locator('.board-main').evaluate
 await allButton(page, 'voice').click()
 await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
 assert.deepEqual(await pills(page, 'voice'), ['Made ✓', 'Made ✓', 'Made ✓', 'Made ✓'])
-assert.equal(await row(page, 'end').locator('.board-take').count(), 1)
+assert.deepEqual(await page.locator('.make-cell[data-kind="voice"] .board-take').evaluateAll(rows => rows.map(item => /^▶ \d\.\d s · Leda$/.test(item.innerText.replace(/\s+/g, ' ').trim()))), [true, true, true, true], 'each cell its cut with a play button')
+assert.equal(await words(allButton(page, 'voice')), `New take of the whole voice-over · ${money(price.take)}`)
 assert.deepEqual([loads, await page.evaluate(() => window.samePage)], [0, true], 'nothing reloads the tab')
-ok('what comes back lands in its cell at once, the tab never reloading: shot 4\'s picture, chosen, which lets its clip be made, then every voice')
+ok('what comes back lands in its cell at once, the tab never reloading: shot 4\'s picture, chosen, which lets its clip be made, then the take, its cut in every voice cell')
 
 // ---- A batch over $1 asks first: finals for shots 1, 2 and 4.
 const finals = sumOf(price.final, ['hook', 'tap-in', 'end'])

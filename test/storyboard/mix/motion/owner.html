@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<script src="vendor/gsap.min.js"></script>
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: system-ui, sans-serif; }
+  .layer { position: absolute; inset: 0; }
+  #card { position: absolute; left: 120px; top: 1440px; width: 840px; height: 150px; border-radius: 24px; background: #fff; color: #0f3b33; font-size: 58px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2); }
+</style>
+</head>
+<body>
+<!-- A test composition over footage: a caption card slides up; the page is see-through. -->
+<div id="root" data-composition-id="owner" data-start="0" data-duration="2.5" data-width="1080" data-height="1920">
+  <div class="layer clip" data-start="0" data-duration="2.5" data-track-index="0">
+    <div id="card">Mia sees who is in</div>
+  </div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true })
+  tl.fromTo('#card', { y: 400, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out', immediateRender: true }, 0.3)
+  tl.set({}, {}, 2.5)
+  window.__timelines['owner'] = tl
+</script>
+</body>
+</html>
