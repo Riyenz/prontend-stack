@@ -7,8 +7,8 @@
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
 // voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
-// table, the word times, the safe zones, the checks and every take kept; and motion.test.mjs: motion
-// graphics and transitions.
+// table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
+// graphics and transitions; and music.test.mjs: the film's music bed.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -397,3 +397,4 @@ await import('./makeview.test.mjs')
 await import('./voice.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')
+await import('./music.test.mjs')
