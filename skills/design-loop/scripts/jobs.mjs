@@ -15,7 +15,7 @@ const SCRIPTS = {
   clip: script('../../storyboard/scripts/clip.mjs'),
   voice: script('../../storyboard/scripts/voice.mjs'),
 }
-const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
+export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
 const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice' }
 export const NAME = /^[\w.-]+$/

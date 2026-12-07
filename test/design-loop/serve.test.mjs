@@ -2,14 +2,17 @@
 // tailscale, orca, security and launchctl CLIs and a mock Atlas Cloud, never the real ones, it checks:
 // start refuses without Tailscale, and Tailscale is only read; start installs a LaunchAgent whose
 // plist runs this node and serve.mjs with RunAtLoad and KeepAlive, the PATH to the CLIs and no token or
-// key, and launchd runs it; a server from before launchd, or a job of another checkout, gives way; the
+// key, and launchd runs it; a server from before launchd, or a job of another checkout, gives way; a
+// server whose code changed on disk since it started is started again by launchd, and start says so; the
 // server listens on the Tailscale address and 127.0.0.1 alone; a wrong or missing token gets 404 on a
 // page and on the API; another origin, a file:// page and another Host are refused, and no answer
-// carries a CORS header; saving or removing the Atlas Cloud key is refused; Generate runs on the Mac
+// carries a CORS header; the Atlas Cloud key is saved and removed from a page on 127.0.0.1, through
+// security on stdin, and refused over Tailscale whatever the Host, the key in no answer, log, URL or
+// file; Generate runs on the Mac
 // with the Keychain's key and its image is served; Send with an agent waiting goes to its inbox.mjs,
 // with none to the mocked orca with the right arguments and the lab's folder and repo, to the
 // recipient config.json names, and without orca back to the page; a served tab follows a new round
-// over HTTP; at login before Tailscale is up the server waits, says so once, and serves once it is up;
+// over HTTP, and on 127.0.0.1 its Atlas Cloud card removes and saves the key; at login before Tailscale is up the server waits, says so once, and serves once it is up;
 // and stop stops it and removes the plist. For a round opened from its file on this Mac: start writes the
 // lab's studio.js with the port and a key for that lab, and the file route answers it on 127.0.0.1 alone,
 // with Origin null and that key, its status and Send; a lab an Orca bot built sends to that bot, never
@@ -138,9 +141,37 @@ assert.equal(fromMoved.code, 0, fromMoved.err + fromMoved.out)
 assert.deepEqual(sandbox.plistJson().ProgramArguments, [process.execPath, join(moved, 'serve.mjs'), 'run'], 'the plist runs the other checkout\'s serve.mjs')
 assert.ok(!alive(pid) && sandbox.pid() !== pid && sandbox.job().pid === sandbox.pid(), 'the old server stopped and launchd runs the new one')
 assert.deepEqual(sandbox.launchdRuns().map(args => args[0]).filter(name => name !== 'print').slice(-2), ['bootout', 'bootstrap'], 'the old job was booted out before the new plist was loaded')
+console.log('ok  start from another checkout rewrites the plist and restarts the job there')
+
+// ---- New code, as a merge brings: start has launchd start the server again on it, and says so.
+const RESTARTED = 'Restarted the studio server on the new code: its code changed since it started.'
+const servedCode = () => JSON.parse(readFileSync(join(sandbox.cache, 'serve.json'), 'utf8')).code
+const movedStart = () => sandbox.serve(['start'], serverEnv, { script: join(moved, 'serve.mjs') })
+const onOldCode = sandbox.pid()
+const oldCode = servedCode()
+assert.match(oldCode, /^[0-9a-f]{16}$/, 'serve.json holds the hash of the code the server started with')
+const unchanged = movedStart()
+assert.deepEqual([unchanged.code, sandbox.pid(), unchanged.out.includes(RESTARTED)], [0, onOldCode, false], 'with the same code, start keeps the server')
+writeFileSync(join(moved, 'labs.mjs'), `${readFileSync(join(moved, 'labs.mjs'), 'utf8')}// A change to a file serve.mjs imports.\n`)
+const renewed = movedStart()
+assert.equal(renewed.code, 0, renewed.err + renewed.out)
+assert.equal(renewed.out.split('\n')[0], RESTARTED, 'start says so in one line, then the status')
+assert.ok(renewed.out.split('\n')[1].startsWith(`The studio server is running (pid ${sandbox.pid()})`), renewed.out)
+assert.ok(!alive(onOldCode) && sandbox.job().pid === sandbox.pid() && servedCode() !== oldCode, 'the server on the old code stopped, and launchd runs one on the new code')
+assert.deepEqual(sandbox.launchdRuns().map(args => args[0]).filter(name => name !== 'print').slice(-2), ['bootout', 'bootstrap'], 'through launchd: the job was booted out and loaded again')
+const settled = movedStart()
+assert.deepEqual([settled.code, settled.out.includes(RESTARTED)], [0, false], 'and the next start keeps it')
 assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
 assert.equal(sandbox.plistJson().ProgramArguments[1], SERVE)
-console.log('ok  start from another checkout rewrites the plist and restarts the job there')
+// A server from before start compared code has no hash in serve.json: start renews it too.
+const beforeHash = sandbox.pid()
+const oldState = JSON.parse(readFileSync(join(sandbox.cache, 'serve.json'), 'utf8'))
+delete oldState.code
+writeFileSync(join(sandbox.cache, 'serve.json'), JSON.stringify(oldState))
+const fromOld = sandbox.serve(['start'], serverEnv)
+assert.deepEqual([fromOld.code, fromOld.out.split('\n')[0]], [0, RESTARTED], fromOld.err + fromOld.out)
+assert.ok(!alive(beforeHash) && sandbox.job().pid === sandbox.pid())
+console.log(`ok  start compares the code on disk with the server's: on a change to a file serve.mjs imports, or with no hash from an older server, launchd starts it again and start prints\n    ${RESTARTED}`)
 
 // ---- A server started before launchd ran it, as start did before, gives way to launchd's.
 sandbox.serve(['stop'])
@@ -222,18 +253,44 @@ assert.equal((await ask(fileAt('notes'), { method: 'POST', headers: { ...fromFil
 assert.equal(sandbox.orcaRuns().length, 0, 'no refused file request reached orca')
 console.log('ok  the file route answers a file page on 127.0.0.1 with its lab\'s key; a wrong or missing key or lab gets 404, another origin, no origin, another Host or the Tailscale socket 403')
 
-// ---- The Atlas Cloud key is saved and removed on the Mac only.
-for (const action of ['key', 'remove']) {
-  const refused = await keep(post(at(`api/atlas/${action}`), { key: MOCK_KEY }))
-  assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], action)
+// ---- The Atlas Cloud key is saved and removed from a page on the Mac, at 127.0.0.1, never over
+// Tailscale: by the address the request came in on, whatever its Host and Origin say.
+const overTailscale = host => ({ host: '::1', headers: { Host: `${host}:${port}`, Origin: `http://${host}:${port}`, 'Content-Type': 'text/plain' } })
+for (const [what, via] of [['the phone', overTailscale(TAILSCALE_NAME)], ['the Tailscale address', overTailscale(TAILSCALE_IP)], ['a request over Tailscale that names 127.0.0.1', overTailscale('127.0.0.1')]]) {
+  for (const action of ['key', 'remove']) {
+    const refused = await keep(ask(at(`api/atlas/${action}`), { method: 'POST', body: JSON.stringify({ key: MOCK_KEY }), ...via }))
+    assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], `${what}: ${action}`)
+  }
+  assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"waiting":false,"agent":null,"orca":"Pxel"})\n', `${what}: inbox.js tells the page it may not save the key`)
 }
 assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/status'), {}))).body), { key: 'none' }, 'status says there is no key')
-assert.deepEqual(sandbox.securityRuns().map(run => run.args[0]), ['find-generic-password', 'find-generic-password'], 'the Keychain was only read')
+assert.ok(sandbox.securityRuns().every(run => run.args[0] === 'find-generic-password'), 'over Tailscale the Keychain was only read')
 assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
-console.log('ok  saving or removing the Atlas Cloud key is refused from the served origin; the Keychain is only read')
+// From the Mac: a key Atlas Cloud refuses is saved nowhere; a good one goes to security on stdin.
+const BAD_KEY = 'refused-key-00000000'
+assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/key'), { key: BAD_KEY }))).body), { refused: true })
+assert.ok(sandbox.securityRuns().every(run => run.args[0] === 'find-generic-password'), 'a refused key is saved nowhere')
+const savedKey = await keep(post(at('api/atlas/key'), { key: MOCK_KEY }))
+assert.deepEqual([savedKey.status, JSON.parse(savedKey.body)], [200, { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } }], 'saved from the Mac, named by its last 4 characters')
+const adds = sandbox.securityRuns().filter(run => run.args[0] === '-i')
+assert.equal(adds.length, 1)
+assert.ok(adds[0].stdin.startsWith(`add-generic-password -U -s ${env.ATLASCLOUD_KEYCHAIN} -a `) && adds[0].stdin.endsWith(` -X ${Buffer.from(MOCK_KEY).toString('hex')}\n`), 'the key went to security -i on stdin, as hex, into the Keychain item')
+assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/status'), {}))).body), { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } })
+const removedKey = await keep(post(at('api/atlas/remove'), {}))
+assert.deepEqual([removedKey.status, JSON.parse(removedKey.body)], [200, { key: 'none' }], 'removed from the Mac')
+assert.ok(sandbox.securityRuns().some(run => run.args[0] === 'delete-generic-password'), 'Remove deleted the Keychain item')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
+// The key in no answer, no log, no URL and no file of the server's.
+for (const secret of [MOCK_KEY, BAD_KEY]) {
+  assert.ok(answers.every(answer => !answer.body.includes(secret) && !JSON.stringify(answer.headers).includes(secret)), 'no answer carries the key')
+  assert.ok(!sandbox.log().includes(secret), 'serve.log does not hold the key')
+  assert.ok(mock.requests.every(sent => !sent.url.includes(secret)), 'no URL holds the key')
+  for (const name of readdirSync(sandbox.cache)) assert.ok(!readFileSync(join(sandbox.cache, name), 'utf8').includes(secret), `${name} does not hold the key`)
+}
+console.log('ok  the Atlas Cloud key is saved and removed from a page on 127.0.0.1, through security -i on stdin; over Tailscale, also naming 127.0.0.1 as Host, it is refused and the Keychain only read; the key is in no answer, log, URL or cache file')
 
 // ---- inbox.js: what the served page knows about the agent and Orca.
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"agent":null,"orca":"Pxel"})\n')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n')
 
 // ---- Send with no agent waiting: to Pxel in Orca, through the mocked orca.
 const message = 'Design notes from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nPick: B Split\n\n## Variant B-split\n\n- Pin 1: Bigger headline.\n\nNext: use the blockout skill.\n'
@@ -260,7 +317,7 @@ assert.deepEqual(JSON.parse(toAgent.body), { via: 'agent' })
 assert.equal(await inboxExit, 0)
 assert.ok(inboxOut.includes(message), inboxOut)
 assert.equal(sandbox.orcaRuns().length, 1, 'orca was not called while an agent waited')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'once it ended, no agent waits')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'once it ended, no agent waits')
 console.log('ok  Send with an agent waiting goes to its inbox.mjs, which ends with the message; orca is not called')
 
 // ---- Generate runs on the Mac with its key, and the image it made is served, in ranges too.
@@ -287,7 +344,7 @@ assert.deepEqual(sandbox.orcaRuns().at(-1).args.slice(2, 4), ['--to', 'bot:Nova'
 sandbox.serve(['stop'])
 sandbox.configure({})
 assert.equal(sandbox.serve(['start'], { ...serverEnv, ...sandbox.noOrca() }).code, 0)
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"waiting":false,"agent":null,"orca":null})\n')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null})\n')
 assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none' })
 assert.equal(sandbox.orcaRuns().length, 2, 'orca ran for bot:Nova and not after')
 console.log('ok  config.json\'s orcaTo names the recipient; with no orca CLI the server hands the message back to the page')
@@ -301,7 +358,7 @@ sandbox.configure({ orcaTo: 'bot:Nova' })
 assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
 execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), '.blockout/post/round-1'], { cwd: repo, env: { ...env, PRONTEND_AGENT: 'bot:Yvann' }, encoding: 'utf8' })
 assert.deepEqual(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].builder, { to: 'bot:Yvann', name: 'Yvann' }, 'labs.json records the bot that built the lab')
-assert.equal((await ask(at('inbox.js'))).body, 'designLabInbox({"served":true,"waiting":false,"agent":"Yvann","orca":"Yvann"})\n')
+assert.equal((await ask(at('inbox.js'))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":"Yvann","orca":"Yvann"})\n')
 assert.deepEqual(JSON.parse((await ask(fileAt('status'), { headers: fromFile })).body), { waiting: false, agent: 'Yvann', orca: 'Yvann' })
 const fileSend = await ask(fileAt('notes'), { method: 'POST', headers: { ...fromFile, 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: 'round-1', text: message }) })
 assert.deepEqual([fileSend.status, JSON.parse(fileSend.body)], [200, { via: 'orca', to: 'Yvann' }])
@@ -346,6 +403,28 @@ assert.equal(new URL(tab.url()).origin, `http://${TAILSCALE_NAME}:${port}`)
 await tab.waitForSelector('body[data-ready="true"]')
 assert.deepEqual([outside, errors], [[], []], 'every request stayed on the server, with no page error')
 console.log('ok  a tab on the phone link follows a new round over HTTP')
+
+// ---- On 127.0.0.1, where serve.mjs open shows a round on the Mac, the Atlas Cloud card removes the key
+// the Generate check saved and saves it again, the key in a POST body alone.
+const onMac = await context.newPage()
+const requests = []
+onMac.on('pageerror', error => errors.push(error.message))
+onMac.on('request', sent => requests.push({ url: sent.url(), body: sent.postData() ?? '' }))
+await onMac.goto(`http://127.0.0.1:${port}/${token}/${labId}/`)
+await onMac.waitForSelector('body[data-ready="true"]')
+await onMac.locator('#atlas-more').waitFor({ timeout: 5000 })
+await onMac.click('#atlas-more')
+await onMac.click('#atlas-menu-remove')
+await onMac.click('#atlas-confirm-remove')
+await onMac.locator('#atlas-form').waitFor({ timeout: 5000 })
+assert.deepEqual([await onMac.locator('#atlas-offline').isVisible(), await onMac.locator('#toast').textContent()], [false, 'Removed the Atlas Cloud key from your Keychain.'], 'Remove worked, and the card has the key field')
+await onMac.locator('#atlas-key').fill(MOCK_KEY)
+await onMac.click('#atlas-save')
+await onMac.locator('#atlas-more').waitFor({ timeout: 5000 })
+assert.equal(await onMac.locator('#toast').textContent(), 'Atlas Cloud connected. The key is in your Mac\'s Keychain.')
+assert.ok(requests.some(sent => sent.url.endsWith('/api/atlas/key') && sent.body.includes(MOCK_KEY)) && requests.every(sent => !sent.url.includes(MOCK_KEY)), 'the key went in the POST body, in no URL')
+assert.deepEqual([errors, sandbox.log().includes(MOCK_KEY)], [[], false], 'no page error, and the key is not in serve.log')
+console.log('ok  on 127.0.0.1 the Atlas Cloud card removes the key and saves it again, in a POST body')
 await browser.close()
 
 // ---- At login launchd starts the server before Tailscale is up: it waits, says so once, keeps running

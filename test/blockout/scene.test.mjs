@@ -63,7 +63,11 @@ if (shotsDir) await page.screenshot({ path: join(shotsDir, 'studio-scene.png') }
 // Download from the studio while the note on #laptop is open: the PNGs export.mjs makes of the SVG
 // the studio shows, and the note stays open on #laptop.
 const deskClean = await download(page, () => page.click('#download-clean'))
-const deskLabelled = await download(page, () => page.click('#download-labels'))
+// With labels is under Download's ▾.
+const deskLabelled = await download(page, async () => {
+  await page.click('#download-more')
+  await page.click('#download-labels')
+})
 assert.deepEqual([basename(deskClean), basename(deskLabelled)], ['desk_round-1_A-desk.png', 'desk_round-1_A-desk_labels.png'])
 assert.deepEqual(pngSize(deskClean), [1600, 900])
 // verify.mjs drew the scene again after round.mjs, so the SVG to compare with is the studio's own.

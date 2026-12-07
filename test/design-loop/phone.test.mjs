@@ -38,7 +38,8 @@ const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 const link = started.out.split('\n').find(line => line.includes(`http://${TAILSCALE_NAME}:${port}/`)).trim()
 
-const browser = await launchChromium({ args: [`--host-resolver-rules=MAP ${TAILSCALE_NAME} 127.0.0.1`] })
+// The phone reaches the server over Tailscale: the listen hook puts that socket on ::1.
+const browser = await launchChromium({ args: [`--host-resolver-rules=MAP ${TAILSCALE_NAME} [::1]`] })
 const errors = []
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 

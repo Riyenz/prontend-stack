@@ -7,7 +7,8 @@
 // composed images and warns when one is missing or old. Then the studio: With text by key T, by the
 // switch and from its own card above the Results, which do not count it, at the exact size, notes on
 // it and their message, Download, both themes
-// in tokens only, the phone layout, the round list, and Final's message; export.mjs writes the
+// in tokens only, the phone layout, the round list, the top bar from 1920 to 820 px with the round
+// switcher and With text, and Final's message; export.mjs writes the
 // .with-text.png. blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
 // Run: node test/blockout/text.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -16,7 +17,7 @@ import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { download, here, pngSize, repo, shotsDir } from './helpers.mjs'
@@ -481,8 +482,82 @@ for (const theme of ['light', 'dark']) {
   assert.equal(colour, token, `${theme}: the round list's text line is --text-2`)
   if (shotsDir) await rounds.screenshot({ path: join(shotsDir, `text-rounds-${theme}.png`) })
 }
-await listing.close()
 console.log(`ok  the round list names the text layers a round holds: ${rows[1][1]}`)
+
+// The top bar of a blockout with the round switcher and With text: one row from 1440 px, where a long
+// folder name gives way with an ellipsis; narrower it drops key hints and the wordmark, then wraps, and
+// nothing ever overlaps. With labels is under Download's ▾.
+const bar = await listing.newPage()
+await bar.goto(`${roundUrl}#t=1`)
+await bar.waitForSelector('body[data-rounds="true"]')
+await bar.waitForFunction(() => document.body.dataset.text === 'shown')
+const layout = () => bar.evaluate(() => {
+  const shown = [...document.querySelectorAll('.topbar button, .topbar .brand-mark, .topbar .brand-name, .topbar .mode-badge, .topbar .screen-name, .topbar .crumb-sep, .topbar .round-keys')].filter(element => element.checkVisibility() && !element.closest('[role="group"][hidden], .generate-menu, .round-menu'))
+  const boxes = shown.map(element => [element, element.getBoundingClientRect()])
+  const overlaps = []
+  for (const [at, [a, boxA]] of boxes.entries()) {
+    for (const [b, boxB] of boxes.slice(at + 1)) {
+      if (a.contains(b) || b.contains(a)) continue
+      if (Math.min(boxA.right, boxB.right) - Math.max(boxA.left, boxB.left) > 0.5 && Math.min(boxA.bottom, boxB.bottom) - Math.max(boxA.top, boxB.top) > 0.5) overlaps.push(`${a.id || a.className} over ${b.id || b.className}`)
+    }
+  }
+  const middles = [...document.querySelector('.topbar').children].map((group) => {
+    const box = group.getBoundingClientRect()
+    return Math.round(box.top + box.height / 2)
+  })
+  const name = document.querySelector('.screen-name')
+  return { rows: new Set(middles).size, overlaps, sideways: document.scrollingElement.scrollWidth > innerWidth, keys: document.querySelector('#download-clean kbd').checkVisibility(), wordmark: document.querySelector('.brand-name').checkVisibility(), cut: name.scrollWidth > name.clientWidth }
+})
+const atWidth = async (width) => {
+  await bar.setViewportSize({ width, height: 900 })
+  return layout()
+}
+for (const width of [1920, 1440]) assert.deepEqual(await atWidth(width), { rows: 1, overlaps: [], sideways: false, keys: true, wordmark: true, cut: false }, `${width} px: one row, with key hints and the wordmark`)
+for (const width of [1439, 1280, 1180]) assert.deepEqual(await atWidth(width), { rows: 1, overlaps: [], sideways: false, keys: false, wordmark: false, cut: false }, `${width} px: one row, without key hints and the wordmark`)
+for (const width of [1080, 960, 820]) {
+  const narrow = await atWidth(width)
+  assert.deepEqual([narrow.rows > 1, narrow.overlaps, narrow.sideways], [true, [], false], `${width} px: the bar wraps, with nothing overlapping`)
+}
+const folderName = await bar.locator('.screen-name').textContent()
+await bar.locator('.screen-name').evaluate((name) => { name.textContent = 'clocktap-spring-launch-hero-for-the-instagram-feed-and-the-story' })
+assert.deepEqual(await atWidth(1440), { rows: 1, overlaps: [], sideways: false, keys: true, wordmark: true, cut: true }, 'a long folder name gives way with an ellipsis, and the bar keeps one row')
+await bar.locator('.screen-name').evaluate((name, text) => { name.textContent = text }, folderName)
+await atWidth(1440)
+// Download's ▾: With labels, with its key, the colours of the tokens in both themes; Esc closes it.
+await bar.click('#download-more')
+assert.deepEqual([await bar.locator('#download-menu').isVisible(), await bar.locator('#download-more').getAttribute('aria-expanded'), await bar.locator('#download-menu').innerText()], [true, 'true', 'Download with labels\n⇧S'])
+assert.equal(await bar.evaluate(() => document.activeElement.id), 'download-labels', 'the menu opens with focus on its row')
+for (const theme of ['light', 'dark']) {
+  if (await bar.evaluate(() => document.documentElement.dataset.theme) !== theme) await bar.evaluate(() => toggleTheme())
+  const colours = await bar.evaluate(() => {
+    const probe = document.createElement('div')
+    document.body.append(probe)
+    const token = (name) => {
+      probe.style.color = `var(${name})`
+      return getComputedStyle(probe).color
+    }
+    const menu = getComputedStyle(document.getElementById('download-menu'))
+    const tokens = [token('--chrome'), token('--line'), token('--text')]
+    probe.remove()
+    return [[menu.backgroundColor, menu.borderTopColor, getComputedStyle(document.getElementById('download-labels')).color], tokens]
+  })
+  assert.deepEqual(colours[0], colours[1], `${theme}: the menu is --chrome with a --line border, its row --text`)
+  for (const width of shotsDir ? [1440, 1280] : []) {
+    await bar.setViewportSize({ width, height: 900 })
+    await bar.screenshot({ path: join(shotsDir, `text-topbar-${width}-${theme}.png`), clip: { x: 0, y: 0, width, height: 120 } })
+  }
+  await bar.setViewportSize({ width: 1440, height: 900 })
+}
+await bar.keyboard.press('Escape')
+assert.deepEqual([await bar.locator('#download-menu').isVisible(), await bar.evaluate(() => document.activeElement.id)], [false, 'download-more'], 'Esc closes it, back on ▾')
+const labelled = await download(bar, async () => {
+  await bar.click('#download-more')
+  await bar.click('#download-labels')
+})
+assert.equal(basename(labelled), `text_round-1_${TALL}_labels.png`, 'its row downloads the blockout with its labels')
+assert.equal(await bar.locator('#download-menu').isVisible(), false, 'and closes the menu')
+await listing.close()
+console.log('ok  the top bar of a blockout with rounds and With text: one row from 1440 px with key hints, a long folder name cut with an ellipsis; one row down to 1180 px without key hints and the wordmark; wrapped, with nothing overlapping, below; Download\'s ▾ holds With labels, in the tokens of both themes')
 
 // On a phone the switch is not shown: the With text thumb leads the Image sheet, and a tap shows it.
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }

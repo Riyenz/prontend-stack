@@ -348,7 +348,7 @@ the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
 
 The user can open the studio on their phone over Tailscale, from `serve.mjs`. After `start`, launchd
 runs it, starts it again if it stops and at every login, until `stop`. Start or stop it only when
-the user asks. After each build, check it:
+the user asks. After an update, `start` has launchd start it again on the new code, and says so. After each build, check it:
 
 ```bash
 node <skill>/scripts/serve.mjs status .design-lab/<screen>

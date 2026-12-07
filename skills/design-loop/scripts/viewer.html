@@ -41,7 +41,7 @@ applyTheme();
 <header class="topbar">
   <div class="topbar-start">
     <span class="brand" title="Prontend Studio, the design-loop studio"><svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v17M1.5 10h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="2.2" class="brand-dot"/></svg><span class="brand-name">Prontend Studio</span><span class="mode-badge" id="mode-badge"></span></span>
-    <span class="screen-name" title="Screen folder">__NAME__</span>
+    <span class="screen-name" title="__NAME__">__NAME__</span>
     <span class="crumb-sep" aria-hidden="true">/</span>
     <span class="round-name" id="round-name"></span>
     <div class="round-switcher" id="rounds" hidden>
@@ -82,9 +82,14 @@ applyTheme();
     </div>
   </div>
   <div class="topbar-end">
-    <div class="segmented download canvas-only" id="download" role="group" aria-label="Download the image">
-      <button type="button" id="download-clean" title="Download this image as a PNG at its exact size, without labels, for the image model. Key S"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span><kbd>S</kbd></button>
-      <button type="button" id="download-labels" title="Download this image with its labels. Shift+S"><span class="label">With labels</span><kbd>⇧S</kbd></button>
+    <div class="download-switcher canvas-only" id="download">
+      <div class="segmented download" role="group" aria-label="Download the image">
+        <button type="button" id="download-clean" title="Download this image as a PNG at its exact size, without labels, for the image model. Key S"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg><span class="label">Download</span><kbd>S</kbd></button>
+        <button type="button" class="step" id="download-more" aria-expanded="false" aria-controls="download-menu" aria-label="More ways to download" title="More ways to download"><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+      </div>
+      <div class="generate-menu download-menu" id="download-menu" role="group" aria-label="More ways to download" hidden>
+        <button type="button" class="generate-menu-row" id="download-labels" title="Download this image with its labels. Shift+S">Download with labels<kbd>⇧S</kbd></button>
+      </div>
     </div>
     <button type="button" class="icon-button" id="theme-button" title="Dark mode, key L" aria-label="Dark mode"><svg class="icon theme-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.25 4.25 0 0 0 6.85 6.85z"/></svg><svg class="icon theme-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg></button>
     <button type="button" class="icon-button" id="help-button" title="Shortcuts, key ?" aria-label="Shortcuts">?</button>
