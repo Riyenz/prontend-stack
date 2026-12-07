@@ -19,6 +19,9 @@ const PROMPT_KINDS = {
   vo: { head: 'Narrator line', name: 'narrator line', field: 'vo' },
 };
 const BLOCKOUT_PROMPT = { head: 'Prompt', name: 'prompt', field: null };
+// A blockout's text layer has a box per layer for its words, at Text and logo: its kind is 'text:' and
+// the layer's id. A note there is on the text layer, about those words.
+const TEXT_KIND = 'text:';
 const QUOTE_FLASH_MS = 1600;
 
 // The note open under a prompt box: { label, kind, quote, text, pin }, pin the saved note it edits or null.
@@ -38,7 +41,15 @@ document.body.append(quoteButton);
 const promptEditorBox = buildPromptEditor();
 
 function promptKind(kind) {
+  if (isTextKind(kind)) {
+    const head = pretty(kind.slice(TEXT_KIND.length));
+    return { head, name: head.toLowerCase(), place: 'Text layer · ' + head, field: null, ask: 'What should change in these words?' };
+  }
   return BOARD ? PROMPT_KINDS[kind] : BLOCKOUT_PROMPT;
+}
+
+function isTextKind(kind) {
+  return String(kind).startsWith(TEXT_KIND);
 }
 
 // The words of a selection, on one line.
@@ -125,7 +136,7 @@ function promptNoteButton(getLabel, kind) {
   button.type = 'button';
   button.className = 'text-button prompt-note-button';
   button.textContent = 'Note';
-  button.title = 'A note on this prompt. Select words in it first to quote them';
+  button.title = isTextKind(kind) ? 'A note on these words, on the text layer. Select words first to quote them' : 'A note on this prompt. Select words in it first to quote them';
   wirePromptNoteButton(button, getLabel, kind);
   return button;
 }
@@ -215,7 +226,6 @@ function buildPromptEditor() {
   quote.className = 'prompt-note-quote';
   const field = document.createElement('textarea');
   field.rows = 2;
-  field.placeholder = 'What should change in this prompt?';
   const actions = document.createElement('div');
   actions.className = 'prompt-note-actions';
   const save = document.createElement('button');
@@ -265,6 +275,7 @@ function openPromptNote({ label, kind, quote, pin }) {
   quoted.textContent = promptEditor.quote;
   quoted.hidden = !promptEditor.quote;
   field.value = promptEditor.text;
+  field.placeholder = promptKind(kind).ask ?? 'What should change in this prompt?';
   field.setAttribute('aria-label', 'Note on the ' + promptKind(kind).name + (promptEditor.quote ? ', on “' + promptEditor.quote + '”' : ''));
   remove.hidden = !pin;
   renderPromptNotes();
@@ -279,7 +290,9 @@ function commitPromptNote() {
   const text = promptEditor.text.trim();
   if (!text) return;
   const { label, kind, quote, pin } = promptEditor;
-  if (!pin) notes.pins.push({ label, device: 'image', ...WHOLE_SCREEN, prompt: kind, ...(quote ? { quote } : {}), text, sent: false });
+  // A note on a layer's words is on the text layer over its result, as a pin on With text is.
+  const layer = isTextKind(kind) ? { layer: 'text', result: TEXTS[label]?.result ?? null } : {};
+  if (!pin) notes.pins.push({ label, device: 'image', ...WHOLE_SCREEN, prompt: kind, ...layer, ...(quote ? { quote } : {}), text, sent: false });
   else if (pin.text !== text) Object.assign(pin, { text, sent: false });
   saveNotes();
 }
@@ -321,7 +334,7 @@ function promptPlace(pin) {
   const shot = BOARD?.shots[pin.label];
   if (shot) return 'Shot ' + shot.n + ' · ' + promptKind(pin.prompt).head;
   const { name, screen } = splitLabel(pin.label);
-  return [variantName(name), screen === 'Default' ? '' : pretty(screen), promptKind(pin.prompt).head].filter(Boolean).join(' · ');
+  return [variantName(name), screen === 'Default' ? '' : pretty(screen), promptKind(pin.prompt).place ?? promptKind(pin.prompt).head].filter(Boolean).join(' · ');
 }
 
 // A row of the Notes list, or of a box's notes: the place, the quote, then the note.
@@ -360,7 +373,7 @@ function promptNoteRow(pin, numbered, onClick) {
 // The message's lines for prompt notes: "Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make
 // it two warm pendant lights.", with the field to change, then what to do with them.
 function promptNoteLines(picked) {
-  const pins = picked.pins.filter(isPromptPin).sort(byPlace);
+  const pins = picked.pins.filter(function isPrompt(pin) { return isPromptPin(pin) && !isTextKind(pin.prompt); }).sort(byPlace);
   if (!pins.length) return [];
   const lines = ['', '## Prompt notes', ''];
   for (const pin of pins) {

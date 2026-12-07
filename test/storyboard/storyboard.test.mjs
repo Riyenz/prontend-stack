@@ -318,10 +318,13 @@ assert.equal(verified3.code, 0, verified3.out)
 ok('clips and VO: the final clip on Seedance from the real screen with its last frame, VO for every line with the brief\'s voice and the spoken URL, measured lengths in the timing, no key in any file, and verify lets the studio load them')
 
 // The rebuilt round plays the clip in the animatic and marks its pass. The tab is on the same URL,
-// so it leaves first to load the file again.
+// so it leaves first to load the file again. A Frames round opens on its sketches; B shows what was made.
 await page.goto('about:blank')
 await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
 await page.waitForSelector('body[data-ready="true"]')
+assert.equal(await page.evaluate(() => resultMode), false, 'Frames opens on the sketches, though a clip is made')
+await page.keyboard.press('b')
+assert.equal(await page.evaluate(() => resultMode), true)
 assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
 await page.click('.board-block[data-shot="A-tour--live"]')
 await page.click('#board-tab-make')

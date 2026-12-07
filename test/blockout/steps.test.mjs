@@ -132,8 +132,8 @@ ok('a round with no picture on the variant on screen offers Make the picture wit
 
 // ---- Use this picture: its confirm, and the message that has the agent set the words, in this round.
 const use = await open('.blockout/steps/round-1.html', { hash: '#v=2' })
-// A note on the picture about its headline hears that the words go on in the next step.
-await use.keyboard.press('b')
+// B has a picture, so Rounds opens on it. A note on the picture about its headline hears that the words
+// go on in the next step.
 await use.waitForFunction(() => document.body.dataset.result === 'shown')
 await use.keyboard.press('c')
 const frame = await use.locator('#screen').boundingBox()
