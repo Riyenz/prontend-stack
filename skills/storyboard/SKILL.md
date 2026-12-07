@@ -75,6 +75,8 @@ there that ignores it all):
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
                     use.json, the take each board plays
   voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
+  music/            take-<n>.mp3 and .json, the film's music from music.mjs; use.json, the take that
+                    plays, how loud and from which second
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
   final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
@@ -237,6 +239,22 @@ Here the timing is settled: verify says per shot how long the VO takes to say at
 and how far it runs past the shot. Cut words or lengthen the shot; never ask the voice to read
 faster. The voice-over waits for the approved script: the timeline's voice button says « approve the
 script first » and makes nothing.
+
+**The music line.** Write the film's music with the script, as the board file's `music`, next to
+`shots`: one track under the whole film, which the Make step makes.
+
+```json
+"music": { "mood": "Bright and driving, a morning with momentum", "tempo": "About 118 bpm, a steady four on the floor",
+  "instruments": "Plucked synth, claps, warm bass", "lifts": "Lifts at the logo beat, one hit on the end card",
+  "avoid": "Vocals, calm pads, marimba" }
+```
+
+Each part is plain words: `mood`, `tempo` (in bpm), `instruments`, `lifts` (where it lifts or hits,
+by beat) and `avoid`. Music under a voice wants a steady pulse and no singing: always avoid vocals.
+The beat table shows it as a Music row under the shots, each part with Note; a note comes under
+`## Notes on the music` with `Field: "music.tempo"` and the board file: change that part in the next
+round and say in `brief.md` what changed. A shot's `sfx`, the Sound column, keeps its own cues: a
+tap, a whoosh. verify warns while a board has no music line.
 
 **Copy rules.** Read every line aloud before you write it in:
 
@@ -588,14 +606,15 @@ next shot as `transitionIn`.
 ## Clips and VO
 
 These cost money. Run nothing that costs money unless the user presses its button in the studio or
-asks you in words: never make a picture, a voice-over or a clip on your own, to try a prompt, to fill a
-gap before export or to check your work. They work in any board round. In the Make step the studio
+asks you in words: never make a picture, a voice-over, a clip or the music on your own, to try a
+prompt, to fill a gap before export or to check your work. They work in any board round. In the Make step the studio
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
 clip and says what is left and about what it costs.
 
-**The Make view** (key M, or Make next to Board and Script) opens with the [Cast](#the-cast), folded
-to a line a person with their approved look, name, state and shots, then a table of the board on screen: a row a
-shot, its sketch, number, name and length at its head, and three columns. Voice: the state of the
+**The Make view** (key M, or Make next to Board and Script) opens with the [music card](#music), then
+the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
+a table of the board on screen: a row a shot, its sketch, number, name and length at its head, and
+three columns. Voice: the state of the
 shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
 line, and « Words changed since this take. » when a line changed; the column's head makes the one take
 of every line.
@@ -782,9 +801,10 @@ user pressed the button, so run them:
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
 node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--use <n>]
+node <skill>/scripts/music.mjs .storyboard/<video> --round 3 [--variant A-shift] [--model <id>] [--count 1-3]
 ```
 
-Both build the round file again when they finish, quietly: `rounds.js` stays as it was, so an open
+Each builds the round file again when it finishes, quietly: `rounds.js` stays as it was, so an open
 tab keeps its shot, tab and scroll. A round you build moves an open tab only once nothing is being
 made; until then it says the round is ready. `--sound` overrides the shot's `clipSound` for one
 clip. The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS
@@ -795,11 +815,52 @@ pasted key while `inbox.mjs` runs. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 
+## Music
+
+**The music card**, first in the Make view, above the shots (on a phone the first card), makes the
+film's music from the board's music line: its parts with Note, the model with its price for the
+film's length, How many (1 to 3) and « Make · $0.048 ». Each take is the film's length and a second
+more, instrumental, so it covers the fade at the end:
+
+| Model | Id | Price |
+|---|---|---|
+| ElevenLabs Music v2.5, the default | `elevenlabs/music-v2.5/text-to-music` | $0.178 a minute, the exact length |
+| MiniMax Music 3.0 | `minimax/music-3.0` | $0.15 a take, picks its own length |
+| Sonilo v1.1 | `sonilo/v1.1/text-to-music` | $0.003 a second, 10 s at least |
+| Suno v6 | `suno/chirp-v6` | $0.132 for two tracks |
+
+The takes land in the card as they come, a small player each with its length; a click on one
+chooses it, ringed, and the film plays it from 0:00. « No music » takes it away. Use my own file keeps
+an MP3, WAV, M4A, AAC, OGG or FLAC file as the next take and plays it. Music under the voice is
+Quiet, Normal or Loud: how loud it sits, `MUSIC_LEVELS` in `scripts/board.mjs`, the same for the
+animatic and the exported film. Each take is evened to -12 LUFS once, as a mastered track is, so a
+level sounds the same whatever made it. The step bar's Make sentence and the totals count the music
+until a take is chosen: « Left to make: the music, … » or « Pick the music. ».
+
+Choosing, the level and your own file cost nothing; the studio runs them, or with no helper the agent:
+
+```bash
+node <skill>/scripts/music.mjs .storyboard/<video> --round 3 --use <n>|none
+node <skill>/scripts/music.mjs .storyboard/<video> --round 3 --level quiet|normal|loud
+node <skill>/scripts/music.mjs .storyboard/<video> --round 3 --file <audio> [--name <name>]
+```
+
+Takes live in the video folder's `music/`, so they outlive the round: `take-<n>.mp3` with a
+`.json` of `{ n, file, model, prompt, seconds, price, at }` and the line it was made from, a failed one
+kept as `take-failed-<time>.json`. A take made from an older line says « older line » on its player.
+`use.json` holds `{ use, level, startAt }`, `startAt` the second of the take the film opens on.
+
+In the animatic the chosen take plays under the voice from 0:00 and dips while the narrator
+speaks, from each line's first word to its last, as the export mixes it. With no take chosen, the
+brief's `Music:` file plays in its place at Normal, as in the export, and the card says « From the
+brief ». Sound: off silences it with the voice; Music: on or off, beside it, turns the music alone.
+
 ## 5. Final
 
 On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
 the variant. Its confirm names the shots with no final clip yet; each exports with its start frame
-and prompts:
+and prompts. With no take of the music chosen and no `Music:` file in the brief it says « No music
+chosen: the film exports with the voice only. »:
 
 ```bash
 node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
@@ -864,7 +925,7 @@ shot's `allow` with why. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
 
 On the phone: the frame takes the height, and a tap on it plays or pauses. Under it a row of play,
-the time and ⋯ (Sound, Note at and the length), then one strip of the selected concept's or board's
+the time and ⋯ (Sound, Music, Note at and the length), then one strip of the selected concept's or board's
 shots, which scrolls sideways; the tabs or a swipe pick the board. After each build, run
 `node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's

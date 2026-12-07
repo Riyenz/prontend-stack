@@ -1,10 +1,11 @@
-// Every try at a picture, a clip or the voice-over, failed ones too, added before make.js in a
-// storyboard round. A Make view cell with tries shows "3 takes · $0.84", and the Voice head the
-// board's takes, each opening their list: a try a row, with its model, what it cost, how long it
+// Every try at a picture, a clip, the voice-over or the music, failed ones too, added before make.js in
+// a storyboard round. A Make view cell with tries shows "3 takes · $0.84", the Voice head the board's
+// takes and the music card the film's, each opening their list: a try a row, with its model, what it cost, how long it
 // is, how long it took to make, when, and what it made, or why it failed in plain words, its prompt
-// folded under it. From BOARD.shots[label].attempts and each board's attempts, which media.mjs reads.
+// folded under it. From BOARD.shots[label].attempts, each board's attempts and BOARD.music.attempts,
+// which media.mjs reads.
 
-const TAKE_KINDS = { picture: 'Picture', clip: 'Clip', voice: 'Voice-over' };
+const TAKE_KINDS = { picture: 'Picture', clip: 'Clip', voice: 'Voice-over', music: 'Music' };
 
 const takesPanel = element('section', 'checks-panel takes-panel');
 takesPanel.id = 'takes-panel';
@@ -13,8 +14,10 @@ takesPanel.setAttribute('role', 'dialog');
 document.getElementById('step-strip').after(takesPanel);
 let takesOpener = null;
 
-// A shot's tries at a picture or clip, or with no shot the board's takes of its voice-over.
+// A shot's tries at a picture or clip, or with no shot the board's takes of its voice-over or the
+// film's of its music.
 function triesOf(shot, kind) {
+  if (kind === 'music') return BOARD.music.attempts;
   return kind === 'voice' ? currentBoard().attempts ?? [] : shot?.attempts?.[kind] ?? [];
 }
 
@@ -33,7 +36,7 @@ function takesButton(shot, kind) {
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', 'takes-panel');
   const failed = tries.filter(function isFailed(attempt) { return attempt.error; }).length;
-  button.title = 'Every ' + TAKE_KINDS[kind].toLowerCase() + ' made' + (shot ? ' for shot ' + shot.n : '') + (failed ? ', ' + failed + ' failed' : '') + ', with what each cost';
+  button.title = (kind === 'music' ? 'Every take of the music' : 'Every ' + TAKE_KINDS[kind].toLowerCase()) + ' made' + (shot ? ' for shot ' + shot.n : '') + (failed ? ', ' + failed + ' failed' : '') + ', with what each cost';
   button.addEventListener('click', function onTakes() { openTakes(shot, kind, button); });
   return button;
 }

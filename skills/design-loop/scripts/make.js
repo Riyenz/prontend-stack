@@ -1,14 +1,14 @@
-// The storyboard's Make view (key M), added after board.js in a board round: a table of the board on
-// screen, one row per shot and a column each for its voice, its picture and its clip, so many can be
-// made at once instead of shot by shot. Each cell shows its step's state and what was made, and a
-// picture or clip cell its own Make button with its price; the Picture and Clip heads have Make all
-// for what is missing, or for the rows selected, and Cancel all for what it started. The Voice head
-// makes one take of every line, the voice-over, and each voice cell plays its shot's line of it.
-// Every job is board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it
-// comes back. Under the table, what was spent and what is left; the step bar's Make sentence counts
-// the same. A click on a row's head opens that shot's Make
-// tab in the shot panel. On a phone the rows are cards and Make all opens a sheet. Nothing here runs
-// without a press: a batch over $1 asks first.
+// The storyboard's Make view (key M), added after board.js in a board round: music.js's card for the
+// film's music first, then cast.js's Cast, then a table of the board on screen, one row per shot and a
+// column each for its voice, its picture and its clip, so many can be made at once instead of shot by
+// shot. Each cell shows its step's state and what was made, and a picture or clip cell its own Make
+// button with its price; the Picture and Clip heads have Make all for what is missing, or for the rows
+// selected, and Cancel all for what it started. The Voice head makes one take of every line, the
+// voice-over, and each voice cell plays its shot's line of it. Every job is board.js's, side by side
+// as in the shot panel's Make tab, and lands in its cell as it comes back. Under the table, what was
+// spent and what is left; the step bar's Make sentence counts the same. A click on a row's head opens
+// that shot's Make tab in the shot panel. On a phone the rows are cards and Make all opens a sheet.
+// Nothing here runs without a press: a batch over $1 asks first.
 
 // The three ways to make a column of pictures or clips at once: { id, column, one, many, open(shot),
 // price(shot), command(shot), none(shots) }. open says whether the shot misses it and can start it now:
@@ -92,18 +92,21 @@ function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every filmed shot has its final clip: { voiceOver, pictures, finals, cost, made,
-// total, motion }, voiceOver whether the board needs a take of its voice-over, the others lists of
-// shots, including what is being made. Pictures count only for shots with no final. made and total
-// count filmed shots; motion says whether any shot is motion graphics.
+// What is left before every filmed shot has its final clip: { voiceOver, music, pictures, finals, cost,
+// made, total, motion }, voiceOver whether the board needs a take of its voice-over, music what the
+// music needs, as musicLeft says, the others lists of shots, including what is being made. Pictures
+// count only for shots with no final. made and total count filmed shots; motion says whether any shot
+// is motion graphics.
 function leftToMake() {
+  const board = currentBoard();
   const shots = boardShots();
   const voiceOver = shots.some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
   const clips = filmed(shots);
   const finals = clips.filter(function needsFinal(shot) { return !hasClip(shot, 'final'); });
   const pictures = finals.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
-  const cost = (voiceOver ? takeCost(currentBoard()) : 0) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
-  return { voiceOver, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
+  const music = musicLeft(board);
+  const cost = (voiceOver ? takeCost(board) : 0) + (music === 'make' ? musicPrice(board) : 0) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
+  return { voiceOver, music, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
 }
 
 // "Spent $1.20 so far · about $2.40 left to make everything".
@@ -114,22 +117,24 @@ function totalsWords() {
 }
 
 // The Make step's sentence in the step bar: how many shots have their final clip, then what is left,
-// as the totals under the Make view count it.
+// as the totals under the Make view count it, and the music to pick when it has takes and none chosen.
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + ' have a final clip.';
-  if (!left.finals.length && !left.voiceOver) return head + ' Export when you are ready.';
-  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...[[left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
-  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '. Then export.';
+  const pick = left.music === 'pick' ? ' Pick the music.' : '';
+  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
+  if (!parts.length) return head + pick + ' Export when you are ready.';
+  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then export.';
 }
 
-// What the export confirm adds about the shots with no final clip yet, by number, or nothing.
+// What the export confirm adds about the shots with no final clip yet, by number, and the music when
+// none is chosen, or nothing.
 function exportGaps() {
   const missing = leftToMake().finals.map(function number(shot) { return shot.n; });
-  if (!missing.length) return '';
-  return missing.length === 1
-    ? ' Shot ' + missing[0] + ' has no final clip yet: it exports with its start frame and prompts.'
-    : ' Shots ' + listWords(missing.map(String)) + ' have no final clip yet: they export with their start frame and prompts.';
+  const clips = !missing.length ? ''
+    : missing.length === 1 ? ' Shot ' + missing[0] + ' has no final clip yet: it exports with its start frame and prompts.'
+      : ' Shots ' + listWords(missing.map(String)) + ' have no final clip yet: they export with their start frame and prompts.';
+  return clips + (playedBed() ? '' : ' No music chosen: the film exports with the voice only.');
 }
 
 // ---- Making at once.
@@ -647,6 +652,7 @@ function renderMakeSheet() {
   close.addEventListener('click', function onDone() { setSheet(null); });
   head.append(element('h2', '', selectedRows.size ? 'Make for ' + selectedRows.size + ' selected' : 'Make all'), close);
   const body = element('div', 'make-sheet-body');
+  body.append(musicSheetGroup());
   for (const column of MAKE_COLUMNS) {
     const group = element('section', 'make-sheet-group');
     group.dataset.column = column.kind;
@@ -705,7 +711,7 @@ function renderMakeView() {
   table.append(body);
   const scroll = element('div', 'make-scroll');
   scroll.append(table);
-  makeView.replaceChildren(...[top, castStrip(), scroll, makeFoot()].filter(Boolean));
+  makeView.replaceChildren(...[top, musicCard(), castStrip(), scroll, makeFoot()].filter(Boolean));
   makeView.scrollTop = kept.top;
   scroll.scrollLeft = kept.left;
   if (phone) renderMakeSheet();

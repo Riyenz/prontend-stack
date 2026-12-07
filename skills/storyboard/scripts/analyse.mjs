@@ -7,9 +7,9 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
-import { fontUrl, planFilm, readFilms } from './film.mjs'
+import { fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { attemptsOf, clipsFor, cutFor, readClips, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
@@ -18,7 +18,7 @@ import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.
 import { plainShot } from './plain.mjs'
 import { cardsOf, handCutWords, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
-import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
+import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_MUSIC_MODEL, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -102,6 +102,7 @@ export async function analyseRound(roundDir, browser) {
       for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot, size, folders }))
     }
   }
+  for (const board of stage === 'round' ? boards.filter(item => !item.music) : []) warnings.push(`music: ${board.variant} has no music line, so the Make step has nothing to make its music from. Write "music": { "mood", "tempo", "instruments", "lifts", "avoid" } in ${board.variant}.board.json`)
   if (stage === 'round' && !brief.motionKit && timedBoards.some(({ timed }) => timed.some(hasMotion))) warnings.push('motion: brief.md has no "Motion kit:" line, so motion shots have no kit to follow. Name the folder of the repo\'s motion kit, such as .claude/skills/app-demo-3d')
   const hasFrame = (variant, shot) => shot.kind === 'motion' ? Boolean(compositions.get(`${variant}--${shot.id}`)?.found) : frames.has(`${variant}--${shot.id}`)
   const backdropOf = (variant, shot) => shot?.kind === 'motion' ? compositions.get(`${variant}--${shot.id}`)?.composition?.backdrop ?? null : null
@@ -309,7 +310,7 @@ export async function analyseRound(roundDir, browser) {
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
     // The subtitle track, in the shape export burns in: { on, chunks }.
     const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total })
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
@@ -346,7 +347,10 @@ export async function analyseRound(roundDir, browser) {
       clipMargin: CLIP_MARGIN,
       hookClip: HOOK_CLIP,
       cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label)),
-      music,
+      // The film's music bed: its takes, the one that plays, how loud and from where, the brief's Music:
+      // file that plays while no take is chosen, every try made, and what the Make view's music card
+      // offers, each model priced for each board's length.
+      music: { ...music, brief: musicBed({ takes: [], use: null }, brief, videoDir).file, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, hold: MUSIC_HOLD, parts: MUSIC_PARTS, model: DEFAULT_MUSIC_MODEL, models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
       voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),

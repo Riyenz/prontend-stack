@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // What the studio asks a helper to run on this Mac: Generate in a blockout round, and in a storyboard
-// round Make a preview, Make the final, Make the voice and Render the film, through the blockout skill's
-// generate.mjs and the storyboard skill's clip.mjs, voice.mjs and render.mjs; and the Connect Atlas
-// Cloud card's key, through the
+// round Make a preview, Make the final, Make the voice, the music card and Render the film, through the
+// blockout skill's generate.mjs and the storyboard skill's clip.mjs, voice.mjs, music.mjs and
+// render.mjs; and the Connect Atlas Cloud card's key, through the
 // blockout skill's atlas.mjs. inbox.mjs, the helper an agent starts, and serve.mjs, the studio server,
 // both answer these with the functions here. A reply is reply(status, text, type), with reply.response
 // the Node response and reply.headers the headers every answer carries.
@@ -17,10 +18,16 @@ const SCRIPTS = {
   voice: script('../../storyboard/scripts/voice.mjs'),
   render: script('../../storyboard/scripts/render.mjs'),
   cast: script('../../storyboard/scripts/cast.mjs'),
+  music: script('../../storyboard/scripts/music.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final', 'cast.mjs': 'cast' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final', 'cast.mjs': 'cast', 'music.mjs': 'music' }
+// A sound file of the user's own for the music, sent in the request as base64: these kinds, this big
+// at most. A request is never longer than one such file.
+const OWN_AUDIO = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']
+const OWN_BYTES = 40 * 1024 * 1024
+const MAX_BODY = Math.ceil(OWN_BYTES / 3) * 4 + 4096
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
@@ -73,21 +80,58 @@ const ARGS = {
     if (!/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count)) return null
     return [SCRIPTS.cast, screenDir, '--round', job.round, '--person', job.person, '--model', job.model, '--count', String(job.count)]
   },
+  // The film's music: { round, variant, model, count } makes count takes. These cost nothing: { use },
+  // the take that plays, n or null for none; { level }, how loud; { own: { name, data } }, a sound file
+  // of the user's own, data its bytes in base64, kept as a take and played. music.mjs checks the rest.
+  music(job, screenDir) {
+    if (!NAME.test(String(job.round)) || !NAME.test(String(job.variant))) return null
+    const base = [SCRIPTS.music, screenDir, '--round', job.round, '--variant', job.variant]
+    if ('use' in job) return job.use === null || (Number.isInteger(job.use) && job.use > 0) ? [...base, '--use', job.use === null ? 'none' : String(job.use)] : null
+    if ('level' in job) return /^[a-z]+$/.test(String(job.level)) ? [...base, '--level', job.level] : null
+    if ('own' in job) {
+      const file = keepUpload(job.own, screenDir)
+      return file ? [...base, '--file', file, `--name=${String(job.own.name).slice(0, 120)}`] : null
+    }
+    if (!/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3].includes(job.count)) return null
+    return [...base, '--model', job.model, '--count', String(job.count)]
+  },
 }
+
+// Writes a file sent for the music to the screen folder's .build/music/, where music.mjs takes it from;
+// null for one that is not a sound file of a known kind and size.
+function keepUpload(own, screenDir) {
+  const ext = extname(String(own?.name ?? '')).toLowerCase()
+  if (!OWN_AUDIO.includes(ext) || typeof own.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(own.data)) return null
+  const bytes = Buffer.from(own.data, 'base64')
+  if (!bytes.length || bytes.length > OWN_BYTES) return null
+  const folder = join(screenDir, '.build', 'music')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `upload-${randomUUID()}${ext}`)
+  writeFileSync(file, bytes)
+  return file
+}
+
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
-// or a picture made as one, rendering the film on this Mac.
-const keyless = (kind, job) => Boolean(job.use) || kind === 'render' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+// or a picture made as one, rendering the film on this Mac, and the music's take, how loud it is, or a
+// file of the user's own.
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
 // object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is
 // where the script runs and what the "Generated" line it prints is relative to.
 export function runJob(kind, request, reply, { screenDir, cwd }) {
   let body = ''
+  let tooLong = false
   request.setEncoding('utf8')
   request.on('data', (chunk) => {
     body += chunk
+    if (body.length <= MAX_BODY || tooLong) return
+    tooLong = true
+    body = ''
+    reply(413, 'too long')
   })
   request.on('end', async () => {
+    if (tooLong) return
     let job
     try { job = JSON.parse(body) }
     catch { return reply(400, 'not JSON') }

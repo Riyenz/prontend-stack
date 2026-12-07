@@ -4,7 +4,7 @@ import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
 import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
-import { clipRate, clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
+import { clipRate, clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, MUSIC_PARTS, PASS_MODELS, PASSES, VIDEO_MODELS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
 // one panel, and one generated clip later. A shot's frame is <variant>--<id>.svg or .scene.json next
@@ -68,6 +68,13 @@ export const hasFootage = shot => shot.kind !== 'motion'
 // keep it clearly heard under the voice.
 export const MUSIC_LEVELS = { quiet: { gain: -14, dip: 5 }, normal: { gain: -10, dip: 4 }, loud: { gain: -6, dip: 3 } }
 export const hasMotion = shot => shot.kind !== 'footage'
+// A bed as made is evened to MUSIC_LUFS, as loud as a mastered track, so each level sounds the same
+// with every model and with a file of your own: Normal sits about 10 dB under the voice at -16 LUFS
+// while it speaks. The music dips over MUSIC_RAMP seconds and comes back over as many, and stays down
+// through a pause in the voice shorter than MUSIC_HOLD.
+export const MUSIC_LUFS = -12
+export const MUSIC_RAMP = 0.25
+export const MUSIC_HOLD = 0.5
 
 // The join into a shot, kept on the later shot as transitionIn: { type, seconds }, with color for a
 // dip and direction for a push. A transition plays over the first seconds of the shot it leads into,
@@ -307,10 +314,10 @@ export function readBoard(file) {
     data = JSON.parse(readFileSync(file, 'utf8'))
   }
   catch (error) {
-    return { variant, file, shots: [], problems: [`not valid JSON: ${error.message}`] }
+    return { variant, file, shots: [], music: null, problems: [`not valid JSON: ${error.message}`] }
   }
   const list = Array.isArray(data) ? data : data?.shots
-  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], problems: ['no shots: write { "shots": [ ... ] }'] }
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, problems: ['no shots: write { "shots": [ ... ] }'] }
   const seen = new Set()
   const shots = list.map((raw, index) => {
     const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
@@ -382,7 +389,24 @@ export function readBoard(file) {
       composition,
     }
   }).filter(Boolean)
-  return { variant, file, shots, problems }
+  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), problems }
+}
+
+// The board's music line, "music": { "mood", "tempo", "instruments", "lifts", "avoid" }, each words:
+// what the music bed is made from. null when the board has none yet.
+function readMusicLine(raw, problems) {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    problems.push(`music is the music line: { ${Object.keys(MUSIC_PARTS).map(key => `"${key}"`).join(', ')} }, each in words`)
+    return null
+  }
+  for (const key of Object.keys(raw)) {
+    if (!Object.hasOwn(MUSIC_PARTS, key)) problems.push(`music has "${key}", which the music line does not have. Its parts: ${Object.keys(MUSIC_PARTS).join(', ')}`)
+    else if (typeof raw[key] !== 'string') problems.push(`music's ${key} must be words`)
+  }
+  const line = Object.fromEntries(Object.keys(MUSIC_PARTS).map(key => [key, typeof raw[key] === 'string' ? flat(raw[key]) : '']))
+  if (!line.mood && !line.instruments) problems.push('music needs at least its mood or its instruments')
+  return line
 }
 
 // A start or end as the board keeps it: a sentence, the parts with words, or '' for none.
