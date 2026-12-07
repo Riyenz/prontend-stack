@@ -816,14 +816,16 @@ kept as `take-failed-<time>.json`. A take made from an older line says « older 
 `use.json` holds `{ use, level, startAt }`, `startAt` the second of the take the film opens on.
 
 In the animatic the chosen take plays under the voice from 0:00 and dips while the narrator
-speaks, from each line's first word to its last, as the export mixes it. Sound: off silences it with
-the voice; Music: on or off, beside it, turns the music alone.
+speaks, from each line's first word to its last, as the export mixes it. With no take chosen, the
+brief's `Music:` file plays in its place at Normal, as in the export, and the card says « From the
+brief ». Sound: off silences it with the voice; Music: on or off, beside it, turns the music alone.
 
 ## 5. Final
 
 On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
 the variant. Its confirm names the shots with no final clip yet; each exports with its start frame
-and prompts. With no music chosen it says « No music chosen: the film exports with the voice only. »:
+and prompts. With no take of the music chosen and no `Music:` file in the brief it says « No music
+chosen: the film exports with the voice only. »:
 
 ```bash
 node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]

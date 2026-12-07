@@ -125,6 +125,7 @@ assert.deepEqual({ ...board.music, models: board.music.models.map(model => [mode
   use: null,
   level: 'normal',
   startAt: 0,
+  brief: null,
   attempts: [],
   levels: MUSIC_LEVELS,
   ramp: MUSIC_RAMP,
@@ -256,7 +257,7 @@ await page.keyboard.press('Escape')
 ok('a click on take 2 rings it and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way; the export confirm no longer says there is no music')
 
 // A file of your own: kept as the next take, evened as one made is, and played under the film.
-await page.locator('input[type="file"]').setInputFiles(join(media, 'mine.wav'))
+await page.locator('input.music-own-input').setInputFiles(join(media, 'mine.wav'))
 await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 3, null, { timeout: 20000 })
 await kept(use => use.use === 3)
 assert.equal(await words(card(page).locator('.music-pick[aria-pressed="true"]')), 'Take 3 20 s · mine.wav')
@@ -370,6 +371,32 @@ await phone.locator('.make-open-sheet').click()
 assert.equal(await phone.locator('#make-sheet .make-sheet-group').first().getAttribute('data-column'), 'music')
 await phone.context().close()
 ok('phone, 390 x 844: the music card first, its takes and Make above the line, every target 44 px or more, no sideways scroll; Make all\'s sheet opens on the music')
+
+// ---- No take chosen, with a Music: file in the brief: it plays in the take's place at Normal, as the
+// export plays it, and nothing asks for music or says the film is voice only.
+tone(join(musicDir, 'bed.wav'), 16)
+writeFileSync(join(videoDir, 'brief.md'), `${readFileSync(join(videoDir, 'brief.md'), 'utf8')}\nMusic: music/bed.wav\n`)
+build('round-3')
+const fallback = await open()
+await card(fallback).locator('.music-none-button').click()
+await kept(use => use.use === null)
+for (let tries = 0; tries < 100 && builtBoard('round-3').music.use !== null; tries++) await new Promise(done => setTimeout(done, 50))
+await fallback.reload()
+await fallback.waitForSelector('body[data-ready="true"]')
+assert.equal(await fallback.evaluate(() => BOARD.music.brief), 'music/bed.wav')
+assert.deepEqual([await card(fallback).getAttribute('data-state'), await card(fallback).locator('.make-pill').textContent()], ['made', 'From the brief'])
+assert.match(await card(fallback).locator('.music-make').innerText(), /The film plays music\/bed\.wav, the brief's Music: line, until a take is chosen\./)
+assert.doesNotMatch(await fallback.locator('#step-now').textContent(), /music/)
+await fallback.keyboard.press('f')
+assert.doesNotMatch(await fallback.locator('#final-next').textContent(), /No music chosen/)
+await fallback.keyboard.press('Escape')
+await fallback.evaluate(() => setView('board'))
+await fallback.click('#board-play')
+await fallback.waitForFunction(() => playing?.music && playhead > 0.5)
+assert.deepEqual(await fallback.evaluate(() => [musicAudio.src.endsWith('music/bed.wav'), musicAudio.paused, playing.music.level]), [true, false, 'normal'])
+await fallback.click('#board-play')
+await fallback.context().close()
+ok('no take chosen and Music: music/bed.wav in the brief: the card says the brief\'s file plays, the step bar asks for no music, the export confirm does not say voice only, and the animatic plays it at Normal')
 
 assert.deepEqual(errors, [])
 assert.doesNotMatch(inboxOut, new RegExp(MOCK_KEY), 'the key never reaches the helper\'s output')

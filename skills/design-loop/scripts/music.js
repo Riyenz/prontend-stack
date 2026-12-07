@@ -39,7 +39,7 @@ musicPreview.addEventListener('ended', function onPreviewEnd() {
 });
 // A file of the user's own being kept: its name, while the helper evens it.
 let keepingOwn = null;
-const ownInput = element('input');
+const ownInput = element('input', 'music-own-input');
 ownInput.type = 'file';
 ownInput.accept = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac';
 ownInput.hidden = true;
@@ -54,6 +54,14 @@ document.body.append(ownInput);
 
 function chosenBed() {
   return BOARD.music.takes.find(function isChosen(take) { return take.n === BOARD.music.use; }) ?? null;
+}
+
+// What the film plays under the voice, as film.mjs's musicBed picks it: the chosen take, else the
+// brief's Music: file at Normal from its start, else null. { src, level, startAt, name }.
+function playedBed() {
+  const take = chosenBed();
+  if (take) return { src: 'music/' + take.file, level: BOARD.music.level, startAt: BOARD.music.startAt, name: 'Take ' + take.n };
+  return BOARD.music.brief ? { src: BOARD.music.brief, level: 'normal', startAt: 0, name: BOARD.music.brief } : null;
 }
 
 function musicModel() {
@@ -75,23 +83,25 @@ function olderLine(take, board) {
 }
 
 // Where the music stands, as a step of the Make view: made once a take is chosen, which a make that
-// failed since does not change.
+// failed since does not change, or while the brief's Music: file plays in its place.
 function musicStep(board) {
   const chosen = chosenBed();
   const job = jobStep({ label: board.variant }, 'music', Boolean(chosen));
   if (job?.job) return job;
   if (chosen) return stepOf('made', { done: true, pill: 'Chosen ✓' });
   if (job) return job;
+  if (BOARD.music.brief) return stepOf('made', { done: true, pill: 'From the brief', line: 'The film plays ' + BOARD.music.brief + ', the brief\'s Music: line, until a take is chosen.' });
   if (BOARD.music.takes.length) return stepOf('todo', { pill: 'Pick a take', line: 'Pick the take that plays under the film.' });
   if (!board.music) return stepOf('blocked', { line: 'The script has no music line yet. A note on the music asks your agent for one.' });
   return stepOf('todo');
 }
 
 // What the music still needs before the film is made: 'make' when there is no take yet and a line to
-// make one from, or one is being made; 'pick' when there are takes and none is chosen; else null.
+// make one from, or one is being made; 'pick' when there are takes and none is chosen; else null, as
+// when the brief's Music: file plays.
 function musicLeft(board) {
   if (musicJob(board)) return 'make';
-  if (chosenBed()) return null;
+  if (playedBed()) return null;
   if (BOARD.music.takes.length) return 'pick';
   return board.music ? 'make' : null;
 }
@@ -435,21 +445,20 @@ function musicSheetGroup() {
   return group;
 }
 
-// ---- The bed in the animatic: the chosen take from the film's 0:00, startAt seconds into its file, at
-// its level, as film.mjs mixes it: the gain in dB, and down by dip while the narrator speaks, over
+// ---- The bed in the animatic: what playedBed says plays, from the film's 0:00, startAt seconds into
+// its file, at its level, as film.mjs mixes it: the gain in dB, and down by dip while the narrator speaks, over
 // ramp seconds each way, a pause shorter than hold kept down; faded in at the start and out at the end.
 // Its volume follows the board's clock every frame, so it dips in step with the voice it hears.
 
 function planMusic(board) {
   stopMusic();
-  const bed = chosenBed();
+  const bed = playedBed();
   if (!playing || !voiceOn || !musicOn || !bed) {
     if (playing) playing.music = null;
     return;
   }
-  playing.music = { spans: speechSpans(board), total: board.total };
-  const src = 'music/' + bed.file;
-  if (!musicAudio.src.endsWith(src)) musicAudio.src = src;
+  playing.music = { spans: speechSpans(board), total: board.total, level: bed.level, startAt: bed.startAt };
+  if (!musicAudio.src.endsWith(bed.src)) musicAudio.src = bed.src;
   musicAudio.currentTime = musicSecond(playhead);
   musicAudio.volume = bedVolume(playing.music, playhead);
   musicAudio.play().catch(function noPlay() {});
@@ -474,7 +483,7 @@ function stopMusic() {
 
 // The second of the bed's file that sounds at the film's second at; the bed loops when shorter.
 function musicSecond(at) {
-  const second = BOARD.music.startAt + at;
+  const second = playing.music.startAt + at;
   return Number.isFinite(musicAudio.duration) && musicAudio.duration > 0 ? second % musicAudio.duration : second;
 }
 
@@ -503,7 +512,7 @@ function speechSpans(board) {
 
 // The bed's volume at the film's second at, 0 to 1.
 function bedVolume(plan, at) {
-  const { gain, dip } = BOARD.music.levels[BOARD.music.level];
+  const { gain, dip } = BOARD.music.levels[plan.level];
   const ramp = BOARD.music.ramp;
   const clamp = function clamp(value) { return Math.max(0, Math.min(1, value)); };
   const under = Math.min(1, plan.spans.reduce(function add(total, [from, to]) { return total + clamp((at - from + ramp) / ramp) * clamp((to + ramp - at) / ramp); }, 0));
@@ -512,13 +521,14 @@ function bedVolume(plan, at) {
   return Math.min(1, 10 ** (gain / 20) * (1 - (1 - 10 ** (-dip / 20)) * under) * edges);
 }
 
-// The timeline's Music switch, beside Sound, while a take is chosen.
+// The timeline's Music switch, beside Sound, while there is music to play.
 function musicSwitch() {
-  if (!chosenBed()) return null;
+  const bed = playedBed();
+  if (!bed) return null;
   const button = element('button', 'text-button board-music');
   button.type = 'button';
   button.textContent = musicOn ? 'Music: on' : 'Music: off';
-  button.title = 'Take ' + BOARD.music.use + ' of the music under the animatic' + (voiceOn ? '' : '. Sound is off, so it is silent too');
+  button.title = bed.name + ' under the animatic' + (voiceOn ? '' : '. Sound is off, so it is silent too');
   button.setAttribute('aria-pressed', String(musicOn));
   button.addEventListener('click', function onMusic() {
     musicOn = !musicOn;

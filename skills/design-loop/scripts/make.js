@@ -134,7 +134,7 @@ function exportGaps() {
   const clips = !missing.length ? ''
     : missing.length === 1 ? ' Shot ' + missing[0] + ' has no final clip yet: it exports with its start frame and prompts.'
       : ' Shots ' + listWords(missing.map(String)) + ' have no final clip yet: they export with their start frame and prompts.';
-  return clips + (chosenBed() ? '' : ' No music chosen: the film exports with the voice only.');
+  return clips + (playedBed() ? '' : ' No music chosen: the film exports with the voice only.');
 }
 
 // ---- Making at once.

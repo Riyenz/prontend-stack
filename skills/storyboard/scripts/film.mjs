@@ -6,7 +6,7 @@ import { dirname, extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readRecords } from '../../blockout/scripts/generated.mjs'
-import { MUSIC_LEVELS, TRANSITIONS } from './board.mjs'
+import { MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, TRANSITIONS } from './board.mjs'
 import { shotPngs } from './frames.mjs'
 import { MUSIC_DIR } from './media.mjs'
 import { folderStamp, projectRoot } from './motion.mjs'
@@ -34,8 +34,6 @@ const FPS = 30
 const PICTURE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
 const SUBTITLES_CSS = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts/subtitles.css')
 const FONT_TYPES = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' }
-// How long the music takes to dip under the voice and come back, in seconds.
-const DIP_RAMP = 0.25
 
 const run = promisify(execFile)
 const ffmpeg = (args, signal) => run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], { signal, maxBuffer: 1 << 26 })
@@ -303,7 +301,7 @@ async function writeSound(plan, { videoDir, media, signal }) {
     const { gain, dip } = MUSIC_LEVELS[plan.music.level]
     const fade = Math.min(1.5, plan.total / 4)
     const spans = tracks.includes('voice.wav') ? await speechSpans(join(media, 'voice.wav'), plan.total, signal) : []
-    const under = spans.map(([from, to]) => `clip((t-${fixed(from - DIP_RAMP)})/${DIP_RAMP},0,1)*clip((${fixed(to + DIP_RAMP)}-t)/${DIP_RAMP},0,1)`).join('+')
+    const under = spans.map(([from, to]) => `clip((t-${fixed(from - MUSIC_RAMP)})/${MUSIC_RAMP},0,1)*clip((${fixed(to + MUSIC_RAMP)}-t)/${MUSIC_RAMP},0,1)`).join('+')
     const dipping = under ? `,volume='1-${fixed(1 - 10 ** (-dip / 20))}*min(1,${under})':eval=frame` : ''
     await ffmpeg(['-ss', fixed(plan.music.startAt), '-stream_loop', '-1', '-i', join(videoDir, plan.music.file), '-af', `aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${gain}dB${dipping},afade=t=in:d=0.3,afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`, '-t', total, ...format, join(media, 'music.wav')], signal)
     tracks.push('music.wav')
@@ -319,10 +317,10 @@ async function writeSound(plan, { videoDir, media, signal }) {
   return tracks
 }
 
-// Where the narrator speaks in a voice track: [[from, to]] in seconds, a pause under half a second
-// kept inside its span.
+// Where the narrator speaks in a voice track: [[from, to]] in seconds, a pause under MUSIC_HOLD kept
+// inside its span.
 async function speechSpans(file, seconds, signal) {
-  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'silencedetect=n=-40dB:d=0.5', '-f', 'null', '-'], { signal, maxBuffer: 1 << 26 })
+  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', `silencedetect=n=-40dB:d=${MUSIC_HOLD}`, '-f', 'null', '-'], { signal, maxBuffer: 1 << 26 })
   const spans = []
   let from = 0
   let speaking = true
