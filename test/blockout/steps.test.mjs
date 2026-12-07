@@ -230,8 +230,16 @@ await live.evaluate(() => {
 await live.reload()
 await live.waitForSelector('body[data-ready="true"]')
 assert.deepEqual([await sentence(live), await live.locator('#step-strip').getAttribute('data-live')], ['No new round yet. Your agent may have answered in its chat.', 'late'])
-await live.context().close()
 ok('after 3 minutes with no new round the step bar says so')
+
+// Round 2 built again while round 3 is open: the tab stays on round 3, with no toast.
+assert.equal(run('round.mjs', '.blockout/steps/round-2').code, 0)
+await live.waitForTimeout(3500)
+assert.match(live.url(), /round-3\.html/, 'a rebuilt older round never pulls a newer tab back')
+assert.equal(await live.locator('#toast').isVisible(), false, 'and says nothing')
+assert.equal(await live.locator('#older-strip').isVisible(), false, 'round 3 is still the newest')
+await live.context().close()
+ok('round 2 built again while round 3 is open leaves the tab on round 3, with no toast')
 
 // ---- An older round: Go to round 3, the step's own action outlined beside it, and a confirm that warns.
 for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
