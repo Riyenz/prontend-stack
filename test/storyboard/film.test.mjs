@@ -231,6 +231,8 @@ const words = await page.evaluate(async (times) => {
     const box = deviceWrap.getBoundingClientRect()
     const shown = document.querySelector('.board-subs')
     const line = shown.querySelector('.board-subs-line')
+    // Where the phrase sits in the film: the rise in, 0.12 em over 0.12 s, is the studio's alone.
+    for (const animation of line.getAnimations()) animation.finish()
     const style = getComputedStyle(line)
     const where = line.getBoundingClientRect()
     const said = shown.querySelector('.board-sub-word[data-said="true"]')
