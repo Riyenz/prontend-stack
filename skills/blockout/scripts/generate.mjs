@@ -123,7 +123,7 @@ async function finish() {
 // --follows, or else that shot's newest picture of this round.
 function findReference(reference) {
   if (reference.kind === 'cast') {
-    if (!reference.file || !existsSync(join(imageDir, reference.file))) fail(`Approve ${reference.name}'s look first: this shot sends it with the sketch, so ${reference.name} looks the same in every shot. Make and approve it in the Cast at the top of the studio's Make view.`)
+    if (!reference.file || !existsSync(join(imageDir, reference.file))) fail(`${reference.name}'s approved look, ${reference.file}, is not in the video folder. Approve a look again in the Cast at the top of the studio's Make view, or build the round again to make the picture without it.`)
     return { kind: 'cast', id: reference.id, file: reference.file }
   }
   const named = options.follows
