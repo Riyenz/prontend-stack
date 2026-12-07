@@ -61,29 +61,6 @@ export function parseComposition(raw, say) {
   return null
 }
 
-// The subtitles of a board: one track through the whole voice-over, { on, chunks: [{ start, end, words:
-// [{ text, start, end, key }] }] }, in seconds of the board, a chunk one phrase of at most 3 words. The
-// word with key: true is the one set in the brand colour, else the chunk's longest. analyse.mjs leaves
-// out the chunks whose words are already on screen.
-export const SUBTITLE_WORDS = 3
-
-export function parseSubtitles(raw, say) {
-  if (raw === undefined || raw === null) return null
-  if (typeof raw !== 'object' || !Array.isArray(raw.chunks)) {
-    say('subtitles is { "on": true, "chunks": [{ "start": 1.2, "end": 2, "words": [{ "text": "Who", "start": 1.2, "end": 1.5 }] }] }')
-    return null
-  }
-  const chunks = raw.chunks.map((chunk, index) => {
-    const start = Number(chunk?.start)
-    const end = Number(chunk?.end)
-    const words = (Array.isArray(chunk?.words) ? chunk.words : []).map(word => ({ text: flat(String(word?.text ?? '')), start: Number(word?.start), end: Number(word?.end), key: word?.key === true }))
-    if (!words.length || words.some(word => !word.text || !(word.start >= 0) || !(word.end > word.start)) || !(start >= 0) || !(end > start)) return say(`subtitle chunk ${index + 1} needs start, end and words, each word its text, start and end`)
-    const count = words.flatMap(word => word.text.split(/\s+/)).length
-    if (count > SUBTITLE_WORDS) say(`subtitle chunk ${index + 1}, "${words.map(word => word.text).join(' ')}", is ${count} words: a chunk is one phrase of at most ${SUBTITLE_WORDS} words`)
-    return { start, end, words }
-  }).filter(Boolean).sort((a, b) => a.start - b.start)
-  return { on: raw.on !== false, chunks }
-}
 export const hasFootage = shot => shot.kind !== 'motion'
 
 // How loud the music bed plays, by the level picked for it: gain, in dB, on the bed as made, and dip,
@@ -227,7 +204,9 @@ export function timecode(seconds) {
 export const seconds = value => `${Math.round(value * 10) / 10} s`
 
 // What brief.md says that a board needs: the frame size from the Output line, the target Length in
-// seconds, the Draft model and Final model, the Motion kit and HyperFrames version, the Look paragraph, each Subject's fixed description, and
+// seconds, the Draft model and Final model, the Motion kit and HyperFrames version, whether
+// subtitles show (unless "Subtitles: off"), the Display font, the Look paragraph, each Subject's
+// fixed description, and
 // for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
 // line, a word the voice reads as written after the colon.
 export function readBrief(videoDir) {
@@ -256,10 +235,13 @@ export function readBrief(videoDir) {
     // Folders a composition may load from besides its own and the kit's, from the project root.
     motionAssets: (field('motion assets')?.replace(/`/g, '') ?? '').split(',').map(item => item.trim().replace(/\/+$/, '')).filter(Boolean),
     hyperframes: field('hyperframes')?.replace(/`/g, '').split(/\s/)[0] ?? null,
+    // Subtitles that follow the voice, burnt into the film, unless "Subtitles: off".
+    subtitles: !/^off\b/i.test(field('subtitles') ?? ''),
     // The music bed the film is mixed with when no take is picked, from the video folder.
     music: field('music')?.replace(/`/g, '').trim() || null,
-    // The font file the subtitles are set in, at its boldest, from the project root.
-    displayFont: field('display font')?.replace(/`/g, '').trim() || null,
+    // The heaviest type on screen, the subtitles' and the supers': "Display font: Sora,
+    // motion/assets/fonts/Sora.woff2", its family, if named, and its file, as { family, src }.
+    displayFont: displayFont(field('display font')),
     look: paragraph(text, 'look'),
     peopleLook: field('people look'),
     placesLook: field('places look'),
@@ -285,6 +267,12 @@ function sayAsList(text) {
     if (pair) items.push({ word: pair[1].trim(), spoken: pair[2].trim() })
   }
   return items
+}
+
+// "Display font: Sora, motion/assets/fonts/Sora.woff2": the family and its file, { family, src }, else null.
+function displayFont(line) {
+  const found = /^(?:([^,]+?)\s*,\s*)?(\S+\.(?:woff2?|ttf|otf))\s*$/i.exec(String(line ?? '').replace(/`/g, '').trim())
+  return found ? { family: found[1]?.trim() ?? null, src: found[2] } : null
 }
 
 // "Brand colours: emerald #10b981, mint #d1fae5": each colour with its name, { name, hex }. The checks
@@ -326,11 +314,10 @@ export function readBoard(file) {
     data = JSON.parse(readFileSync(file, 'utf8'))
   }
   catch (error) {
-    return { variant, file, shots: [], subtitles: null, music: null, problems: [`not valid JSON: ${error.message}`] }
+    return { variant, file, shots: [], music: null, problems: [`not valid JSON: ${error.message}`] }
   }
   const list = Array.isArray(data) ? data : data?.shots
-  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], subtitles: null, music: null, problems: ['no shots: write { "shots": [ ... ] }'] }
-  const subtitles = parseSubtitles(Array.isArray(data) ? undefined : data.subtitles, line => problems.push(line))
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, problems: ['no shots: write { "shots": [ ... ] }'] }
   const seen = new Set()
   const shots = list.map((raw, index) => {
     const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
@@ -368,8 +355,8 @@ export function readBoard(file) {
     if (raw.follows !== undefined && typeof raw.follows !== 'string') say('follows is the id of the shot this one continues from, such as "hook"')
     if (raw.referenceImages !== undefined && !(Array.isArray(raw.referenceImages) && raw.referenceImages.every(file => MEDIA_PATH.test(file)))) say('referenceImages lists images from studio notes that go to the picture model after the sketch, such as ["notes-media/3f9a0c1d2e4b5a6c7d8e9f01.png"]')
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
+    if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles is false, to show none on this shot; leave it out to show them')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
-    if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles on a shot is false, to show none while it plays, or left out')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
     if (raw.part !== undefined && !Object.hasOwn(PARTS, raw.part)) say(`part is one of ${Object.keys(PARTS).join(', ')}`)
     if (raw.headlines !== undefined && !(Array.isArray(raw.headlines) && raw.headlines.every(line => typeof line === 'string' && line.trim()))) say('headlines is a list of the headline options offered, such as ["One tap", "In with one tap", "Tap. You\'re in."]')
@@ -402,7 +389,7 @@ export function readBoard(file) {
       composition,
     }
   }).filter(Boolean)
-  return { variant, file, shots, subtitles, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), problems }
+  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), problems }
 }
 
 // The board's music line, "music": { "mood", "tempo", "instruments", "lifts", "avoid" }, each words:
@@ -620,6 +607,7 @@ export function shotChanges(before, after, frameChanged) {
   if (join(before) !== join(after)) lines.push(`transition ${transitionName(before.transitionIn ?? CUT)} → ${transitionName(after.transitionIn ?? CUT)}`)
   if (frameChanged) lines.push(after.kind === 'motion' ? 'motion graphics changed' : 'frame redrawn')
   if (!before.approved && after.approved) lines.push('approved, now locked')
+  if ((before.subtitles ?? true) !== (after.subtitles ?? true)) lines.push(after.subtitles === false ? 'subtitles turned off' : 'subtitles turned on')
   if (before.approved && !after.approved) lines.push('unlocked')
   return lines
 }

@@ -484,18 +484,6 @@ addEventListener('pagehide', function keepPanel() {
 });
 const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
-// The board's subtitles while it plays, drawn by subtitles.css as the exported film draws them: the
-// brief's display font, the key word in its first brand colour.
-const subtitle = element('div', 'subtitle');
-subtitle.hidden = true;
-subtitle.append(element('span', 'subtitle-text'));
-if (BOARD.subtitleStyle?.accent) subtitle.style.setProperty('--subtitle-accent', BOARD.subtitleStyle.accent);
-if (BOARD.subtitleStyle?.font) {
-  const face = document.createElement('style');
-  face.textContent = '@font-face { font-family: "Board display"; src: url("' + BOARD.subtitleStyle.font + '"); font-weight: 1 1000; font-display: block; }';
-  document.head.append(face);
-  subtitle.style.setProperty('--subtitle-font', '"Board display"');
-}
 const superText = element('div', 'board-super');
 const slate = element('div', 'board-slate');
 // The shot's clip plays over its frame, muted: the voice comes from its own audio, voAudio for a
@@ -513,7 +501,48 @@ const stillImage = element('img');
 stillImage.alt = '';
 stillLayer.append(stillImage);
 const voAudio = new Audio();
-deviceWrap.append(stillLayer, clipVideo, marks, superText, caption, subtitle, slate);
+// The words on the film, the super and the subtitles, laid out at the frame's own size in pixels and
+// scaled with the frame as one, so they wrap, fit and sit as in the film at any window width.
+const FRAME = BOARD.frame ?? [1080, 1920];
+const frameSpace = element('div', 'board-frame-space');
+Object.assign(frameSpace.style, { width: FRAME[0] + 'px', height: FRAME[1] + 'px' });
+frameSpace.style.setProperty('--frame-width', FRAME[0] + 'px');
+frameSpace.append(superText);
+// The brief's display font, sent as a data: URL, for the super and the subtitles: its family as named,
+// else this Mac's heavy sans.
+if (BOARD.displayFont) {
+  const face = element('style');
+  face.textContent = '@font-face { font-family: "Board Display"; src: url("' + BOARD.displayFont.src + '"); font-weight: 1 1000; font-display: block; }';
+  document.head.append(face);
+  if (BOARD.displayFont.family) frameSpace.style.setProperty('--board-display-font', '"Board Display", ' + JSON.stringify(BOARD.displayFont.family) + ', "Avenir Next", Futura, sans-serif');
+}
+// The marks for people sit over the film's words.
+deviceWrap.append(stillLayer, clipVideo, frameSpace, marks, caption, slate);
+new ResizeObserver(function scaleFrameSpace() {
+  if (deviceWrap.clientWidth) frameSpace.style.transform = 'scale(' + deviceWrap.clientWidth / FRAME[0] + ')';
+}).observe(deviceWrap);
+// The shot's super on the frame, playing or paused, as the film has it: in its box, its type as
+// large as SUPER_TYPE frame pixels, 80 of 1080, smaller until it fits, to SUPER_LEAST. Motion graphics
+// carry their own words.
+const SUPER_TYPE = Math.round(FRAME[0] * 80 / 1080);
+const SUPER_LEAST = Math.round(FRAME[0] * 32 / 1080);
+function renderSuper(shot) {
+  superText.textContent = BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : '';
+  superText.hidden = !superText.textContent;
+  if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
+  else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
+  const key = superText.textContent + ' ' + superText.style.width + ' ' + superText.style.height;
+  if (superText.hidden || superText.dataset.fitted === key) return;
+  let size = SUPER_TYPE;
+  superText.style.fontSize = size + 'px';
+  // Hidden, as while looking at a picture, it has no size to fit: it is fitted when it shows.
+  if (!superText.clientHeight) return;
+  while (size > SUPER_LEAST && (superText.scrollHeight > superText.clientHeight || superText.scrollWidth > superText.clientWidth)) {
+    size -= Math.max(1, Math.round(SUPER_TYPE / 40));
+    superText.style.fontSize = size + 'px';
+  }
+  superText.dataset.fitted = key;
+}
 
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
@@ -749,6 +778,7 @@ function storyPane(shot) {
     };
     if (!shot.vo) pair('Narrator says', '');
     pair('Text on screen', shot.super);
+    if (shot.vo && subtitleWords(shot)) pair('Subtitles', subtitleWords(shot));
     pair('Sound', shot.sfx);
     pair('Then', shot.plain.then);
     if (shot.realUI) pair('Screen', 'The real app screen');
@@ -1785,6 +1815,7 @@ function rulerStep(total) {
 
 function renderTimeline() {
   const board = currentBoard();
+  renderSubtitles();
   // The strip keeps its scroll while it shows the same board.
   const shownTrack = timeline.querySelector('.board-track[data-current="true"]');
   const scrolled = shownTrack && shownTrack.dataset.variant === board.variant ? shownTrack.scrollLeft : 0;
@@ -1860,7 +1891,7 @@ function renderTimeline() {
     setTransportMenu(false);
     noteAtPlayhead();
   });
-  extras.append(...[voice, BOARD.stage === 'board' ? musicSwitch() : null, note].filter(Boolean));
+  extras.append(...[voice, BOARD.stage === 'board' ? musicSwitch() : null, subtitlesButton(board), note].filter(Boolean));
   if (BOARD.stage !== 'concepts') extras.append(safeButton());
   const more = element('button', 'icon-button phone-only board-transport-more');
   more.type = 'button';
@@ -2427,16 +2458,10 @@ function planVoice(board) {
 // While it plays: the board's subtitles, else the narrator's line; the super; and the slate. At rest,
 // the slate alone.
 function renderPlayOverlays(shot) {
-  const track = playing ? currentBoard().subtitles : null;
-  renderSubtitle(track ? track.chunks.find(function isOn(chunk) { return playhead >= chunk.start && playhead < chunk.end; }) : null);
-  caption.textContent = playing && !track && shot?.vo ? shot.vo : '';
+  // The line under the frame, unless the subtitles say it over the frame.
+  caption.textContent = playing && shot?.vo && !subtitlesShown(boardOf(playing.variant)) ? shot.vo : '';
   caption.hidden = !caption.textContent;
-  superText.textContent = playing && shot?.super ? shot.super : '';
-  superText.hidden = !superText.textContent;
-  if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
-  else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
-  // Motion graphics carry their own words on screen.
-  if (shot?.composition) superText.hidden = true;
+  renderSuper(playing ? shot : currentShot());
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
   const still = !playing && BOARD.stage !== 'concepts' ? currentShot() : null;
@@ -2444,20 +2469,7 @@ function renderPlayOverlays(shot) {
   slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') + earlier : still ? 'Shot ' + still.n + ' · ' + shotTime(still.in) + ' – ' + shotTime(still.out) + ' · ' + boardSeconds(still.duration) : '';
   slate.dataset.kind = media ? media.kind : still ? 'rest' : '';
   slate.hidden = !slate.textContent;
-}
-
-// A chunk of subtitles, its key word in the brand colour, sized to the frame; none hides them.
-function renderSubtitle(chunk) {
-  subtitle.hidden = !chunk;
-  if (!chunk) return;
-  subtitle.style.setProperty('--frame', deviceWrap.clientWidth + 'px');
-  if (subtitle.dataset.start === String(chunk.start)) return;
-  subtitle.dataset.start = String(chunk.start);
-  subtitle.dataset.look = chunk.look;
-  subtitle.firstChild.replaceChildren(...chunk.words.flatMap(function wordOf(word, index) {
-    const text = index === chunk.key ? element('span', 'subtitle-key', word.text) : word.text;
-    return index ? [' ', text] : [text];
-  }));
+  renderSubtitles();
 }
 
 function speak(shot) {

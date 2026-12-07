@@ -5,7 +5,7 @@ import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, hearTake, heardMatch, planCuts, wordsOfAtlas, wordsToCuts } from './take.mjs'
+import { audioSeconds, hearTake, heardMatch, planCuts, strayWords, wordsOfAtlas, wordsToCuts } from './take.mjs'
 import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
@@ -102,6 +102,11 @@ async function makeTake() {
       return { shot: shot.id, label: shot.label, line: shot.vo, said: shot.spoken, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
     })
     const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
+    // A cut that holds a word of another line fails its check, however well the rest matches.
+    const strays = heard?.words ? strayWords(heard.words, lines.map(shot => shot.spoken), plan.cuts) : []
+    strays.forEach((items, index) => {
+      for (const other of [...new Set(items.map(item => item.line))]) warnings.push(`Shot ${lines[index].n}'s cut runs into shot ${lines[other].n}'s line: it holds "${items.filter(item => item.line === other).map(item => item.word).join(' ')}". Cut it again at the pause before that word.`)
+    })
     if (heard?.error) warnings.push(`No word times: ${heard.error}`)
     record = {
       file,
@@ -112,7 +117,7 @@ async function makeTake() {
       seconds: round3(audioSeconds(join(takesDir, file))),
       cut: plan.by,
       note: plan.note,
-      checked: Boolean(heard?.words),
+      checked: Boolean(heard?.words) && !warnings.length,
       // What timed the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
       // that cost. Each line's words are timed from the start of its cut.
       ...(heard ? { words: { by: heard.by, ...(heard.estimate === undefined ? {} : { estimate: heard.estimate }), ...(heard.cost === undefined ? {} : { cost: heard.cost }) } } : {}),

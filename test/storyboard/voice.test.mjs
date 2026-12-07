@@ -21,7 +21,7 @@ import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { cutFor, readTakes, takeStale } from '../../skills/storyboard/scripts/media.mjs'
-import { alignWords, audioSeconds, breaksFromWords, heardMatch, localSpeech } from '../../skills/storyboard/scripts/take.mjs'
+import { alignWords, audioSeconds, breaksFromWords, heardMatch, localSpeech, strayWords } from '../../skills/storyboard/scripts/take.mjs'
 import { takeText } from '../../skills/storyboard/scripts/video-models.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayLines } from './say-take.mjs'
@@ -68,7 +68,17 @@ assert.deepEqual(breaksFromWords(fastWords, fastSlow, fastPauses, quietAt([])), 
 // A line that runs into the next with no pause is cut at the quietest point where the two words meet.
 const calls = []
 assert.deepEqual(breaksFromWords(timed([['One', 0, 0.3], ['tap.', 0.3, 0.6], ['Done.', 0.6, 0.9]]), ['One tap.', 'Done.'], [], quietAt(calls)), [{ start: 0.61, end: 0.61, runOn: true }])
-assert.deepEqual(calls, [[0.4, 0.8, 0.6]], 'looked for 0.2 s either side of where the words meet')
+assert.deepEqual(calls, [[0.4, 0.66, 0.6]], 'looked from 0.2 s before where the words meet to 0.06 s into the next line\'s first word')
+// A real reel's cut: whisper heard "at", the next line's first word, at 8.08 s, and the take's only
+// long pause comes after it, at 8.28 s. The break goes where the words meet, never in that pause,
+// which would end the cut on "at"; and a cut that holds "at" fails its check.
+const manualWords = timed([['ang', 6.94, 7.18], ['clock', 7.18, 7.58], ['in', 7.58, 7.74], ['nila', 7.74, 8.08], ['at', 8.08, 8.3], ['kito', 8.3, 8.74], ['mo', 8.74, 9.04]])
+const manualLines = ['ang clock-in nila,', 'at kita mo']
+const manualCalls = []
+assert.deepEqual(breaksFromWords(manualWords, manualLines, [{ start: 8.277, end: 8.403 }], quietAt(manualCalls)), [{ start: 8.09, end: 8.09, runOn: true }], 'not the pause after "at"')
+assert.deepEqual(manualCalls, [[7.88, 8.14, 8.08]], 'no further than 0.06 s into "at"')
+assert.deepEqual(strayWords(manualWords, manualLines, [{ from: 6.86, to: 8.34 }, { from: 8.34, to: 9.2 }]), [[{ line: 1, word: 'at' }], []], 'a cut that ends on "at" holds the next line\'s word')
+assert.deepEqual(strayWords(manualWords, manualLines, [{ from: 6.86, to: 8.09 }, { from: 8.09, to: 9.2 }]), [[], []], 'cut where the words meet, each holds its own line')
 // Words misheard, merged or split keep the rest in place: "Plantcare" heard as "Plant care", "Seven
 // a.m." as "7 a.m.", and a word heard that is in no line.
 const heardWords = timed([['7', 0, 0.3], ['a.m.', 0.3, 0.7], ['The', 0.8, 0.9], ['shop', 0.9, 1.2], ['opens.', 1.2, 1.6], ['um', 1.9, 2.0], ['Try', 2.2, 2.4], ['Plant', 2.4, 2.7], ['care', 2.7, 3.0], ['free.', 3.0, 3.4]])
@@ -76,7 +86,7 @@ assert.deepEqual(alignWords(['seven', 'am', 'the', 'shop', 'opens', 'try', 'plan
 assert.deepEqual(breaksFromWords(heardWords, ['Seven a.m. The shop opens.', 'Try Plantcare free.'], [{ start: 1.6, end: 1.85 }, { start: 2.0, end: 2.2 }], quietAt([])), [{ start: 1.6, end: 1.85, runOn: false }], 'of two pauses, the one nearest where the lines meet, the longer')
 assert.equal(breaksFromWords(timed([['Hello', 0, 0.5]]), ['Hello.', 'Goodbye.'], [], quietAt([])), null, 'a line with no word heard')
 assert.ok(heardMatch('Ana clocks in with one tap.', 'On a clocks in with one tap.') > 0.6 && heardMatch('Live.', 'Try it free.') < 0.5)
-ok('the take\'s text: the direction once, the lines one a row with the pause asked for; breaks after each line\'s last word, not at its share or the longest pause; a run-on break at the quietest point where the words meet; misheard words kept in place')
+ok('the take\'s text: the direction once, the lines one a row with the pause asked for; breaks after each line\'s last word, not at its share or the longest pause; a run-on break at the quietest point where the words meet; never a pause after the next line\'s first word, and a cut holding it fails its check; misheard words kept in place')
 
 // A take cut by hand, as before voice.mjs made takes: each line a voice/ record whose take field names
 // the whole take in voice-takes/, made in any order. It reads as a take, with no cut points.

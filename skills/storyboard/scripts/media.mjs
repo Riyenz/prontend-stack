@@ -68,9 +68,10 @@ function readRecords(videoDir, dir, media) {
 export const readClips = videoDir => readRecords(videoDir, CLIPS_DIR, '.mp4')
 
 // A take as the storyboard reads it: { file, src, number, variant, voice, seconds, created, took, cost,
-// by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at }, at where its
-// cut starts in the take, in seconds, and words its words timed from there. by is 'words' or 'pauses',
-// how it was cut (take.mjs).
+// by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at, words, cut },
+// at where its cut starts in the take, in seconds, and words its words timed from there; cut, for a
+// take cut by hand, { from, to }, where its line was cut from the whole take. by is 'words' or
+// 'pauses', how it was cut (take.mjs).
 export function takeOf(record) {
   return {
     file: record.file,
@@ -86,13 +87,14 @@ export function takeOf(record) {
     note: record.note ?? null,
     warnings: record.warnings ?? [],
     words: record.words?.by ?? null,
-    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null, words: line.words ?? [] })),
+    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null, words: line.words ?? [], cut: line.cut ?? null })),
   }
 }
 
 // Every take of the voice-over, newest first. A take voice.mjs made has its .json in voice-takes/. One
 // cut by hand before voice.mjs made takes has none: its lines are voice/ records whose take field
-// names its file in voice-takes/, and its cost is theirs.
+// names its file in voice-takes/, "… voice-takes/whole-1.mp3, cut at 0.00 to 1.68 s", and its cost
+// is theirs.
 export function readTakes(videoDir) {
   const takes = new Map()
   const here = (dir, file) => existsSync(join(videoDir, dir, String(file)))
@@ -116,10 +118,17 @@ export function readTakes(videoDir) {
       voice: last.voice,
       created: last.created,
       cost: records.reduce((sum, record) => sum + (Number(record.cost ?? record.estimate) || 0), 0),
-      lines: records.map(record => ({ shot: record.shot, said: record.said, file: record.file, seconds: record.seconds })),
+      lines: records.map(record => ({ shot: record.shot, said: record.said, file: record.file, seconds: record.seconds, cut: handCut(record.take) })),
     }))
   }
   return [...takes.values()].sort((a, b) => String(b.created).localeCompare(String(a.created)) || String(b.file).localeCompare(String(a.file), undefined, { numeric: true }))
+}
+
+// Where a line was cut from a whole take by hand, from its record's "cut at 0.00 to 1.68 s": { from, to }
+// in seconds, or null.
+function handCut(take) {
+  const found = /cut at ([\d.]+) to ([\d.]+) s/.exec(take ?? '')
+  return found ? { from: Number(found[1]), to: Number(found[2]) } : null
 }
 
 // The music beds made for a video, kept beside its rounds so they outlive them: music/take-<n>.mp3

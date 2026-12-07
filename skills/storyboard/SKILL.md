@@ -143,10 +143,16 @@ Subject Phone: a black phone in a clear case, its screen dark.
 - **Price** is the price as the screen shows it, `Price: $3.99/mo`; the checks look for it on an
   ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
   emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
-  table and each subtitle's key word, the checks keep them out of the hook, and the hook's picture
-  prompt keeps them out under Avoid, so the cut to the brand lands. Avoid describes each in plain
-  colour words worked out from its hex, such as « dark teal », never by its name: a colour called
-  night would keep a night scene from being night.
+  table and the word being said in the subtitles, the checks keep them out of the hook, and the hook's
+  picture prompt keeps them out under Avoid, so the cut to the brand lands. Avoid describes each in
+  plain colour words worked out from its hex, such as « dark teal », never by its name: a colour
+  called night would keep a night scene from being night.
+- **Subtitles** that follow the voice are in every film with a voice-over: reels play with the sound
+  off at first. Write **Subtitles: off** only when the user says so; see [Subtitles](#subtitles).
+  **Display font** names the heaviest type on screen and its file, in the video's folder or from the
+  repo's root, `Display font: Sora, motion/assets/fonts/Sora.woff2`, the family optional; the
+  subtitles and supers are set in it at its boldest weight. Ask for it and for **Brand colours** with
+  any brand reel: without them the subtitles fall back to a system font and yellow.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
@@ -165,9 +171,6 @@ Subject Phone: a black phone in a clear case, its screen dark.
   beside `music/take-<n>.mp3` and its `.json`), else this file, at its level (quiet, normal or
   loud), dipping while the narrator speaks and always clearly heard. With neither, the film has no
   music, and the Export view says so.
-- **Display font:** the font file the subtitles are set in, from the repo's root, such as
-  `Display font: assets/fonts/Display.woff2`: the brand's display face, at its boldest weight.
-  Without it they take the system's bold sans.
 
 For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
@@ -419,8 +422,10 @@ headline.
 **Checks.** The build checks each board for what the reels got wrong, and prints each as a
 `check:` line naming its shot: text in a safe zone; a headline off-centre; a caption over 3 words or
 saying what the headline says; the price shown more than once, or missing on an ad's end card; the
-brand colours in the hook, by name in its prompts or in its picture; the length against the brief;
-a voice line longer than its shot. The step bar counts them, « 2 things to check », and opens their
+brand colours in the hook, by name in its prompts or in its picture, where a pixel counts when it
+looks like the colour, close in Lab and as tinted, so a charcoal or black is never a near-black teal;
+the length against the brief;
+a voice line longer than its shot; a headline or caption where the subtitles go. The step bar counts them, « 2 things to check », and opens their
 list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
 user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
 `"allow": { "caption-long": "The client's own line" }`; the list shows it as kept with the reason,
@@ -461,6 +466,8 @@ and every shot lists what changed since then, field by field. The studio shows t
   `headlines`, its three options, and `accent`, the words of it in the brand colour. `caption`: a
   short phrase under the picture, 3 words or fewer, or none. `sfx`.
 - `allow`: `{ "<check id>": "why it stays" }`, a check kept open on purpose; see the checks below.
+- `subtitles`: `false` shows no subtitles on this shot, where its picture says the line in other
+  words. Left out, the shot shows them, unless it is a card or its headline says its line.
 - `start`: the start frame for the image model, in parts; see [The picture prompt](#the-picture-prompt).
   `end`: an end frame, in the same parts, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
@@ -562,23 +569,6 @@ the storyboard adds. One composition a shot, `motion/<shot id>.html`, at the Out
 `round.mjs` opens each composition in Chromium, checks the rules above, and saves its still at
 `poster`, its first frame and its last frame to `motion/frames/`. A problem names the file and the
 fix; a composition that runs longer or shorter than its shot is a `timing:` line.
-
-### Subtitles
-
-A board's subtitles are one track through the whole voice-over, kept in its board file next to
-`shots`: `"subtitles": { "on": true, "chunks": [{ "start": 2.1, "end": 3.3, "words": [{ "text":
-"Everyone", "start": 2.1, "end": 2.7, "key": true }, ...] }] }`, in seconds of the board, a chunk
-one phrase of 2 or 3 words, each word timed from the voice-over. `key` marks the one word set in the
-brand colour; with none marked, it is the chunk's longest.
-
-They pause where the words are already on screen. A chunk belongs to the shot playing at its middle,
-and shows nothing on a shot whose `part` is `logo` or `end`, under a `super` that says the same
-words, or on a shot with `"subtitles": false`. A headline that says something else shows with them.
-
-The animatic draws them as the film burns them in, from one stylesheet, as the reels do: the brief's
-Display font at its boldest, about 76 px on a 1080-wide frame, centred with the text's middle at 74 %
-of the height, clear of the sides' 150 px and wrapping to 2 lines at most. Over footage they are white
-with a soft shadow and no box; over motion graphics, dark on a white rounded pill.
 
 ### Transitions
 
@@ -728,7 +718,11 @@ never taken for a break and a line read fast or slow is cut where it ends, not a
 characters. A line that runs into the next with no pause is cut at the quietest 10 ms where the two
 words meet, and the job's result says « Lines 2 and 3 run into the next with no pause… Listen to
 those cuts. ». With no word times, the take is cut at its longest pauses and the result says so.
-Each cut is checked to hold its own line, and the result names a cut that may not. Each cut's
+A cut ends before the next line's first word starts: a pause just after that word, as after a short
+« at » heard early, is never the break. Each cut is checked to hold its own line, and the result
+names a cut that may not. A cut in which a word another line says starts fails its check, « Shot 2's
+cut runs into shot 3's line: it holds "at". Cut it again at the pause before that word. », and the
+take is not `checked`. Each cut's
 measured length replaces the 2.5 words a second estimate in the timing; a shot with no line has no
 cut.
 
@@ -740,6 +734,47 @@ says a line sooner or later than its shot allows, the beat table's Time column s
 fit the voice », and Fit shots to the voice sends one note with every new length: « Fit shots to the
 voice: shot 1 (hook) 3 s → 2.4 s; … ». Apply it by setting each shot's `duration` to its new length;
 each voiced shot then runs from where its line starts in the take to where the next one starts.
+
+### Subtitles
+
+The film carries the voice-over's words, a phrase at a time, inside the picture, as the published
+reels set them: centred on x 540, inside x 180 to 900, the phrase's middle at y 1420, 74% down,
+clear of the buttons at the right and the bottom 380 px. A phrase is 3 words at most, on one or two
+lines, broken where the voice pauses or the line's punctuation does, else before a word such as
+"the", "which" or "ng" and never after one, and never across two lines of the script. Each word is
+timed from the take that plays and shown as written, punctuation kept: the Say as list changes the
+voice, not the subtitles, so `leafy.app` shows as written over the time the voice says « leafy dot
+app ». The word being said is in the brand's first colour.
+
+Over footage they are white, the brief's display font at its boldest, 76 px high on a frame 1080
+wide, with a thin dark edge under a soft dark shadow and no box; the word being said has the same, so
+it reads at 3:1 or more against its edge on a bright frame as on a dark one. Over motion graphics they
+are dark type on a white rounded pill with a soft shadow, so they read on a light composition. Lines
+sit 1.1 apart, so a phrase on two lines keeps a clear gap.
+
+They run through the whole voice-over and pause only where the picture says the words already: the
+logo beat and the end card (the shots with part `logo` or `end`, or with no parts, the last shot), a
+shot whose headline says its line, and a shot with `"subtitles": false`. The shot panel says which.
+A headline at the top that says something else shows with them. A take cut by hand from one whole
+take, whose `voice/` records name it and their cut, « cut at 0.00 to 1.68 s », gets its words from
+the whole take: the build hears it once with whisper-cli on this Mac, for nothing, and keeps them in
+`voice-takes/words/<take>.json`. With no whisper-cli, it has no subtitles until a take is made in the
+studio.
+
+The animatic lays them out at the frame's own pixels, with the shot's super, in one layer scaled with
+the frame, so both wrap and sit as in the film at any window width: the super in its box in the
+display font, as large as 80 px and smaller until it fits, playing or paused. It draws them for the
+playhead's time, playing, paused, scrubbed or stepped to another shot, so a paused frame is the
+film's frame at that time. The camera move's words stay out of the picture, in the shot panel, and
+the marks show the move. The Subtitles
+switch beside Sound shows or hides them for whoever watches, and while they show, the line under the
+frame does not. Each board in the round carries its
+track, `subtitles: { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }`, times in
+seconds on the film's timeline, `over` `footage` or `motion`. The animatic and the rendered film draw
+it with one script and one stylesheet, `subtitle-draw.js` and `subtitles.css`, so a frame of the film
+is the animatic's frame at that time; export also writes it to `final/subtitles.json` with their box,
+font and colour, to burn in elsewhere. Keep every headline and caption
+out of their box; the checks name one that is not.
 
 A new take replaces every line at once and is the one played; earlier takes stay, and the Voice
 card's « Take that plays » menu picks one, for nothing (`--use <n>`). When a line's words change, every

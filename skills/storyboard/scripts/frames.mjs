@@ -108,7 +108,7 @@ const INK = '#1c1a17'
 // model gets. lens is the camera's, so the end of the move is where the camera really ends. avoid is
 // the boxes [left, top, right, bottom] of words already on the frame, as a flat sketch's labels: a
 // chip moves off them, down from the top or up from the bottom. Returns { chips, marks, clear }:
-// chips as { box, text, dark }, marks as SVG paths with dashed ones apart, and clear, the boxes and
+// chips as { kind, box, text, dark }, kind 'slate', 'time' or 'move', marks as SVG paths with dashed ones apart, and clear, the boxes and
 // lines labels keep off, for a 3D frame's label placement.
 export function shotMarks(shot, number, [width, height], { lens = 35, avoid = [] } = {}) {
   const font = Math.round(height / 36)
@@ -116,14 +116,14 @@ export function shotMarks(shot, number, [width, height], { lens = 35, avoid = []
   const stroke = Math.max(2, Math.round(height / 220))
   const chipHeight = Math.round(font * 1.6)
   // Wide enough for the studio's sans-serif at 600, whose letters average under 0.6 em.
-  const chip = (text, x, y, dark, slate = false) => {
+  const chip = (kind, text, x, y, dark) => {
     const w = Math.round(text.length * font * 0.6 + font)
-    return { box: [x, y, x + w, y + chipHeight], text, dark, slate }
+    return { kind, box: [x, y, x + w, y + chipHeight], text, dark }
   }
   const move = shot.move ? parseMove(shot.move) : null
   // The slate: one tag with the shot and its time, as the studio's slate says it while it plays.
-  const chips = [chip(slateText(shot, number), pad, pad, true, true)]
-  if (move?.kind) chips.push(chip(moveWords(move.kind, move.speed).replace(/^The camera/, 'Camera'), pad, height - pad - chipHeight, false))
+  const chips = [chip('slate', slateText(shot, number), pad, pad, true)]
+  if (move?.kind) chips.push(chip('move', moveWords(move.kind, move.speed).replace(/^The camera/, 'Camera'), pad, height - pad - chipHeight, false))
   const meets = ([l, t, r, b], [ol, ot, or, ob]) => l < or + pad / 2 && r > ol - pad / 2 && t < ob + pad / 2 && b > ot - pad / 2
   for (const item of chips) {
     const down = item.box[1] < height / 2
@@ -200,14 +200,16 @@ export function shotMarks(shot, number, [width, height], { lens = 35, avoid = []
   return { chips, marks: { solid, dashed, stroke }, clear: { boxes: chips.map(({ box }) => roomOf(box)), lines }, font }
 }
 
-// The marks of shotMarks as an SVG of the frame's size. The camera's marks keep off the real screen:
+// The marks of shotMarks as an SVG of the frame's size, each chip a <g data-chip="move"> of its kind,
+// so the studio can keep the move's out of the picture, where the subtitles go. The camera's marks keep off the real screen:
 // screen, the #screen region's box { x, y, w, h }, is cut out of them, so its words stay readable.
 export function overlaySvg({ chips, marks, font }, [width, height], screen = null) {
   const cut = screen ? `<mask id="shot-marks-mask"><rect width="${width}" height="${height}" fill="#fff"/><rect x="${Math.round(screen.x - marks.stroke * 2)}" y="${Math.round(screen.y - marks.stroke * 2)}" width="${Math.round(screen.w + marks.stroke * 4)}" height="${Math.round(screen.h + marks.stroke * 4)}" fill="#000"/></mask>` : ''
   const paths = [...marks.solid.map(d => `<path d="${d}"/>`), ...marks.dashed.map(d => `<path d="${d}" stroke-dasharray="${marks.stroke * 3} ${marks.stroke * 2}"/>`)].join('')
   const camera = paths ? `<g fill="none" stroke="${RED}" stroke-width="${marks.stroke}" stroke-linecap="round" stroke-linejoin="round"${screen ? ' mask="url(#shot-marks-mask)"' : ''}><g stroke="#fff" stroke-width="${marks.stroke * 2.4}" opacity="0.7">${paths}</g>${paths}</g>` : ''
-  // The studio shows its own slate over the frame, so it hides the one here, class slate; a board PNG keeps it.
-  const chipSvg = chips.map(({ box: [l, t, r, b], text, dark, slate }) => `<g${slate ? ' class="slate"' : ''}><rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" rx="${Math.round(font / 4)}" fill="${dark ? INK : '#fff'}" fill-opacity="${dark ? 1 : 0.94}"/><text x="${l + font / 2}" y="${(t + b) / 2}" dominant-baseline="central" fill="${dark ? '#fff' : INK}">${xml(text)}</text></g>`).join('')
+  // The studio shows its own slate over the frame and the move in the shot panel, so it hides both
+  // here, by data-chip; a board PNG keeps them.
+  const chipSvg = chips.map(({ kind, box: [l, t, r, b], text, dark }) => `<g data-chip="${kind}"${kind === 'slate' ? ' class="slate"' : ''}><rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" rx="${Math.round(font / 4)}" fill="${dark ? INK : '#fff'}" fill-opacity="${dark ? 1 : 0.94}"/><text x="${l + font / 2}" y="${(t + b) / 2}" dominant-baseline="central" fill="${dark ? '#fff' : INK}">${xml(text)}</text></g>`).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="${font}" font-weight="600" style="font-variant-numeric: tabular-nums">${cut}${camera}${chipSvg}</svg>`
 }
 
