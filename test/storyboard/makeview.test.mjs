@@ -242,7 +242,7 @@ for (const theme of ['light', 'dark']) {
   assert.equal(await phone.evaluate(() => document.body.dataset.sheet), 'make')
   await phone.waitForFunction(() => getComputedStyle(document.getElementById('make-sheet')).transform === 'none' || /, 0\)$/.test(getComputedStyle(document.getElementById('make-sheet')).transform))
   assert.deepEqual(await phone.locator('#make-sheet .make-all').evaluateAll(buttons => buttons.map(button => button.dataset.action)), ['voice', 'picture', 'draft', 'final'], 'each Make all with something to make')
-  assert.deepEqual(await phone.locator('#make-sheet h3').allTextContents(), ['Voice', 'Picture', 'Clip'])
+  assert.deepEqual(await phone.locator('#make-sheet h3').allTextContents(), ['Music', 'Voice', 'Picture', 'Clip'], 'the music first, then each column')
   assert.match(await phone.locator('#make-sheet .make-totals').textContent(), /^Spent \$\d+\.\d\d so far · /)
   const sheet = await phone.locator('#make-sheet').boundingBox()
   assert.ok(sheet.y > 0 && sheet.y + sheet.height <= 844, `the sheet fits: ${JSON.stringify(sheet)}`)
