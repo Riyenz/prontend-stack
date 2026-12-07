@@ -111,6 +111,6 @@ body[data-annotate="true"] .safe-zone { pointer-events: none; }
   .beats-shot:last-child .beats-row > td { border-bottom: 1px solid var(--line); }
   .beats-shot:last-child .beats-row > td:last-child { border-bottom: 0; }
   .beats-note.text-button { left: 4px; font-size: 13px; }
-  .beats-option, .beats-fit-all.text-button { min-height: 44px; }
+  .beats-option, .beats-fit-all.text-button, .step-checks.text-button { min-height: 44px; }
   .checks-panel { position: fixed; right: 8px; left: 8px; top: auto; bottom: 8px; width: auto; max-height: 70vh; }
 }

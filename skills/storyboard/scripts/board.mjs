@@ -411,8 +411,9 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
   }
   if (shot.super && countWords(shot.super) > 8) warnings.push(`copy: the super has ${countWords(shot.super)} words; keep it to 8 or fewer`)
   if (shot.super && countWords(shot.super) / shot.duration > 3) warnings.push(`copy: the super has ${countWords(shot.super)} words for a ${seconds(shot.duration)} shot; give it 1 s for every 3 words`)
-  if (shot.headlines.length && shot.headlines.length !== 3) warnings.push(`copy: headlines has ${shot.headlines.length} ${shot.headlines.length === 1 ? 'option' : 'options'}; offer 3`)
-  if (shot.headlines.length && shot.super && !shot.headlines.includes(shot.super)) warnings.push('copy: the super is none of the headlines offered; put it in headlines, or pick one of them')
+  const headlines = shot.headlines ?? []
+  if (headlines.length && headlines.length !== 3) warnings.push(`copy: headlines has ${headlines.length} ${headlines.length === 1 ? 'option' : 'options'}; offer 3`)
+  if (headlines.length && shot.super && !headlines.includes(shot.super)) warnings.push('copy: the super is none of the headlines offered; put it in headlines, or pick one of them')
   if (shot.accent && !shot.super) warnings.push('copy: accent is set, but the shot has no super for it to mark')
   else if (shot.accent && !shot.super.toLowerCase().includes(shot.accent.toLowerCase())) warnings.push(`copy: accent "${shot.accent}" is not in the super "${shot.super}"; it names words of the super`)
   if (shot.kind === 'motion') {
