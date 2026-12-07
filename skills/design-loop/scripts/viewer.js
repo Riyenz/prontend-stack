@@ -46,43 +46,62 @@ const BOARD = __BOARD__;
 // agent does with the final variant, and the steps of the skill it runs for it. fromConcept is what
 // round 1 holds of a concept picked on the concepts page.
 const WORDS = BOARD
-  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 6. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths.', fromConcept: 'as the A/V script of the picked concept' }
+  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
   : CANVAS
   ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
   : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
-// Each skill's loop as the step line names it: its steps in order, and the states a round can be in.
-// roundState() says which, from the round's own data. A state names its step, its main action (pick,
-// approve-script, approve-shot, final, or null for none), what to do next in full for the desktop
-// and short for the phone's one line, and once the main action is done, what comes after it: done
-// until it is sent, then sent. {v} is the variant picked.
-const PICKED_CONCEPT = { done: 'Picked {v} · Send to get its variants.', sent: 'Picked {v} · sent. Its variants come next.' };
-const PICKED_VARIANT = { done: 'Picked {v} · Send to build the next round from it.', sent: 'Picked {v} · sent. The next round builds on it.' };
+// Each skill's loop as the step bar shows it: its steps in order, the states a round can be in, and the
+// primaries. roundState() says which state, from the round's own data; the round's builder writes the
+// same state into the page's studio-step, for the round list. A state names its step; its primary, the
+// one action that moves on to the next step, or null once it went; now, what to do in it, in one
+// sentence; and sent, the sentence once its primary went. A primary has its label in full and short,
+// for the phone's bar; ask and next, the confirm's question and what happens then; and verb, its
+// button's. {m} is the variant's letter, {v} its name, {n} its number of shots, {folder} the folder.
+// A storyboard's Make sentence counts what is made, so board.js writes it.
+const USE_CONCEPT = { label: 'Use concept {m}', short: 'Use {m}', ask: 'Use concept {v}?', next: 'Your agent builds 3 variants of it, and you move on to Rounds.', verb: 'Use' };
+const CONCEPT_SENT = 'Sent · your agent builds 3 variants of {v}. This tab moves to them.';
 const LOOPS = {
   storyboard: {
-    steps: ['Concepts', 'Script', 'Frames', 'Final'],
+    steps: ['Idea', 'Script', 'Frames', 'Make', 'Export'],
     states: {
-      concepts: { step: 'Concepts', action: 'pick', next: 'pick one to write its script.', short: 'pick one to write its script.', done: 'Picked {v} · Send to get its script.', sent: 'Picked {v} · sent. Its script comes next.' },
-      script: { step: 'Script', action: 'approve-script', next: 'read it, add notes, or approve it to get the frames.', short: 'approve it to get the frames.', done: 'Script approved · Send to get the frames.', sent: 'Script approved · sent. The frames come next.' },
-      frames: { step: 'Frames', action: 'approve-shot', next: 'approve each shot, or add notes for another round.', short: 'approve each shot, or add notes.' },
-      final: { step: 'Final', action: 'final', next: 'export the frames and prompts.', short: 'export the frames and prompts.', sent: 'Final sent · your agent exports the frames and prompts.' },
+      concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
+      script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
+      frames: { step: 'Frames', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
+      make: { step: 'Make', primary: 'final', now: 'Make the voice, a picture and a clip for each shot in its Make tab, then export.' },
+      sent: { step: 'Export', primary: null, now: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.' },
+    },
+    primaries: {
+      pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
+      script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'Your agent draws a frame and prompts for every shot, and you move on to Frames.', verb: 'Approve' },
+      frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: voice, pictures and clips.', verb: 'Approve' },
+      final: { label: 'Export', short: 'Export', ask: 'Export the video?', next: 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.', verb: 'Export' },
     },
   },
   'design-loop': {
     steps: ['Concepts', 'Rounds', 'Final'],
     states: {
-      concepts: { step: 'Concepts', action: 'pick', next: 'pick one to get its variants.', short: 'pick one to get its variants.', ...PICKED_CONCEPT },
-      rounds: { step: 'Rounds', action: 'pick', next: 'add notes, or pick the variant to carry forward.', short: 'add notes, or pick a variant.', ...PICKED_VARIANT },
-      final: { step: 'Final', action: 'final', next: 'add notes, or mark it final to build it.', short: 'add notes, or mark it final.', sent: 'Final sent · your agent builds it.' },
+      concepts: { step: 'Concepts', primary: 'pick', now: 'Add notes for new concepts, or use the one on screen to get its variants.', sent: CONCEPT_SENT },
+      rounds: { step: 'Rounds', primary: 'final', now: 'Add notes or pick a variant for another round, or mark the one on screen final to build it.' },
+      final: { step: 'Final', primary: 'final', now: 'Add notes for another round, or mark it final to build it.' },
+      sent: { step: 'Final', primary: null, now: 'Sent · your agent builds {v} in the repo.' },
+    },
+    primaries: {
+      pick: USE_CONCEPT,
+      final: { label: 'Mark {m} final', short: 'Final', ask: 'Mark {v} final?', next: 'Your agent builds it in the repo, following the brief.', verb: 'Mark final' },
     },
   },
   blockout: {
     steps: ['Concepts', 'Rounds', 'Text and logo', 'Final'],
     states: {
-      concepts: { step: 'Concepts', action: 'pick', next: 'pick one to get its variants.', short: 'pick one to get its variants.', ...PICKED_CONCEPT },
-      rounds: { step: 'Rounds', action: 'pick', next: 'add notes, or pick the variant to carry forward.', short: 'add notes, or pick a variant.', ...PICKED_VARIANT },
-      alone: { step: 'Rounds', action: null, next: 'add notes, or generate it and note the result you like.', short: 'generate it, or add notes.' },
-      text: { step: 'Text and logo', action: 'final', next: 'check the words and logo, add notes, or mark it final.', short: 'add notes, or mark it final.' },
-      final: { step: 'Final', action: 'final', next: 'export the image and its prompt.', short: 'export the image and its prompt.', sent: 'Final sent · your agent exports the image and its prompt.' },
+      concepts: { step: 'Concepts', primary: 'pick', now: 'Add notes for new concepts, or use the one on screen to get its variants.', sent: CONCEPT_SENT },
+      rounds: { step: 'Rounds', primary: 'final', now: 'Add notes or pick a variant for another round, or mark the one on screen final to export it.' },
+      alone: { step: 'Rounds', primary: 'final', now: 'Generate it and note the result you like, or mark it final to export it.' },
+      text: { step: 'Text and logo', primary: 'final', now: 'Check the words and logo and add notes, or mark it final to export it.' },
+      sent: { step: 'Final', primary: null, now: 'Sent · your agent exports {v} to {folder}/final: the clean PNG and its prompt.' },
+    },
+    primaries: {
+      pick: USE_CONCEPT,
+      final: { label: 'Mark {m} final', short: 'Final', ask: 'Mark {v} final?', next: 'Your agent exports its clean PNG, the labelled PNG and the prompt to {folder}/final.', verb: 'Mark final' },
     },
   },
 };
@@ -155,7 +174,6 @@ const noteDelete = document.getElementById('note-delete');
 const toast = document.getElementById('toast');
 const copyDialog = document.getElementById('copy-dialog');
 const copyText = document.getElementById('copy-text');
-const finalButton = document.getElementById('final-button');
 const finalDialog = document.getElementById('final-dialog');
 const promptText = document.getElementById('prompt-text');
 const promptSize = document.getElementById('prompt-size');
@@ -180,8 +198,8 @@ let listensInScreen = false;
 // { text, sent } or null. final is { variant } once Final went out for that variant of the round. pick
 // is { variant, sent }, the one concept or variant to carry forward, or null.
 let notes = loadNotes(NOTES_KEY);
-// The variant the open Final panel is for, one of groups; null while the panel is closed.
-let finalGroup = null;
+// The primary the open confirm is for, { kind, group }; null while it is closed.
+let primaryChoice = null;
 let annotating = false;
 // 'fit' shrinks the screen to the stage; 'actual' shows it at 100% and scrolls the stage.
 let zoom = start.get('z') === '1' ? 'actual' : 'fit';
@@ -214,6 +232,10 @@ const results = GENERATED?.results ?? [];
 // by label, the one key B brings back.
 let resultOnCanvas = null;
 const lastResult = {};
+// A storyboard's Blockout | Result switch is the whole board's, and board.js sets where it starts. On
+// Result each shot shows its chosen picture on the canvas and the animatic plays what was made; on
+// Blockout, the sketches. Another shot, or playing, keeps it.
+let resultMode = false;
 // By label, the text layer the agent set over a result with compose.mjs: { file, png, result, layers,
 // src }, file its text file and png the composed image from the image folder, result the generated image
 // under it, layers each { id, region }, and src the composed PNG as a data: URL.
@@ -273,8 +295,6 @@ setupGenerate();
 if (SERVED) document.getElementById('atlas-offline').textContent = 'Save the key on your Mac: open this round from its file there while your agent waits for notes, and paste the key in this card. Generate then works here too.';
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
-finalButton.title = 'Mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it, key F';
-document.getElementById('final-help').textContent = 'Final: mark the variant on screen final and ask your agent to ' + WORDS.finalVerb + ' it';
 
 function startIndex(name) {
   return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
@@ -423,7 +443,7 @@ function clearReframe() {
 }
 
 // Change and Add each leave a note on the whole image, like any note, that names the variant, the
-// screen, the new ratio and its size; Send to agent sends it with the rest.
+// screen, the new ratio and its size; Send notes sends it with the rest.
 function noteRatio(action) {
   if (!reframeShown()) return;
   const { label, size } = reframe;
@@ -660,7 +680,7 @@ function show(groupIndex, screenIndex) {
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
-  if (resultOnCanvas?.label !== label) resultOnCanvas = null;
+  if (resultOnCanvas?.label !== label) resultOnCanvas = resultMode ? chosenResult(label) : null;
   if (textOnCanvas && TEXTS[label] !== textOnCanvas) textOnCanvas = null;
   setRatioMenu(false, false);
   if (PROMPTS) {
@@ -676,7 +696,8 @@ function show(groupIndex, screenIndex) {
   }
   renderModelPicker();
   renderResults();
-  renderFinalButton();
+  renderStep();
+  renderPick();
   fit();
   renderPins();
   focusedChange = null;
@@ -742,6 +763,13 @@ function roundLabel(file) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+// " · Frames": a round's step after its name in the round list, from rounds.js, or for this page its
+// own. None when the name says it already, as « Concepts » or « Round 2 » in Rounds.
+function roundStepSuffix(round) {
+  const step = LOOP.states[round.step ?? (round.file === HERE ? roundState() : '')]?.step;
+  return !step || step === 'Rounds' || step === roundLabel(round.file) ? '' : ' · ' + step;
+}
+
 function makeRoundRow(round, index) {
   const row = document.createElement('button');
   row.type = 'button';
@@ -749,7 +777,7 @@ function makeRoundRow(round, index) {
   row.setAttribute('aria-pressed', String(round.file === HERE));
   const title = document.createElement('span');
   title.className = 'round-row-title';
-  title.textContent = roundLabel(round.file);
+  title.textContent = roundLabel(round.file) + roundStepSuffix(round);
   if (index === rounds.length - 1) {
     const tag = document.createElement('span');
     tag.className = 'round-tag';
@@ -758,10 +786,11 @@ function makeRoundRow(round, index) {
   }
   const saved = round.file === HERE ? notes : loadNotes(notesKey(round.file));
   if (saved.pick?.sent) {
+    const kind = pickKind(saved.pick);
     const tag = document.createElement('span');
     tag.className = 'round-pick';
-    tag.textContent = saved.pick.script ? 'Approved' : 'Picked ' + (labelParts(saved.pick.variant, VARIANT_PATTERN).mark || variantName(saved.pick.variant));
-    tag.title = saved.pick.script ? 'The script of ' + variantName(saved.pick.variant) + ' went to your agent as approved' : variantName(saved.pick.variant) + ' went to your agent as the pick';
+    tag.textContent = kind === 'pick' ? 'Picked ' + (labelParts(saved.pick.variant, VARIANT_PATTERN).mark || variantName(saved.pick.variant)) : 'Approved';
+    tag.title = kind === 'pick' ? variantName(saved.pick.variant) + ' went to your agent as the pick' : 'The ' + kind + ' of ' + variantName(saved.pick.variant) + ' went to your agent as approved';
     title.append(tag);
   }
   if (saved.final) {
@@ -1166,6 +1195,7 @@ function setResultOnCanvas(result) {
   resultOnCanvas = result;
   textOnCanvas = null;
   if (result) lastResult[result.label] = result.file;
+  if (BOARD) resultMode = Boolean(result);
   renderResults();
   renderPins();
   saveState();
@@ -1200,15 +1230,34 @@ function textSummary(text) {
   return text.layers.map(function idOf(layer) { return layer.id; }).join(', ') + (text.result ? ' over ' + resultName(text.result) : '');
 }
 
-// Key B: the blockout or the generated image last shown for it, else the newest.
+// The generated image chosen for a screen: the one last shown for it, else the newest.
+function chosenResult(label) {
+  return resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
+}
+
+// A storyboard's switch: Result puts the shot's chosen picture on the canvas, when it has one.
+function setResultMode(on) {
+  const chosen = on ? chosenResult(currentLabel()) : null;
+  if (chosen !== resultOnCanvas) setResultOnCanvas(chosen);
+  else {
+    resultMode = on;
+    renderResults();
+  }
+}
+
+// Key B: the blockout or the generated image chosen for it; in a storyboard, the switch.
 function toggleResult() {
   if (!GENERATED) return;
+  if (BOARD) {
+    setResultMode(!resultMode);
+    return;
+  }
   if (resultOnCanvas) {
     setResultOnCanvas(null);
     return;
   }
   const label = currentLabel();
-  const result = resultByFile(lastResult[label]) ?? labelResults(label)[0];
+  const result = chosenResult(label);
   if (result) setResultOnCanvas(result);
   else showToast('No generated image of ' + label + ' yet. Press I to generate one.');
 }
@@ -1242,9 +1291,10 @@ function renderResults() {
   document.getElementById('results-count').textContent = shown.length ? String(shown.length) : 'none yet';
   document.getElementById('results-empty').hidden = shown.length > 0;
   document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
-  document.getElementById('result-switch').hidden = !shown.length && !text;
-  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!onCanvas));
-  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas) && !textOnCanvas));
+  // A storyboard's switch shows once anything in the board is made, and holds on every shot.
+  document.getElementById('result-switch').hidden = BOARD ? !boardMade() : !shown.length && !text;
+  document.getElementById('show-blockout').setAttribute('aria-pressed', String(BOARD ? !resultMode : !onCanvas));
+  document.getElementById('show-result').setAttribute('aria-pressed', String(BOARD ? resultMode : Boolean(resultOnCanvas) && !textOnCanvas));
   document.getElementById('show-text').hidden = !text;
   document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
   // With text sits apart above Results, which counts only what the model made, so a phone, which has
@@ -2415,22 +2465,24 @@ function setChangesFolded(folded, save) {
 // Send goes straight to a waiting inbox.mjs; served with none, to Orca when the server has it; else it
 // copies the notes for the user to paste.
 function renderSendButtons() {
-  const unsent = unsentCount();
-  const status = { agent: 'Your agent is waiting for notes.', orca: 'No agent is waiting, so Send goes to ' + inbox?.orca + ' in Orca.', copy: phoneLayout() ? 'No agent is waiting, so Send shows the notes for you to copy.' : 'No agent is waiting, so Send copies the notes for you to paste.' }[sendsTo()];
+  const status = { agent: 'Your agent is waiting for notes.', orca: 'No agent is waiting, so notes go to ' + inbox?.orca + ' in Orca.', copy: phoneLayout() ? 'No agent is waiting, so Send notes shows them for you to copy.' : 'No agent is waiting, so Send notes copies them for you to paste.' }[sendsTo()];
   document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
   document.getElementById('send-status').textContent = status;
-  for (const count of document.querySelectorAll('.unsent-count')) count.textContent = unsent ? unsent + ' new' : '';
-  const out = outgoing(false);
-  sendButton.querySelector('.label').textContent = sendName(out) ?? 'Send to agent';
-  sendButton.title = status + (unsent ? ' ' + unsent + ' not sent yet.' : '');
+  const name = sendName(outgoing(false));
+  sendButton.hidden = !name;
+  sendButton.querySelector('.label').textContent = name ?? 'Send notes';
+  sendButton.title = status;
   renderStep();
   document.dispatchEvent(new CustomEvent('studio:send'));
 }
 
-// Send's name when the pick, or the script's approval, goes alone: Send pick or Send approval. null with notes.
-function sendName(out) {
-  if (!out.pick || countNotes(out)) return null;
-  return approvesScript() ? 'Send approval' : 'Send pick';
+// Send's name, once there is something new to send: "Send 2 notes · another round", or "Send pick ·
+// another round" for a pick alone; null with nothing new. short is the phone's: "Send notes".
+function sendName(out, short) {
+  if (!out.isFresh) return null;
+  const count = countNotes(out);
+  if (short) return count === 1 ? 'Send note' : count ? 'Send notes' : 'Send pick';
+  return (count ? 'Send ' + count + (count === 1 ? ' note' : ' notes') : 'Send pick') + ' · another round';
 }
 
 // Notes not sent yet: the pins, and the general note.
@@ -2443,114 +2495,155 @@ function agentWaiting() {
   return SERVED ? Boolean(inbox?.waiting) : Boolean(inbox);
 }
 
-// Where Send, Pick and Final go: 'agent', 'orca' or 'copy'.
+// Where Send and the step's primary go: 'agent', 'orca' or 'copy'.
 function sendsTo() {
   return agentWaiting() ? 'agent' : SERVED && inbox?.orca ? 'orca' : 'copy';
 }
 
-// The state the round is in, a key of LOOP.states: the concepts; Final sent; a storyboard's script, or
-// its frames until every shot of the board on screen is approved and locked, which leaves Final; a
-// blockout with a text layer; a round with variants to pick between; and one variant left, which in a
-// UI round comes to Final and in a blockout to its result.
+// The state the round is in, a key of LOOP.states: the concepts; a storyboard's script; Final sent; a
+// storyboard's frames, until every shot is approved and locked, which is Make; a blockout with a text
+// layer; a round with variants to pick between; and one variant left, which in a UI round is Final.
 function roundState() {
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
-  if (notes.final) return 'final';
-  if (BOARD) return BOARD.stage === 'script' ? 'script' : boardLocked() ? 'final' : 'frames';
+  if (BOARD?.stage === 'script') return 'script';
+  if (notes.final) return 'sent';
+  if (BOARD) return Object.values(BOARD.shots).every(function isLocked(shot) { return shot.approved; }) ? 'make' : 'frames';
   if (Object.keys(TEXTS).length) return 'text';
   if (groups.length > 1) return 'rounds';
   return LOOP.states.alone ? 'alone' : 'final';
 }
 
-function boardLocked() {
-  const group = groups[currentGroup];
-  return Boolean(group) && group.screens.every(function isLocked(screen) { return BOARD.shots[screen.label]?.approved; });
+// The kind of decision a sent pick carries: the concept or variant picked, or a storyboard's approval
+// of its script or its frames.
+function pickKind(pick) {
+  return pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
 }
 
-// In a storyboard's script round the pick is the script's approval: one script, so nothing to pick
-// between, but its approval is what the next round waits for.
-function approvesScript() {
-  return BOARD?.stage === 'script';
+// The pick the step's primary sent, or null while it has not gone. A sent Final is the sent state itself.
+function sentDecision() {
+  const primary = LOOP.states[roundState()].primary;
+  return primary && primary !== 'final' && notes.pick?.sent && pickKind(notes.pick) === primary ? notes.pick : null;
 }
 
-// Whether the variant on screen can be picked: with another to pick between, or as an approved script.
+// A carry-forward pick, by the check on a variant tab, is for a numbered round with variants to pick
+// between. On the concepts page, and in a storyboard, the step bar's primary decides instead.
 function canPick() {
-  return groups.length > 1 || approvesScript();
+  return groups.length > 1 && ROUND !== 'concepts' && !BOARD;
 }
 
-// The main action of the round's state, on the variant or shot on screen, for the third slot of the
-// phone's bar, the storyboard's shot panel and the button above Send: { kind, label, text, key, title,
-// pressed, disabled, run }, label short for the bar and text in full. null when the state has none.
-function mainAction() {
+// A line of the step bar or the confirm, for a variant: {m} its letter, {v} its name, {n} its shots.
+function fillWords(text, variant) {
+  const group = groups.find(function isVariant(item) { return item.name === variant; });
+  return text
+    .replaceAll('{m}', labelParts(variant ?? '', VARIANT_PATTERN).mark || variantName(variant ?? ''))
+    .replaceAll('{v}', variantName(variant ?? ''))
+    .replaceAll('{n}', String(group?.screens.length ?? 0))
+    .replaceAll('{folder}', FOLDER);
+}
+
+// The step's primary on the variant on screen, for the step bar and the phone's bar: { kind, label,
+// short, title, sent }, kind null once it went, which shows a quiet Sent. null before the variants load.
+function primaryAction() {
+  const state = LOOP.states[roundState()];
+  if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to your agent', sent: true };
   const group = groups[currentGroup];
-  const kind = LOOP.states[roundState()].action;
-  if (!group || !kind) return null;
-  if (kind === 'final') {
-    const sent = Boolean(notes.final);
-    return { kind, label: sent ? 'Final sent' : 'Final', text: finalLabel(), key: 'F', title: finalButton.title, pressed: sent, disabled: false, run: openFinal };
-  }
-  if (kind === 'approve-shot') {
-    const label = currentLabel();
-    return { kind, key: 'A', ...approveShotState(label), run: function runApprove() { toggleApprove(label); } };
-  }
-  if (!canPick()) return null;
-  const picked = notes.pick?.variant === group.name;
-  const name = variantName(group.name);
-  const run = function runPick() { pickVariant(currentGroup); };
-  if (kind === 'approve-script') {
-    return { kind, label: picked ? 'Approved' : 'Approve script', text: picked ? 'Script approved' : 'Approve script', key: 'A', title: picked ? 'Approved: press again to take it back, key A' : 'Approve the script of ' + name + ', so the next round draws its frames, key A', pressed: picked, disabled: false, run };
-  }
-  return { kind, label: picked ? 'Picked' : 'Pick', text: (picked ? 'Picked ' : 'Pick ') + name, key: 'K', title: picked ? 'Picked: press again to clear the pick, key K' : 'Pick ' + name + ' to carry forward, key K', pressed: picked, disabled: false, run };
+  if (!group) return null;
+  const words = LOOP.primaries[state.primary];
+  return { kind: state.primary, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name) + ' Key F', sent: false };
 }
 
-// The step line, at the top of the left panel and under the top bar on a phone: the step and what to do
-// next, in full or short, or once the main action is done, what comes after it. Then the button above
-// Send: on a desktop Final has its own button and a storyboard shows its action in the shot panel, so it
-// shows a pick in a UI or blockout round.
+// The step bar under the top bar: the steps, done ones a link to their latest page; what to do now;
+// and the primary at its right end. On a phone the steps and the sentence fold under one line, and the
+// primary is the bar's last button.
 function renderStep() {
   const key = roundState();
   const state = LOOP.states[key];
-  const decision = state.action === 'final' ? notes.final : state.action === 'pick' || state.action === 'approve-script' ? notes.pick : null;
-  const after = decision ? (decision.sent === false ? state.done : state.sent) : null;
-  const head = 'Step ' + (LOOP.steps.indexOf(state.step) + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step + ' — ';
+  const current = LOOP.steps.indexOf(state.step);
+  const decision = sentDecision();
+  const done = !state.primary || Boolean(decision);
   document.body.dataset.step = key;
-  // A screen reader hears the line when it changes, so it is written only then.
-  for (const [id, next] of [['step-line', state.next], ['step-bar', state.short]]) {
-    const line = document.getElementById(id);
-    const text = after ? after.replace('{v}', variantName(decision.variant)) : head + next;
-    if (line.textContent !== text) line.textContent = text;
-    line.dataset.done = String(Boolean(after));
+  const latest = latestPages();
+  document.getElementById('stepper').replaceChildren(...LOOP.steps.map(function makeStep(name, index) {
+    const item = document.createElement('li');
+    item.dataset.state = index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later';
+    if (index === current) item.setAttribute('aria-current', 'step');
+    const file = index < current ? latest[name] : null;
+    const part = document.createElement(file ? 'button' : 'span');
+    part.className = 'stepper-step';
+    if (file) {
+      part.type = 'button';
+      part.title = 'Go to ' + roundLabel(file) + ', the latest of ' + name;
+      part.addEventListener('click', function onStep() { goToRound(file); });
+    }
+    const mark = document.createElement('span');
+    mark.className = 'stepper-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    if (item.dataset.state === 'done') mark.innerHTML = '<svg class="icon" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = name;
+    part.append(mark, label);
+    item.append(part);
+    return item;
+  }));
+  const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
+  // board.js, which loads after this file, counts what is made for the Make sentence.
+  const counted = key === 'make' && typeof makeSentence === 'function';
+  const text = fillWords(decision ? state.sent : counted ? makeSentence() : state.now, variant);
+  // A screen reader hears the sentence when it changes, so it is written only then.
+  const now = document.getElementById('step-now');
+  if (now.textContent !== text) now.textContent = text;
+  now.dataset.done = String(done);
+  document.getElementById('step-toggle-label').textContent = 'Step ' + (current + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step;
+  const action = primaryAction();
+  for (const [id, words] of [['step-primary', 'label'], ['bar-action', 'short']]) {
+    const button = document.getElementById(id);
+    button.hidden = !action;
+    if (!action) continue;
+    button.dataset.sent = String(action.sent);
+    button.setAttribute('aria-disabled', String(action.sent));
+    button.title = action.title;
+    button.querySelector('.label').textContent = action[words];
   }
-  const action = mainAction();
-  const button = document.getElementById('main-action');
-  button.hidden = !action || action.kind !== 'pick' || Boolean(BOARD);
-  if (button.hidden) return;
-  button.setAttribute('aria-pressed', String(action.pressed));
-  button.title = action.title;
-  button.querySelector('.label').textContent = action.text;
-  button.querySelector('kbd').textContent = action.key;
+  const help = document.getElementById('final-help');
+  help.textContent = action?.kind ? action.label + ': ' + action.title.replace(/ Key F$/, '') : 'The step\'s next action, which went';
 }
 
-// The pick on the variant tabs and in the line above Send. A page with one variant has nothing to
-// pick between, so it shows no Pick check, unless it is a script to approve.
+// The newest page of each step, by name, from rounds.js and this page: the links of the steps done.
+function latestPages() {
+  const pages = {};
+  for (const round of rounds) {
+    const step = round.file === HERE ? LOOP.states[roundState()].step : LOOP.states[round.step]?.step;
+    if (step) pages[step] = round.file;
+  }
+  return pages;
+}
+
+// The pick on the variant tabs and in the line above Send. Only a round with variants to pick between
+// shows the Pick check: elsewhere the step's primary uses the concept, or approves.
 function renderPick() {
   document.body.dataset.pickable = String(canPick());
   for (const button of variantBar.querySelectorAll('.pick')) {
     const picked = notes.pick?.variant === button.dataset.label;
     const name = variantName(button.dataset.label);
     button.setAttribute('aria-pressed', String(picked));
-    button.setAttribute('aria-label', approvesScript() ? (picked ? 'Script approved' : 'Approve the script of ' + name) : picked ? 'Picked' : 'Pick ' + name);
-    button.title = approvesScript() ? (picked ? 'Script approved' : 'Approve the script of ' + name + ', key A') : picked ? 'Picked' : 'Pick ' + name + ', key K';
+    button.setAttribute('aria-label', picked ? 'Picked' : 'Pick ' + name);
+    button.title = picked ? 'Picked' : 'Pick ' + name + ' to carry forward, key K';
   }
-  document.getElementById('pick-clear').title = approvesScript() ? 'Take back the approval, so Send carries none' : 'Clear the pick, so Send carries no pick';
-  document.getElementById('pick-line').hidden = !notes.pick;
-  document.getElementById('pick-text').textContent = notes.pick ? (approvesScript() ? 'Script approved: ' : 'Picked: ') + variantName(notes.pick.variant) + (notes.pick.sent ? ' · sent' : '') : '';
+  // With no pick, a phone shows "Pick B for the next round" here, as it has no checks on the tabs.
+  const picked = canPick() && Boolean(notes.pick);
+  const line = document.getElementById('pick-line');
+  line.hidden = !canPick();
+  line.dataset.picked = String(picked);
+  document.getElementById('pick-text').textContent = picked ? 'Picked: ' + variantName(notes.pick.variant) + (notes.pick.sent ? ' · sent' : '') : '';
+  document.getElementById('pick-this').textContent = groups[currentGroup] ? 'Pick ' + variantName(groups[currentGroup].name) + ' for the next round' : '';
 }
 
 // One pick per round file, kept with its notes: picking another moves it, the same one again clears it.
 function pickVariant(groupIndex) {
   const group = groups[groupIndex];
   if (!group || !canPick()) return false;
-  setPick(notes.pick?.variant === group.name ? null : { variant: group.name, sent: false, ...(approvesScript() ? { script: true } : {}) });
+  setPick(notes.pick?.variant === group.name ? null : { variant: group.name, sent: false });
   return true;
 }
 
@@ -2559,8 +2652,7 @@ function setPick(pick) {
   saveNotes();
   renderRounds();
   document.dispatchEvent(new CustomEvent('studio:pick'));
-  if (approvesScript()) showToast(pick ? 'Approved the script of ' + variantName(pick.variant) + '. Send to get the frames.' : 'The script is no longer approved.');
-  else showToast(pick ? 'Picked ' + variantName(pick.variant) + '.' : 'Cleared the pick.');
+  showToast(pick ? 'Picked ' + variantName(pick.variant) + '. Send it for the next round.' : 'Cleared the pick.');
 }
 
 // Sorts pins by variant, screen and device in tab order, then by pin number.
@@ -2579,8 +2671,18 @@ function nextStep(picked) {
   if (picked.pins.length && picked.pins.every(isTextPin) && !picked.general && !picked.pick) {
     return 'Next: use the ' + WORDS.skill + ' skill, 4. Text and logo. In ' + FOLDER + ', apply every note above to the text file it names, in place, log each note in brief.md, compose again with compose.mjs and build ' + ROUND + ' again. Do not copy the round or generate again.' + tail;
   }
-  const logPick = 'log the ' + (approvesScript() ? 'approval' : 'pick') + (hasNotes ? ' and each note' : '');
-  if (picked.pick && approvesScript()) {
+  const kind = picked.pick ? pickKind(picked.pick) : null;
+  const logPick = 'log the ' + (kind === 'pick' ? 'pick' : 'approval') + (hasNotes ? ' and each note' : '');
+  // Approved frames lock every shot. A locked shot must match the round before, so notes go in a round
+  // of their own first, and the round after it locks them.
+  if (kind === 'frames' && !hasNotes) {
+    return 'Next: build ' + next + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "approved": true on every shot, ' + logPick + ' in brief.md, then build and check ' + next + '.';
+  }
+  if (kind === 'frames') {
+    const after = 'round-' + (Number(next.slice('round-'.length)) + 1);
+    return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + tail;
+  }
+  if (kind === 'script') {
     return 'Next: build ' + next + ' with a frame and prompts per shot, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + logPick + ' in brief.md, draw each shot\'s frame, then build and check ' + next + '.' + tail;
   }
   if (picked.pick && ROUND === 'concepts') {
@@ -2615,10 +2717,11 @@ function agentMessage(picked) {
 }
 
 // "Pick: B Counter", or on the concepts page "Pick: concept 2 (B Counter)", by its place in the tabs.
-// In a storyboard's script round, "Approve script: round-2 (A Rounds)".
+// A storyboard's approvals: "Approve script: round-2 (A Rounds)", "Approve frames: round-3 (A Rounds)".
 function pickLine(pick) {
   const name = variantName(pick.variant);
-  if (approvesScript()) return 'Approve script: ' + ROUND + ' (' + name + ')';
+  if (pick.script) return 'Approve script: ' + ROUND + ' (' + name + ')';
+  if (pick.frames) return 'Approve frames: ' + ROUND + ' (' + name + ')';
   if (ROUND !== 'concepts') return 'Pick: ' + name;
   return 'Pick: concept ' + (groups.findIndex(function isPick(group) { return group.name === pick.variant; }) + 1) + ' (' + name + ')';
 }
@@ -2627,6 +2730,7 @@ function pickLine(pick) {
 // and what the agent does next.
 function finalMessage(group, picked) {
   const lines = messageHead(WORDS.finalTitle);
+  if (BOARD) lines.push('Final export: ' + ROUND + ' (' + variantName(group.name) + ')');
   lines.push('Variant: ' + group.name, WORDS.finalScreens + ':');
   for (const screen of group.screens) lines.push('- ' + screen.screen + (CANVAS ? ', ' + shapeOf(sizeOf(screen.label, 'image')) : '') + ' (file ' + ROUND + '/' + screen.label + '.*)');
   // A size with a text layer is also exported with it, as <label>.with-text.png.
@@ -2816,7 +2920,7 @@ async function sendNotes(goBack) {
   markSent(picked);
   saveNotes();
   renderRounds();
-  const parts = [count ? count + (count === 1 ? ' note' : ' notes') : '', picked.pick ? (approvesScript() ? 'your approval of the script' : 'your pick of ' + variantName(picked.pick.variant)) : ''].filter(Boolean);
+  const parts = [count ? count + (count === 1 ? ' note' : ' notes') : '', picked.pick ? decisionName(picked.pick) : ''].filter(Boolean);
   const amount = parts.length ? parts.join(' and ') + (picked.isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
   await deliver(text, amount, parts.length && isOlderRound() ? ' The next round starts from ' + roundLabel(HERE) + '.' : '');
 }
@@ -2827,32 +2931,31 @@ function variantName(name) {
   return (parts.mark ? parts.mark + ' ' : '') + parts.text;
 }
 
-// Final names the variant on screen, until Final goes out; then the variant that went, for the rest of the round.
-function renderFinalButton() {
-  document.getElementById('final-label').textContent = finalLabel();
-  finalButton.dataset.sent = String(Boolean(notes.final));
-  renderStep();
+// What a sent pick is, in a toast: "your pick of B Counter", "your approval of the script".
+function decisionName(pick) {
+  return { pick: 'your pick of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames' }[pickKind(pick)];
 }
 
-function finalLabel() {
+// The primary's confirm, for the variant on screen: the question, what happens next in plain words,
+// for a UI or blockout Final its screens or sizes, the notes that go with it, and whether it goes
+// straight to the agent or to the clipboard. false when the step has no primary to confirm.
+function openPrimary() {
   const group = groups[currentGroup];
-  return notes.final ? 'Final sent: ' + variantName(notes.final.variant) : group ? 'Final: ' + WORDS.finalVerb + ' ' + variantName(group.name) : 'Final';
-}
-
-// The Final panel, for the variant on screen: what will happen, its screens or sizes, the notes that go
-// with it, and whether it goes straight to the agent or to the clipboard.
-function openFinal() {
-  const group = groups[currentGroup];
-  if (!group) return;
+  const action = primaryAction();
+  if (!group || !action?.kind) return false;
   closeNote(true);
   toggleHelp(false);
   setRoundMenu(false, false);
   setRatioMenu(false, false);
-  finalGroup = group;
-  const name = variantName(group.name);
-  document.getElementById('final-title').textContent = 'Mark ' + name + ' final and ask your agent to ' + WORDS.finalVerb + ' it';
+  primaryChoice = { kind: action.kind, group };
+  const words = LOOP.primaries[action.kind];
+  document.getElementById('final-title').textContent = fillWords(words.ask, group.name);
+  document.getElementById('final-next').textContent = fillWords(words.next, group.name) + (BOARD && action.kind === 'final' ? exportGaps() : '');
+  const listed = action.kind === 'final' && !BOARD;
+  document.getElementById('final-list-title').hidden = !listed;
   document.getElementById('final-list-title').textContent = WORDS.finalScreens;
-  document.getElementById('final-screens').replaceChildren(...group.screens.map(function makeScreenItem(screen) {
+  document.getElementById('final-screens').hidden = !listed;
+  document.getElementById('final-screens').replaceChildren(...(listed ? group.screens : []).map(function makeScreenItem(screen) {
     const item = document.createElement('li');
     item.textContent = CANVAS ? shapeOf(sizeOf(screen.label, 'image')) + (TEXTS[screen.label] ? ', and with its text layer' : '') : labelParts(screen.screen, SCREEN_PATTERN).text;
     item.title = screen.label;
@@ -2861,41 +2964,56 @@ function openFinal() {
   const count = countNotes(unsentNotes());
   const finalNotes = document.getElementById('final-notes');
   finalNotes.hidden = !count;
-  finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it. Your agent applies ' + (count === 1 ? 'it' : 'them') + ' before it ' + WORDS.finalVerb + 's.';
+  finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it.';
   const to = sendsTo();
   document.getElementById('final-agent').textContent = { agent: 'Your agent is waiting, so this goes straight to it.', orca: 'No agent is waiting, so this goes to ' + inbox?.orca + ' in Orca.', copy: 'No agent is waiting, so this copies the message for you to paste.' }[to];
-  document.getElementById('final-confirm').textContent = to === 'copy' ? 'Mark final and copy' : 'Mark final and send';
+  document.getElementById('final-confirm').textContent = words.verb + (to === 'copy' ? ' and copy' : ' and send');
   finalDialog.hidden = false;
   document.getElementById('final-confirm').focus();
+  return true;
 }
 
-function closeFinal() {
-  finalGroup = null;
+function closePrimary() {
+  primaryChoice = null;
   finalDialog.hidden = true;
-  finalButton.focus();
+  (phoneLayout() ? document.getElementById('bar-action') : document.getElementById('step-primary')).focus();
 }
 
 // Cancel or Esc: nothing goes out.
-function cancelFinal() {
-  closeFinal();
+function cancelPrimary() {
+  closePrimary();
   followPendingRound();
 }
 
-// Confirm: one message with the variant and the notes not sent yet, by the same path as Send. A round
-// built while the panel was open waits until the message is out.
-async function sendFinal() {
-  const group = finalGroup;
-  if (!group) return;
-  closeFinal();
+// Confirm: one message with the decision and the notes not sent yet, by the same path as Send. Final
+// is the round's final; the others are a pick, the concept used or the script or frames approved. A
+// round built while the panel was open waits until the message is out.
+async function sendPrimary() {
+  const choice = primaryChoice;
+  if (!choice) return;
+  closePrimary();
   const fresh = unsentNotes();
   const count = countNotes(fresh);
-  const text = finalMessage(group, fresh);
-  markSent(fresh);
-  notes.final = { variant: group.name };
+  let text;
+  let what;
+  if (choice.kind === 'final') {
+    text = finalMessage(choice.group, fresh);
+    markSent(fresh);
+    notes.final = { variant: choice.group.name };
+    what = (BOARD ? 'the export of ' : 'the final for ') + variantName(choice.group.name);
+  }
+  else {
+    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : {}) };
+    const picked = { ...fresh, pick, isFresh: true };
+    text = agentMessage(picked);
+    notes.pick = pick;
+    markSent(picked);
+    what = decisionName(pick);
+  }
   saveNotes();
-  renderFinalButton();
   renderRounds();
-  await deliver(text, 'the final for ' + variantName(group.name) + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '');
+  document.dispatchEvent(new CustomEvent('studio:pick'));
+  await deliver(text, what + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '');
   followPendingRound();
 }
 
@@ -2910,7 +3028,7 @@ function closeTopLayer() {
   else if (!roundMenu.hidden) setRoundMenu(false, true);
   else if (!ratioMenu.hidden) setRatioMenu(false, true);
   else if (!copyDialog.hidden) closeCopyDialog();
-  else if (!finalDialog.hidden) cancelFinal();
+  else if (!finalDialog.hidden) cancelPrimary();
   else if (!help.hidden) toggleHelp(false);
   else if (atlasConfirm) setAtlasConfirm(false);
   else if (editor) closeNote(false);
@@ -2934,7 +3052,7 @@ function onKey(event) {
   if (!countMenu.hidden && /^[1-4]$/.test(key)) { setImageCount(Number(key)); setGenerateMenu(countMenu, false, true); return true; }
   if ((key === 'ArrowUp' || key === 'ArrowDown') && openGenerateMenu()) { moveMenuFocus([...openGenerateMenu().querySelectorAll('button:not([hidden])')], key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === '?') { toggleHelp(); return true; }
-  if (key.toLowerCase() === 'f' && !event.shiftKey) { openFinal(); return true; }
+  if (key.toLowerCase() === 'f' && !event.shiftKey) return openPrimary();
   if (key.toLowerCase() === 'k' && !event.shiftKey) return pickVariant(currentGroup);
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
   if (key.toLowerCase() === 'c') { setAnnotating(!annotating); return true; }
@@ -3027,6 +3145,7 @@ function renderRounds() {
   document.getElementById('round-next').disabled = index < 0 || index >= rounds.length - 1;
   if (switcher.hidden) setRoundMenu(false, false);
   roundMenu.replaceChildren(...rounds.map(makeRoundRow).reverse());
+  renderStep();
   const strip = document.getElementById('older-strip');
   strip.hidden = !isOlderRound();
   document.getElementById('older-text').textContent = 'This is ' + roundLabel(HERE) + (roundNumber(HERE) === null ? '' : ', an older round') + '. The latest is ' + roundLabel(newestRound()) + '. Notes you send from here start the next round from ' + roundLabel(HERE) + '.';
@@ -3251,8 +3370,15 @@ document.getElementById('generate-count').addEventListener('click', function onC
 });
 document.getElementById('image-hide').addEventListener('click', function onImageHide() { setImagePanel(false, true); });
 document.getElementById('image-rail').addEventListener('click', function onImageRail() { setImagePanel(true, true); });
-document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null); });
+document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() {
+  if (BOARD) setResultMode(false);
+  else if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null);
+});
 document.getElementById('show-result').addEventListener('click', function onShowResult() {
+  if (BOARD) {
+    setResultMode(true);
+    return;
+  }
   if (textOnCanvas) setTextOnCanvas(false);
   if (!resultOnCanvas) toggleResult();
 });
@@ -3263,11 +3389,11 @@ changesButton.addEventListener('click', function onChangesButton() { setChangesS
 document.getElementById('changes-collapse').addEventListener('click', function onChangesFold() { setChangesFolded(changesPanel.dataset.folded !== 'true', true); });
 sendButton.addEventListener('click', function onSendButton() { sendNotes(false); });
 document.getElementById('pick-clear').addEventListener('click', function onPickClear() { setPick(null); });
-document.getElementById('main-action').addEventListener('click', function onMainAction() { mainAction()?.run(); });
-finalButton.addEventListener('click', openFinal);
-document.getElementById('final-confirm').addEventListener('click', sendFinal);
-document.getElementById('final-cancel').addEventListener('click', cancelFinal);
-finalDialog.addEventListener('click', function onFinalBackdrop(event) { if (event.target === finalDialog) cancelFinal(); });
+document.getElementById('pick-this').addEventListener('click', function onPickThis() { pickVariant(currentGroup); });
+document.getElementById('step-primary').addEventListener('click', openPrimary);
+document.getElementById('final-confirm').addEventListener('click', sendPrimary);
+document.getElementById('final-cancel').addEventListener('click', cancelPrimary);
+finalDialog.addEventListener('click', function onFinalBackdrop(event) { if (event.target === finalDialog) cancelPrimary(); });
 roundTrigger.addEventListener('click', function onRoundTrigger() { setRoundMenu(roundMenu.hidden, true); });
 document.getElementById('round-prev').addEventListener('click', function onRoundPrev() { stepRound(-1); });
 document.getElementById('round-next').addEventListener('click', function onRoundNext() { stepRound(1); });

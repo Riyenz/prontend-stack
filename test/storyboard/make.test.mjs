@@ -406,7 +406,7 @@ await page.waitForFunction(() => document.getElementById('prompt-text').dataset.
 assert.ok(await pictureText.evaluate(box => { const rect = box.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0 }), 'the prompt is in view')
 const unsent = await page.evaluate(() => unsentCount())
 assert.equal(unsent, 4, 'the three prompt notes and the pin on the picture count toward Send')
-assert.equal(await page.locator('.unsent-count').first().textContent(), '4 new')
+assert.equal(await page.locator('#send-button .label').textContent(), 'Send 4 notes · another round')
 ok('in Notes: "Shot 4 · Picture prompt", the quote, then the note; a click opens the shot\'s Make tab and lights the prompt; the notes count toward Send')
 await page.context().close()
 

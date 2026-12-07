@@ -21,14 +21,15 @@ choice, and in a window under 1280 px wide it starts folded. In
 annotate mode a click on a box selects its region for a numbered note, and a click on empty space
 selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
 screen (as the Pick check at the right end of its tab does), ↑ ↓ size, `z` fit or actual size, `c`
-annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` final, `s` download the clean PNG,
+annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` the step's primary, `s` download the clean PNG,
 `g` copy its prompt, `i` generate, `b` blockout or result, `t` the result with its text layer, `]`
-fold or open the Image panel, `l` light or dark studio, `?` all keys. Final, above
-Send to agent, names the variant on screen, such as « Final: export B Counter »; see
-[Final message](#final-message). A line at the top of the left panel, or under the top bar on a
-phone, names the step and what to do next, from « Step 1 of 4 · Concepts » to « Step 4 of 4 ·
-Final ». Its main action is the third button of the phone's bar: Pick while there are variants to
-pick between, nothing with one variant and no text layer yet, and Final once the text layer is set. The size in the top bar opens the ratios the image
+fold or open the Image panel, `l` light or dark studio, `?` all keys. A step bar under the top bar
+shows the steps, « ✓ Concepts — ● Rounds — ○ Text and logo — ○ Final », one sentence of what to do
+now, and at its right end the step's one primary, the only filled red button (key F): Use concept B
+on the concepts page, and Mark B final in a round, for the variant on screen; see
+[Final message](#final-message). Send notes, under the notes, sends notes alone for another round
+and shows only while there are new ones. On a phone the bar folds to « Step 2 of 4 · Rounds »,
+which opens it, and the primary is the last button of the bar at the foot. The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
 
@@ -290,9 +291,8 @@ the logo file.
    Change only the text file, in place: never the scene, the Style paragraph or the prompt, and do
    not copy the round, as the result belongs to it. Log each note in `brief.md` as
    `- round-3 text: <the note, what changed>`, compose, build the round again, and repeat until the
-   user says final. The studio's step line then reads « Step 3 of 4 · Text and logo », with Final
-   as its main action; a Final from here is the user's final, as [Final message](#final-message)
-   says.
+   user says final. The studio's step bar is then at Text and logo, with Mark final as its
+   primary; a final from here is the user's final, as [Final message](#final-message) says.
 
 A carousel or an image in several sizes has one text file per screen, such as
 `A-split--1080x1920.text.json`, each set in that screen's own regions.
@@ -320,7 +320,7 @@ label its box `logo, placed later` and say in the Style paragraph to keep its sp
 ### Final message
 
 A message that starts `Blockout final from the blockout studio.` is the user's "final" for one
-variant, sent with the studio's Final button. It names the image folder, the round and the
+variant, sent with the studio's Mark final. It names the image folder, the round and the
 variant, and lists the variant's sizes. Then it gives the notes the user had not sent yet, in the
 studio notes format, and ends with a `Next:` line. Do not ask again whether it is final. Do these
 steps in order:

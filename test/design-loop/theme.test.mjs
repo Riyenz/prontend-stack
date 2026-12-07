@@ -207,7 +207,7 @@ for (const [kind, url] of [['UI variant', designRound('round-1.html')], ['blocko
 }
 console.log(`ok  the design in the frame has the same pixels in light and dark, for a UI variant and a blockout, but for an edge up to ${TOLERANCE} levels apart on at most 1 pixel in 1,000`)
 
-// Contrast, in both modes: text 4.5:1 against what is behind it, icons and Final's outline 3:1.
+// Contrast, in both modes: text 4.5:1 against what is behind it, icons and Send's outline 3:1.
 const contrast = await openStudio(blockoutRound)
 const CHECKED = [
   ['main text', '.screen-name', 4.5],
@@ -215,10 +215,13 @@ const CHECKED = [
   ['panel title', '.section-title', 4.5],
   ['panel row', '#variants button[data-index][aria-pressed="false"]', 4.5],
   ['panel hint', '#send-status', 4.5],
-  ['Send to agent', '#send-button .label', 4.5],
-  ['Final', '#final-label', 4.5],
-  ['Final outline', '#final-button', 3, 'borderTopColor'],
-  ['Final panel', '#final-agent', 4.5],
+  ['step sentence', '#step-now', 4.5],
+  ['step now', '#stepper li[aria-current] .stepper-step', 4.5],
+  ['step later', '#stepper li[data-state="later"] .stepper-step', 4.5],
+  ['step primary', '#step-primary .label', 4.5],
+  ['Send notes', '#send-button .label', 4.5],
+  ['Send outline', '#send-button', 3, 'borderTopColor'],
+  ['confirm panel', '#final-agent', 4.5],
   ['Picked line', '#pick-text', 4.5],
   ['Clear the pick', '#pick-clear', 4.5],
   ['Pick check', '.pick[aria-pressed="false"]', 3],
@@ -232,7 +235,7 @@ const CHECKED = [
   ['model list footer', '#model-foot', 4.5],
   ['toggle icon', '#theme-button', 3],
 ]
-// K picks the variant on screen, so the line above Send shows.
+// K picks the variant on screen, so the line above Send notes shows, and Send notes with it.
 await contrast.keyboard.press('k')
 for (const theme of ['light', 'dark']) {
   if (await contrast.evaluate(() => document.documentElement.dataset.theme) !== theme) await contrast.keyboard.press('l')
@@ -292,9 +295,9 @@ const SURFACES = {
   'selected segment': '--selected', // the picked device, a picked crumb, the primary button
   tooltip: '--accent', // the label over what a click would note; button titles are the browser's
   'ratio label': '--text', // the label on a ratio frame
-  Send: '--accent',
-  'Send hover': '--accent-hover',
-  'Send count': '--on-accent',
+  primary: '--accent', // the step's primary, the one filled button
+  'primary hover': '--accent-hover',
+  count: '--accent', // the count of notes on Notes
   paper: '--paper', // the design, under its pins
 }
 const GREY = ['panel', 'bar', 'menu', 'canvas', 'hover', 'button hover', 'selected']
@@ -306,8 +309,7 @@ const ON_SURFACES = [
   ['--text-3', GREY, 4.5],
   ['--accent-text', GREY, 4.5],
   ['--selected-text', ['selected segment'], 4.5],
-  ['--on-accent', ['Send', 'Send hover', 'tooltip'], 4.5],
-  ['--accent', ['Send count'], 4.5],
+  ['--on-accent', ['primary', 'primary hover', 'count', 'tooltip'], 4.5],
   // The filled Pick check, an icon: on the tab on screen, another tab, a hovered tab, or under the pointer.
   ['--accent', ['panel', 'canvas', 'hover', 'button hover'], 3],
   ['--chrome', ['ratio label'], 4.5],

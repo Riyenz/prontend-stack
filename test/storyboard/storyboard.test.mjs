@@ -3,8 +3,9 @@
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
 // clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
-// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width; and make.test.mjs:
-// the Make tab, its jobs side by side, and notes on a shot's prompts.
+// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width; play.test.mjs:
+// what the animatic plays on Result and on Blockout; and make.test.mjs: the Make tab, its jobs side
+// by side, and notes on a shot's prompts.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -180,7 +181,8 @@ await page.click('.board-block[data-shot="A-tour--hook"]')
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 assert.equal(await page.evaluate(() => document.body.dataset.playing), 'true')
-assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · Sketch$/)
+assert.match(await page.locator('.board-slate').textContent(), /^Shot 1 · 0:0\d.* · SKETCH$/)
+assert.equal(await page.locator('#result-switch').isVisible(), false, 'no Blockout | Result switch while nothing is made')
 await page.waitForSelector('.board-live[data-shown="true"]', { timeout: 5000 })
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.board-live').getAttribute('data-shown'), 'false')
@@ -316,11 +318,11 @@ await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 const playingClip = await page.evaluate(() => ({ hidden: document.querySelector('.board-clip').hidden, src: document.querySelector('.board-clip').getAttribute('src'), slate: document.querySelector('.board-slate').textContent }))
 assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-final-1.mp4'])
-assert.match(playingClip.slate, /FINAL · Seedance 2\.0$/)
+assert.match(playingClip.slate, /CLIP · Seedance 2\.0$/)
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
 await page.keyboard.press('Escape')
 assert.equal(await page.evaluate(() => document.querySelector('.board-clip').hidden), true)
-ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and FINAL on the slate')
+ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate')
 
 // ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
@@ -332,28 +334,26 @@ assert.match(shotsMd, /> Set in your image tool: 16:9, 1920 x 1080/)
 assert.ok(!/\b16:9\b/.test(shotsMd.split('> Set in your image tool')[0].split('## 1.')[1] ?? ''), 'no ratio in the prompt text')
 ok('export: start and board PNGs per shot, shots.md with each tool\'s settings outside the prompts, script.md')
 
-// ---- Concepts: the studio's pick, from the Pick check on a concept's tab or the panel's Pick button,
-// one at a time, and Send pick copies it with the script round as the next step.
+// ---- Concepts: Use idea, the step's primary, follows the concept on screen and copies the pick with
+// the script round as the next step. The tabs carry no Pick checks.
 const concepts = await (await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 concepts.on('pageerror', error => errors.push(error.message))
 await concepts.goto(pathToFileURL(join(videoDir, 'concepts.html')).href)
 await concepts.waitForSelector('body[data-ready="true"]')
-const conceptPicks = () => concepts.locator('#variants .pick').evaluateAll(picks => picks.map(pick => `${pick.dataset.label} ${pick.getAttribute('aria-pressed')}`))
-assert.deepEqual(await conceptPicks(), ['A-pain false', 'B-tour false'], 'each concept tab has a Pick check')
-const footPick = concepts.locator('.board-shot-foot .board-approve')
-assert.match(await footPick.textContent(), /^✓Pick A PainK$/)
-await footPick.click()
-assert.deepEqual(await conceptPicks(), ['A-pain true', 'B-tour false'], 'the panel\'s Pick button picks the concept on screen')
-assert.match(await footPick.textContent(), /^✓Picked A PainK$/)
-await concepts.locator('#variants .pick[data-label="B-tour"]').click()
-assert.deepEqual(await conceptPicks(), ['A-pain false', 'B-tour true'], 'a pick on the other tab moves it')
-assert.equal(await concepts.locator('#send-button .label').textContent(), 'Send pick')
-await concepts.keyboard.press('ControlOrMeta+Enter')
+assert.equal(await concepts.locator('#variants .pick').evaluateAll(picks => picks.filter(pick => pick.offsetParent).length), 0, 'no Pick check on a concept tab')
+assert.equal(await concepts.locator('.board-shot-foot .board-approve').count(), 0, 'no Approve or Pick under a concept\'s shot')
+assert.equal(await concepts.locator('#step-primary .label').textContent(), 'Use idea A')
+await concepts.keyboard.press('2')
+assert.equal(await concepts.locator('#step-primary .label').textContent(), 'Use idea B', 'Use idea follows the concept on screen')
+assert.equal(await concepts.locator('#send-button').isVisible(), false, 'no Send notes with nothing to send')
+await concepts.keyboard.press('f')
+assert.equal(await concepts.locator('#final-title').textContent(), 'Use idea B Tour?')
+await concepts.click('#final-confirm')
 await concepts.waitForFunction(() => document.getElementById('toast').textContent === 'No agent is waiting. Copied your pick of B Tour. Paste into your agent.')
 const conceptMessage = await concepts.evaluate(() => navigator.clipboard.readText())
 assert.equal(conceptMessage, 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: concepts (.storyboard/video/concepts.html)\nPick: concept 2 (B Tour)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/video/brief.md, then build and check round-1.\n')
 await concepts.context().close()
-ok('concepts: a Pick check on each concept tab and the panel\'s Pick button share one pick; Send pick copies it, with the script round next')
+ok('concepts: Use idea follows the concept on screen and copies the pick, with the script round next')
 
 await browser.close()
 await mock.close()
@@ -361,4 +361,5 @@ assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
 
 await import('./phone.test.mjs')
+await import('./play.test.mjs')
 await import('./make.test.mjs')

@@ -14,7 +14,6 @@
 
 /* The ratio menu is for one image; a video keeps one size for every shot. */
 body[data-board] #ratio { display: none; }
-body[data-board-stage="concepts"] #final-button { display: none; }
 
 .board-centre { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .board-centre > .stage { flex: 1; }
@@ -182,7 +181,7 @@ tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; 
 .board-approve[aria-pressed="true"] { border-color: var(--board-ok); }
 .board-approve[aria-pressed="true"] .board-check { color: var(--board-ok); }
 .board-approve:disabled { cursor: default; opacity: 0.8; }
-.board-foot-note { margin: 0; color: var(--text-3); font-size: 11.5px; line-height: 1.4; text-align: center; }
+.board-foot-note { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.4; text-align: center; }
 .board-tag { align-self: flex-start; padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .board-tag.ok { border-color: var(--board-ok); color: var(--board-ok); }
 
@@ -208,7 +207,6 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-extras { display: contents; }
 .board-pill { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); font: 600 11.5px/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-pill.warn { border-color: var(--board-warn); color: var(--board-warn); }
-.board-pill.ok { border-color: var(--board-ok); color: var(--board-ok); }
 .board-spacer { flex: 1; }
 .board-note-here, .board-voice { display: inline-flex; align-items: center; gap: 6px; }
 .board-tracks { display: grid; gap: 6px; }
@@ -278,6 +276,9 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 }
 
 /* Clips and VO. */
+.board-still { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.board-still[hidden] { display: none; }
+.board-still img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .board-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--board-caption); }
 .board-clip[hidden] { display: none; }
 .board-clip-button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 7px 10px; white-space: normal; text-align: left; }
@@ -289,7 +290,7 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
 .board-clip-row[data-pass="final"] .board-pass-tag { color: var(--board-ok); border-color: currentColor; }
 .board-pass-mark { position: absolute; bottom: 4px; right: 4px; padding: 0 4px; border-radius: 3px; background: var(--board-caption); color: var(--board-caption-text); font: 700 10px/1.5 var(--mono); }
 .board-pass-mark[data-pass="final"] { background: var(--board-ok); }
-.board-slate[data-pass="draft"], .board-slate[data-pass="final"] { font-weight: 700; }
+.board-slate:not([data-kind="sketch"]) { font-weight: 700; }
 
 .board-clip-row .board-round { width: 24px; height: 24px; font-size: 9px; }
 

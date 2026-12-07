@@ -1,7 +1,7 @@
 /* Prontend Studio on a phone, below 700 px wide, with phone.js. The image across the screen at Fit; a
-   top bar of the round and its menu, the light or dark toggle and ⋯ (Final, Download); the step line
-   under it, on one line; the variant tabs as a strip that scrolls; and a bar at the foot, inside the
-   safe area, with Notes, Image, the round's main action and Send. Notes and the Image panel open as
+   top bar of the round and its menu, the light or dark toggle and ⋯ (Download, or the devices); the step
+   bar under it, folded to one line that opens the steps; the variant tabs as a strip that scrolls; and a
+   bar at the foot, inside the safe area, with Notes, Image, Send notes and the step's primary. Notes and the Image panel open as
    bottom sheets, at most 85% of the screen; a note opens as a sheet over the keyboard. Every target is 44 px or more. Colours come from viewer.css's two sets.
    Wider than 700 px none of this applies, and the phone's own parts are not drawn. */
 .phone-only { display: none; }
@@ -32,21 +32,35 @@
   .more-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-weight: 600; text-align: left; cursor: pointer; }
   .more-row[aria-pressed="true"] { background: var(--chrome-3); }
   body[data-canvas="true"] .more-row.device-only, body:not([data-canvas="true"]) .more-row.canvas-only { display: none; }
-  /* The step line: one quiet line under the top bar, the short form of what to do next. The panel's
-     own step line goes with the Notes sheet, so it is not drawn. */
-  .step-bar { display: block; flex: none; height: 32px; margin: 0; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); overflow: hidden; border-bottom: 1px solid var(--line); background: var(--chrome); color: var(--text-2); font-size: 12px; line-height: 31px; white-space: nowrap; text-overflow: ellipsis; }
-  .step-bar[data-done="true"] { color: var(--text); }
-  .step-line { display: none; }
+  /* The step bar folds to one line, "Step 3 of 5 · Frames", which opens the steps and what to do now
+     under it, over a scrim. The primary moves to the bar at the foot. */
+  .step-strip { min-height: 0; padding: 0; }
+  .step-toggle { flex: 1; align-items: center; gap: 4px; min-width: 0; height: 44px; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); border: 0; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+  .step-toggle .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-toggle[aria-expanded="true"] .caret { transform: rotate(180deg); }
+  .step-detail { position: absolute; top: 100%; right: 0; left: 0; display: none; flex-direction: column; align-items: stretch; gap: 8px; padding: 4px calc(16px + env(safe-area-inset-right)) 16px calc(16px + env(safe-area-inset-left)); border-bottom: 1px solid var(--line); background: var(--chrome); box-shadow: 0 12px 24px color-mix(in srgb, var(--shadow) 14%, transparent); }
+  .step-strip[data-open="true"] .step-detail { display: flex; }
+  .stepper { flex-direction: column; align-items: stretch; }
+  .stepper li { display: block; }
+  .stepper li + li::before { display: block; width: 1.5px; height: 8px; margin: 0 0 0 13px; }
+  .stepper-step { width: 100%; height: 44px; font-size: 14px; }
+  .step-now { font-size: 14px; line-height: 1.45; -webkit-line-clamp: unset; }
+  .step-primary { display: none; }
+  .step-scrim { position: fixed; z-index: 46; inset: 0; display: none; background: var(--scrim); }
+  body[data-step-open="true"] .step-scrim { display: block; }
+  body[data-step-open="true"] .step-strip { z-index: 47; }
   .older-strip { flex-wrap: wrap; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
   .older-strip span { flex-basis: 100%; }
 
   /* The variant tabs scroll sideways; a swipe on the canvas steps through them too. The pick shows as the
-     tab's mark in red, and the Pick button in the bar sets it. */
+     tab's mark in red. */
   .centre { position: relative; }
   .variant-strip { height: 52px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); }
   .variant-tabs { flex: 1; overscroll-behavior-x: contain; }
   .variant-tabs [data-index], body[data-pickable="true"] .variant-tabs [data-index] { height: 44px; padding: 0 12px; }
   .pick, .strip-size { display: none; }
+  /* No checks on the tabs, so the Notes sheet has "Pick B for the next round" while nothing is picked. */
+  .pick-line[data-picked="false"]:not([hidden]) { display: flex; }
   .tab:has(.pick[aria-pressed="true"]) .mark { background: var(--accent); color: var(--on-accent); }
   /* The picked or approved tab shows its check too; a tap on it goes to the tab. */
   .pick[aria-pressed="true"] { top: 10px; right: 8px; display: inline-flex; pointer-events: none; }
@@ -62,20 +76,21 @@
   body[data-annotate="true"][data-sheet="notes"] .annotate-bar, body[data-annotate="true"][data-sheet="image"] .annotate-bar { display: none; }
   .annotate-bar .button { flex: none; }
 
-  /* The bar at the foot; Send is half as wide again, for "Send pick" or the count of new notes. A round
-     with no main action leaves its slot out, and the others widen. */
+  /* The bar at the foot. A round with no primary leaves its slot out, and the others widen. */
   .phone-bar { position: relative; z-index: 45; flex: none; display: flex; gap: 6px; height: var(--phone-bar); padding: 8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--chrome); }
   .bar-button { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-2); font-size: 11px; font-weight: 600; cursor: pointer; }
   .bar-button[hidden] { display: none; }
   .bar-button .icon { width: 20px; height: 20px; }
-  .bar-button[aria-expanded="true"], .bar-button[aria-pressed="true"] { background: var(--chrome-3); color: var(--text); }
-  .bar-button[aria-pressed="true"] .pick-disc { fill: var(--accent); stroke: var(--accent); }
-  .bar-button[aria-pressed="true"] .pick-tick { stroke: var(--on-accent); }
-  #bar-action[data-kind="final"] .check-icon, #bar-action:not([data-kind="final"]) .final-icon { display: none; }
-  .bar-button:disabled { opacity: 0.45; cursor: default; }
-  .bar-send { flex: 1.5 1 0; flex-direction: row; gap: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; }
-  /* The main action and Send keep their words whole, such as Approve script and Send approval: the
-     others give them the room. */
+  .bar-button[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+  /* Notes carries the count of new notes on its icon. */
+  .bar-icon { position: relative; display: inline-flex; }
+  .bar-icon .count { position: absolute; top: -6px; left: 12px; min-width: 16px; padding: 1px 4px; border-radius: 8px; font-size: 10px; line-height: 14px; }
+  /* Send notes, outlined, only while there is something new to send; the step's primary last, filled.
+     Both keep their words whole: the others give them the room. */
+  .bar-send { flex: 1.2 1 0; flex-direction: row; gap: 6px; border: 1px solid var(--text-3); color: var(--text); font-size: 13px; }
+  .bar-primary { flex: 1.5 1 0; flex-direction: row; gap: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; }
+  .bar-primary[data-sent="true"] { background: transparent; color: var(--text-2); cursor: default; }
+  .bar-primary .icon { width: 16px; height: 16px; }
   #bar-action, .bar-send { min-width: max-content; }
   .bar-send .icon { width: 16px; height: 16px; }
 
@@ -94,8 +109,7 @@
   .panel-section { padding: 16px 20px; }
   .prompt-note textarea { font-size: 16px; }
   .prompt-note-keys { display: none; }
-  .send-panel { padding: 12px 20px; }
-  .send-panel .final, .send-panel .send { display: none; }
+  .send-area .send { display: none; }
   .sheet-scrim { position: fixed; z-index: 35; inset: 0 0 var(--phone-bar); display: none; background: var(--scrim); }
   body[data-sheet="notes"] .sheet-scrim, body[data-sheet="image"] .sheet-scrim { display: block; }
 

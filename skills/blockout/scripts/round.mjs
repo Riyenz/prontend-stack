@@ -56,7 +56,11 @@ for (const screen of screens) {
 await browser.close()
 // The images Generate made from this round, and the text layers set over them, so the studio shows
 // them with no server.
-const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), canvas, prompts, generated: generatedFor(imageDir, round, { canvas, prompts }) })
+const generated = generatedFor(imageDir, round, { canvas, prompts })
+// The round's step: the concepts, a text layer over a result, variants to pick between, or one alone.
+const variants = new Set(screens.map(screen => variantOf(screen.label))).size
+const step = round === 'concepts' ? 'concepts' : Object.keys(generated.texts).length ? 'text' : variants > 1 ? 'rounds' : 'alone'
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), step, canvas, prompts, generated })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)

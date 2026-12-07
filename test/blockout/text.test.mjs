@@ -289,7 +289,7 @@ const state = () => page.evaluate(() => ({
   pressed: [...document.querySelectorAll('#result-switch button')].map(button => `${button.textContent.replace(/[BT]$/, '')} ${button.getAttribute('aria-pressed')}`),
 }))
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
-assert.equal(await page.locator('#step-line').textContent(), 'Step 3 of 4 · Text and logo — check the words and logo, add notes, or mark it final.', 'the step line: a round with a text layer')
+assert.deepEqual([await page.locator('#stepper li[aria-current]').textContent(), await page.locator('#step-now').textContent()], ['Text and logo', 'Check the words and logo and add notes, or mark it final to export it.'], 'the step bar: a round with a text layer')
 // With text sits apart, above Results and under its own title: it is a result with the agent's text
 // over it, not an image the model made, so Results · 2 heads the two results alone. The titles, the
 // cards and what a screen reader hears agree.
@@ -461,7 +461,7 @@ await rounds.goto(pathToFileURL(join(imageDir, 'round-2.html')).href)
 await rounds.waitForSelector('body[data-live="true"]')
 await rounds.keyboard.press('r')
 const rows = await rounds.locator('#round-menu .round-row').evaluateAll(list => list.map(row => [row.querySelector('.round-row-title').firstChild.textContent, row.querySelector('.round-row-text')?.textContent ?? '']))
-assert.deepEqual(rows, [['Round 2', ''], ['Round 1', 'Text: A Poster · 1080x1350, headline, caption, cta and logo; A Poster · 1080x1920, headline, caption, cta and logo']])
+assert.deepEqual(rows, [['Round 2', ''], ['Round 1 · Text and logo', 'Text: A Poster · 1080x1350, headline, caption, cta and logo; A Poster · 1080x1920, headline, caption, cta and logo']])
 for (const theme of ['light', 'dark']) {
   if (await rounds.evaluate(() => document.documentElement.dataset.theme) !== theme) await rounds.evaluate(() => toggleTheme())
   const [colour, token] = await rounds.evaluate(() => {
@@ -489,8 +489,8 @@ for (const theme of ['light', 'dark']) {
     await phone.touchscreen.tap(x + width / 2, y + height / 2)
   }
   assert.equal(await phone.locator('#result-switch').isVisible(), false, 'a phone has no switch in its top bar')
-  assert.equal(await phone.locator('#step-bar').textContent(), 'Step 3 of 4 · Text and logo — add notes, or mark it final.', 'the step line: the text layer is set')
-  assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Final', 'Send'], 'Final is the main action')
+  assert.equal(await phone.locator('#step-toggle .label').textContent(), 'Step 3 of 4 · Text and logo', 'the step line: the text layer')
+  assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Final'], 'Final is the primary')
   await tap('#bar-image')
   await phone.waitForFunction(() => document.body.dataset.sheet === 'image')
   const thumb = phone.locator('#text-result .text-thumb')
