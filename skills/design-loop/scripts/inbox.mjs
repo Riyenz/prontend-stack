@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, relative, resolve } from 'node:path'
-import { atlasRoute, JOBS, runJob } from './jobs.mjs'
+import { atlasRoute, jobsNow } from './jobs.mjs'
 import { runningAgent, setBuilder } from './labs.mjs'
 
 // Waits for the studio's Send notes or the step's primary, saves and prints its message as it came, then
@@ -48,7 +48,7 @@ function finish(message) {
   process.exit(0)
 }
 
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1')
   // A page opened from a file sends Origin: null. Any other origin is a web page, which may never read
   // a reply: only null is allowed to, never *.
@@ -66,7 +66,10 @@ const server = createServer((request, response) => {
   // The key's routes take POST from the studio alone, which a browser always sends with its Origin.
   if (url.pathname.startsWith('/atlas/')) return request.method === 'POST' && origin === 'null' ? atlasRoute(request, url.pathname.slice('/atlas/'.length), reply) : reply(403, 'forbidden')
   const job = url.pathname.slice(1)
-  if (request.method === 'POST' && JOBS.includes(job)) return runJob(job, request, reply, { screenDir, cwd: process.cwd() })
+  if (request.method === 'POST' && job !== 'notes') {
+    const jobs = await jobsNow()
+    if (jobs.JOBS.includes(job)) return jobs.runJob(job, request, reply, { screenDir, cwd: process.cwd() })
+  }
   if (request.method !== 'POST' || url.pathname !== '/notes') return reply(404, 'not found')
   let body = ''
   request.setEncoding('utf8')

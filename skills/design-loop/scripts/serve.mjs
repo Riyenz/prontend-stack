@@ -6,7 +6,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ATLAS_SCRIPT, atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
+import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
@@ -563,7 +563,10 @@ function sendFile(request, response, headers, dir, segments) {
 async function api(request, reply, json, lab, path, orcaTo) {
   const [first, second] = path
   if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab, orcaTo)
-  if (path.length === 1 && JOBS.includes(first)) return runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
+  if (path.length === 1 && first !== 'notes') {
+    const jobs = await jobsNow()
+    if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
+  }
   if (path.length === 2 && first === 'atlas' && second === 'status') return atlasRoute(request, 'status', reply)
   // The key goes into this Mac's Keychain from a page on the Mac alone, never over Tailscale: in the
   // POST body, to security on stdin, as from the file page, and never logged or sent back.
