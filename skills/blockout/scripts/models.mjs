@@ -26,7 +26,9 @@ const SEEDREAM_55_SIZES = ['2880*2880', '3264*2448', '2448*3264', '3840*2160', '
 
 // id is Atlas Cloud's model id; name, hint and newest are for the studio's picker: hint is one line on
 // how the model did in our test, round 4 of greybox-hall, and newest marks the newest model. image is
-// the field that takes the reference image, as a list of URLs. size gives the size parameters for a
+// the field that takes the reference images, as a list of URLs, and references the most it takes, from
+// its llms.txt, read 2026-12-07: a storyboard shot sends its layout, each person's approved look and the
+// shot it continues from, so it is offered only the models that take that many. size gives the size parameters for a
 // screen of [width, height]. seed says whether the model takes a seed. extra goes with every request.
 // pricing is how Atlas Cloud bills one image, read by estimatePrice below.
 export const MODELS = [
@@ -36,6 +38,7 @@ export const MODELS = [
     hint: 'Kept the layout, pose and windows in our test',
     newest: true,
     image: 'reference_images',
+    references: 14,
     size: geminiSize(NANO_BANANA_21_RATIOS),
     seed: true,
     extra: {},
@@ -46,6 +49,7 @@ export const MODELS = [
     name: 'Nano Banana Pro',
     hint: 'Costly; moved the camera in our test',
     image: 'images',
+    references: 10,
     size: geminiSize(GEMINI_RATIOS),
     seed: true,
     extra: { output_format: 'png' },
@@ -57,6 +61,7 @@ export const MODELS = [
     name: 'GPT Image 2.6',
     hint: 'Restyles freely; changed the windows in our test',
     image: 'images',
+    references: 16,
     size: gptImageSize,
     seed: false,
     extra: { output_format: 'png' },
@@ -79,6 +84,7 @@ export const MODELS = [
     name: 'Seedream 5.5',
     hint: 'Cheapest; changed the ratio in our test',
     image: 'reference_images',
+    references: 10,
     size: preset(SEEDREAM_55_SIZES, '*'),
     seed: false,
     extra: { output_format: 'png' },
@@ -89,6 +95,7 @@ export const MODELS = [
     name: 'FLUX 3',
     hint: 'Keeps the room; moved the car indoors in our test',
     image: 'reference_images',
+    references: 10,
     size: fluxSize,
     seed: false,
     extra: { output_format: 'png' },
@@ -109,6 +116,7 @@ export const MODELS = [
     name: 'Qwen Image 3.0',
     hint: 'Not tested yet',
     image: 'reference_image_urls',
+    references: 3,
     size: qwenSize,
     seed: true,
     extra: {},
@@ -122,39 +130,44 @@ export function findModel(id) {
 }
 
 // What the studio's picker shows of each model, with its price for each screen of a round: screens
-// is, by label, { size, prompt }. about says why the model's prices are estimates, when they are.
+// is, by label, { size, prompt, references, extra }, references how many images go with it, 1 when it
+// is the clean PNG alone, and extra what else one image costs, such as its picture check. about says
+// why the model's prices are estimates, when they are.
 export function modelChoices(screens = {}) {
   return MODELS.map(model => ({
     id: model.id,
     name: model.name,
     hint: model.hint,
     newest: model.newest ?? false,
+    references: model.references,
     about: model.pricing.about ?? '',
-    prices: Object.fromEntries(Object.entries(screens).map(([label, { size, prompt }]) => [label, estimatePrice(model, size, prompt)])),
+    prices: Object.fromEntries(Object.entries(screens).map(([label, { size, prompt, references = 1, extra = 0 }]) => [label, Math.round((estimatePrice(model, size, prompt, references) + extra) * 1e6) / 1e6])),
   }))
 }
 
-// The body of one generateImage request: the model, the prompt, the uploaded clean PNG in the
-// model's own field, the size parameters for the screen, and the seed when one is given.
-export function requestBody(model, { prompt, imageUrl, size, seed }) {
-  return { model: model.id, prompt, [model.image]: [imageUrl], ...model.size(size), ...model.extra, ...(seed === undefined ? {} : { seed }) }
+// The body of one generateImage request: the model, the prompt, the uploaded clean PNG and any other
+// reference images in order, in the model's own field, the size parameters for the screen, and the seed
+// when one is given.
+export function requestBody(model, { prompt, imageUrls, size, seed }) {
+  return { model: model.id, prompt, [model.image]: imageUrls, ...model.size(size), ...model.extra, ...(seed === undefined ? {} : { seed }) }
 }
 
 // What one image of a screen of [width, height] costs, in US dollars: the model's pricing applied to
-// the size parameters requestBody sends, never the screen's own pixels, with the one reference image
-// Generate sends. prompt counts only for a model billed by tokens. pricing.per names the rule:
+// the size parameters requestBody sends, never the screen's own pixels, with the references reference
+// images Generate sends, each taken as the screen's size. prompt counts only for a model billed by
+// tokens. pricing.per names the rule:
 //   image       one price for any size.
 //   tier        a price for each value of one size parameter, such as resolution 2k.
 //   megapixels  a price by the megapixels of the size sent, as tiers of [up to, price].
 //   token       a price a million tokens of the prompt, the reference image and the image made.
-// Each adds perReference for the reference image and surcharge for what the bills show and the docs
+// Each adds perReference for each reference image and surcharge for what the bills show and the docs
 // do not. discount is the part of the readme's price Atlas Cloud charges: its catalog's
 // price.discount over 100. listed is the one price llms.txt and the catalog give, which --refresh
 // checks. about says why the estimate may miss the bill.
-export function estimatePrice(model, size, prompt = '') {
+export function estimatePrice(model, size, prompt = '', references = 1) {
   const { pricing } = model
   const parameters = model.size(size)
-  const price = BILLING[pricing.per](pricing, parameters, size, prompt) + (pricing.perReference ?? 0) + (pricing.surcharge ?? 0)
+  const price = BILLING[pricing.per](pricing, parameters, size, prompt, references) + (pricing.perReference ?? 0) * references + (pricing.surcharge ?? 0)
   return Math.round(price * pricing.discount * 1e6) / 1e6
 }
 
@@ -166,10 +179,10 @@ const BILLING = {
     return price
   },
   megapixels: (pricing, parameters) => pricing.tiers.find(([most]) => megapixels(parameters.size) <= most)[1],
-  token(pricing, parameters, [width, height], prompt) {
+  token(pricing, parameters, [width, height], prompt, references) {
     const tokens = {
       text: prompt.length / pricing.charactersPerToken,
-      imageIn: pricing.tokensPerMegapixel.imageIn * width * height / 1e6,
+      imageIn: pricing.tokensPerMegapixel.imageIn * width * height / 1e6 * references,
       imageOut: pricing.tokensPerMegapixel.imageOut * megapixels(parameters.size),
     }
     return Object.entries(tokens).reduce((sum, [kind, count]) => sum + count * pricing.perMillion[kind] / 1e6, 0)

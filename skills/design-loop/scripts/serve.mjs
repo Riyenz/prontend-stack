@@ -50,7 +50,7 @@ const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign
 const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
-const MEDIA_FOLDERS = ['generated', 'clips', 'voice']
+const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'cast']
 
 // reason says what is wrong, the message also how to fix it.
 class Refusal extends Error {

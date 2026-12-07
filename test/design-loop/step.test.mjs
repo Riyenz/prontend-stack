@@ -137,7 +137,7 @@ async function confirmPrimary(page, expected) {
 
 const STEPS = ['Idea', 'Script', 'Frames', 'Make', 'Export']
 const states = (current, done = false) => STEPS.map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
-const MAKE_SENTENCE = /^0 of 4 shots have a final clip\. Left to make: 4 voices, 3 pictures and 4 final clips, about \$\d+\.\d\d\. Then export\.$/
+const MAKE_SENTENCE = /^0 of 4 shots have a final clip\. Left to make: 4 voices, 2 pictures and 4 final clips, about \$\d+\.\d\d\. Then export\.$/
 const STORYBOARD = [
   {
     step: 0,

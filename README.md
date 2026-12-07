@@ -319,7 +319,14 @@ states and price; Make all per column for what is missing only, and for the rows
 confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
-the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark.
+the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
+`cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
+people in more than one shot: the cast and the Cast strip's states, making options and approving a
+look, the images each picture sends (each person's look and the picture of the shot it continues
+from), only the models that take that many images, the prompt parts joined, each prompt check and a
+clean prompt, the picture check's warnings against the mock, clip lengths, and the phone at 390 x 844
+and the desktop at 1440 x 900, light and dark. A shot that starts from a real app screen is never sent
+to a picture model.
 
 ## License
 

@@ -17,9 +17,10 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // models Generate offers, the image's own, and the images already generated from this round, newest
 // first. The round's changes.json goes in too; warnings are its problems, for round.mjs to print.
 // board is null, or for a storyboard, its shots, timeline and models: the studio then adds
-// board.css and board.js, and make.css and make.js, its Make view. modules is HTML put after them:
-// for a storyboard with 3D sets, the module scripts that draw them live. repo is the repo the lab is
-// in: the lab is registered with it for serve.mjs, the studio server, which serves every lab built.
+// board.css and board.js, and make.css and make.js, its Make view, with cast.css and cast.js, its
+// Cast. modules is HTML put after them: for a storyboard with 3D sets, the module scripts that draw
+// them live. repo is the repo the lab is in: the lab is registered with it for serve.mjs, the studio
+// server, which serves every lab built.
 // step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
 // the page carries it, and rounds.js lists it, so the studio names each round's step. quiet leaves
 // rounds.js as it is, so no open tab moves: a job's build, whose tab shows what it made already.
@@ -29,8 +30,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('phone.css')}`)
     .replace('__SCRIPT__', () => `${studioFile('prompts.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
-    .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('make.css')}` : ''))
-    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('make.js')}` : ''))
+    .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}` : ''))
+    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('cast.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))

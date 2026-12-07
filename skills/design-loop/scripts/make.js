@@ -30,8 +30,12 @@ const MAKE_ALL = [
     many: 'pictures',
     open: function pictureOpen(shot) { return ['todo', 'failed'].includes(pictureStep(shot).state); },
     price: picturePrice,
-    command: function pictureCommand(shot) { return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelChoice(pickedModel).id + ' --count ' + imageCount(); },
-    none: function pictureNone() { return 'Every shot has its picture.'; },
+    command: function pictureCommand(shot) { return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount(); },
+    none: function pictureNone(shots) {
+      const waiting = shots.map(pictureStep).filter(function waits(step) { return step.waits; });
+      if (waiting.some(function onLooks(step) { return step.looks; })) return 'The others wait for a look approved in the Cast.';
+      return waiting.length ? 'The others wait for the shot they continue from.' : 'Every shot has its picture.';
+    },
   },
   ...['draft', 'final'].map(function clipAction(pass) {
     return {
@@ -73,9 +77,10 @@ function clipCost(shot, pass) {
   return shot.clipSeconds[pass] ? clipRate(passModel(shot, pass), shot) * shot.clipSeconds[pass] : 0;
 }
 
-// What a Picture button makes for a shot: the model picked, How many times.
+// What a Picture button makes for a shot: the model picked, or one that takes every image the shot
+// sends, How many times.
 function picturePrice(shot) {
-  return (GENERATED ? modelChoice(pickedModel).prices[shot.label] ?? 0 : 0) * imageCount();
+  return (GENERATED ? modelFor(shot.label)?.prices[shot.label] ?? 0 : 0) * imageCount();
 }
 
 function boardShots() {
@@ -292,10 +297,12 @@ function pictureCell(shot) {
   const step = pictureStep(shot);
   const cell = makeCell(shot, 'picture', step);
   if (shot.still === 'frame') {
-    cell.append(element('p', 'make-line', 'Uses the app screen'));
+    const line = element('p', 'make-line', 'Uses the app screen');
+    line.title = 'No picture model draws a real app screen: it would bend it. For movement, make this a motion-graphics shot.';
+    cell.append(line);
     return cell;
   }
-  if (step.state === 'blocked' || step.state === 'ready') {
+  if ((step.state === 'blocked' && !step.waits) || step.state === 'ready') {
     cell.append(element('p', 'make-line', shot.continues ? (step.state === 'ready' ? 'Starts where shot ' + (shot.n - 1) + ' ends' : 'Needs shot ' + (shot.n - 1) + '\'s clip first') : step.line));
     return cell;
   }
@@ -333,8 +340,10 @@ function pictureCell(shot) {
   }
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
-  cell.append(...[error].filter(Boolean));
+  cell.append(...[error].filter(Boolean), ...checkLine(chosen));
   if (step.job) cell.append(progressRow(step.job));
+  else if (step.looks) cell.append(looksButton(shot, step.looks, shot.label + ' picture'));
+  else if (step.waits) cell.append(element('p', 'make-line', step.line));
   else {
     const count = imageCount();
     const some = made.length > 0 || Boolean(shot.oldPicture?.sameSketch);
@@ -342,6 +351,16 @@ function pictureCell(shot) {
     cell.append(priceButton(name, picturePrice(shot), some ? 'quiet' : '', shot.label + ' picture', function onPicture() { makePicture(shot.label); }));
   }
   return cell;
+}
+
+// What the picture check found on the chosen picture, a line in the cell: it warns and never blocks.
+function checkLine(chosen) {
+  const check = pictureCheck(chosen);
+  if (!check.warnings.length) return [];
+  const line = element('p', 'make-line make-check-line', check.warnings.join(' · '));
+  line.dataset.tone = 'warn';
+  line.title = 'The picture check found this on the chosen picture. It only warns: make another, or keep it.';
+  return [line];
 }
 
 // The clip the animatic plays, as a small poster marked P or F; a click plays it in place, muted.
@@ -386,6 +405,10 @@ function clipCell(shot) {
     return cell;
   }
   const start = startImageFor(shot);
+  if (start.looks) {
+    cell.append(looksButton(shot, start.looks, shot.label + ' clip'));
+    return cell;
+  }
   if (!start.ready) {
     cell.append(element('p', 'make-line', shot.continues ? 'Needs shot ' + (shot.n - 1) + '\'s clip first' : 'Choose a picture first'));
     return cell;
@@ -631,7 +654,7 @@ function renderMakeView() {
   table.append(body);
   const scroll = element('div', 'make-scroll');
   scroll.append(table);
-  makeView.replaceChildren(top, scroll, makeFoot());
+  makeView.replaceChildren(...[top, castStrip(), scroll, makeFoot()].filter(Boolean));
   makeView.scrollTop = kept.top;
   scroll.scrollLeft = kept.left;
   if (phone) renderMakeSheet();

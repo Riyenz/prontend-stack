@@ -1,11 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { generatedFor } from '../../blockout/scripts/generated.mjs'
+import { estimatePrice, MODELS } from '../../blockout/scripts/models.mjs'
 import { importMap } from '../../blockout/scripts/scene.mjs'
 import { screenPage } from '../../blockout/scripts/screens.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { withRoundLock, writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
+import { CAST_SIZE } from './people.mjs'
+import { castPrompt } from './picture.mjs'
 
 // A broken board or frame keeps a round from being built; rule breaks build, and verify.mjs fails on them.
 const BLOCKING = /not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
@@ -40,15 +43,33 @@ async function build(roundDir, { browser, quiet }) {
   const folder = relative(repoDir, videoDir).split(sep).join('/')
   const round = basename(roundDir)
   const canvas = Object.fromEntries(result.screens.map(screen => [screen.label, result.size]))
-  const prompts = Object.fromEntries(result.screens.map(screen => [screen.label, { text: result.shots[screen.label].prompts.start ?? '', size: result.board.size }]))
-  // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model.
+  // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model,
+  // with the references the prompt names after it, and the picture check on what comes back. A shot that
+  // starts from a real screen is never sent.
+  const prompts = Object.fromEntries(result.screens.map(({ label }) => [label, promptFor(result.shots[label], result.board.size)]))
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
+  // A person's look is made with the same models: what one option costs on each.
+  if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
   // The round's step: the ideas, the script, the frames, or with every shot approved and locked, Make.
   const locked = Object.values(result.board.shots).every(shot => shot.approved)
   const step = result.board.stage === 'board' ? (locked ? 'make' : 'frames') : result.board.stage
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules, quiet })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
+}
+
+// What Make the picture sends for a shot, as generate.mjs reads it from the round file: the prompt, the
+// size for the image tool, the reference images after the sketch, { kind, id, name, file } for a person's
+// approved look and { kind, label, n } for the shot it continues from, and check, the caption band the
+// picture check looks at, or null band for a shot with none.
+function promptFor(shot, size) {
+  return {
+    text: shot.prompts.start ?? '',
+    size,
+    ...(shot.references.length ? { references: shot.references } : {}),
+    ...(shot.prompts.start ? { check: { band: shot.superBox ? { words: shot.band, box: shot.superBox } : null } } : {}),
+    ...(shot.realScreen ? { realScreen: true } : {}),
+  }
 }
 
 // What draws the 3D sets live in the studio: Three.js and blockout's scene modules in an import map,
