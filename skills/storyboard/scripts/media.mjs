@@ -105,6 +105,8 @@ export function clipShown(record, motion) {
     still: record.start?.kind === 'still' ? record.start.file ?? null : null,
     round: record.round ?? null,
     lastFrame: record.lastFrame ? `${CLIPS_DIR}/${record.lastFrame}` : null,
+    // The shot whose first frame the clip ends on, for a match: the animatic lines its end up with the cut.
+    endsOn: record.end?.shot ?? null,
     took: record.took ?? null,
     stale: record.prompt !== motion,
   }

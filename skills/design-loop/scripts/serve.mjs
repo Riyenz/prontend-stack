@@ -51,6 +51,10 @@ const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
 const MEDIA_FOLDERS = ['generated', 'clips', 'voice']
+// What the server sends, by extension: the rounds, the media, and a storyboard's motion graphics, each
+// composition with the kit, GSAP, fonts, screens and pictures it loads, in motion/ at any depth.
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', ...MEDIA }
+const MOTION_DEPTH = 8
 
 // reason says what is wrong, the message also how to fix it.
 class Refusal extends Error {
@@ -485,6 +489,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
+  if (first === 'motion' && rest.length >= 2 && rest.length <= MOTION_DEPTH && rest.slice(1).every(part => FILE.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendFile(request, response, headers, lab.dir, rest)
   return reply(404, 'not found')
 }
 
@@ -525,8 +530,6 @@ function redirect(response, headers, location) {
   response.writeHead(302, { ...headers, Location: location })
   response.end()
 }
-
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', ...MEDIA }
 
 // A file of the lab, never one outside it, also through a link. Videos and sounds come in ranges, as
 // Safari asks for them.

@@ -55,3 +55,13 @@ verify checks the ones marked (checked).
   carries the same description.
 - A shot that must flow from the one before `continues` it: its clip starts from the last frame
   of the clip before.
+
+## Filmed and motion shots
+
+- Film what needs a person, a place or a feeling: the hook, the owner's pain, the proof in a real
+  hand. Build what needs to be read: the logo, the app's screens, numbers, the end card.
+- A cut from film to graphics is the loudest moment of a reel. Make it a Match or a Zoom, on a
+  shape both shots share, and put the logo or the promise there.
+- Inside the motion part keep it quick: Cuts and Pushes, one idea a shot, each screen at least
+  3 s when the viewer must read it.
+- A Fade or a Dip slows the film down: use one at most, before the end card.

@@ -319,7 +319,17 @@ states and price; Make all per column for what is missing only, and for the rows
 confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
-the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark.
+the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Last
+`motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
+filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
+It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the
+motion shot's frame; the kinds in the strip, the shot panel, the script and the Make view; the chips
+at the cuts, their menu and the note it sends; a note on a motion shot naming its composition and
+time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
+through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
+`end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
+from their last frame; the phone at 390 x 844; light and dark.
 
 ## License
 
