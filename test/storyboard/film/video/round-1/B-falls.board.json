@@ -1,0 +1,16 @@
+{ "shots": [
+  { "id": "final", "beat": "Final clip", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A cup on the counter.", "super": "Hot cup", "start": "Medium shot of a cup on a counter", "motion": "The camera holds still as the steam rises from the cup." },
+  { "id": "preview", "beat": "Preview only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A till drawer.", "subtitles": false, "start": "Medium shot of a till drawer", "motion": "The camera holds still as the till drawer slides open." },
+  { "id": "picture", "beat": "Picture only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A rack of aprons.", "start": "Medium shot of a rack of aprons", "motion": "The camera holds still as the aprons sway a little." },
+  { "id": "sketch", "beat": "Sketch only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A chalk menu.", "super": "Chalk menu", "start": "Medium shot of a chalk menu board", "motion": "The camera holds still as the menu catches the light." },
+  { "id": "dots", "kind": "motion", "part": "logo", "beat": "Dot pops", "duration": 2, "transitionIn": { "type": "dip", "seconds": 0.6 }, "action": "A dot pops on navy.",
+    "composition": { "file": "videos/demo/index.html", "id": "main", "from": 2, "to": 4 } }
+],
+  "subtitles": { "on": true, "chunks": [
+    { "start": 0.1, "end": 0.9, "words": [{ "text": "Hot", "start": 0.1, "end": 0.4 }, { "text": "cup", "start": 0.4, "end": 0.9 }] },
+    { "start": 1.1, "end": 1.9, "words": [{ "text": "Till", "start": 1.1, "end": 1.4 }, { "text": "open", "start": 1.4, "end": 1.9 }] },
+    { "start": 2.1, "end": 2.9, "words": [{ "text": "Aprons", "start": 2.1, "end": 2.5 }, { "text": "ready", "start": 2.5, "end": 2.9 }] },
+    { "start": 3.1, "end": 3.9, "words": [{ "text": "Prices", "start": 3.1, "end": 3.5 }, { "text": "today", "start": 3.5, "end": 3.9 }] },
+    { "start": 4.2, "end": 5.0, "words": [{ "text": "Dot", "start": 4.2, "end": 4.6 }, { "text": "app", "start": 4.6, "end": 5.0 }] }
+  ] }
+}

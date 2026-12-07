@@ -1,0 +1,15 @@
+{ "shots": [
+  { "id": "open", "beat": "Doors open", "duration": 2, "size": "MS", "angle": "eye level", "move": "static", "action": "The shop door swings open.", "vo": "Doors open at seven.",
+    "start": "Medium shot at eye level of a shop door in morning light",
+    "motion": "The camera holds still as the door swings open." },
+  { "id": "grow", "kind": "motion", "beat": "Bar grows", "duration": 2, "transitionIn": { "type": "fade", "seconds": 0.4 }, "action": "A bar fills on mint.", "vo": "Everyone clocks in.",
+    "composition": { "file": "videos/demo/index.html", "id": "main", "from": 0, "to": 2 } },
+  { "id": "pop", "kind": "motion", "part": "end", "beat": "Dot pops", "duration": 2, "action": "A dot pops on navy.", "vo": "Done.",
+    "composition": { "file": "videos/demo/index.html", "id": "main", "from": 2, "to": 4 } }
+],
+  "subtitles": { "on": true, "chunks": [
+    { "start": 0.2, "end": 1.6, "words": [{ "text": "Doors", "start": 0.2, "end": 0.6 }, { "text": "open", "start": 0.6, "end": 1.0, "key": true }] },
+    { "start": 2.1, "end": 3.3, "words": [{ "text": "Everyone", "start": 2.1, "end": 2.7 }, { "text": "clocks", "start": 2.7, "end": 3.0 }, { "text": "in", "start": 3.0, "end": 3.3 }] },
+    { "start": 4.2, "end": 5.4, "words": [{ "text": "Done", "start": 4.2, "end": 5.4 }] }
+  ] }
+}

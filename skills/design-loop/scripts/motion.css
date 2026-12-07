@@ -12,8 +12,10 @@
 .board-kind-mark { position: absolute; top: 34px; left: 7px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); }
 .board-kind-mark[data-kind="motion"], .board-kind-mark[data-kind="footage+motion"] { background: var(--accent); color: var(--on-accent); }
 
-/* The chip at each cut, over the gap between two cards: a button round a pill. */
-.board-join { position: absolute; z-index: 2; top: 20px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; transform: translateX(-50%); }
+/* The chip at each cut, in a row of its own over the cards, centred on the gap between two: a button
+   round a pill. */
+.board-lane[data-joins="true"] { padding-top: 26px; }
+.board-join { position: absolute; z-index: 2; top: 0; height: 24px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; transform: translateX(-50%); }
 .board-join-pill { display: inline-flex; align-items: center; gap: 0.3em; height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--text-2); font: 600 10.5px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 14%, transparent); }
 .board-join:hover .board-join-pill { background: var(--chrome-3); color: var(--text); }
 .board-join:focus-visible { outline: none; }
@@ -45,9 +47,10 @@
 .board-join-step:disabled { opacity: 0.4; cursor: default; }
 .board-join-seconds { min-width: 4ch; color: var(--text-2); font: 600 11.5px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
 
-/* The tiny previews: shot A, grey, gives way to shot B, the accent, as each transition does, on a loop. */
-.board-join-preview { position: relative; display: block; width: 44px; height: 28px; overflow: hidden; border-radius: 4px; background: var(--board-caption); }
-.board-join-a, .board-join-b { position: absolute; inset: 0; border-radius: inherit; }
+/* The tiny previews: the shot before gives way to this one as each transition does, on a loop; grey and
+   the accent stand in for a shot with no picture. */
+.board-join-preview { position: relative; display: block; width: 44px; height: 32px; overflow: hidden; border-radius: 4px; background: var(--board-caption); }
+.board-join-a, .board-join-b { position: absolute; inset: 0; border-radius: inherit; background-position: center; background-size: cover; }
 .board-join-a { background: var(--text-3); }
 .board-join-b { background: var(--accent); }
 .board-join-preview[data-type="match"] .board-join-a::after, .board-join-preview[data-type="match"] .board-join-b::after { content: ''; position: absolute; top: 50%; left: 50%; width: 12px; height: 12px; margin: -6px; border: 2px solid var(--board-caption-text); border-radius: 50%; }
@@ -102,8 +105,10 @@ body[data-playing="true"] .motion-rest { display: none; }
 
 @media (max-width: 700px) {
   .board-kind-mark { top: 24px; left: 6px; width: 16px; height: 16px; }
-  /* A 44 px target round the small chip, its length left to the menu so it keeps off the cards. */
-  .board-join { top: 1px; min-width: 44px; height: 44px; }
+  /* A 44 px target round the small chip, reaching a little way over the cards' edge, its length left to
+     the menu. */
+  .board-lane[data-joins="true"] { padding-top: 28px; }
+  .board-join { top: 0; min-width: 44px; height: 44px; align-items: flex-start; padding-top: 4px; }
   .board-join-secs { display: none; }
   .board-join-step { width: 36px; height: 36px; }
 }
