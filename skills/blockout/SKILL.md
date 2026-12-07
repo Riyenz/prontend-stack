@@ -74,6 +74,7 @@ that ignores it all):
   generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
   round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
   round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
+  round-3-shots/B-closer.text.check.json  what compose.mjs's check found, for the studio
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -308,20 +309,25 @@ and the studio has no Final before it.
 
    It sets the layer over the result `--result` names, else the one the text file's `result` names,
    else the newest, and writes it into `result`, so the studio and Final use the same one. It saves
-   `<round>-shots/<label>.text.png`, prints one line per layer, then one per problem, and exits 1 on
+   `<round>-shots/<label>.text.png` and what the check found beside it as `<label>.text.check.json`,
+   which the studio words for the user, prints one line per layer, then one per problem, and exits 1 on
    a problem: `overflow:` or `lines:` when a text does not fit its region or its line count,
    `contrast:` when the words fall under 4.5:1 against the pixels under them (3:1 above 24 px), with
    a shade that would reach it, `logo:` for a missing or stretched logo, and `font:` for a font that
    did not load. `calm:` warns when the image is busy under a layer. Fix each in the text file: a
    stronger shade or another brand colour, smaller or shorter words.
 
-3. Build the round again. The studio's Blockout | Result switch gains **With text** (key T): the
+3. Build the round again. It opens at the Text and logo step on **With text** (key T): the
    composed image at its exact size, also in its own With text card above the Results, which count
-   only what the model made. The round list names the text
-   layers. Log it in `brief.md` as `- round-3 text: headline and logo over result 1`, and give the
+   only what the model made. The Image panel leads with the text layer: each layer's words with a
+   Note button, its font, colour and logo, and the check in plain words, such as « Fits on 3 lines ·
+   contrast 7.2:1 »; the picture's prompt, Generate and Results fold under it as The picture. The
+   round list names the text layers. Log it in `brief.md` as `- round-3 text: headline and logo over result 1`, and give the
    user the composed PNG's path.
 
-4. Notes on With text say `on the text layer`, with a `Text layer:` line naming the text file.
+4. Notes on With text say `on the text layer`, with a `Text layer:` line naming the text file. A
+   note from a layer's Note button lists under `## Notes on the words`, with the layer's id and the
+   words it quotes.
    Change only the text file, in place: never the scene, the Style paragraph or the prompt, and do
    not copy the round, as the result belongs to it. Log each note in `brief.md` as
    `- round-3 text: <the note, what changed>`, compose, build the round again, and repeat until the

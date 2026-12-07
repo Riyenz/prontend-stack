@@ -322,9 +322,9 @@ let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
 catch {}
 // The Make step is the voice, picture and clip of each shot: its panel opens on the Make tab, and the
-// canvas on Result, as it does once anything is made.
+// canvas on Result. Frames opens on the sketches, as viewer.js's stepView says.
 if (['make', 'sent'].includes(roundState())) boardTab = 'make';
-resultMode = BOARD.stage === 'board' && (['make', 'sent'].includes(roundState()) || boardMade());
+resultMode = stepView(roundState()) === 'result';
 // The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
 // A tab that follows a new build of the round comes back to the same scroll and folds.
 const PANEL_KEY = 'prontend-studio:shot-panel';

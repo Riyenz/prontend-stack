@@ -31,6 +31,8 @@ const STORY = 'A-poster--1080x1920'
 const RESULT = (label, n) => `round-1-${label}-${n}.png`
 const textPath = label => join(imageDir, 'round-1', `${label}.text.json`)
 const composedPath = label => join(imageDir, 'round-1-shots', `${label}.text.png`)
+// What compose.mjs's check found, for the studio's Text and logo: each layer's results by id.
+const checksOf = label => Object.fromEntries(JSON.parse(readFileSync(join(imageDir, 'round-1-shots', `${label}.text.check.json`), 'utf8')).checks.map(check => [check.id, check]))
 
 // The brand: a bold TrueType face of this machine as the local font file, and a small white logo.
 const FONT = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/System/Library/Fonts/Supplemental/Verdana Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'].find(existsSync)
@@ -168,6 +170,10 @@ for (const [id, pattern] of Object.entries({
 })) assert.match(good.out, pattern, `${id}:\n${good.out}`)
 assert.match(good.out, /^ {2}calm: the image is busy under caption, \d+% edges, most at the [a-z ]+ of the image; the words may be hard to read\./m, 'a busy image under the caption warns')
 assert.ok(!/network:|font:/.test(good.out), good.out)
+const goodChecks = checksOf(TALL)
+assert.deepEqual(Object.keys(goodChecks), ['headline', 'caption', 'cta', 'logo'], 'the check file has every layer')
+assert.deepEqual([goodChecks.headline.fits, goodChecks.headline.lines, goodChecks.headline.needs, goodChecks.caption.calm, goodChecks.cta.needs, goodChecks.logo.logo, goodChecks.logo.contrast], [true, 1, 3, false, 4.5, 'kept', null], JSON.stringify(goodChecks))
+assert.ok(goodChecks.headline.contrast >= 3 && goodChecks.cta.contrast >= 4.5, 'the contrast each layer reached')
 assert.deepEqual(pngSize(composedPath(TALL)), [1080, 1350], 'the composed image is at the exact output size, though the result is 864 x 1080')
 // Mock Sans came from the mock once, asked for as Chrome asks, and is kept inlined in the font cache.
 assert.deepEqual(fontRequests.map(request => request.url), ['/css2?family=Mock+Sans:wght@700&display=block', '/s/mock-sans.ttf'], 'Google Fonts is asked once, then the cache answers')
@@ -237,6 +243,7 @@ for (const part of [
   /^ {2}font: Google Fonts has no Nope Sans at weight 700 \(it answered 400\)\. Give the font's file in fontFile$/m,
   /^Not ready: fix the 4 problems above in \.blockout\/text\/round-1\/A-poster--1080x1350\.text\.json, then compose again\.$/m,
 ]) assert.match(broken.out, part)
+assert.deepEqual([checksOf(TALL).headline.fits, checksOf(TALL).headline.lines > checksOf(TALL).headline.takes, checksOf(TALL).logo.logo], [false, true, 'missing'], 'the check file says what failed')
 writeText(TALL, layersWith({ headline: { text: 'Clock in with one tap, every shift, on time', lines: 1 }, logo: { width: 300, height: 60 }, caption: { fontFile: 'brand/none.ttf' } }), { result: RESULT(TALL, 1) })
 const stretched = await compose('--screen', '1080x1350')
 assert.equal(stretched.code, 1, stretched.out)
@@ -246,6 +253,7 @@ for (const part of [
   /^ {2}font: no file at brand\/none\.ttf, the fontFile of caption$/m,
 ]) assert.match(stretched.out, part)
 assert.ok(!/overflow:/.test(stretched.out), 'two lines fit the region')
+assert.equal(checksOf(TALL).logo.logo, 'stretched')
 console.log(`ok  the checks fire: overflow, the line count, a missing and a stretched logo, a missing font file and a family Google Fonts lacks:\n    ${[...broken.out.split('\n').filter(line => /^ {2}(overflow|lines|logo|font):/.test(line)), ...stretched.out.split('\n').filter(line => /^ {2}(lines|logo|font):/.test(line))].map(line => line.trim()).join('\n    ')}`)
 
 // Each size has its own text file, set in that screen's own regions. round.mjs warns while one has no
@@ -271,7 +279,14 @@ assert.equal(rebuilt.code, 0, rebuilt.out)
 assert.ok(!rebuilt.out.includes('text:'), rebuilt.out)
 const packed = JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(join(imageDir, 'round-1.html'), 'utf8'))[1]).texts
 assert.deepEqual(Object.keys(packed), [TALL, STORY])
-assert.deepEqual({ ...packed[TALL], src: packed[TALL].src.slice(0, 22) }, { file: `round-1/${TALL}.text.json`, png: `round-1-shots/${TALL}.text.png`, result: RESULT(TALL, 1), layers: [{ id: 'headline', region: 'headline' }, { id: 'caption', region: 'caption' }, { id: 'cta', region: 'cta' }, { id: 'logo', region: 'logo' }], src: 'data:image/png;base64,' })
+// Each layer's words, font, colour and logo, and what the check found, for the studio's Text and logo.
+const font = (family, size) => ({ family, weight: 700, size })
+assert.deepEqual({ ...packed[TALL], checks: packed[TALL].checks.map(check => check.id), src: packed[TALL].src.slice(0, 22) }, { file: `round-1/${TALL}.text.json`, png: `round-1-shots/${TALL}.text.png`, result: RESULT(TALL, 1), layers: [
+  { id: 'headline', region: 'headline', text: 'Clock in with one tap', font: font('Test Sans', 64), color: '#FFFFFF', logo: null },
+  { id: 'caption', region: 'caption', text: 'Every shift, on time', font: font('Test Sans', 44), color: '#FFFFFF', logo: null },
+  { id: 'cta', region: 'cta', text: 'Start free', font: font('Mock Sans', 20), color: '#FFFFFF', logo: null },
+  { id: 'logo', region: 'logo', text: null, font: null, color: null, logo: { file: 'logo.svg', height: null } },
+], checks: ['headline', 'caption', 'cta', 'logo'], src: 'data:image/png;base64,' })
 console.log('ok  each size has its own text file in its own regions; round.mjs warns while one has no composed image or is older than its file, and packs both into the round file')
 
 // The studio: With text by key T, by the switch and from its card, at the exact size.
@@ -292,6 +307,11 @@ const state = () => page.evaluate(() => ({
 assert.equal(await page.locator('#show-text').isVisible(), true, 'a screen with a text layer has With text in the switch')
 assert.deepEqual([await page.locator('#stepper li[aria-current]').textContent(), await page.locator('#step-now').textContent()], ['Text and logo', 'Check the words and the logo, and add notes on them, or export it.'], 'the step bar: a round with a text layer')
 assert.deepEqual([await page.locator('#step-primary .label').textContent(), await page.locator('#step-primary kbd').textContent()], ['Export', 'F'], 'Export, key F, at Text and logo alone')
+assert.deepEqual(await state(), { text: 'shown', result: 'shown', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout false', 'Result false', 'With text true'] }, 'Text and logo opens on With text')
+// The Image panel leads with the text layer; the picture's prompt, Generate and Results fold under it.
+assert.deepEqual(await page.evaluate(() => [...document.getElementById('image-scroll').children].filter(child => child.checkVisibility()).map(child => child.id)), ['text-layer', 'picture-fold'], 'the text layer, then The picture, folded')
+assert.deepEqual(await page.locator('.text-layer-item .prompt-title').allTextContents(), ['Headline', 'Caption', 'Cta', 'Logo'])
+await page.click('#picture-fold')
 // With text sits apart, above Results and under its own title: it is a result with the agent's text
 // over it, not an image the model made, so Results · 2 heads the two results alone. The titles, the
 // cards and what a screen reader hears agree.
@@ -305,17 +325,19 @@ const imagePanel = await page.evaluate(() => {
   }
 })
 assert.deepEqual(imagePanel, { order: true, count: 2, cards: 2, card: ['Headline, caption, cta, logo', 'Over Result 1'] }, 'With text above Results, which count and show the two results')
-const spoken = (await page.locator('#results-panel').ariaSnapshot()).split('\n').filter(line => /^- (heading|button "(With|Result))/.test(line)).map(line => line.replace(/, \d\d:\d\d[^"]*"/, '"').replace(/": .*$/, '"'))
+const spoken = (await page.locator('#results-panel').ariaSnapshot()).split('\n').filter(line => /^- (heading|button "(With|Result))/.test(line)).map(line => line.replace(/, \d\d:\d\d[^"]*"/, '"').replace(/: .*$/, ''))
 assert.deepEqual(spoken, [
   '- heading "With text" [level=2]',
-  '- button "With text, headline, caption, cta, logo over Result 1"',
+  '- button "With text, headline, caption, cta, logo over Result 1" [pressed]',
   '- heading "Results 2" [level=2]',
   '- button "Result 2, Nano Banana 2.1"',
   '- button "Result 1, Nano Banana 2.1"',
 ], 'a screen reader hears With text, then Results 2 and its two results')
 await page.keyboard.press('t')
+assert.deepEqual(await state(), { text: 'hidden', result: 'shown', file: RESULT(TALL, 1), pressed: ['Blockout false', 'Result true', 'With text false'] }, 'T leaves the result With text was set over')
+await page.keyboard.press('t')
 assert.deepEqual(await state(), { text: 'shown', result: 'shown', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout false', 'Result false', 'With text true'] }, 'key T shows With text')
-assert.match(page.url(), /&r=1&t=1$/, 'the address keeps With text and the result under it')
+assert.match(page.url(), /&k=text&w=text&r=1$/, 'the address keeps With text, the step it was chosen at and the result under it')
 assert.deepEqual(await page.locator('#result-image').evaluate(image => [image.naturalWidth, image.naturalHeight]), [1080, 1350])
 await page.keyboard.press('z')
 assert.deepEqual(await page.locator('#result-image').evaluate(image => [image.getBoundingClientRect().width, image.getBoundingClientRect().height]), [1080, 1350], 'at actual size it is drawn 1080 x 1350')
@@ -338,18 +360,17 @@ await page.keyboard.press('?')
 assert.equal(await page.locator('#help dd', { hasText: 'With text: show the result with the headline, captions and logo' }).isVisible(), true, '? lists key T')
 await page.keyboard.press('Escape')
 await page.keyboard.press('ArrowDown')
-assert.deepEqual(await state(), { text: 'hidden', result: 'hidden', file: `round-1-shots/${TALL}.text.png`, pressed: ['Blockout true', 'Result false', 'With text false'] }, 'another size starts on its blockout')
-await page.keyboard.press('t')
-assert.equal((await state()).file, `round-1-shots/${STORY}.text.png`, 'each size shows its own text layer')
+assert.equal((await state()).file, `round-1-shots/${STORY}.text.png`, 'another size keeps With text, with its own text layer')
 await page.keyboard.press('ArrowUp')
+await page.keyboard.press('b')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
-assert.equal((await state()).text, 'hidden', 'ArrowUp left With text, so the reload starts on the blockout')
+assert.equal((await state()).result, 'hidden', 'B sticks through a reload, at the same step')
 await page.keyboard.press('t')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
 assert.equal((await state()).text, 'shown', 'a reload keeps With text')
-console.log('ok  studio: With text sits above Results · 2, under its own title, and a screen reader hears the same; key T, the switch and its thumb show the composed image at 1080 x 1350, T again leaves the result under it; S saves the composed PNG; ? lists T; each size shows its own; a reload keeps it')
+console.log('ok  studio: Text and logo opens on With text, the text layer first in the Image panel; With text sits above Results · 2, under its own title, and a screen reader hears the same; key T, the switch and its thumb show the composed image at 1080 x 1350, T again leaves the result under it; S saves the composed PNG; ? lists T; each size shows its own; a reload keeps the view')
 
 // Notes on With text: a pin names the region and the layer in it, shows on With text only, and the
 // message says the note is about the text layer, with the text file to change.
@@ -559,7 +580,8 @@ assert.equal(await bar.locator('#download-menu').isVisible(), false, 'and closes
 await listing.close()
 console.log('ok  the top bar of a blockout with rounds and With text: one row from 1440 px with key hints, a long folder name cut with an ellipsis; one row down to 1180 px without key hints and the wordmark; wrapped, with nothing overlapping, below; Download\'s ▾ holds With labels, in the tokens of both themes')
 
-// On a phone the switch is not shown: the With text thumb leads the Image sheet, and a tap shows it.
+// On a phone the switch is not shown: Text and logo opens on With text, the text layer leads the Image
+// sheet, and the With text thumb under The picture turns it off and on.
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 for (const theme of ['light', 'dark']) {
   const phoneContext = await browser.newContext({ ...PHONE, colorScheme: theme })
@@ -574,11 +596,17 @@ for (const theme of ['light', 'dark']) {
   assert.equal(await phone.locator('#result-switch').isVisible(), false, 'a phone has no switch in its top bar')
   assert.equal(await phone.locator('#step-toggle .label').textContent(), 'Step 3 of 4 · Text and logo', 'the step line: the text layer')
   assert.deepEqual(await phone.locator('#phone-bar .bar-button').evaluateAll(buttons => buttons.filter(button => button.offsetParent).map(button => button.querySelector('.label').textContent)), ['Notes', 'Image', 'Export'], 'Export is the primary')
+  assert.equal(await phone.evaluate(() => document.body.dataset.text), 'shown', 'the phone opens Text and logo on With text')
   await tap('#bar-image')
   await phone.waitForFunction(() => document.body.dataset.sheet === 'image')
+  assert.equal(await phone.evaluate(() => [...document.getElementById('image-scroll').children].find(child => child.checkVisibility())?.id), 'text-layer', 'the text layer leads the Image sheet')
+  await phone.locator('#picture-fold').scrollIntoViewIfNeeded()
+  await tap('#picture-fold')
   const thumb = phone.locator('#text-result .text-thumb')
   await thumb.scrollIntoViewIfNeeded()
   assert.ok((await thumb.boundingBox()).height >= 44, 'the thumb is a 44 px target or more')
+  await tap('#text-result .text-thumb')
+  await phone.waitForFunction(() => document.body.dataset.text === 'hidden')
   await tap('#text-result .text-thumb')
   await phone.waitForFunction(() => document.body.dataset.text === 'shown')
   assert.equal(await phone.evaluate(() => document.getElementById('result-image').dataset.file), `round-1-shots/${TALL}.text.png`)

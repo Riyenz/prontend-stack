@@ -280,6 +280,12 @@ let resultMode = false;
 const TEXTS = GENERATED?.texts ?? {};
 // The text layer on the canvas, With text: its composed image in the result's place. null otherwise.
 let textOnCanvas = null;
+// Each step opens on its own output, as stepView() says: a page opened fresh, a new round, or a step
+// that moves on. userView is what the user put on the canvas, { state, view }, with the state the round
+// was in: B, T, the switch or a thumbnail. It holds while the round stays at that state's step, on every
+// variant and size, so a press sticks until the step changes.
+let userView = null;
+const VIEWS = ['blockout', 'result', 'text'];
 // A Generate under way: { label, model, count, controller, started, text, timer }. generateEnd is how
 // the last one ended, until the next starts: { kind: 'done', text, at } when images came back, with
 // Added on the button for DONE_MS from at; { kind: 'cancelled', text }; or { kind: 'error', text,
@@ -339,8 +345,11 @@ function startIndex(name) {
   return Math.max(0, (Number.parseInt(start.get(name), 10) || 1) - 1);
 }
 
-function stateHash() {
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') + (textOnCanvas ? '&t=1' : '');
+// The page's place, for a reload. The user's view, with the state it was chosen in (k), the view (w) and
+// the result on the canvas (r), stays with this round: another round opens on its own step's view.
+function stateHash(withView = true) {
+  const view = withView && userView ? '&k=' + userView.state + '&w=' + userView.view + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') : '';
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + view;
 }
 
 function saveState() {
@@ -719,8 +728,7 @@ function show(groupIndex, screenIndex) {
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
-  if (resultOnCanvas?.label !== label) resultOnCanvas = resultMode ? chosenResult(label) : null;
-  if (textOnCanvas && TEXTS[label] !== textOnCanvas) textOnCanvas = null;
+  placeView(label);
   setRatioMenu(false, false);
   if (PROMPTS) {
     setPromptText(promptText, label, 'start', currentPrompt());
@@ -735,6 +743,7 @@ function show(groupIndex, screenIndex) {
   }
   renderModelPicker();
   renderResults();
+  renderTextLayer();
   renderStep();
   renderPick();
   fit();
@@ -777,7 +786,7 @@ function goToRound(file) {
   pendingRound = null;
   closeNote(true);
   if (file === HERE) location.reload();
-  else location.href = encodeURIComponent(file) + stateHash();
+  else location.href = encodeURIComponent(file) + stateHash(false);
 }
 
 // A note box or a prompt's note, the copy box, the Final panel, a Generate under way, or a storyboard's
@@ -1266,6 +1275,7 @@ function setResultOnCanvas(result) {
   textOnCanvas = null;
   if (result) lastResult[result.label] = result.file;
   if (BOARD) resultMode = Boolean(result);
+  keepUserView();
   renderResults();
   renderPins();
   saveState();
@@ -1281,6 +1291,7 @@ function setTextOnCanvas(on) {
     resultOnCanvas = resultByFile(text.result) ?? resultOnCanvas;
     if (resultOnCanvas) lastResult[resultOnCanvas.label] = resultOnCanvas.file;
   }
+  keepUserView();
   renderResults();
   renderPins();
   saveState();
@@ -1305,13 +1316,62 @@ function chosenResult(label) {
   return resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
 }
 
+// What the canvas shows: 'blockout', 'result' or 'text', With text. A storyboard's switch is the board's.
+function shownView() {
+  if (BOARD) return resultMode ? 'result' : 'blockout';
+  return textOnCanvas ? 'text' : resultOnCanvas ? 'result' : 'blockout';
+}
+
+// The view a step opens on, its own output. A blockout's Rounds shows the blockout until the variant has
+// a picture, then the picture; Text and logo and Final show it with its words. A storyboard's Frames shows
+// the board's sketches, and Make and Export what was made.
+function stepView(state) {
+  if (BOARD) return state === 'make' || state === 'sent' ? 'result' : 'blockout';
+  return { picture: 'result', text: 'text', sent: 'text' }[state] ?? 'blockout';
+}
+
+// Sets the canvas for the screen with this label, before it is drawn: the user's view while the round is
+// at the step they chose it in, else the step's own. With text falls back to the picture, and the
+// picture to the blockout, on a screen that has none.
+function placeView(label) {
+  if (!GENERATED) return;
+  const state = roundState();
+  const shown = userView && LOOP.states[userView.state].step === LOOP.states[state].step ? userView.view : stepView(state);
+  if (BOARD) {
+    resultMode = shown === 'result';
+    resultOnCanvas = resultMode ? chosenResult(label) : null;
+    return;
+  }
+  textOnCanvas = shown === 'text' ? TEXTS[label] ?? null : null;
+  resultOnCanvas = textOnCanvas ? resultByFile(textOnCanvas.result) ?? chosenResult(label) : shown === 'blockout' ? null : chosenResult(label);
+  if (resultOnCanvas) lastResult[label] = resultOnCanvas.file;
+}
+
+// The step may have moved on with the same screen on the canvas, as when its first picture came back or
+// Export went: the canvas takes the view placeView() gives. A note being written keeps the canvas under it.
+function syncView() {
+  if (!GENERATED || !groups.length || editor) return;
+  placeView(currentLabel());
+  renderResults();
+  renderTextLayer();
+  renderPins();
+  saveState();
+}
+
+// The user put a view on the canvas: it holds for the rest of this step.
+function keepUserView() {
+  if (groups.length) userView = { state: roundState(), view: shownView() };
+}
+
 // A storyboard's switch: Result puts the shot's chosen picture on the canvas, when it has one.
 function setResultMode(on) {
   const chosen = on ? chosenResult(currentLabel()) : null;
   if (chosen !== resultOnCanvas) setResultOnCanvas(chosen);
   else {
     resultMode = on;
+    keepUserView();
     renderResults();
+    saveState();
   }
 }
 
@@ -1371,6 +1431,7 @@ function renderResults() {
   // no switch, reaches it from the Image sheet.
   document.getElementById('text-result').hidden = !text;
   document.getElementById('text-result-card').replaceChildren(...text ? [makeTextCard(text)] : []);
+  renderNotesHint();
   // A storyboard rings each shot's chosen picture, which its clip starts from, and a click chooses one.
   const ringed = BOARD ? chosenResult(currentLabel()) : null;
   document.getElementById('results').replaceChildren(...shown.map(function makeResultCard(result) {
@@ -1460,6 +1521,106 @@ async function downloadText(text) {
   catch (error) {
     showToast('Could not download ' + name + ': ' + (error?.message || error));
   }
+}
+
+// Text and logo leads the Image panel while the variant on screen has a text layer, at Text and logo and
+// Final: each layer's words, to quote in a note, its font, colour and logo, and what compose.mjs's check
+// found, in plain words. The picture's prompt, Generate and Results fold under it, as The picture.
+// shownTextLayer is the layer drawn, so a note being typed in it keeps its box.
+let shownTextLayer = '';
+let pictureOpen = false;
+const WEIGHT_NAMES = { 100: 'Thin', 200: 'Extralight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extrabold', 900: 'Black' };
+const CHECK_ICONS = {
+  true: '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>',
+  false: '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 5v3.5M8 10.75v.01"/></svg>',
+};
+
+function renderTextLayer() {
+  if (WORDS.skill !== 'blockout') return;
+  const label = currentLabel();
+  const state = roundState();
+  const text = state === 'text' || state === 'sent' ? TEXTS[label] ?? null : null;
+  document.body.dataset.textLayer = String(Boolean(text));
+  document.getElementById('text-layer').hidden = !text;
+  document.getElementById('picture-fold').hidden = !text;
+  setPictureOpen(pictureOpen);
+  const key = text ? label + '|' + text.file : '';
+  if (key === shownTextLayer) return;
+  shownTextLayer = key;
+  if (!text) return;
+  const focus = holdPromptFocus();
+  document.getElementById('text-layer-over').textContent = text.result ? 'Over ' + resultName(text.result).toLowerCase() : '';
+  const unchecked = document.createElement('p');
+  unchecked.className = 'text-layer-note';
+  unchecked.textContent = 'The fit and contrast check shows here once your agent composes the layer again.';
+  document.getElementById('text-layers').replaceChildren(...text.layers.map(function makeLayer(layer) { return textLayerItem(label, text, layer); }), ...text.checks ? [] : [unchecked]);
+  focus();
+}
+
+// One layer: its name and Note, its words, its font and colour, its logo, then the check.
+function textLayerItem(label, text, layer) {
+  const kind = TEXT_KIND + layer.id;
+  const item = document.createElement('div');
+  item.className = 'text-layer-item';
+  const head = document.createElement('div');
+  head.className = 'prompt-head';
+  const title = document.createElement('h3');
+  title.className = 'prompt-title';
+  title.textContent = promptKind(kind).head;
+  head.append(title, promptNoteButton(function labelOf() { return label; }, kind));
+  item.append(head);
+  if (layer.text !== null) item.append(makePromptText(label, kind, layer.text, 'Words of the ' + promptKind(kind).name));
+  if (layer.font) {
+    const font = document.createElement('p');
+    font.className = 'text-layer-fact';
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.setProperty('--swatch', layer.color);
+    font.append([layer.font.family, WEIGHT_NAMES[layer.font.weight] ?? layer.font.weight, '· ' + layer.font.size + ' px ·'].join(' ') + ' ', swatch, layer.color);
+    item.append(font);
+  }
+  if (layer.logo) {
+    const logo = document.createElement('p');
+    logo.className = 'text-layer-fact';
+    logo.textContent = 'Logo ' + layer.logo.file + (layer.logo.height ? ' · ' + layer.logo.height + ' px high' : '');
+    item.append(logo);
+  }
+  const check = text.checks?.find(function isLayer(found) { return found.id === layer.id; });
+  if (check) item.append(checkLine(check));
+  item.append(makePromptNotes(label, kind));
+  return item;
+}
+
+// What compose.mjs's check found for a layer, in plain words: « Fits on 3 lines · contrast 7.2:1 », or
+// what is wrong, marked.
+function checkLine(check) {
+  const tooMany = check.takes !== null && check.lines !== null && check.lines > check.takes;
+  const low = check.contrast !== null && check.contrast < check.needs;
+  const parts = [
+    !check.fits ? 'runs past its box' : tooMany ? 'sets on ' + check.lines + ' lines, takes ' + check.takes : check.lines === null ? '' : 'fits on ' + check.lines + (check.lines === 1 ? ' line' : ' lines'),
+    { kept: 'logo keeps its shape', stretched: 'logo is stretched', missing: 'logo file is missing' }[check.logo] ?? '',
+    check.contrast === null ? '' : 'contrast ' + check.contrast + ':1' + (low ? ', needs ' + check.needs + ':1' : ''),
+    check.calm ? '' : 'busy picture under it',
+  ].filter(Boolean);
+  const ok = check.fits && !tooMany && !low && (check.logo ?? 'kept') === 'kept';
+  const line = document.createElement('p');
+  line.className = 'text-layer-check';
+  line.dataset.ok = String(ok);
+  line.innerHTML = CHECK_ICONS[ok];
+  const words = document.createElement('span');
+  words.textContent = capitalize(parts.join(' · '));
+  line.append(words);
+  return line;
+}
+
+// The picture's fold at Text and logo: closed, it hides the prompt, Generate and Results under its title.
+function setPictureOpen(open) {
+  if (WORDS.skill !== 'blockout') return;
+  pictureOpen = open;
+  const fold = document.getElementById('picture-fold');
+  fold.setAttribute('aria-expanded', String(open));
+  document.getElementById('picture-body').dataset.folded = String(!fold.hidden && !open);
 }
 
 // A result's PNG as it came back from the image model, by default the one on the canvas.
@@ -1620,6 +1781,8 @@ async function generateImage() {
   if (!GENERATED || generating) return;
   const label = currentLabel();
   if (!label) return;
+  // At Text and logo, the picture's fold opens to show Generate at work.
+  if (document.body.dataset.textLayer === 'true') setPictureOpen(true);
   if (atlasCardShown()) {
     focusAtlasCard();
     return;
@@ -1657,6 +1820,7 @@ async function generateImage() {
     freshResults.add(event.result.file);
     if (currentLabel() === event.result.label && !editor && !promptEditor) setResultOnCanvas(event.result);
     else renderResults();
+    syncView();
   };
   try {
     const response = await helperFetch('/generate', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, label, model: model.id, count }), signal: controller.signal });
@@ -2422,17 +2586,27 @@ function renderNotes() {
   renderPick();
   renderSendButtons();
   generalButton.hidden = Boolean(notes.general);
-  notesHint.textContent = annotating ? annotateHint() : phoneLayout() ? 'Tap Annotate, then tap a ' + WORDS.item + ' to note it.' : 'Press C, then click a ' + WORDS.item + ' to note it.';
-  notesHint.hidden = rows.length > 0 && !annotating;
   document.body.dataset.notes = String(rows.length > 0);
+  renderNotesHint();
   renderPromptNotes();
   renderPins();
   fit();
 }
 
-// What a click does in annotate mode; on a phone, a tap, with no Esc.
+// What a click does in annotate mode; on a phone, a tap, with no Esc. On With text, a note is on the
+// text layer.
 function annotateHint() {
-  return phoneLayout() ? WORDS.annotating.replace('Click', 'Tap').replace(/ Esc stops\.$/, '') : WORDS.annotating;
+  const words = textOnCanvas ? 'Click the words or the logo to note the text layer, or empty space to note all of it. Esc stops.' : WORDS.annotating;
+  return phoneLayout() ? words.replace('Click', 'Tap').replace(/ Esc stops\.$/, '') : words;
+}
+
+// The line under Annotate: how to add a note. On With text it says a note there is on the text layer,
+// and stays when the list has notes, as it changes what a new note is about.
+function renderNotesHint() {
+  const how = phoneLayout() ? 'Tap Annotate, then tap ' : 'Press C, then click ';
+  notesHint.textContent = annotating ? annotateHint() : textOnCanvas ? how + 'the words or the logo. Notes on With text are about the text layer, not the picture.' : how + 'a ' + WORDS.item + ' to note it.';
+  notesHint.hidden = document.body.dataset.notes === 'true' && !annotating && !textOnCanvas;
+  document.getElementById('annotate-text').textContent = annotateHint();
 }
 
 // The changed areas verify.mjs found on one screen at one device. undefined when it compared none.
@@ -3113,10 +3287,19 @@ function generatedNoteLines(picked) {
   return ['', 'Pins on the generated image are about what the image model drew from this blockout. Change the blockout, the Style paragraph in brief.md or the labels so the next image gets them right, then generate again from the next round.'];
 }
 
-// Notes on the text layer change its text file only: the image under it stays.
+// Notes on the text layer change its text file only: the image under it stays. A note from a layer's
+// Note button names the layer, the words it quotes and the text file.
 function textNoteLines(picked) {
   if (!picked.pins.some(isTextPin)) return [];
-  return ['', 'Pins on the text layer are about the headline, captions and logo set over the generated image. Change the text file in place, not the scene, the Style paragraph or the prompt, then compose it again with compose.mjs and build ' + ROUND + ' again.'];
+  const words = picked.pins.filter(function isOnWords(pin) { return isPromptPin(pin) && isTextKind(pin.prompt); }).sort(byPlace);
+  const lines = words.length ? ['', '## Notes on the words', ''] : [];
+  for (const pin of words) {
+    const { name, screen } = splitLabel(pin.label);
+    const layer = pin.prompt.slice(TEXT_KIND.length);
+    lines.push('- Pin ' + pinNumber(pin) + ', ' + variantName(name) + (screen === 'Default' ? '' : ', ' + pretty(screen)) + ' · ' + layer + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
+    lines.push('  Text layer: ' + FOLDER + '/' + (TEXTS[pin.label]?.file ?? ROUND + '/' + pin.label + '.text.json') + ', layer ' + layer + '.');
+  }
+  return [...lines, '', 'Pins on the text layer are about the headline, captions and logo set over the generated image. Change the text file in place, not the scene, the Style paragraph or the prompt, then compose it again with compose.mjs and build ' + ROUND + ' again.'];
 }
 
 async function writeClipboard(text) {
@@ -3418,6 +3601,7 @@ async function sendPrimary() {
     text = choice.result ? pictureFinalMessage(choice.group, fresh, choice.result) : finalMessage(choice.group, fresh);
     markSent(fresh);
     notes.final = { variant: choice.group.name, ...(choice.result ? { picture: choice.result.file } : {}) };
+    syncView();
     what = (WORDS.finalVerb === 'export' ? 'the export of ' : 'the final for ') + variantName(choice.group.name);
     expect = { doing: (WORDS.finalVerb === 'export' ? 'exporting ' : 'building ') + variantName(choice.group.name), next: null };
   }
@@ -3771,9 +3955,11 @@ window.addEventListener('message', function onMessage(event) {
     if (notes.pick && !groups.some(function isPicked(group) { return group.name === notes.pick.variant; })) notes.pick = null;
     renderPick();
     renderSendButtons();
+    // A reload keeps the view the user chose, and its result, while the round is at the same step.
+    if (Object.hasOwn(LOOP.states, start.get('k') ?? '') && VIEWS.includes(start.get('w'))) userView = { state: start.get('k'), view: start.get('w') };
     show(Math.min(currentGroup, groups.length - 1), currentScreen);
-    if (start.get('r')) setResultOnCanvas(labelResults(currentLabel()).find(function isStart(result) { return String(resultNumber(result.file)) === start.get('r'); }) ?? null);
-    if (start.get('t') === '1' && TEXTS[currentLabel()]) setTextOnCanvas(true);
+    const kept = shownView() === 'result' && start.get('r') ? labelResults(currentLabel()).find(function isKept(result) { return String(resultNumber(result.file)) === start.get('r'); }) : null;
+    if (kept && kept !== resultOnCanvas) setResultOnCanvas(kept);
     fit();
     document.body.dataset.ready = 'true';
   }
@@ -3873,6 +4059,9 @@ document.getElementById('show-result').addEventListener('click', function onShow
   if (!resultOnCanvas) toggleResult();
 });
 document.getElementById('show-text').addEventListener('click', function onShowText() { if (!textOnCanvas) setTextOnCanvas(true); });
+document.getElementById('picture-fold').addEventListener('click', function onPictureFold() { setPictureOpen(!pictureOpen); });
+// A note on the picture's prompt, opened from the Notes list, opens the fold it is in.
+document.addEventListener('studio:prompt', function onPrompt(event) { if (!isTextKind(event.detail.kind)) setPictureOpen(true); });
 document.getElementById('result-download').addEventListener('click', function onResultDownload() { downloadResult(); });
 document.getElementById('pins-toggle').addEventListener('click', function onPinsToggle() { setPinsShown(!pinsShown); });
 changesButton.addEventListener('click', function onChangesButton() { setChangesShown(!changesShown); });
