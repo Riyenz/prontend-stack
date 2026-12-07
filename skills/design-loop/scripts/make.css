@@ -24,6 +24,11 @@ body[data-board-view="make"] .make-view { display: flex; }
 .make-actions { display: grid; gap: 8px; justify-items: start; }
 .make-actions .make-all { max-width: 100%; }
 .make-actions .make-all .label { overflow: hidden; text-overflow: ellipsis; }
+/* The Voice head's one button, a new take of the whole voice-over, is the longest: it wraps in a
+   narrow column, its price kept whole. */
+.make-head[data-column="voice"] .make-all { height: auto; min-height: 32px; padding-block: 6px; white-space: normal; text-align: left; }
+.make-head[data-column="voice"] .make-all .label { min-width: 0; white-space: normal; }
+.make-head[data-column="voice"] .make-all .board-price { flex: none; white-space: nowrap; }
 .make-batch, .make-done { display: flex; flex-wrap: wrap; align-items: center; margin: 0; color: var(--text-2); font-size: 12.5px; }
 .make-batch .text-button { padding: 2px 4px; }
 

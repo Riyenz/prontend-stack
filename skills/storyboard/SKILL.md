@@ -47,8 +47,8 @@ new round by itself.
 → 2 Concepts, the Idea step: three ways in, a card per beat → Use idea
 → 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
 → 4 Board rounds, the Frames step: a frame and prompts per shot → notes … → Approve frames
-→ Make: every shot locked; voice, picture and clip per shot, in the studio's Make view → Export
-→ 5 Final, the Export step: start frames + shots.md + script.md
+→ Make: every shot locked; the voice-over in one take, a picture and clip per shot, in the studio's Make view → Export
+→ 5 Final, the Export step: start frames + shots.md + script.md + voice-over.mp3
 ```
 
 The user decides at 4 points: the concept, the script, the frames and the export. Notes in
@@ -69,7 +69,9 @@ there that ignores it all):
   round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
   generated/        stills from Make the picture: <round>-<label>-<n>.png and .json
   clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
-  voice/            <shot id>-<n>.mp3 and .json, from voice.mjs
+  voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
+                    use.json, the take each board plays
+  voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
   final/            from export.mjs
   rounds.js, inbox.js, notes/   as in design-loop
 ```
@@ -219,8 +221,9 @@ selected in it, is how the user asks for a change. It comes under `## Prompt not
 `- Pin 2, Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make it two warm pendant
 lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or `vo`) and its
 board file. Change that field in the next round, not the frame or the scene, and say in `brief.md`
-what changed. A picture, clip or voice made from the old words stays as it is; make a new one only
-when the user presses its button.
+what changed. A picture or clip made from the old words stays as it is, and a changed narrator line
+marks the voice-over's take as older than the words; make a new one only when the user presses its
+button.
 
 **Approve and lock.** Approve this shot (key A) locks one shot while the user changes the others:
 it sends a note that asks for the shot to be locked as it is. Apply it by adding `"approved": true`
@@ -299,25 +302,28 @@ each model reads its prompt.
 ## Clips and VO
 
 These cost money. Run nothing that costs money unless the user presses its button in the studio or
-asks you in words: never make a picture, a voice or a clip on your own, to try a prompt, to fill a
+asks you in words: never make a picture, a voice-over or a clip on your own, to try a prompt, to fill a
 gap before export or to check your work. They work in any board round. In the Make step the studio
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
 clip and says what is left and about what it costs.
 
 **The Make view** (key M, or Make next to Board and Script) is a table of the board on screen: a row a
-shot, its sketch, number, name and length at its head, and three columns. Voice: the step's state, a
-play row once made, « Not needed » for a shot with no line, and its own Make with its price.
+shot, its sketch, number, name and length at its head, and three columns. Voice: the state of the
+shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
+line, and « Words changed since this take. » when a line changed; the column's head makes the one take
+of every line.
 Picture: the state, the pictures made as small thumbnails, the chosen one ringed, and Make; a click
 on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is
 its start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays,
 marked P for a preview or F for the final, and Preview and Final, each with its price; a shot with no
 picture yet says « Choose a picture first ». A click on a row's head opens that shot's Make tab in the
-shot panel. Each column's head has **Make all**, for what is missing only: « Make all voices »,
-« Make pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
+shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
+voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
+pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
 shots » and « Make finals for 4 shots », counting only the shots with a chosen picture. With rows
 ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
 for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
-$1.20 so far · about $2.40 left to make everything », counted from every picture, clip and voice the
+$1.20 so far · about $2.40 left to make everything », counted from every picture, clip and take the
 video has, at what Atlas Cloud billed. On a phone the rows are cards, and Make all opens a sheet.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
@@ -357,25 +363,48 @@ what shows: CLIP, PREVIEW, PICTURE or SKETCH, with the model. The timeline's car
 clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
 motion prompt stays listed but no longer plays.
 
-**Make the voice** (Make tab, step 1), or **Voice for N lines** on the timeline, reads lines with
+**Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
+take · $0.07 » on the timeline) reads every narrator line of the board in one take, so the lines share
+one tone, pace and level. Lines made one at a time sound like different reads. It is one request to
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
-Voice paragraph, then "Say only the words after the colon, nothing else:" and the spoken line. Each
-clip is trimmed of silence and evened to -16 LUFS with ffmpeg, saved as `voice/<shot id>-<n>.mp3`,
-and measured: the measured length replaces the 2.5 words a second estimate in the timing, and the
-animatic plays it (Sound: on). A line whose words change needs a new take.
+Voice paragraph once, then "Read the lines after the colon in order as one continuous voiceover,
+nothing else, with a one-second pause between lines:" and the spoken lines, one a row in shot order.
+A real take of 16 s cost $0.04 and paused 0.4 to 0.6 s between lines. The take is trimmed of silence
+at its ends and evened to -16 LUFS once, kept as `voice-takes/take-<n>.mp3` with a `.json` of the
+text, model, voice, cost and where each line was cut, and cut into `voice/<shot id>-take<n>.mp3`:
+ffmpeg's silencedetect finds the pauses, and each break between two lines is the pause nearest where
+the characters before it put it, longer pauses preferred, so a breath inside a line is never taken
+for a break. When the take has too few pauses, or a cut comes out far from its share, it is cut by
+each line's share of the characters inside the nearest silences, and the job's result says so: listen
+to each line. With `whisper-cli` and `~/models/ggml-small.bin` (or `WHISPER_MODEL`) on the Mac, each
+cut is checked to hold its own line, and the result names a cut that may not. Each cut's measured
+length replaces the 2.5 words a second estimate in the timing; a shot with no line has no cut.
+
+A new take replaces every line at once and is the one played; earlier takes stay, and the Voice
+card's « Take that plays » menu picks one, for nothing (`--use <n>`). When a line's words change, every
+line's card says « Words changed since this take. », the changed line loses its cut, and the card
+offers a new take of the whole voice-over. Never make one line on its own to patch a take. A shot's
+Voice card plays its cut, with « Play the whole take » beside it.
+
+The animatic (Sound: on) loads every line before it plays. With a take that says the board's words,
+it plays the take as one track, from the cut of the shot where play starts. With no take, or one older
+than the words, each shot's cut starts with its shot and plays to its end, on past the shot change
+and under the next line when it runs long; the timeline and the shot panel flag that shot: « The
+line runs 0.2 s past this shot. ». Pause stops the voice; a click on the timeline plays it on from
+there.
 
 The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
 shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
 Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
 Atlas's error in a line and Try again; the Make view's cells show the same. Jobs run side by side,
-one per shot and step, 4 at most; the rest wait in line and start by themselves. What comes back
+one per shot and step and one voice-over per board, 4 at most; the rest wait in line and start by themselves. What comes back
 lands in its card and its cell at once, and the tab never reloads for it. When no inbox runs, the
 button copies a message with the command instead, and Make all copies one with a command a shot. The
 user pressed the button, so run them:
 
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
-node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--shot A-shift--door]...
+node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--use <n>]
 ```
 
 Both build the round file again when they finish, quietly: `rounds.js` stays as it was, so an open
@@ -402,7 +431,9 @@ node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
 It writes `final/`: per shot, the start frame as a clean PNG at the Output size and as a board PNG
 with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and the settings
 for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far;
-and `script.md`, the A/V script with timecodes. It stops when verify would fail.
+`script.md`, the A/V script with timecodes; and `voice-over.mp3`, the take the board plays, the voice
+track to lay down whole, with each shot's cut beside it as `<nn>-<shot id>.voice.mp3`, to place a line
+by hand. It warns when the take is older than the words. It stops when verify would fail.
 
 ## Build, check, open
 

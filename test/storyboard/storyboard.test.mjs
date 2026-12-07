@@ -2,10 +2,11 @@
 // building and checking the fixture's concepts, script and board rounds (two of its frames 3D sets,
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
-// clips and VO made against a mock of Atlas Cloud, so no key is needed and nothing is spent, and the
-// export. Then phone.test.mjs: the studio on a phone, and the ruler at every width; play.test.mjs:
-// what the animatic plays on Result and on Blockout; and make.test.mjs: the Make tab, its jobs side
-// by side, and notes on a shot's prompts.
+// clips and the voice-over made against a mock of Atlas Cloud, so no key is needed and nothing is
+// spent, and the export. Then phone.test.mjs: the studio on a phone, and the ruler at every width;
+// play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
+// jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view; and
+// voice.test.mjs: the voice-over as one take, cut per shot.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -18,9 +19,10 @@ import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { cameraClause, checkShot, movesIn, passModels, readBrief, spokenLine, timeShots, voMeter } from '../../skills/storyboard/scripts/board.mjs'
 import { reportedCost } from '../../skills/blockout/scripts/atlas.mjs'
-import { clipRate, clipSeconds, findVideoModel, videoRequest, voiceText } from '../../skills/storyboard/scripts/video-models.mjs'
+import { clipRate, clipSeconds, findVideoModel, takeText, videoRequest } from '../../skills/storyboard/scripts/video-models.mjs'
 import { framingWords, moveWords, thenWords } from '../../skills/storyboard/scripts/plain.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
+import { sayTake } from './say-take.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const scripts = resolve(here, '../../skills/storyboard/scripts')
@@ -88,15 +90,13 @@ const kling = videoRequest(passes.draft, { prompt: 'p', image: 'i', seconds: 3, 
 assert.deepEqual(kling, { model: passes.draft.id, image: 'i', prompt: 'p', duration: 3, sound: true, end_image: 'e' })
 const seedance = videoRequest(passes.final, { prompt: 'p', image: 'i', seconds: 4, sound: false, endImage: 'e', lastFrame: true })
 assert.deepEqual(seedance, { model: passes.final.id, image: 'i', prompt: 'p', duration: 4, generate_audio: false, last_image: 'e', return_last_frame: true, resolution: '1080p', ratio: 'adaptive' })
-assert.equal(voiceText('Say it warmly.', 'Hi.'), 'Say it warmly. Say only the words after the colon, nothing else: Hi.')
-assert.equal(voiceText('Say it warmly. Say only the words after the colon, nothing else:', 'Hi.'), 'Say it warmly. Say only the words after the colon, nothing else: Hi.')
 // Kling with sound on bills 1.5 times its listed rate: a real 3 s draft came to $0.3213.
 assert.equal(Math.round(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), true) * 3 * 10000) / 10000, 0.3213)
 assert.equal(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), false), 0.0714)
 assert.equal(clipRate(findVideoModel('bytedance/seedance-2.0/image-to-video'), true), 0.09)
 assert.equal(reportedCost({ cost: '0.3213' }), 0.3213, 'Atlas sends the cost as text')
 assert.equal(reportedCost({ cost: null }), undefined)
-ok('passes: draft on the brief\'s Kling, final on Seedance 2.0 or the shot\'s model; each request in the model\'s own fields; Kling\'s price with sound; the voice direction ends at the colon')
+ok('passes: draft on the brief\'s Kling, final on Seedance 2.0 or the shot\'s model; each request in the model\'s own fields; Kling\'s price with sound')
 
 // ---- Build and check the fixture rounds.
 for (const round of ['concepts', 'round-1', 'round-2']) {
@@ -277,8 +277,9 @@ ok('studio: the locked shot, approve with A, a note at a moment with N, the mome
 const media = join(repo, 'media')
 mkdirSync(media)
 await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24', '-t', '4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(media, 'clip.mp4')])
-await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000', '-filter_complex', '[0]atrim=0:0.3[a];[1]atrim=0:1.5[b];[0]atrim=0:0.4[c];[a][b][c]concat=n=3:v=0:a=1', join(media, 'line.wav')])
-const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: readFileSync(join(media, 'line.wav')), lastFrame: readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png')) })
+// The voice model's take is real speech, every line of round 3 read on this Mac with say.
+const spoken3 = Object.values(boardOf('round-3').shots).filter(shot => shot.vo).map(shot => shot.spoken)
+const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: sayTake(join(media, 'take.wav'), spoken3), lastFrame: readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png')) })
 const env = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
 const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'draft'])
 assert.equal(noKey.code, 1)
@@ -296,26 +297,25 @@ assert.equal(generateVideo[0].prompt, board2.shots['A-tour--live'].prompts.motio
 const voice = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
 assert.equal(voice.code, 0, voice.out)
 const audio = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body))
-assert.equal(audio.length, 4, 'every line with no clip yet')
-assert.ok(audio.every(body => body.model === 'google/gemini-2.5-pro-tts' && body.voice === 'Leda'))
-assert.ok(audio.some(body => body.text === `${brief.voice.direction} Say only the words after the colon, nothing else: Try Clock Tap free.`), JSON.stringify(audio))
-const again = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
-assert.match(again.out, /already has a voice/)
+assert.equal(audio.length, 1, 'one take for every line')
+assert.ok(audio[0].model === 'google/gemini-2.5-pro-tts' && audio[0].voice === 'Leda')
+assert.equal(audio[0].text, takeText(brief.voice.direction, spoken3))
+assert.equal(audio[0].text.split('\n').at(-1), 'Try Clock Tap free.', 'the spoken URL')
 const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-final-1.json'), 'utf8'))
 assert.equal(record.estimate, 0.36)
 assert.equal(record.start.kind, 'frame')
 assert.ok(existsSync(join(videoDir, 'clips', record.lastFrame)))
-for (const dir of ['clips', 'voice']) {
+for (const dir of ['clips', 'voice', 'voice-takes']) {
   for (const file of readdirSync(join(videoDir, dir)).filter(name => name.endsWith('.json'))) assert.ok(!readFileSync(join(videoDir, dir, file), 'utf8').includes(MOCK_KEY), `${file} holds no key`)
 }
 assert.ok(mock.requests.filter(request => request.path.startsWith('/outputs/')).every(request => !request.headers.authorization), 'downloads go without the key')
 const board3 = boardOf('round-3')
 assert.equal(board3.shots['A-tour--live'].clips[0].pass, 'final')
-assert.ok(board3.shots['A-tour--end'].voice.seconds > 1.4 && board3.shots['A-tour--end'].voice.seconds < 1.8)
-assert.match(board3.shots['A-tour--end'].meter, /read in 1\.\d s/)
+assert.ok(board3.shots['A-tour--end'].voice.seconds > 0.8 && board3.shots['A-tour--end'].voice.seconds < 2.5, board3.shots['A-tour--end'].voice.seconds)
+assert.match(board3.shots['A-tour--end'].meter, /read in \d\.\d s/)
 const verified3 = await run('verify.mjs', ['.storyboard/video/round-3.html'])
 assert.equal(verified3.code, 0, verified3.out)
-ok('clips and VO: the final clip on Seedance from the real screen with its last frame, VO for every line with the brief\'s voice and the spoken URL, measured lengths in the timing, no key in any file, and verify lets the studio load them')
+ok('clips and VO: the final clip on Seedance from the real screen with its last frame, one take of every line with the brief\'s voice and the spoken URL, cut per shot, measured lengths in the timing, no key in any file, and verify lets the studio load them')
 
 // The rebuilt round plays the clip in the animatic and marks its pass. The tab is on the same URL,
 // so it leaves first to load the file again. A Frames round opens on its sketches; B shows what was made.
@@ -347,11 +347,11 @@ ok('studio: the shot\'s final clip plays in its place in the animatic, marked F 
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
 assert.equal(exported.code, 0, exported.out)
 const finalDir = join(videoDir, 'final')
-assert.deepEqual(readdirSync(finalDir).sort(), ['01-hook.board.png', '01-hook.start.png', '02-tap-in.board.png', '02-tap-in.start.png', '03-live.board.png', '03-live.start.png', '04-end.board.png', '04-end.start.png', 'script.md', 'shots.md'])
+assert.deepEqual(readdirSync(finalDir).sort(), ['01-hook.board.png', '01-hook.start.png', '01-hook.voice.mp3', '02-tap-in.board.png', '02-tap-in.start.png', '02-tap-in.voice.mp3', '03-live.board.png', '03-live.start.png', '03-live.voice.mp3', '04-end.board.png', '04-end.start.png', '04-end.voice.mp3', 'script.md', 'shots.md', 'voice-over.mp3'])
 const shotsMd = readFileSync(join(finalDir, 'shots.md'), 'utf8')
 assert.match(shotsMd, /> Set in your image tool: 16:9, 1920 x 1080/)
 assert.ok(!/\b16:9\b/.test(shotsMd.split('> Set in your image tool')[0].split('## 1.')[1] ?? ''), 'no ratio in the prompt text')
-ok('export: start and board PNGs per shot, shots.md with each tool\'s settings outside the prompts, script.md')
+ok('export: start and board PNGs per shot, the voice-over and each shot\'s cut of it, shots.md with each tool\'s settings outside the prompts, script.md')
 
 // ---- Concepts: Use idea, the step's primary, follows the concept on screen and copies the pick with
 // the script round as the next step. The tabs carry no Pick checks.
@@ -383,3 +383,4 @@ await import('./phone.test.mjs')
 await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./makeview.test.mjs')
+await import('./voice.test.mjs')
