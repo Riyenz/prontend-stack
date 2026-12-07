@@ -143,8 +143,10 @@ function chosenPicture(shot) {
 
 // What a shot shows in the animatic and on the strip, as its slate names it: { kind, clip, picture },
 // kind 'clip' for its final clip, 'preview', 'picture' for its chosen picture, which the camera move
-// plays over, or 'sketch'. On Blockout every shot is its sketch.
+// plays over, 'sketch', or 'motion' for motion graphics, which play live. On Blockout every filmed
+// shot is its sketch.
 function shownMedia(shot) {
+  if (shot.kind === 'motion') return { kind: 'motion' };
   if (!resultMode) return { kind: 'sketch' };
   const clip = clipToPlay(shot);
   if (clip) return { kind: clip.pass === 'final' ? 'clip' : 'preview', clip };
@@ -154,7 +156,7 @@ function shownMedia(shot) {
 
 // What plays now for a shot: its sketch while one shot's camera move plays on its own.
 function playedMedia(shot) {
-  return playing?.sketch ? { kind: 'sketch' } : shownMedia(shot);
+  return playing?.sketch && shot.kind !== 'motion' ? { kind: 'sketch' } : shownMedia(shot);
 }
 
 // Whether anything in the board is made: a picture, a clip or an earlier round's still.
@@ -168,10 +170,16 @@ function shotBefore(shot) {
 }
 
 // What a clip of the shot starts from, and whether it can be made: { ready, still, text }. A drawn
-// still is the shot's chosen picture.
+// still is the shot's chosen picture. A match out of motion graphics starts from their last frame; a
+// match out of a filmed shot, as a shot that continues it, from its clip's last frame. Both follow the
+// transition the round was built with, as the clip is made from the round.
 function startImageFor(shot) {
-  if (shot.continues) {
-    const before = shotBefore(shot);
+  const before = shotBefore(shot);
+  const match = builtJoin(shot).type === 'match' && before;
+  if (match && before.kind === 'motion') {
+    return before.composition ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s motion graphics.' } : { ready: false, still: null, text: 'Needs shot ' + before.n + '\'s motion graphics first: its last frame starts this one.' };
+  }
+  if (shot.continues || match) {
     const clip = before && before.clips.find(function hasLast(item) { return !item.stale && item.lastFrame; });
     return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
@@ -473,6 +481,7 @@ function renderShotHead(shot) {
   nav.append(hideButton);
   top.append(count, nav);
   const title = element('h2', 'board-title', shot.beat || pretty(shot.id));
+  const kind = BOARD.stage === 'concepts' ? null : kindTag(shot);
   const bottom = element('div', 'board-shot-row');
   bottom.append(element('span', 'board-when', shotTime(shot.in) + ' – ' + shotTime(shot.out) + ' · ' + secondsWords(shot.duration)));
   if (BOARD.from) {
@@ -483,7 +492,7 @@ function renderShotHead(shot) {
     chip.title = changes.length ? 'Since ' + since + ': ' + changes.join(', ') : '';
     bottom.append(chip);
   }
-  shotHead.append(top, title, bottom);
+  shotHead.append(...[top, title, kind, bottom].filter(Boolean));
 }
 
 function renderTabs(shot) {
@@ -492,7 +501,7 @@ function renderTabs(shot) {
   if (shotTabs.hidden) return;
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)].filter(function isNeeded(step) { return step.needed; });
   const done = steps.filter(function isDone(step) { return step.done; }).length;
-  for (const [tab, name] of [['story', 'Story'], ['make', 'Make · ' + done + ' of ' + steps.length + ' done']]) {
+  for (const [tab, name] of [['story', 'Story'], ['make', steps.length ? 'Make · ' + done + ' of ' + steps.length + ' done' : 'Make']]) {
     const button = element('button', '', name);
     button.type = 'button';
     button.id = 'board-tab-' + tab;
@@ -563,7 +572,8 @@ function storyPane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'story';
   pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
-  if (BOARD.stage !== 'concepts') pane.append(block('Camera', cameraCard(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Motion graphics', motionStory(shot)));
+  if (BOARD.stage !== 'concepts' && shot.kind !== 'motion') pane.append(block('Camera', cameraCard(shot)));
   if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
   if (BOARD.stage !== 'concepts') {
     const pairs = element('dl', 'board-pairs');
@@ -742,9 +752,10 @@ function voiceStep(shot) {
 }
 
 function pictureStep(shot) {
+  if (shot.kind === 'motion') return stepOf('none');
   if (!shot.drawn) return stepOf('blocked', { line: 'Needs the sketch first. The next round draws it.' });
   if (shot.still === 'frame') return stepOf('ready', { done: true, line: startImageFor(shot).text });
-  if (shot.continues) {
+  if (shot.continues || (builtJoin(shot).type === 'match' && shotBefore(shot))) {
     const start = startImageFor(shot);
     return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
@@ -758,6 +769,7 @@ function pictureStep(shot) {
 
 // A preview is made, not done: the final is the clip the edit uses.
 function clipStep(shot) {
+  if (shot.kind === 'motion') return stepOf('none');
   const played = clipToPlay(shot);
   const done = played?.pass === 'final';
   const job = jobStep(shot, 'clip', done);
@@ -927,6 +939,11 @@ function makePane(shot) {
   pane.dataset.tab = 'make';
   const [voice, picture, clip] = makeSteps(shot);
   const steps = element('ol', 'board-steps');
+  if (shot.kind === 'motion') {
+    steps.append(...motionMakeSteps(shot, voice));
+    pane.append(steps);
+    return pane;
+  }
   steps.append(voiceCard(shot, voice), pictureCard(shot, picture), clipCard(shot, clip));
   pane.append(pictureParts.atlas, steps);
   return pane;
@@ -1149,6 +1166,8 @@ function otherTool(copy, joint, extra) {
 // its model and price; and folded, how it moves.
 function clipCard(shot, step) {
   const item = stepCard(3, 'Moving clip', clipHint(shot), step);
+  const ends = matchEndLine(shot);
+  if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
   if (played) item.append(clipPoster(played));
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
@@ -1163,7 +1182,7 @@ function clipCard(shot, step) {
   }
   const motion = shot.prompts.motion;
   const model = passModel(shot, 'final');
-  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
+  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end || ends ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
   item.append(disclosure('motion', 'How it moves',
     motion ? promptBox(shot.label, 'motion', motion, 'How it moves, for the video model') : null,
     motion ? otherTool(copyButton(motion, 'motion prompt', '', 'Copy the prompt'), ' · ', facts.join(' · ')) : null,
@@ -1590,7 +1609,7 @@ function renderTimeline() {
     const lane = element('div', 'board-lane');
     lane.style.setProperty('--board-lane-width', laneWidth(item) + 'px');
     for (const label of item.labels) lane.append(shotBlock(BOARD.shots[label]));
-    if (item === board) lane.append(playheadMark(board), ...momentMarks(board));
+    if (item === board) lane.append(playheadMark(board), ...momentMarks(board), ...joinChips(board));
     // A click anywhere on a lane picks the shot there and puts the playhead at that moment. On a phone,
     // a tap on a shot's card goes to its start.
     lane.addEventListener('click', function onLane(event) {
@@ -1609,6 +1628,7 @@ function renderTimeline() {
   ruler.dataset.total = String(board.total);
   timeline.replaceChildren(head, tracks, ruler);
   placeRuler();
+  placeJoinChips();
   const strip = tracks.querySelector('.board-track[data-current="true"]');
   strip.scrollLeft = scrolled;
   revealCard(strip);
@@ -1709,7 +1729,7 @@ function shotBlock(shot) {
   block.dataset.over = String(shot.over > 0);
   const approval = shotNotes(shot.label, 'approve')[0];
   block.dataset.approved = shot.approved ? 'locked' : approval ? 'asked' : 'no';
-  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (shot.over > 0 ? '. ' + overWords(shot).replace(/\.$/, '') : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
+  block.title = 'Shot ' + shot.n + ', ' + (shot.beat || shot.id) + ', ' + boardSeconds(shot.duration) + (BOARD.stage === 'concepts' ? '' : '. ' + kindOf(shot).words) + (shot.over > 0 ? '. ' + overWords(shot).replace(/\.$/, '') : '') + (shot.approved ? '. Approved and locked' : approval ? '. Approved, ' + (approval.sent ? 'sent' : 'not sent') : '');
   block.setAttribute('aria-label', block.title);
   const picture = shotThumb(shot);
   const name = element('span', 'board-block-name', shot.n + ' ' + (shot.beat || shot.id));
@@ -1717,6 +1737,12 @@ function shotBlock(shot) {
   // A phone's card has room for the shot's number and time; its name is in the title.
   const short = element('span', 'board-block-short', shot.n + ' · ' + boardSeconds(shot.duration));
   block.append(picture, name, meta, short);
+  if (BOARD.stage !== 'concepts') {
+    const kind = kindIcon(shot);
+    kind.classList.add('board-kind-mark');
+    kind.dataset.kind = shot.kind ?? 'footage';
+    block.append(kind);
+  }
   if (block.dataset.approved !== 'no') block.append(element('span', 'board-tick-mark', '✓'));
   const clip = clipToPlay(shot);
   if (clip) {
@@ -2086,9 +2112,11 @@ function renderPlayOverlays(shot) {
   superText.hidden = !superText.textContent;
   if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
   else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
+  // Motion graphics carry their own words on screen.
+  if (shot?.composition) superText.hidden = true;
   const media = playing && shot ? playedMedia(shot) : null;
   const made = media?.clip?.name ?? media?.picture?.name;
-  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (made ? ' · ' + made : '') : '';
+  slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
   slate.dataset.kind = media ? media.kind : '';
   slate.hidden = !slate.textContent;
 }
@@ -2124,6 +2152,7 @@ function startPlaying(until, { sketch = false } = {}) {
   document.body.dataset.playing = 'true';
   hideLabels(true);
   prepareLive(board.labels.map(function shotOf(label) { return BOARD.shots[label]; }));
+  prepareMotion(board);
   renderTimeline();
   requestAnimationFrame(tick);
 }
@@ -2147,6 +2176,7 @@ function stopPlaying({ ended = false } = {}) {
   moveFrame(screenSvg(), null, 0);
   moveFrame(stillImage, null, 0);
   showLive(null);
+  composeMotion(null);
   hideLabels(false);
   renderPlayOverlays(null);
   renderTimeline();
@@ -2172,7 +2202,7 @@ function tick(now) {
     playing.label = shot.label;
     playing.kind = media.kind;
     if (entered && shot.label !== currentLabel()) showShot(shot.label);
-    showClip(media.clip ?? null, playhead - shot.in);
+    showClip(media.clip ?? null, playhead - shot.in + clipLead(shot, media.clip));
     showStill(media.picture ?? null);
     renderTimeline();
     markScriptRow();
@@ -2184,6 +2214,7 @@ function tick(now) {
   showLive(onSet ? shot : null, progress);
   moveFrame(screenSvg(), media.kind === 'sketch' && !onSet ? shot : null, progress);
   moveFrame(stillImage, media.kind === 'picture' ? shot : null, progress);
+  composeMotion(board, playhead);
   renderPlayOverlays(shot);
   const mark = document.getElementById('board-playhead');
   if (mark) mark.style.left = playhead / board.total * 100 + '%';
@@ -2226,7 +2257,8 @@ function scriptRow(shot) {
     see.append(picture);
   }
   see.append(element('strong', 'board-av-name', shot.beat || pretty(shot.id)));
-  if (shot.plain && BOARD.stage !== 'concepts') {
+  if (BOARD.stage !== 'concepts') see.append(kindTag(shot));
+  if (shot.plain && BOARD.stage !== 'concepts' && shot.kind !== 'motion') {
     see.append(element('span', 'board-av-camera', shot.plain.framing + ' · ' + shot.plain.move.replace(/^The camera/, 'camera')));
     if (shot.plain.film) see.append(element('span', 'board-film', shot.plain.film));
   }
@@ -2234,6 +2266,12 @@ function scriptRow(shot) {
   const chips = element('div', 'board-av-chips');
   if (shot.super) chips.append(element('span', 'board-chip', 'On screen: ' + shot.super));
   if (shot.realUI) chips.append(element('span', 'board-chip', 'Real app screen'));
+  if (shot.composition) chips.append(element('span', 'board-chip', shot.composition.file));
+  if (shot.n > 1 && shot.transitionIn && shot.transitionIn.type !== 'cut') {
+    const join = element('span', 'board-chip board-av-join', 'In: ' + shot.transitionIn.name);
+    join.dataset.type = shot.transitionIn.type;
+    chips.append(join);
+  }
   if (chips.childElementCount) see.append(chips);
   const hear = element('div', 'board-av-hear');
   hear.append(shot.vo ? element('p', 'board-av-line', '“' + shot.vo + '”') : element('p', 'board-none', 'No narrator'));

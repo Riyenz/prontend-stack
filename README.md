@@ -328,7 +328,17 @@ with `whisper-cli` when it is on the Mac; the fallback to each line's share when
 pauses; a new take replacing every cut, and an older one picked to play; a line's words changed; the
 Voice card, the Make view's Voice column and the timeline; the animatic playing the take in time from
 shot 1 and shot 3, a cut playing on past its shot under the next line, pause and scrub; and export's
-`voice-over.mp3`.
+`voice-over.mp3`. Last
+`motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
+filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
+It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the
+motion shot's frame; the kinds in the strip, the shot panel, the script and the Make view; the chips
+at the cuts, their menu and the note it sends; a note on a motion shot naming its composition and
+time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
+through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
+`end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
+from their last frame; the phone at 390 x 844; light and dark.
 
 ## License
 

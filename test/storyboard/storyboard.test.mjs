@@ -5,8 +5,9 @@
 // clips and the voice-over made against a mock of Atlas Cloud, so no key is needed and nothing is
 // spent, and the export. Then phone.test.mjs: the studio on a phone, and the ruler at every width;
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
-// jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view; and
-// voice.test.mjs: the voice-over as one take, cut per shot.
+// jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
+// voice.test.mjs: the voice-over as one take, cut per shot; and motion.test.mjs: motion graphics and
+// transitions.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -69,12 +70,20 @@ assert.equal(framingWords('MCU', 'slightly low'), 'From the chest up, looking up
 assert.equal(framingWords('extreme wide', 'overhead'), 'The whole place, from far away, from straight above')
 assert.equal(moveWords('pan-left', 'fast'), 'The camera quickly turns left')
 assert.equal(moveWords('static', 'slow'), 'The camera stays still')
-assert.equal(thenWords('whip pan', 4), 'A quick blur across to shot 4')
-assert.equal(thenWords('fade out', null), 'Fades out to the end')
+assert.equal(thenWords({ type: 'push', direction: 'left' }, 4), 'Slides left into shot 4')
+assert.equal(thenWords({ type: 'match' }, 3), 'Cuts on the same picture to shot 3')
+assert.equal(thenWords(undefined, 2), 'Straight cut to shot 2')
+assert.equal(thenWords({ type: 'fade' }, null), 'The video ends')
 // viewer.js and board.js share one global scope in the studio, so a name in both replaces one of them.
 const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/design-loop/scripts', file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|var|class) (\w+)/gm)].map(match => match[1]))
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
+// board.js, motion.js and make.js are one script: a name in two of them is a SyntaxError.
+const boardNames = ['board.js', 'motion.js', 'make.js'].map(topNames)
+for (const [index, names] of boardNames.entries()) {
+  const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
+  assert.deepEqual([...names].filter(name => others.has(name)), [], `${['board.js', 'motion.js', 'make.js'][index]} declares a name another studio script has`)
+}
 ok('plain words: framing, move and what comes next; board.js declares no name the other studio scripts have')
 
 // ---- Passes and models: Kling for drafts (the brief's here), Seedance for finals, each in its own fields.
@@ -384,3 +393,4 @@ await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./makeview.test.mjs')
 await import('./voice.test.mjs')
+await import('./motion.test.mjs')

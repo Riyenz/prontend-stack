@@ -8,11 +8,13 @@ import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
 import { readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
+import { motionUrls } from './motion.mjs'
 
 // Checks a built storyboard round before the user sees it. The boards, frames and prompts keep the
 // rules board.mjs and blockout hold them to; each frame is saved as a PNG with its marks and a clean
 // one, in <round>-shots/; then the studio is driven: every shot shows in the timeline, the shot panel
-// and the script, a pin on every region names it, and the animatic plays and stops. It exits 1 on
+// and the script, a pin on every region names it, the animatic plays and stops, and each motion
+// graphics composition loads with its timeline, so the animatic can play it. It exits 1 on
 // each problem it prints, and prints the timing:, copy:, prompt: and layout: lines to fix as well.
 
 const htmlArg = process.argv[2]
@@ -68,13 +70,13 @@ if (from) {
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
 // The round file, and the clips, takes of the voice-over and their cuts, and old stills it shows from
-// beside it: they are too big to pack in.
+// beside it: they are too big to pack in. Motion graphics load their kit, GSAP and fonts from motion/.
 const built = readBuiltBoard(htmlFile)
 const media = [
   ...Object.values(built?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src]),
   ...(built?.boards ?? []).flatMap(board => (board.takes ?? []).flatMap(take => [take.src, ...Object.values(take.lines).map(line => line.src)])),
 ].filter(Boolean)
-const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href)])
+const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href), ...motionUrls(videoDir)])
 const page = await context.newPage()
 // A GL driver's performance note is the headless browser reading the live 3D canvas back to show
 // it, not a fault in the studio.
@@ -165,6 +167,15 @@ if (ready) {
     }, label)
     if (failed) problems.push(`${label}: studio: its 3D set does not draw live: ${failed}`)
   }
+  // Each composition loads in the studio with its timeline, which the animatic seeks.
+  const compositions = Object.keys(result.shots).filter(label => result.shots[label].composition)
+  const unplayable = compositions.length ? await page.evaluate(async (labels) => {
+    for (const board of BOARD.boards) prepareMotion(board)
+    const ready = label => motionGroups.get(label)?.ready
+    for (const deadline = Date.now() + 10000; Date.now() < deadline && !labels.every(ready);) await new Promise(done => setTimeout(done, 100))
+    return labels.filter(label => !ready(label))
+  }, compositions) : []
+  for (const label of unplayable) problems.push(`${label}: studio: its composition loaded with no timeline the animatic can seek`)
   // The script view lists every shot of the board on screen.
   await page.keyboard.press('v')
   const rows = await page.locator('.board-av-row[data-shot]').count()

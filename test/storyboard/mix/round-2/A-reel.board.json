@@ -1,0 +1,11 @@
+{ "shots": [
+  { "id": "hook", "beat": "The pain", "duration": 3, "size": "MCU", "angle": "eye level", "move": "push-in, slow", "action": "Mia frowns at a paper timesheet on the counter.", "vo": "Another paper timesheet.",
+    "start": "Medium close-up at eye level of Mia behind a shop counter, frowning at a paper timesheet in her hand",
+    "motion": "The camera pushes in slowly as Mia sighs and lowers the timesheet." },
+  { "id": "logo", "kind": "motion", "beat": "Logo", "duration": 2, "poster": 1.5, "transitionIn": { "type": "match" }, "action": "A ring draws itself on the mint backdrop.", "vo": "Now, one tap." },
+  { "id": "panel", "kind": "motion", "beat": "Panel rises", "duration": 2.5, "action": "A white panel rises into the frame with the clock-in button." },
+  { "id": "owner", "kind": "footage+motion", "beat": "The owner sees it", "duration": 2.5, "size": "MS", "angle": "eye level", "move": "static", "transitionIn": { "type": "fade", "seconds": 0.4 }, "action": "Mia smiles at her phone as a caption card slides up over her.", "vo": "Mia sees who is in.",
+    "start": "Medium shot at eye level of Mia smiling at her phone behind the shop counter",
+    "motion": "The camera holds still as Mia looks up from her phone and smiles." },
+  { "id": "end", "kind": "motion", "beat": "End card", "duration": 2, "poster": 1.6, "transitionIn": { "type": "push", "seconds": 0.5 }, "action": "The ring and the line Start free.", "vo": "Start free." }
+] }
