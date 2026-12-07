@@ -417,7 +417,7 @@ assert.equal(tokenSets.length, 2, 'viewer.css has a light and a dark set')
 const rules = `${tokenSets.reduce((rest, set) => rest.replace(set, ''), css)}\n${viewerFile('phone.css').replace(/\/\*[\s\S]*?\*\//g, '')}`
 const values = [...rules.matchAll(/\{([^{}]*)\}/g)].flatMap(([, block]) => block.split(';').map(line => line.slice(line.indexOf(':') + 1)))
 const markup = viewerFile('viewer.html').replace(/<link rel="icon"[^>]*>/, '')
-const script = `${viewerFile('viewer.js')}\n${viewerFile('phone.js')}`
+const script = `${viewerFile('prompts.js')}\n${viewerFile('viewer.js')}\n${viewerFile('phone.js')}`
 const HEX = /#[0-9a-f]{3,8}\b(?![-\w])/gi
 const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi
 const words = text => text.replace(/var\(--[\w-]+\)/g, '').replace(/(['"])(?:(?!\1).)*\1/g, '').match(/[a-z][\w-]*/gi) ?? []
@@ -428,7 +428,7 @@ const named = await contrast.evaluate(list => [...new Set(list)].filter(word => 
 const written = {
   'viewer.css and phone.css': [...values.join(';').matchAll(HEX), ...values.join(';').matchAll(FUNCTION)].map(([text]) => text),
   'viewer.html': [...markup.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>/g, '').matchAll(HEX), ...markup.matchAll(FUNCTION)].map(([text]) => text),
-  'viewer.js, phone.js and the head script': [...`${script}\n${markup.match(/<script>([\s\S]*?)<\/script>/)[1]}`.matchAll(/['"`]#[0-9a-f]{3,8}['"`]|\b(?:rgba?|hsla?)\(/gi)].map(([text]) => text),
+  'prompts.js, viewer.js, phone.js and the head script': [...`${script}\n${markup.match(/<script>([\s\S]*?)<\/script>/)[1]}`.matchAll(/['"`]#[0-9a-f]{3,8}['"`]|\b(?:rgba?|hsla?)\(/gi)].map(([text]) => text),
   'colour names': named,
 }
 assert.deepEqual(Object.values(written).flat(), [], `colours written outside the light and dark sets: ${JSON.stringify(written)}`)

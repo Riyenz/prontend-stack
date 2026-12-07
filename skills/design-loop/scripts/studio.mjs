@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readChanges } from './changes.mjs'
 import { registerLab } from './labs.mjs'
@@ -7,26 +7,28 @@ const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), '
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
 const plain = text => text.replace(/[<>&"]/g, '')
 
-// Packs one round into Prontend Studio: viewer.html with viewer.css and viewer.js inlined, then the
-// round's screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow
-// new builds, and an empty inbox.js. canvas is null for app screens shown at device sizes; for a
-// blockout, the size of each image by label, as [width, height]. prompts is null, or for a blockout,
-// by label, { text, size }: the prompt for the image model, and the size, such as "16:9, 1600 x 900",
-// that the studio shows above it for the image tool's own settings. generated is null, or for a
-// blockout, { models, model, results }: the image models Generate offers, the image's own, and the
-// images already generated from this round, newest first. The round's changes.json goes in too;
-// warnings are its problems, for round.mjs to print. board is null, or for a storyboard, its shots,
-// timeline and models: the studio then adds board.css and board.js. modules is HTML put after board.js:
-// for a storyboard with 3D sets, the module scripts that draw them live. repo is the repo the lab is
-// in: the lab is registered with it for serve.mjs, the studio server, which serves every lab built.
-// step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
-// the page carries it, and rounds.js lists it, so the studio names each round's step.
-export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, modules = '' }) {
+// Packs one round into Prontend Studio: viewer.html with viewer.css and prompts.js, viewer.js and
+// phone.js inlined, then the round's screen page. Writes <round>.html next to the round folder,
+// rounds.js for open tabs to follow new builds, and an empty inbox.js. canvas is null for app
+// screens shown at device sizes; for a blockout, the size of each image by label, as [width,
+// height]. prompts is null, or for a blockout, by label, { text, size }: the prompt for the image
+// model, and the size, such as "16:9, 1600 x 900", that the studio shows above it for the image
+// tool's own settings. generated is null, or for a blockout, { models, model, results }: the image
+// models Generate offers, the image's own, and the images already generated from this round, newest
+// first. The round's changes.json goes in too; warnings are its problems, for round.mjs to print.
+// board is null, or for a storyboard, its shots, timeline and models: the studio then adds
+// board.css and board.js. modules is HTML put after board.js: for a storyboard with 3D sets, the
+// module scripts that draw them live. repo is the repo the lab is in: the lab is registered with it
+// for serve.mjs, the studio server, which serves every lab built. step is the state of the round in
+// its skill's loop, a key of the studio's LOOPS, such as "frames": the page carries it, and rounds.js
+// lists it, so the studio names each round's step. quiet leaves rounds.js as it is, so no open tab
+// moves: a job's build, whose tab shows what it made already.
+export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, modules = '', quiet = false }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__SCRIPT__', () => `${studioFile('prompts.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (board ? studioFile('board.css') : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? studioFile('board.js') : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -41,8 +43,10 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
     .replace('__BOARD__', () => json(board))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
-  writeFileSync(htmlFile, viewer)
-  writeRounds(designDir, basename(htmlFile))
+  const temp = join(designDir, `.${round}.html.tmp`)
+  writeFileSync(temp, viewer)
+  renameSync(temp, htmlFile)
+  if (!quiet) writeRounds(designDir, basename(htmlFile))
   // Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
@@ -86,6 +90,33 @@ export function repackGenerated(designDir, round, generated) {
   const temp = join(designDir, `.${round}.html.tmp`)
   writeFileSync(temp, html.replace(pattern, () => `const GENERATED = ${json(generated)};`))
   renameSync(temp, htmlFile)
+}
+
+// Runs work while it holds the round's lock, a .<round>.lock file in the folder, so jobs that finish
+// side by side build or repack the round file one after another, each reading what the others saved. A
+// lock older than 10 minutes is from a run that died.
+export async function withRoundLock(designDir, round, work) {
+  const lock = join(designDir, `.${round}.lock`)
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx'))
+      break
+    }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 600000) rmSync(lock, { force: true })
+      }
+      catch {}
+      await new Promise(done => setTimeout(done, 100))
+    }
+  }
+  try {
+    return await work()
+  }
+  finally {
+    rmSync(lock, { force: true })
+  }
 }
 
 // What changed in each round, from the "- round-2: ..." lines of brief.md, for the studio's Rounds list.

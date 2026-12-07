@@ -287,8 +287,35 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 /* A blockout's prompt for the image model: the sizes for the image tool as chips, then the prompt at
    reading size, at least 240 px tall, growing with the panel and scrolling inside. */
 .prompt-panel { flex: 1 0 auto; }
-.prompt-text { display: block; flex: 1 1 240px; width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--chrome-2); color: var(--text); font: 400 13px/1.6 var(--font); resize: none; }
-.prompt-text:focus { outline: none; border-color: var(--accent); }
+/* A prompt is text to select and copy, never a field: the round's data holds it. The words a note
+   quotes are marked; Note sits at the right of its head, and a note opens under it. */
+.prompt-actions { display: inline-flex; align-items: center; gap: 14px; }
+.prompt-text { display: block; width: 100%; margin: 0; border-radius: var(--radius); padding: 12px 14px; background: var(--chrome-2); color: var(--text); font: 400 13px/1.6 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; transition: box-shadow 160ms ease-out; }
+.prompt-text mark { border-radius: 2px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; }
+.prompt-text[data-flash="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.prompt-text:focus { outline: none; }
+.prompt-text:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.prompt-panel .prompt-text { flex: 1 1 240px; min-height: 240px; overflow-y: auto; }
+.prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.prompt-title { margin: 0; color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.prompt-note-button { flex: none; padding: 2px 0; font-size: 12px; }
+.prompt-notes { display: grid; gap: 4px; min-width: 0; }
+.prompt-notes[hidden] { display: none; }
+.prompt-note { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.prompt-note-quote, .note-quote { display: block; color: var(--text-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; quotes: "\201C" "\201D"; }
+.prompt-note-quote[hidden] { display: none; }
+.prompt-note textarea { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--chrome-2); color: var(--text); font: 400 13px/1.45 var(--font); resize: vertical; }
+.prompt-note textarea::placeholder { color: var(--text-3); }
+.prompt-note textarea:focus { outline: none; border-color: var(--accent); }
+.prompt-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.prompt-note-keys { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 11px; }
+.prompt-note-keys kbd + kbd { margin-left: 6px; }
+.prompt-note-row[data-inline="true"] { grid-template-columns: minmax(0, 1fr); margin: 0 -8px; width: calc(100% + 16px); }
+.prompt-note-row[data-inline="true"] .note-body { grid-column: 1; }
+.note-place { display: block; margin-bottom: 3px; color: var(--text-3); font-size: 11px; line-height: 1.35; }
+.note-quote { margin-bottom: 3px; }
+.prompt-quote { position: fixed; z-index: 20; height: 30px; padding: 0 10px; border: 1px solid var(--selected); border-radius: var(--radius); background: var(--selected); color: var(--selected-text); font: 600 12px/1 var(--font); white-space: nowrap; box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 18%, transparent); cursor: pointer; }
+.prompt-quote[hidden] { display: none; }
 .prompt-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.45; }
 .prompt-size { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome-2); color: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -330,7 +357,7 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .model-option-hint { grid-row: 2; grid-column: 2 / 4; color: var(--text-2); font-size: 12px; line-height: 1.3; white-space: nowrap; }
 .model-foot { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
 .generate-head .atlas-more { width: 28px; height: 28px; margin-right: -6px; border-color: transparent; background: transparent; color: var(--text-2); }
-.generate-head .atlas-more:hover, .atlas-more[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+.generate-head .atlas-more:hover, .atlas-line .atlas-more:hover, .atlas-more[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
 .atlas-more[hidden] { display: none; }
 /* The ⋯ menu and the count's list: short popovers under their buttons, like the round menu. */
 .generate-menu { position: absolute; z-index: 10; display: flex; flex-direction: column; gap: 2px; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
@@ -396,7 +423,7 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
    key the card stands in for the Generate row: what Generate sends where, the key field with its eye,
    Save key and Get a key. Once a key is saved it folds to one quiet line above the model picker. */
 .atlas { display: flex; flex-direction: column; gap: 12px; }
-.atlas[hidden], .atlas-card[hidden], .atlas-form[hidden], .atlas-line[hidden], .atlas-confirm[hidden], .atlas-offline[hidden], .atlas-message[hidden], .atlas-links[hidden], .atlas-env[hidden], .atlas-cancel[hidden] { display: none; }
+.atlas[hidden], .atlas-card[hidden], .atlas-form[hidden], .atlas-line[hidden], .atlas-confirm[hidden], .atlas-offline[hidden], .atlas-message[hidden], .atlas-cancel[hidden] { display: none; }
 .generate[data-atlas="connect"] .generate-row, .generate[data-atlas="connect"] .generate-error, .generate[data-atlas="connect"] .generate-status { display: none; }
 .atlas-card, .atlas-confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
 .atlas-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 650; }
@@ -416,11 +443,11 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .atlas-actions .text-button { align-self: center; padding: 0; }
 .atlas-actions .button { display: inline-flex; align-items: center; gap: 8px; }
 .atlas-actions .button:disabled { opacity: 0.6; cursor: progress; }
-.atlas-line { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 4px 6px; color: var(--text-2); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.atlas-line .icon { width: 14px; height: 14px; color: var(--text-3); }
-.atlas-links, .atlas-env { grid-column: 2; display: flex; gap: 14px; }
-.atlas-links .text-button { padding: 0; }
-.atlas-env { color: var(--text-3); }
+/* A storyboard's quiet line: Atlas Cloud and what is left, with ⋮ for the key. */
+.atlas-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; color: var(--text-2); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.atlas-line .atlas-more { width: 28px; height: 28px; margin-right: -6px; border-color: transparent; background: transparent; color: var(--text-2); }
+.atlas-line .atlas-more .icon { transform: rotate(90deg); }
+.atlas-line .atlas-menu { right: 0; }
 /* With text sits apart, above Results: it is a generated result with the agent's text layer over it,
    not another image from the model, so Results does not count it. */
 .text-result { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }

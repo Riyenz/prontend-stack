@@ -107,7 +107,8 @@
   body[data-image-panel] .image-body { display: flex; }
   .panel-head { height: 52px; touch-action: none; }
   .panel-section { padding: 16px 20px; }
-  .prompt-text { min-height: 160px; }
+  .prompt-note textarea { font-size: 16px; }
+  .prompt-note-keys { display: none; }
   .send-area .send { display: none; }
   .sheet-scrim { position: fixed; z-index: 35; inset: 0 0 var(--phone-bar); display: none; background: var(--scrim); }
   body[data-sheet="notes"] .sheet-scrim, body[data-sheet="image"] .sheet-scrim { display: block; }
@@ -116,7 +117,8 @@
   .list button, .tool, .annotate, .model-trigger, .count-trigger, .generate-button, .header-toggle, .button, .atlas-actions .button, .final-dialog .button { height: 44px; }
   .generate-menu-row { height: 44px; }
   .generate-head .atlas-more { width: 44px; height: 44px; margin-right: -12px; }
-  .text-button, .section-title .text-button, .note-adds .text-button, .pick-line .text-button, .atlas-links .text-button, .atlas-actions .text-button, .generate-status .text-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .atlas-line .atlas-more { width: 44px; height: 44px; margin-right: -12px; }
+  .text-button, .section-title .text-button, .note-adds .text-button, .pick-line .text-button, .atlas-actions .text-button, .generate-status .text-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .section-title, .section-toggle { min-height: 44px; }
   .note-row { min-height: 44px; }
   .crumb { min-height: 44px; padding: 0 12px; }

@@ -4,7 +4,7 @@ import { join, relative } from 'node:path'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
-import { nextNumber, VOICE_DIR } from './media.mjs'
+import { nextNumber, VOICE_DIR, voiceShown } from './media.mjs'
 import { VOICE_MODEL, voiceCost, voiceText } from './video-models.mjs'
 
 // Reads VO lines of a built storyboard round aloud with Gemini 2.5 Pro TTS on Atlas Cloud, one clip
@@ -25,10 +25,10 @@ if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFil
 const asked = options.shot ?? []
 for (const label of asked) {
   if (!board.shots[label]) fail(`No shot ${label} in ${round}. Its shots: ${Object.keys(board.shots).join(', ')}`)
-  if (!board.shots[label].vo) fail(`${label} has no VO line.`)
+  if (!board.shots[label].vo) fail(`${label} has no narrator line.`)
 }
 const targets = asked.length ? asked : Object.keys(board.shots).filter(label => board.shots[label].vo && !board.shots[label].voice)
-if (!targets.length) fail(`Every VO line in ${round} already has a clip of its words. Name a shot with --shot to make another take.`)
+if (!targets.length) fail(`Every narrator line in ${round} already has a voice. Name a shot with --shot to make another take.`)
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) }
 catch { fail('voice.mjs trims and evens each line with ffmpeg, which is not installed: brew install ffmpeg') }
 
@@ -46,7 +46,7 @@ const saved = []
 say('status', { text: `Reading ${targets.length} ${targets.length === 1 ? 'line' : 'lines'} with ${board.voice.name}` })
 const settled = await Promise.allSettled(targets.map(readLine))
 const failures = settled.filter(outcome => outcome.status === 'rejected').map(outcome => outcome.reason)
-if (saved.length) await buildRound(join(videoDir, round)).catch(error => failures.push(error))
+if (saved.length) await buildRound(join(videoDir, round), { quiet: true }).catch(error => failures.push(error))
 if (cancel.signal.aborted) fail(`Cancelled. ${saved.length ? `Kept ${saved.length} that came back first.` : 'Nothing was saved.'}`)
 if (failures.length) fail(failures[0]?.message || failures[0])
 if (!options.json) for (const file of saved) console.log(relative(process.cwd(), join(dir, file)))
@@ -59,7 +59,7 @@ async function readLine(label) {
   const [output] = outputsOf(prediction)
   if (!output) throw new Error(`${VOICE_MODEL.name} finished with no audio for shot ${shot.n}.`)
   const raw = join(workDir, `${shot.id}-${prediction.id}.wav`)
-  writeFileSync(raw, await atlas.download(output, 'the VO clip'))
+  writeFileSync(raw, await atlas.download(output, 'the voice'))
   // A new number per line, taken as each one lands: lines of one run never share a file.
   const number = nextNumber(dir, `${shot.id}-`)
   const file = `${shot.id}-${number}.mp3`
@@ -88,6 +88,6 @@ async function readLine(label) {
   }
   writeFileSync(join(dir, file.replace(/\.mp3$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
   saved.push(file)
-  say('status', { text: `Shot ${shot.n}: ${record.seconds.toFixed(1)} s of VO` })
-  say('result', { result: record })
+  say('status', { text: `Shot ${shot.n}: ${record.seconds.toFixed(1)} s of voice` })
+  say('result', { result: record, shown: voiceShown(record) })
 }

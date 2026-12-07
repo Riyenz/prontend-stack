@@ -5,9 +5,10 @@
 // script view, and the live 3D set a shot's camera move plays on. Notes, pins, Send, Final, rounds
 // and the theme stay viewer.js's: a note at a moment, an approval and a model pick are notes like
 // any other, so they reach the agent the same way. A preview clip, a final clip and the voice run the
-// storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs, which build the round again;
-// the tab then reloads with the clip or voice in it, and the animatic plays them. The panel speaks
-// plainly (the narrator, text on screen, a preview); the A/V script keeps the film terms.
+// storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs; what comes back shows in the open
+// page at once, and the tab then follows the round they build again, on the same shot, tab and
+// scroll. The panel speaks plainly (the narrator, text on screen, a preview); the A/V script keeps the
+// film terms.
 
 const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
 const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
@@ -40,17 +41,28 @@ let boardView = start.get('b') === 'script' || (BOARD.stage === 'script' && star
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
 let playing = null;
-// Sound in the animatic: each shot's VO clip, and the browser's voice for a line with none yet.
+// Sound in the animatic: each shot's voice, and the browser's voice for a line with none yet.
 let voiceOn = true;
 try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
-// A clip or VO job under way: { kind, label, labels, pass, controller, started, text, timer }. jobLine
-// is the last word on one that ended, { kind, label, text, error }, until the next starts.
-let boardJob = null;
-let jobLine = null;
+// The jobs of the Make tab by "<label> <kind>", kind picture, voice or clip: { key, label, kind, pass,
+// model, path, body, what, doing, expected, offline, land, state, started, text, controller, landed },
+// state running or waiting in line. jobEnds holds how one that didn't work ended, { pass, text }, until
+// the next job of that shot and kind.
+const MAX_JOBS = 4;
+const jobs = new Map();
+const jobEnds = new Map();
+
+function jobKey(label, kind) {
+  return label + ' ' + kind;
+}
+
+function jobOf(label, kind) {
+  return jobs.get(jobKey(label, kind)) ?? null;
+}
 
 function boardBusy() {
-  return Boolean(boardJob);
+  return jobs.size > 0;
 }
 
 function boardSeconds(value) {
@@ -152,13 +164,13 @@ function startImageFor(shot) {
   if (shot.continues) {
     const before = shotBefore(shot);
     const clip = before && before.clips.find(function hasLast(item) { return !item.stale && item.lastFrame; });
-    return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Continues shot ' + (before ? before.n : '?') + ': make its clip first. Its last frame starts this one.' };
+    return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s ' + passName(clip.pass).toLowerCase() + ' clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
-  if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the clean sketch, with the real app screen in it. No picture model.' };
+  if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the sketch, with the real app screen in it. No picture to make.' };
   const onCanvas = resultOnCanvas && resultOnCanvas.label === shot.label ? resultOnCanvas : null;
   if (onCanvas) return { ready: true, still: onCanvas.file, text: 'Starts from the picture on the canvas, ' + onCanvas.file + '.' };
   const made = results.some(function isShot(result) { return result.label === shot.label; });
-  return { ready: false, still: null, text: made ? 'Pick the picture it starts from in step 2, so it shows on the canvas.' : clipToPlay(shot) ? 'A new clip needs a picture to start from: make one in step 2.' : 'Make the picture it starts from first, in step 2.' };
+  return { ready: false, still: null, text: made ? 'Needs a picture on the canvas: click one in step 2.' : 'Needs the picture first, from step 2.' };
 }
 
 // The notes a shot carries of one kind: approve, unlock or model.
@@ -265,11 +277,16 @@ const pictureParts = {
   copy: document.getElementById('prompt-copy'),
   model: document.getElementById('model-picker'),
   count: document.getElementById('generate-count'),
+  size: document.getElementById('prompt-size'),
   status: document.getElementById('generate-status'),
   results: document.getElementById('results'),
-  download: document.getElementById('result-download'),
   atlas: document.getElementById('atlas'),
+  note: document.getElementById('prompt-note'),
+  notes: document.getElementById('prompt-notes'),
 };
+pictureParts.copy.querySelector('.label').textContent = 'Copy the prompt';
+// The Atlas Cloud account's ⋮ menu sits on the Make tab's one quiet line, "Atlas Cloud · $22.70 left".
+document.getElementById('atlas-line').append(document.getElementById('atlas-more'), document.getElementById('atlas-menu'));
 let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
 catch {}
@@ -278,8 +295,24 @@ catch {}
 if (['make', 'sent'].includes(roundState())) boardTab = 'make';
 resultMode = BOARD.stage === 'board' && (['make', 'sent'].includes(roundState()) || boardMade());
 // The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
+// A tab that follows a new build of the round comes back to the same scroll and folds.
+const PANEL_KEY = 'prontend-studio:shot-panel';
 let shownPane = '';
 const openParts = new Set();
+let keptScroll = null;
+try {
+  const kept = JSON.parse(sessionStorage.getItem(PANEL_KEY) ?? 'null');
+  sessionStorage.removeItem(PANEL_KEY);
+  if (kept) {
+    for (const key of kept.open ?? []) openParts.add(key);
+    keptScroll = { pane: kept.pane, scroll: kept.scroll };
+  }
+}
+catch {}
+addEventListener('pagehide', function keepPanel() {
+  try { sessionStorage.setItem(PANEL_KEY, JSON.stringify({ pane: shownPane, scroll: inspector.scrollTop, open: [...openParts] })); }
+  catch {}
+});
 const marks = element('div', 'board-marks');
 const caption = element('div', 'board-caption');
 const superText = element('div', 'board-super');
@@ -356,8 +389,10 @@ function setTab(tab) {
 function renderInspector() {
   const shot = currentShot();
   const pane = shot ? shot.label + ' ' + boardTab : '';
-  const scroll = pane === shownPane ? inspector.scrollTop : 0;
+  let scroll = pane === shownPane ? inspector.scrollTop : 0;
+  if (keptScroll?.pane === pane) scroll = keptScroll.scroll;
   shownPane = pane;
+  const focus = holdPromptFocus();
   parked.append(...Object.values(pictureParts));
   inspector.replaceChildren();
   document.getElementById('image-for').textContent = shot ? 'Shot ' + shot.n : '';
@@ -367,7 +402,19 @@ function renderInspector() {
   if (!shot) return;
   inspector.append(BOARD.stage === 'board' && boardTab === 'make' ? makePane(shot) : storyPane(shot));
   inspector.scrollTop = scroll;
+  // The scroll kept from the build before holds until the panel is tall enough to take it and the key
+  // line above the steps has come in, which would push the view down otherwise.
+  if (keptScroll && (keptScroll.pane !== pane || (inspector.scrollTop >= keptScroll.scroll - 1 && (atlasKey || !inbox)))) keptScroll = null;
+  focus();
 }
+
+// A prompt note, from the Notes list or Note: its prompt shows on the Make tab, its fold open.
+document.addEventListener('studio:prompt', function onPrompt(event) {
+  if (BOARD.stage !== 'board') return;
+  if (event.detail.kind !== 'vo') openParts.add(event.detail.kind === 'start' ? 'picture' : 'motion');
+  if (boardTab === 'make') renderInspector();
+  else setTab('make');
+});
 
 function renderShotHead(shot) {
   shotHead.replaceChildren();
@@ -603,66 +650,215 @@ function fitBar(shot) {
   return fit;
 }
 
-// Where each step of making the shot stands: { needed, done, text }.
+// ---- Make: the three steps of making the shot, each a card with where it stands in a pill at its top
+// right. Not made: its button makes it, filled on the next step to make and outlined on the others,
+// and a step that needs another first says so in a line instead. Making: a bar fills against the time
+// the model usually takes, with what is being made, the time left, the step Atlas Cloud is at, and
+// Cancel. Made: the card shows what came back, the voice to play, the picture to put on the canvas or
+// the clip the animatic plays, and its button turns quiet. Didn't work: Atlas Cloud's error in a line,
+// and Try again. What a job makes shows in the open page as it comes back; the round is built again
+// with it after, and the studio follows that build to the same shot, tab and scroll.
+
+const STEP_PILLS = {
+  todo: ['Not made', 'muted'],
+  blocked: ['Not made', 'muted'],
+  making: ['Making…', 'accent'],
+  waiting: ['Waiting in line', 'muted'],
+  made: ['Made ✓', 'ok'],
+  failed: ['Didn\'t work', 'error'],
+  ready: ['Ready ✓', 'ok'],
+  none: ['Not needed', 'muted'],
+};
+
+// Where a step stands: { needed, done, state, pill, tone, line }. state is a key of STEP_PILLS: ready
+// when there is nothing to make, as a shot that starts from its real screen; none when the step does
+// not apply. line is what the card says about it, such as what it needs first.
+function stepOf(state, fields = {}) {
+  const [pill, tone] = STEP_PILLS[state];
+  return { needed: state !== 'none', done: false, state, pill, tone, line: '', ...fields };
+}
+
+// Where a job of the shot and kind stands, running or waiting in line, or how the last one ended when
+// it didn't work; null with neither.
+function jobStep(shot, kind, done) {
+  const job = jobOf(shot.label, kind);
+  if (job) return stepOf(job.state === 'waiting' ? 'waiting' : 'making', { done, job, pass: job.pass });
+  const ended = jobEnds.get(jobKey(shot.label, kind));
+  return ended ? stepOf('failed', { done, pass: ended.pass, line: ended.text }) : null;
+}
+
 function voiceStep(shot) {
-  if (!shot.vo) return { needed: false, done: false, text: 'Not needed' };
-  if (shot.voice) return { needed: true, done: true, text: 'Done' };
-  return { needed: true, done: false, text: shot.voiceStale ? 'Line changed' : 'Not started' };
+  if (!shot.vo) return stepOf('none');
+  const done = Boolean(shot.voice);
+  const job = jobStep(shot, 'voice', done);
+  if (job) return job;
+  if (done) return stepOf('made', { done });
+  return stepOf('todo', { line: shot.voiceStale ? 'The line changed since its last take.' : '' });
 }
 
 function pictureStep(shot) {
-  if (!shot.drawn) return { needed: true, done: false, text: 'No sketch yet' };
-  if (shot.still === 'frame') return { needed: true, done: true, text: 'Ready' };
+  if (!shot.drawn) return stepOf('blocked', { line: 'Needs the sketch first. The next round draws it.' });
+  if (shot.still === 'frame') return stepOf('ready', { done: true, line: startImageFor(shot).text });
   if (shot.continues) {
-    const ready = startImageFor(shot).ready;
-    return { needed: true, done: ready, text: ready ? 'Ready' : 'Waiting' };
+    const start = startImageFor(shot);
+    return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
-  if (resultOnCanvas && resultOnCanvas.label === shot.label) return { needed: true, done: true, text: 'Picked' };
-  if (labelResults(shot.label).length) return { needed: true, done: false, text: 'Pick one' };
-  // A picture an earlier round made, which a clip started from: used while the sketch stays the same.
-  if (shot.oldPicture) return shot.oldPicture.sameSketch ? { needed: true, done: true, text: 'Used' } : { needed: true, done: false, text: 'From the old sketch' };
-  return { needed: true, done: false, text: 'Not made yet' };
+  // A picture an earlier round made, which a clip started from, counts while the sketch stays the same.
+  const done = labelResults(shot.label).length > 0 || Boolean(shot.oldPicture?.sameSketch);
+  const job = jobStep(shot, 'picture', done);
+  if (job) return job;
+  if (done) return stepOf('made', { done });
+  return stepOf('todo');
 }
 
+// A preview is made, not done: the final is the clip the edit uses.
 function clipStep(shot) {
-  const clip = clipToPlay(shot);
-  if (clip) return { needed: true, done: clip.pass === 'final', text: clip.pass === 'final' ? 'Final ready' : 'Preview ready' };
-  return { needed: true, done: false, text: shot.clips.length ? 'Prompt changed' : 'Not started' };
+  const played = clipToPlay(shot);
+  const done = played?.pass === 'final';
+  const job = jobStep(shot, 'clip', done);
+  if (job) return job;
+  if (played) return stepOf('made', { done, pill: done ? 'Made ✓' : 'Preview made' });
+  const start = startImageFor(shot);
+  if (!start.ready) return stepOf('blocked', { line: start.text });
+  return stepOf('todo', { line: shot.clips.length ? 'The motion prompt changed since the last clip.' : '' });
+}
+
+// The steps of the shot, and which one has the filled button: the first not done that can be made.
+function makeSteps(shot) {
+  const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
+  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made'].includes(step.state); });
+  return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
 
 function stepCard(number, title, hint, step) {
   const item = element('li', 'board-step');
-  item.dataset.state = step.done ? 'done' : step.needed ? 'todo' : 'none';
+  item.dataset.state = step.state;
   const head = element('header', 'board-step-head');
   const words = element('div');
   words.append(element('h3', '', title), element('p', 'board-step-hint', hint));
-  head.append(element('span', 'board-step-number', step.done ? '✓' : String(number)), words, element('span', 'board-step-state', step.text));
+  const pill = element('span', 'board-step-state', step.pill);
+  pill.dataset.tone = step.tone;
+  head.append(element('span', 'board-step-number', String(number)), words, pill);
   item.append(head);
   return item;
 }
 
-// A step's main button: what it does, and its price.
+// What a card says about its step: what it needs first, or what went wrong.
+function stepLine(step) {
+  if (!step.line) return null;
+  const line = element('p', 'board-step-note', step.line);
+  if (step.state === 'failed') line.dataset.tone = 'error';
+  return line;
+}
+
+// A step's main button: what it does, with its price inside. The next step to make has it filled, a
+// made step has it quiet.
+function mainButton(label, price, look) {
+  const button = element('button', 'tool board-main' + (look === 'primary' ? ' primary' : look === 'quiet' ? ' quiet' : ''));
+  button.type = 'button';
+  button.append(element('span', 'label', label));
+  if (price) button.append(element('span', 'board-price', '· ' + price));
+  return button;
+}
+
+function buttonLook(step) {
+  return step.next ? 'primary' : step.state === 'made' ? 'quiet' : '';
+}
+
 // The Picture button's price and tooltip, for the model and count picked; they follow a new pick.
 function pictureCost(button, shot) {
   const model = modelChoice(pickedModel);
   const count = imageCount();
   const each = model.prices[shot.label];
   button.querySelector('.board-price')?.remove();
-  if (each !== undefined) button.append(element('span', 'board-price', (model.about ? 'about ' : '') + money(each * count)));
+  if (each !== undefined) button.append(element('span', 'board-price', '· ' + (model.about ? 'about ' : '') + money(each * count)));
   button.title = model.name + (count > 1 ? ', ' + count + ' pictures' : '') + ': the clean sketch and the prompt to the picture model' + (inbox ? '' : '. No helper is running, so this copies a message for your agent') + ', key I';
 }
 
-function mainButton(label, price, primary) {
-  const button = element('button', 'tool board-main' + (primary ? ' primary' : ''));
-  button.type = 'button';
-  button.append(element('span', 'label', label));
-  if (price) button.append(element('span', 'board-price', price));
-  return button;
+// ---- Making: a bar that fills against the time the model usually takes, what is being made with the
+// time left or how long it has run over, the step it is at, and Cancel. The rows move on their own
+// while they show, so the panel is not drawn again under the user's hands.
+
+const progressJobs = new WeakMap();
+
+// The row of a job running or waiting in line; it reads the job as it moves.
+function progressRow(job) {
+  const row = element('div', 'board-progress');
+  const bar = element('div', 'board-progress-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  bar.append(element('i'));
+  const line = element('p', 'board-progress-line');
+  const cancel = element('button', 'text-button board-progress-cancel', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', function onCancel() { cancelJob(job.key); });
+  row.append(bar, line, cancel, element('p', 'board-progress-stage'));
+  progressJobs.set(row, job);
+  moveProgress(row);
+  return row;
 }
+
+function moveProgress(row) {
+  const job = progressJobs.get(row);
+  row.dataset.state = job.state;
+  if (job.state === 'waiting') {
+    row.querySelector('.board-progress-bar i').style.width = '0%';
+    row.querySelector('.board-progress-line').textContent = 'Waiting in line · it starts when one of the ' + MAX_JOBS + ' being made ends';
+    row.querySelector('.board-progress-stage').hidden = true;
+    return;
+  }
+  const elapsed = (Date.now() - job.started) / 1000;
+  const over = elapsed > job.expected;
+  row.dataset.over = String(over);
+  row.querySelector('.board-progress-bar i').style.width = (over ? 100 : Math.max(3, 100 * elapsed / job.expected)).toFixed(1) + '%';
+  row.querySelector('.board-progress-line').textContent = job.doing + ' · ' + (over ? 'taking longer than usual · ' + spanWords(elapsed) : 'about ' + spanWords(Math.max(1, job.expected - elapsed)) + ' left');
+  const stage = stageWords(job.text);
+  const stageLine = row.querySelector('.board-progress-stage');
+  stageLine.textContent = stage;
+  stageLine.hidden = !stage;
+}
+
+setInterval(function tickProgress() {
+  for (const row of document.querySelectorAll('.board-progress')) moveProgress(row);
+}, 500);
+
+// "8 s", "1 min 20 s": a span of time, to the second.
+function spanWords(seconds) {
+  const whole = Math.round(seconds);
+  return whole < 60 ? whole + ' s' : Math.floor(whole / 60) + ' min' + (whole % 60 ? ' ' + whole % 60 + ' s' : '');
+}
+
+// The step a job is at, in plain words, from the status lines the scripts and Atlas Cloud send.
+function stageWords(status) {
+  const text = String(status ?? '');
+  if (/saved|saving|building|of voice|download/i.test(text)) return 'Saving';
+  if (/processing|running|in_progress|generating/i.test(text)) return 'Making';
+  if (/waiting for|queued|queue|created|starting|pending/i.test(text)) return 'In the queue';
+  if (/upload|drawing the clean|reading \d/i.test(text)) return 'Sending';
+  return '';
+}
+
+function average(values, otherwise) {
+  const known = values.filter(function isTime(value) { return value > 0; });
+  return known.length ? known.reduce(function add(sum, value) { return sum + value; }, 0) / known.length : otherwise;
+}
+
+// About how long a line takes to read, from the lines read before, else the voice model's usual time.
+function voiceSeconds() {
+  return average(Object.values(BOARD.shots).map(function took(shot) { return shot.voice?.took; }), BOARD.voice.typical ?? 7);
+}
+
+// About how long a clip takes on a model, from its clips before, else the model's usual time.
+function clipTime(model) {
+  const took = Object.values(BOARD.shots).flatMap(function clipsOf(shot) { return shot.clips; }).filter(function isModel(clip) { return clip.model === model.id; }).map(function tookOf(clip) { return clip.took; });
+  return average(took, model.typical ?? 120);
+}
+
+// ---- The cards.
 
 // A fold for a step's prompt and settings, kept open across renders.
 function disclosure(key, title, ...content) {
   const details = element('details', 'board-more');
+  details.dataset.fold = key;
   details.open = openParts.has(key);
   details.addEventListener('toggle', function onToggle() {
     if (details.open) openParts.add(key);
@@ -672,19 +868,10 @@ function disclosure(key, title, ...content) {
   return details;
 }
 
-function promptArea(text, name) {
-  const area = element('textarea', 'prompt-text board-prompt-text');
-  area.readOnly = true;
-  area.rows = Math.min(9, Math.max(3, Math.ceil(text.length / 44)));
-  area.value = text;
-  area.setAttribute('aria-label', name);
-  return area;
-}
-
-function copyButton(text, what, key) {
+function copyButton(text, what, key, name = 'Copy') {
   const copy = element('button', 'text-button board-copy');
   copy.type = 'button';
-  copy.append(element('span', 'label', 'Copy'));
+  copy.append(element('span', 'label', name));
   if (key) copy.append(element('kbd', '', key));
   copy.addEventListener('click', function onCopy() { copyToClipboard(text, what); });
   return copy;
@@ -693,25 +880,34 @@ function copyButton(text, what, key) {
 function makePane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'make';
+  const [voice, picture, clip] = makeSteps(shot);
   const steps = element('ol', 'board-steps');
-  steps.append(voiceCard(shot), pictureCard(shot), clipCard(shot));
+  steps.append(voiceCard(shot, voice), pictureCard(shot, picture), clipCard(shot, clip));
   pane.append(pictureParts.atlas, steps);
   return pane;
 }
 
-function voiceCard(shot) {
-  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator\'s line for this shot' : 'This shot has no narrator line', voiceStep(shot));
+// Every card keeps one order: what was made, the settings that decide what the button makes and what
+// it costs, the button, then what the model is asked for.
+
+// The voice: its take to play once made, the button, then the narrator's line to note like a prompt,
+// and how it is read where that differs.
+function voiceCard(shot, step) {
+  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator reads this line.' : 'This shot has no narrator line.', step);
   if (!shot.vo) return item;
-  if (shot.voice) item.append(take('Take · ' + boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }));
-  else if (shot.voiceStale) item.append(element('p', 'board-step-note warn', 'The line changed since its last take.'));
-  const button = mainButton(shot.voice ? 'Record a new take' : 'Make the voice', money(voiceCost([shot])), !shot.voice);
-  button.classList.add('board-voice-button');
-  button.title = 'Read the line with ' + BOARD.voice.name + ' on ' + BOARD.voice.model + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
-  button.disabled = Boolean(boardJob);
-  button.addEventListener('click', function onVoice() { makeVoice([shot.label]); });
-  item.append(actions(button));
-  const status = jobStatus(shot, 'voice');
-  if (status) item.append(status);
+  if (shot.voice) item.append(take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }));
+  item.append(...[stepLine(step)].filter(Boolean));
+  if (step.job) item.append(progressRow(step.job));
+  else {
+    const button = mainButton(step.state === 'failed' ? 'Try again' : shot.voice ? 'Make another' : 'Make the voice', money(voiceCost([shot])), buttonLook(step));
+    button.classList.add('board-voice-button');
+    button.title = 'Read the line with ' + BOARD.voice.name + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.addEventListener('click', function onVoice() { makeVoice([shot.label]); });
+    item.append(actions(button));
+  }
+  const line = promptBox(shot.label, 'vo', shot.vo, 'The narrator\'s line');
+  if (shot.spoken && shot.spoken !== shot.vo) line.append(element('p', 'board-step-note', 'Read as: ' + shot.spoken));
+  item.append(line);
   return item;
 }
 
@@ -725,106 +921,197 @@ function take(text, name, onPlay) {
   return row;
 }
 
-// The picture the clip starts from: made by the image model from the clean sketch, picked onto the
-// canvas. The studio's own prompt, model picker and results sit in it.
-function pictureCard(shot) {
-  const step = pictureStep(shot);
+// The picture the clip starts from: the pictures made as thumbnails, the one on the canvas ringed, each
+// with its download, and one line on the one picked; then the model and how many, the button they
+// price, and folded, what the picture model is asked for.
+function pictureCard(shot, step) {
   const item = stepCard(2, 'Picture', 'The first frame. The clip starts from it.', step);
-  if (!shot.drawn) {
-    item.append(element('p', 'board-step-note', 'The picture model works from the sketch: draw it first.'));
-    return item;
-  }
-  if (shot.still === 'frame' || shot.continues) {
-    item.append(element('p', 'board-step-note', startImageFor(shot).text));
+  if (step.state === 'blocked' || step.state === 'ready') {
+    item.append(...[stepLine(step)].filter(Boolean));
     return item;
   }
   const made = labelResults(shot.label);
-  const picked = resultOnCanvas && resultOnCanvas.label === shot.label ? resultOnCanvas : null;
-  const shown = picked ?? resultByFile(lastResult[shot.label]) ?? made[0] ?? null;
-  if (shown) {
-    const big = element('button', 'board-picture');
-    big.type = 'button';
-    big.setAttribute('aria-pressed', String(Boolean(picked)));
-    big.title = picked ? 'On the canvas: the clip starts from it. Click to show the sketch again' : 'Use this picture: show it on the canvas, so the clip starts from it';
-    const image = element('img');
-    image.src = shown.src;
-    image.alt = resultName(shown.file) + ', by ' + shown.name;
-    big.append(image);
-    if (!picked) big.append(element('span', 'board-picture-pick', 'Use this picture'));
-    big.addEventListener('click', function onPick() { setResultOnCanvas(picked ? null : shown); });
-    item.append(big);
+  if (made.length) {
+    pictureParts.results.dataset.shape = CANVAS?.[shot.label] && CANVAS[shot.label][0] < CANVAS[shot.label][1] ? 'tall' : 'wide';
+    item.append(pictureParts.results, pictureCaption(made));
   }
-  const old = !shown ? shot.oldPicture : null;
-  if (old) {
-    const figure = element('div', 'board-picture board-picture-old');
-    const image = element('img');
-    image.src = old.src;
-    image.alt = 'The picture ' + roundLabel(old.round + '.html') + ' made, which the clip starts from';
-    figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : 'Made from the old sketch'));
-    item.append(figure);
+  else if (shot.oldPicture) item.append(oldPicture(shot));
+  item.append(...[stepLine(step)].filter(Boolean));
+  if (step.job) item.append(progressRow(step.job));
+  else {
+    const settings = element('div', 'board-settings');
+    settings.append(setting('Picture model', pictureParts.model), setting('How many', pictureParts.count));
+    const button = mainButton('', '', buttonLook(step));
+    button.id = 'board-picture-button';
+    pictureButton(button, shot);
+    button.addEventListener('click', function onPicture() { makePicture(shot.label); });
+    item.append(settings, actions(button));
   }
-  const fresh = made.length || old?.sameSketch;
-  const button = mainButton(made.length || old?.sameSketch ? 'Make another' : old ? 'Make a new one' : 'Make the picture', '', !fresh);
-  button.id = 'board-picture-button';
-  button.disabled = Boolean(generating);
-  pictureCost(button, shot);
-  button.addEventListener('click', generateImage);
-  item.append(actions(button, made.length ? element('span', 'board-step-note', made.length + (made.length === 1 ? ' picture so far' : ' pictures so far')) : null, made.length ? pictureParts.download : null), pictureParts.status);
-  if (made.length > 1) item.append(pictureParts.results);
-  const settings = element('div', 'board-settings');
-  const modelLine = element('div', 'board-setting');
-  modelLine.append(element('span', 'board-label', 'Picture model'), pictureParts.model);
-  const countLine = element('div', 'board-setting');
-  countLine.append(element('span', 'board-label', 'How many'), pictureParts.count);
-  settings.append(modelLine, countLine);
-  item.append(disclosure('picture', 'What we ask the picture model for', pictureParts.text, pictureParts.settings, actions(pictureParts.copy), settings));
+  const promptPart = element('section', 'prompt-box');
+  const head = element('div', 'prompt-head');
+  head.append(element('h4', 'prompt-title', promptKind('start').head), pictureParts.note);
+  promptPart.append(head, pictureParts.text, pictureParts.notes);
+  item.append(disclosure('picture', 'What we ask the picture model for', promptPart, otherTool(pictureParts.copy, ' and set ', pictureParts.size)));
   return item;
 }
 
-// The moving clip: a cheap, fast preview first, then the final, each with its model and price; the
-// clips made so far; and under a fold, the motion prompt and the final model.
-function clipCard(shot) {
-  const item = stepCard(3, 'Moving clip', 'Make a cheap preview first. Make the final once you like how it moves.', clipStep(shot));
+function setting(name, control) {
+  const line = element('div', 'board-setting');
+  line.append(element('span', 'board-label', name), control);
+  return line;
+}
+
+// "Picture 2 · Nano Banana 2.1 · 37 s · $0.061" under the picture on the canvas, else how to pick one.
+function pictureCaption(made) {
+  const picked = made.includes(resultOnCanvas) ? resultOnCanvas : null;
+  if (!picked) return element('p', 'board-step-note', 'Click a picture to put it on the canvas: the clip starts from it.');
+  const caption = element('p', 'board-picture-caption', [picked.name, resultTook(picked), picked.cost === undefined ? '' : money(picked.cost)].filter(Boolean).join(' · '));
+  caption.title = resultName(picked.file) + ', on the canvas: the clip starts from it';
+  return caption;
+}
+
+// A picture an earlier round made, which the clip starts from while the sketch stays the same.
+function oldPicture(shot) {
+  const old = shot.oldPicture;
+  const figure = element('div', 'board-picture board-picture-old');
+  const image = element('img');
+  if (CANVAS?.[shot.label]) [image.width, image.height] = CANVAS[shot.label];
+  image.src = old.src;
+  image.alt = 'The picture ' + roundLabel(old.round + '.html') + ' made, which the clip starts from';
+  figure.append(image, element('span', 'board-picture-pick', old.sameSketch ? 'Made in ' + roundLabel(old.round + '.html') + ' · the clip starts from it' : 'Made from the old sketch'));
+  return figure;
+}
+
+// The Picture button says what the model and How many make, with its price: Make the picture, Make 2
+// pictures, Make another, Make 2 more. It follows a new pick at once.
+function pictureButton(button, shot) {
+  const count = imageCount();
+  const step = pictureStep(shot);
+  const some = labelResults(shot.label).length > 0 || Boolean(shot.oldPicture?.sameSketch);
+  const label = step.state === 'failed' ? 'Try again'
+    : some ? (count > 1 ? 'Make ' + count + ' more' : 'Make another')
+      : shot.oldPicture ? (count > 1 ? 'Make ' + count + ' new ones' : 'Make a new one')
+        : count > 1 ? 'Make ' + count + ' pictures' : 'Make the picture';
+  button.querySelector('.label').textContent = label;
+  pictureCost(button, shot);
+}
+
+// "Using another tool? Copy the prompt and set 9:16 1080 x 1920": the prompt for another tool, quiet,
+// inside the fold.
+function otherTool(copy, joint, extra) {
+  const line = element('p', 'board-other-tool');
+  line.append('Using another tool? ', copy, ...(extra ? [joint, extra] : []));
+  return line;
+}
+
+// The moving clip: the clip the animatic plays as a small poster and the others in a list; then the
+// final model and, for a shot that asks for it, the clip's sound; a preview and the final, each with
+// its model and price; and folded, how it moves.
+function clipCard(shot, step) {
+  const item = stepCard(3, 'Moving clip', clipHint(shot), step);
+  const played = clipToPlay(shot);
+  if (played) item.append(clipPoster(played));
+  const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
+  if (others.length) item.append(clipList(others));
+  item.append(...[stepLine(step)].filter(Boolean));
   const start = startImageFor(shot);
-  if (!start.ready) item.append(element('p', 'board-step-note warn', start.text));
-  if (shot.clips.length) item.append(clipList(shot));
+  if (step.job) item.append(progressRow(step.job));
+  else {
+    if (step.state !== 'blocked' && !start.ready) item.append(element('p', 'board-step-note', start.text));
+    item.append(clipSettings(shot));
+    if (start.ready) item.append(clipChoice(shot, step, start));
+  }
+  const motion = shot.prompts.motion;
+  const model = passModel(shot, 'final');
+  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
+  item.append(disclosure('motion', 'How it moves',
+    motion ? promptBox(shot.label, 'motion', motion, 'How it moves, for the video model') : null,
+    motion ? otherTool(copyButton(motion, 'motion prompt', 'M', 'Copy the prompt'), ' · ', facts.join(' · ')) : null,
+    shot.prompts.end ? promptBox(shot.label, 'end', shot.prompts.end, 'The end picture, for the picture model') : null,
+    shot.prompts.end ? otherTool(copyButton(shot.prompts.end, 'end picture prompt', '', 'Copy the end picture prompt')) : null,
+    shot.prompts.negative ? promptBox(shot.label, 'negative', shot.prompts.negative, 'What to keep out, for the video model') : null,
+  ));
+  return item;
+}
+
+// What a preview and the final cost, as the buttons price them.
+function clipHint(shot) {
+  const [draft, final] = ['draft', 'final'].map(function cost(pass) { return shot.clipSeconds[pass] ? clipRate(passModel(shot, pass), shot) * shot.clipSeconds[pass] : null; });
+  if (draft === null || final === null) return 'A quick preview to judge the motion, then the final the edit uses.';
+  return 'A preview costs ' + money(draft) + ', the final ' + money(final) + '.';
+}
+
+// Clips are silent: the voice and the sound are laid in the edit. A shot whose data asks for sound made
+// with the clip, such as someone speaking on camera, offers it here, on until turned off.
+const clipSoundOff = new Set();
+
+function clipSoundOn(shot) {
+  return shot.clipSound === true && !clipSoundOff.has(shot.label);
+}
+
+function clipSettings(shot) {
+  const settings = element('div', 'board-settings');
+  settings.append(setting('Final model', finalModelPick(shot)));
+  if (shot.clipSound === true && BOARD.models.some(function hasSound(model) { return model.audio; })) {
+    const on = clipSoundOn(shot);
+    const sound = element('button', 'tool board-sound', 'Clip sound: ' + (on ? 'on' : 'off'));
+    sound.type = 'button';
+    sound.setAttribute('aria-pressed', String(on));
+    sound.title = on ? 'The clip is made with sound, which costs more on some models. Click to make it silent' : 'The clip is made silent. Click to make it with sound';
+    sound.addEventListener('click', function onSound() {
+      if (on) clipSoundOff.add(shot.label);
+      else clipSoundOff.delete(shot.label);
+      renderInspector();
+    });
+    settings.append(sound);
+  }
+  return settings;
+}
+
+// Make a preview and Make the final. The one to make next is filled: the preview first, the final
+// once there is one, or the pass that didn't work.
+function clipChoice(shot, step, start) {
   const fresh = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
   const previewed = fresh.some(function isPreview(clip) { return clip.pass === 'draft'; });
   const finished = fresh.some(function isFinal(clip) { return clip.pass === 'final'; });
+  const filled = step.state === 'failed' ? step.pass : !previewed && !finished ? 'draft' : previewed && !finished ? 'final' : null;
   const choice = element('div', 'board-choice');
   for (const pass of ['draft', 'final']) {
     const model = passModel(shot, pass);
     const seconds = shot.clipSeconds[pass];
-    const name = pass === 'draft' ? (previewed ? 'Another preview' : 'Make a preview') : (finished ? 'Another final' : 'Make the final');
-    const primary = pass === 'draft' ? !previewed && !finished : previewed && !finished;
-    const button = element('button', 'tool board-clip-button' + (primary ? ' primary' : ''));
+    const name = step.state === 'failed' && step.pass === pass ? 'Try again' : pass === 'draft' ? (previewed ? 'Another preview' : 'Make a preview') : (finished ? 'Another final' : 'Make the final');
+    const look = step.next && filled === pass ? ' primary' : (pass === 'draft' ? previewed : finished) ? ' quiet' : '';
+    const button = element('button', 'tool board-clip-button' + look);
     button.type = 'button';
     button.dataset.pass = pass;
     button.append(element('span', 'label', name), element('span', 'detail', shortModel(model) + ' · ' + (pass === 'draft' ? 'fast' : 'best') + (seconds ? ' · ' + money(clipRate(model, shot) * seconds) : ' · too short for the shot')));
     button.title = (pass === 'draft' ? 'A cheap clip to judge the timing and the motion' : 'The clip the edit uses') + ': ' + model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
-    button.disabled = Boolean(boardJob) || !seconds || !start.ready;
+    button.disabled = !seconds;
     button.addEventListener('click', function onClip() { makeClip(shot.label, pass, start.still); });
     choice.append(button);
   }
-  item.append(choice);
-  const status = jobStatus(shot, 'clip');
-  if (status) item.append(status);
-  const model = passModel(shot, 'final');
-  const facts = [shot.audio && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end ? 'an end picture' : 'no end picture', shot.clip > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
-  const pick = element('label', 'board-setting');
-  pick.append(element('span', 'board-label', 'Final model'), finalModelPick(shot));
-  const motion = shot.prompts.motion;
-  item.append(disclosure('motion', 'How it moves',
-    motion ? promptArea(motion, 'How it moves, for the video model') : null,
-    actions(motion ? copyButton(motion, 'motion prompt', 'M') : null, element('span', 'board-step-note', facts.join(' · '))),
-    pick,
-    shot.prompts.end ? element('h4', 'board-label', 'The end picture') : null,
-    shot.prompts.end ? promptArea(shot.prompts.end, 'The end picture, for the picture model') : null,
-    shot.prompts.end ? actions(copyButton(shot.prompts.end, 'end picture prompt')) : null,
-    shot.prompts.negative ? element('h4', 'board-label', 'What to keep out') : null,
-    shot.prompts.negative ? promptArea(shot.prompts.negative, 'What to keep out, for the video model') : null,
-  ));
-  return item;
+  return choice;
+}
+
+// The clip the animatic plays, as a small poster with its pass, length and model; a click plays it on
+// the frame.
+function clipPoster(clip) {
+  const poster = element('button', 'board-poster');
+  poster.type = 'button';
+  poster.dataset.pass = clip.pass;
+  const cost = clip.cost === null ? '' : ', ' + (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
+  poster.title = 'Play this clip on the frame. ' + clip.file + cost;
+  const video = element('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.src = clip.src + '#t=0.1';
+  video.setAttribute('aria-hidden', 'true');
+  const words = element('span', 'board-poster-words');
+  words.append(element('strong', '', passName(clip.pass) + ' · ' + clip.seconds + ' s'), element('span', '', clip.name + ' · plays in the animatic'));
+  poster.append(video, words);
+  poster.addEventListener('click', function onPlay() { previewClip(clip); });
+  return poster;
 }
 
 // "Kling" from "Kling 3.0": the model's family, as the buttons name it.
@@ -834,7 +1121,7 @@ function shortModel(model) {
 
 // The model's price for a second of this shot's clip: with sound on, some cost more.
 function clipRate(model, shot) {
-  return shot.audio && model.audio ? model.soundPrice : model.price;
+  return clipSoundOn(shot) && model.audio ? model.soundPrice : model.price;
 }
 
 function finalModelPick(shot) {
@@ -852,10 +1139,10 @@ function finalModelPick(shot) {
   return select;
 }
 
-function clipList(shot) {
+// The other clips of the shot: older ones, and those of an older motion prompt, which no longer play.
+function clipList(clips) {
   const list = element('ul', 'board-clip-list');
-  const playable = clipToPlay(shot);
-  for (const clip of shot.clips) {
+  for (const clip of clips) {
     const item = element('li', 'board-clip-row');
     item.dataset.pass = clip.pass;
     const cost = clip.cost === null ? '' : (clip.costReported ? '' : '≈ ') + money(Number(clip.cost));
@@ -864,10 +1151,9 @@ function clipList(shot) {
     play.title = 'Play this clip on the frame';
     play.setAttribute('aria-label', 'Play ' + clip.file);
     play.addEventListener('click', function onPlay() { previewClip(clip); });
-    item.append(play, element('span', 'board-pass-tag', passName(clip.pass)), element('span', '', clip.name + ' · ' + clip.seconds + ' s' + (cost ? ' · ' + cost : '')));
+    item.append(play, element('span', 'board-pass-tag', passName(clip.pass)), element('span', '', clip.name + ' · ' + clip.seconds + ' s'));
     if (clip.stale) item.append(element('span', 'board-tag', 'older prompt'));
-    else if (clip === playable) item.append(element('span', 'board-tag ok', 'in the animatic'));
-    item.title = clip.file + ', ' + new Date(clip.created).toLocaleString();
+    item.title = clip.file + ', ' + new Date(clip.created).toLocaleString() + (cost ? ', ' + cost : '');
     list.append(item);
   }
   return list;
@@ -901,60 +1187,53 @@ function voiceCost(shots) {
   return shots.reduce(function sum(total, shot) { return total + (BOARD.voice.lead + shot.spoken.length) / 1000 * BOARD.voice.pricePerThousand; }, 0);
 }
 
-function jobStatus(shot, kind) {
-  const running = boardJob && boardJob.kind === kind && boardJob.labels.includes(shot.label);
-  const ended = !boardJob && jobLine && jobLine.kind === kind && jobLine.labels.includes(shot.label);
-  if (!running && !ended) return null;
-  const line = element('div', 'board-job');
-  line.dataset.state = running ? 'running' : jobLine.error ? 'error' : 'done';
-  line.append(element('span', '', running ? boardJob.text + ', ' + Math.round((Date.now() - boardJob.started) / 1000) + ' s' : jobLine.text));
-  if (running) {
-    const cancel = element('button', 'text-button', 'Cancel');
-    cancel.type = 'button';
-    cancel.addEventListener('click', function onCancel() { boardJob.controller.abort(); });
-    line.append(cancel);
-  }
-  return line;
-}
+// ---- Making: every picture, voice and clip being made, one job a shot and kind, side by side. Up to
+// MAX_JOBS run at once; more wait in line and start by themselves. Each has its own progress, Cancel
+// and result in its card, which shows what comes back at once. The scripts build the round file again
+// quietly, so the tab stays where it is. With no helper, a button copies a message asking the agent to
+// run the script.
 
-// ---- Clips and VO through the agent's helper, inbox.mjs, which streams the script's steps back. With
-// no helper, the button copies a message asking the agent to run the script.
-
-function makeClip(label, pass, still) {
-  const shot = BOARD.shots[label];
-  const model = passModel(shot, pass);
-  const what = passName(pass).toLowerCase() + ' clip of shot ' + shot.n;
-  const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + label + ' --pass ' + pass + (still ? ' --still ' + still : '');
-  const message = ['Make a ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Shot: ' + label + ', ' + boardSeconds(shot.duration) + ', a ' + shot.clipSeconds[pass] + ' s clip', 'Start image: ' + startImageFor(shot).text, '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio shows the clip.'].join('\n');
-  runBoardJob({ kind: 'clip', labels: [label], pass }, '/clip', { round: ROUND, label, pass, still: still ?? null }, what, message);
-}
-
-function makeVoice(labels) {
-  const shots = labels.length ? labels.map(function shotOf(label) { return BOARD.shots[label]; }) : currentBoard().labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function needs(shot) { return shot.vo && !shot.voice; });
-  if (!shots.length) return;
-  const what = labels.length === 1 ? 'VO for shot ' + shots[0].n : 'VO for ' + shots.length + ' lines';
-  const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + labels.map(function shotFlag(label) { return ' --shot ' + label; }).join('');
-  const message = ['Generate ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + BOARD.voice.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio plays the VO.'].join('\n');
-  runBoardJob({ kind: 'voice', labels: shots.map(function labelOf(shot) { return shot.label; }) }, '/voice', { round: ROUND, labels }, what, message);
-}
-
-async function runBoardJob(job, path, body, what, message) {
-  if (boardJob) return;
+function startJob(spec) {
+  const key = jobKey(spec.label, spec.kind);
+  if (jobs.has(key)) return;
   if (!inbox) {
-    await copyToClipboard(message, 'message for your agent: no helper is running. Paste it into your agent');
+    spec.offline(false);
     return;
   }
-  const helper = inbox;
-  const controller = new AbortController();
-  boardJob = { ...job, controller, started: Date.now(), text: 'Starting', timer: setInterval(renderInspector, 1000) };
-  jobLine = null;
+  jobEnds.delete(key);
+  jobs.set(key, { ...spec, key, state: 'waiting', started: 0, text: '', controller: new AbortController(), landed: 0 });
   stopPlaying();
+  pumpJobs();
   renderBoard();
-  let made = 0;
+}
+
+// Starts what waits in line while fewer than MAX_JOBS run.
+function pumpJobs() {
+  const all = [...jobs.values()];
+  const free = MAX_JOBS - all.filter(function isRunning(job) { return job.state === 'running'; }).length;
+  for (const job of all.filter(function isWaiting(job) { return job.state === 'waiting'; }).slice(0, Math.max(0, free))) runJob(job);
+}
+
+function cancelJob(key) {
+  const job = jobs.get(key);
+  if (!job) return;
+  if (job.state === 'running') {
+    job.controller.abort();
+    return;
+  }
+  jobs.delete(key);
+  showToast('Took the ' + job.what + ' out of the line.');
+  renderBoard();
+}
+
+async function runJob(job) {
+  job.state = 'running';
+  job.started = Date.now();
+  const helper = inbox;
   let failure = null;
   let reached = false;
   try {
-    const response = await helperFetch(path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: controller.signal });
+    const response = await helperFetch(job.path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(job.body), signal: job.controller.signal });
     reached = true;
     if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -967,30 +1246,131 @@ async function runBoardJob(job, path, body, what, message) {
       buffer = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const event = JSON.parse(line);
-        if (event.type === 'status') boardJob.text = event.text;
+        if (event.type === 'status') job.text = event.text;
         if (event.type === 'error') failure = event.text;
         if (event.noKey) setAtlasKey({ key: 'none' });
-        if (event.type === 'result') made++;
+        if (event.type === 'result') {
+          job.landed += 1;
+          job.land(event);
+        }
       }
     }
   }
   catch (error) {
-    if (controller.signal.aborted) failure = 'Cancelled.';
-    else if (!reached) failure = 'unreachable';
+    if (!job.controller.signal.aborted && !reached) failure = 'unreachable';
     else failure ??= error?.message || String(error);
   }
-  clearInterval(boardJob.timer);
-  boardJob = null;
+  jobs.delete(job.key);
   if (failure === 'unreachable') {
     dropHelper(helper);
-    renderBoard();
-    await copyToClipboard(message, 'message for your agent: its helper stopped. Paste it into your agent');
+    job.offline(true);
+  }
+  else if (job.controller.signal.aborted) showToast('Cancelled the ' + job.what + '.' + (job.landed ? ' Kept what came back first.' : ''));
+  else if (!job.landed) {
+    const text = failure ? failureWords(failure, job.model, { thing: job.kind, otherwise: keyFree(failure).split('\n')[0] }) : 'Nothing came back.';
+    jobEnds.set(job.key, { pass: job.pass, text });
+    showToast(job.what.charAt(0).toUpperCase() + job.what.slice(1) + ': ' + text);
+  }
+  else showToast('Made the ' + job.what + '.');
+  pumpJobs();
+  if (!playing) renderBoard();
+  if (job.landed) checkAtlas();
+  followPendingRound();
+}
+
+// Make the picture, key I: the clean sketch and the prompt to the picture model, How many times.
+function makePicture(label) {
+  const shot = BOARD.shots[label];
+  if (!GENERATED || !shot) return;
+  if (atlasCardShown()) {
+    focusAtlasCard();
     return;
   }
-  jobLine = { kind: job.kind, labels: job.labels, error: Boolean(failure) || !made, text: failure ?? (made ? 'Made the ' + what + '. The round reloads with it.' : 'The helper ended with nothing made.') };
-  renderBoard();
-  showToast(jobLine.error ? what.charAt(0).toUpperCase() + what.slice(1) + ': ' + jobLine.text : jobLine.text);
-  followPendingRound();
+  const model = modelChoice(pickedModel);
+  const count = imageCount();
+  const balance = knownBalance();
+  const total = (model.prices[label] ?? 0) * count;
+  if (balance !== undefined && balance < total) {
+    showToast('Not enough balance: Atlas Cloud has ' + balanceText(atlasKey.balance) + ', and this costs about ' + exactCost(total) + '.');
+    return;
+  }
+  startJob({
+    label,
+    kind: 'picture',
+    model,
+    path: '/generate',
+    body: { round: ROUND, label, model: model.id, count },
+    what: (count > 1 ? count + ' pictures' : 'picture') + ' of shot ' + shot.n,
+    doing: 'Drawing ' + (count > 1 ? count + ' pictures' : 'the picture') + ' with ' + model.name,
+    expected: pictureSeconds(model),
+    offline: function offline(gone) { copyGenerate(label, model, count, gone); },
+    land: landPicture,
+  });
+}
+
+// A picture as it comes back: in the results at once, and on the canvas when its shot is on screen.
+function landPicture(event) {
+  const result = event.result;
+  results.unshift(result);
+  freshResults.add(result.file);
+  lastResult[result.label] = result.file;
+  if (currentLabel() === result.label && !editor && !promptEditor) setResultOnCanvas(result);
+  else renderResults();
+}
+
+function makeClip(label, pass, still) {
+  const shot = BOARD.shots[label];
+  const model = passModel(shot, pass);
+  const sound = clipSoundOn(shot);
+  const what = passName(pass).toLowerCase() + ' clip of shot ' + shot.n;
+  const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + label + ' --pass ' + pass + (still ? ' --still ' + still : '') + (shot.clipSound === true ? ' --sound ' + (sound ? 'on' : 'off') : '');
+  const message = ['Make a ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Shot: ' + label + ', ' + boardSeconds(shot.duration) + ', a ' + shot.clipSeconds[pass] + ' s clip', 'Start image: ' + startImageFor(shot).text, '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio shows the clip.'].join('\n');
+  startJob({
+    label,
+    kind: 'clip',
+    pass,
+    model,
+    path: '/clip',
+    body: { round: ROUND, label, pass, still: still ?? null, sound },
+    what,
+    doing: 'Making the ' + passName(pass).toLowerCase() + ' with ' + model.name,
+    expected: clipTime(model),
+    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    land: function land(event) {
+      if (event.shown) shot.clips = [event.shown, ...shot.clips.filter(function isOther(clip) { return clip.file !== event.shown.file; })];
+    },
+  });
+}
+
+// The voice of each line named, or with none named every line with no voice yet: a job a line.
+function makeVoice(labels) {
+  const shots = labels.length ? labels.map(function shotOf(label) { return BOARD.shots[label]; }) : currentBoard().labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function needs(shot) { return shot.vo && !shot.voice; });
+  if (!shots.length) return;
+  if (!inbox) {
+    const what = shots.length === 1 ? 'voice for shot ' + shots[0].n : 'voice for ' + shots.length + ' lines';
+    const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + labels.map(function shotFlag(label) { return ' --shot ' + label; }).join('');
+    const message = ['Make the ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + BOARD.voice.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio plays the voice.'].join('\n');
+    copyToClipboard(message, 'message for your agent: no helper is running. Paste it into your agent');
+    return;
+  }
+  for (const shot of shots) {
+    startJob({
+      label: shot.label,
+      kind: 'voice',
+      model: { name: 'The voice model' },
+      path: '/voice',
+      body: { round: ROUND, labels: [shot.label] },
+      what: 'voice for shot ' + shot.n,
+      doing: 'Making the voice',
+      expected: voiceSeconds(),
+      offline: function offline() { copyToClipboard('Make the voice for shot ' + shot.n + ': run voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + '.', 'message for your agent: its helper stopped. Paste it into your agent'); },
+      land: function land(event) {
+        if (!event.shown) return;
+        shot.voice = event.shown;
+        shot.voiceStale = false;
+      },
+    });
+  }
 }
 
 // ---- The timeline: one track per board, each shot as wide as its time, then a ruler and the playhead.
@@ -1041,7 +1421,6 @@ function renderTimeline() {
     all.type = 'button';
     all.textContent = 'Voice for ' + missing.length + (missing.length === 1 ? ' line' : ' lines') + ' · ' + money(voiceCost(missing));
     all.title = 'Read every narrator line with no voice yet, with ' + BOARD.voice.name;
-    all.disabled = Boolean(boardJob);
     all.addEventListener('click', function onAll() {
       setTransportMenu(false);
       makeVoice([]);
@@ -1699,9 +2078,8 @@ function boardKey(event) {
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'board' ? 'script' : 'board'); return true; }
   if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'board') { toggleApprove(currentLabel()); return true; }
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
-  // E picks the picture model, which sits in the Make tab under the Picture step's fold.
+  // E picks the picture model, which sits in the Make tab's Picture step, above its button.
   if (key.toLowerCase() === 'e' && !event.shiftKey && GENERATED && BOARD.stage === 'board') {
-    openParts.add('picture');
     setTab('make');
     if (pictureParts.model.offsetParent) setModelMenu(true, true);
     return true;
@@ -1730,7 +2108,7 @@ document.addEventListener('studio:show', function onShow() {
 // starts from; so does a Generate that starts or ends.
 document.addEventListener('studio:cost', function onCost() {
   const button = document.getElementById('board-picture-button');
-  if (button && currentShot()) pictureCost(button, currentShot());
+  if (button && currentShot()) pictureButton(button, currentShot());
 });
 document.addEventListener('studio:results', function onResults() {
   if (!playing) {

@@ -199,7 +199,7 @@ export async function analyseRound(roundDir, browser) {
       size: shape(size),
       passes: Object.fromEntries(PASSES.map(pass => [pass, brief[pass] ?? PASS_MODELS[pass]])),
       models: videoModelChoices(),
-      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, lead: voiceText(brief.voice.direction, '').length },
+      voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: voiceText(brief.voice.direction, '').length },
       from: previous ? basename(previous) : null,
       boards: boardsOut,
       pictures,

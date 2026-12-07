@@ -92,7 +92,7 @@ function shotSection(shot, name) {
     const settings = pass => {
       const each = findVideoModel(shot.models[pass])
       const clip = shot.clipSeconds[pass]
-      return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.audio && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
+      return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.clipSound === true && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
     }
     lines.push('### Motion, video model', '', `> Set in the video tool: ${settings('draft')}`, `> ${settings('final')}`, '', shot.prompts.motion, '')
     const made = shot.clips.filter(clip => !clip.stale)

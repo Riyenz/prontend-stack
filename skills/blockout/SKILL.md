@@ -193,6 +193,13 @@ the tool's settings; Copy leaves it out. `round.mjs` writes the prompt from the 
 regions, so rebuild the round after you change the Style paragraph. Without a Style paragraph the
 prompt opens with a placeholder that asks for one, and `verify.mjs` warns.
 
+The prompt is text to read and copy, not a field. **Note** in its head, or **Note on this** beside
+words selected in it, leaves a note on it, which comes under `## Prompt notes` as `- Pin 3, B
+Counter · prompt, on “warm light”: make it cooler.` with a `Prompt of` line. Apply it where the
+words come from: the Style paragraph in `brief.md`, or a region's label. Build the round again so
+the prompt changes, and say in `brief.md` what changed. Generate nothing until the user presses
+Generate.
+
 ### Ratio notes
 
 The size in the studio's top bar, such as `1600 × 900 · 67%`, opens a menu of ratios: 1:1, 4:5,

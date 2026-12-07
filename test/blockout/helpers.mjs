@@ -199,7 +199,7 @@ export async function checkPrompt(page, { style, layout, label, scene, size }) {
   assert.equal(await page.evaluate(() => document.body.dataset.variant), label)
   assert.equal(await sizeLine(page), `Set in your image tool: ${size}`, `the studio shows the size of ${label} for the image tool`)
   assert.equal(await page.locator('#prompt-settings').isVisible(), true, 'the size line is on screen')
-  const prompt = await page.locator('#prompt-text').inputValue()
+  const prompt = await page.locator('#prompt-text').textContent()
   for (const [name, pattern] of Object.entries({
     'a size in pixels': /\bpx\b|\bpixels?\b/i,
     'a size such as 1600 x 900': /\d\s*[x×]\s*\d/,
