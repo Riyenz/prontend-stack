@@ -99,3 +99,88 @@ export function speechCost(seconds) {
 export function voiceCost(text) {
   return Math.round(text.length / 1000 * VOICE_MODEL.pricePerThousand * 10000) / 10000
 }
+
+// The music bed: one instrumental track under the whole film, made from the board's music line, its
+// parts in this order. Prices are Atlas Cloud's (atlascloud.ai, 2026-12-07). ElevenLabs Music makes
+// the length it is asked for, so it is the default: the film's length and MUSIC_TAIL more, for the
+// fade at the end. MiniMax picks its own length, asked in words; Suno sends two tracks for one price.
+// typical is about how many seconds a take takes.
+export const MUSIC_PARTS = { mood: 'Mood', tempo: 'Tempo', instruments: 'Instruments', lifts: 'Lifts and hits', avoid: 'Avoid' }
+export const MUSIC_TAIL = 1
+export const MUSIC_MODELS = [
+  {
+    id: 'elevenlabs/music-v2.5/text-to-music',
+    name: 'ElevenLabs Music v2.5',
+    perMinute: 0.178,
+    exact: true,
+    typical: 60,
+    note: 'Makes the exact length. The default.',
+    request: (text, seconds) => ({ prompt: text, duration: seconds, force_instrumental: true }),
+  },
+  {
+    id: 'minimax/music-3.0',
+    name: 'MiniMax Music 3.0',
+    perTake: 0.15,
+    typical: 120,
+    note: 'Picks its own length, about the one asked for.',
+    request: (text, seconds) => ({ prompt: `${text} About ${seconds} seconds long, with a clean ending.`, is_instrumental: true, format: 'mp3' }),
+  },
+  {
+    id: 'sonilo/v1.1/text-to-music',
+    name: 'Sonilo v1.1',
+    perSecond: 0.003,
+    minSeconds: 10,
+    exact: true,
+    typical: 60,
+    note: 'Makes the exact length, 10 s or more.',
+    request: (text, seconds) => ({ prompt: text, duration: Math.max(10, seconds), num_samples: 1 }),
+  },
+  {
+    id: 'suno/chirp-v6',
+    name: 'Suno v6',
+    perTake: 0.132,
+    tracks: 2,
+    typical: 120,
+    note: 'Sends two tracks for one price.',
+    request: (text, seconds, line) => ({ custom: true, instrumental: true, title: 'Background music', style: musicText({ ...line, avoid: '' }), negative_tags: line.avoid ?? '', duration: Math.min(360, Math.max(10, seconds)) }),
+  },
+]
+export const DEFAULT_MUSIC_MODEL = MUSIC_MODELS[0].id
+
+export function findMusicModel(id) {
+  return MUSIC_MODELS.find(model => model.id === id) ?? null
+}
+
+// The seconds asked for: the film's length and the tail, whole.
+export function musicSeconds(total) {
+  return Math.max(3, Math.ceil(total + MUSIC_TAIL))
+}
+
+// What one take costs on a model, for the seconds asked.
+export function musicCost(model, seconds) {
+  if (model.perMinute) return model.perMinute * seconds / 60
+  if (model.perSecond) return model.perSecond * Math.max(model.minSeconds ?? 0, seconds)
+  return model.perTake
+}
+
+// The words the model gets: what the track is for, then each part of the line that has words.
+export function musicText(line) {
+  const parts = Object.entries(MUSIC_PARTS).filter(([key]) => line?.[key]).map(([key, name]) => `${name}: ${line[key].replace(/[.\s]+$/, '')}.`)
+  return ['Instrumental background music for a short video, no vocals.', ...parts].join(' ')
+}
+
+export function musicRequest(model, { line, seconds }) {
+  return { model: model.id, ...model.request(musicText(line), seconds, line) }
+}
+
+// The models as the studio offers them, with the price of one take of each board's music, by variant.
+export function musicModelChoices(totals) {
+  return MUSIC_MODELS.map(model => ({
+    id: model.id,
+    name: model.name,
+    note: model.note,
+    tracks: model.tracks ?? 1,
+    typical: model.typical,
+    prices: Object.fromEntries(Object.entries(totals).map(([variant, total]) => [variant, Math.round(musicCost(model, musicSeconds(total)) * 10000) / 10000])),
+  }))
+}
