@@ -200,7 +200,8 @@ export function readBrief(videoDir) {
     look: paragraph(text, 'look'),
     peopleLook: field('people look'),
     placesLook: field('places look'),
-    brandColours: field('brand colou?rs'),
+    // The Brand colours line as written, which the hook's picture prompt names under Avoid.
+    brandLine: field('brand colou?rs?'),
     subjects,
   }
 }

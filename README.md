@@ -336,7 +336,7 @@ a cell and the headline's other options in the message, Say as in the voice text
 off until the script is approved; the cards on a phone; each check catching its case, their count in
 the step bar and their list; the safe zones over a 9:16 frame and a 4:5 one; the words under the voice
 track and Fit shots to the voice; every take kept, failed ones too, with what each cost; both themes.
-Last `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+Then `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
 graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
 filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
 It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the

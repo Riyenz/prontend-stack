@@ -66,7 +66,7 @@ export function pictureParts(shot, text, { brief, people = [], followed = null, 
   const written = [source.scene, source.people].join(' ')
   const subjects = (brief.subjects ?? []).filter(subject => names(written, subject.label) && !people.some(person => person.name.toLowerCase() === subject.label.toLowerCase())).map(subject => `${subject.label}: ${sentence(subject.description)}`)
   const hasPeople = castLines.length > 0 || Boolean(source.people) || subjects.length > 0
-  const avoid = [source.avoid, DEFAULT_AVOID, hook && brief.brandColours ? `the brand's colours, ${brief.brandColours}` : ''].filter(Boolean).map(flat).join(', ')
+  const avoid = [source.avoid, DEFAULT_AVOID, hook && brief.brandLine ? `the brand's colours, ${brief.brandLine.replace(/\s*#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi, '')}` : ''].filter(Boolean).map(flat).join(', ')
   const parts = {
     use: [sentence(source.use), sentence(brief.look ?? NO_LOOK), LAYOUT_LINE, shotReference ? `Reference ${numberOf(shotReference)} is the moment before: keep the same place, light and colours.` : ''],
     scene: [sentence(source.scene)],

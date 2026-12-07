@@ -130,8 +130,6 @@ Subject Phone: a black phone in a clear case, its screen dark.
   natural skin and closed-mouth smiles that show no teeth; lived-in, furnished, well-off places,
   never bare walls. Write them only when the video needs another look. What belongs to one
   project, such as a uniform or a shop's own counter, goes in the brief, never in this skill.
-- **Brand colours:** the brand's colours, such as `teal and orange`. The hook keeps them out of
-  its picture, so the cut to the brand lands.
 - **Voice** is the direction the voice model reads before each line: who speaks, how, at what
   pace. **Voice name:** picks another Gemini voice than Leda. **Say `<word>`: `<spoken>`** spells a
   word the way the voice must say it, such as a URL or a brand; the script keeps the written word.
@@ -141,7 +139,8 @@ Subject Phone: a black phone in a clear case, its screen dark.
 - **Price** is the price as the screen shows it, `Price: $3.99/mo`; the checks look for it on an
   ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
   emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
-  table, and the checks keep them out of the hook.
+  table, the checks keep them out of the hook, and the hook's picture prompt names them under Avoid,
+  so the cut to the brand lands.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
