@@ -292,7 +292,7 @@ at 1440 x 900 and 390 x 844 in both themes.
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the
 lock and what changed. It drives the studio (the shot panel's tabs, approve, a note at a moment,
-the animatic with a 3D set drawn live, a shot's camera move, the A/V script), makes a final clip
+the animatic with a 3D set drawn live, a shot's camera move, the script's beat table), makes a final clip
 and the voice-over, one take of every line cut per shot, against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
 exports the final round. A round built from an older round is checked against the round its
@@ -322,14 +322,21 @@ waiting in line, landing in their cells with no reload; a picture chosen from a 
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
 the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Last
 `voice.test.mjs`, which can also run on its own: the voice-over as one take, against the mock with real
-speech made on the Mac with `say`, so it spends nothing. One request with every line in order; the
-cuts at the pauses, an unusually short line and a breath longer than a real break among them, checked
-with `whisper-cli` when it is on the Mac; the fallback to each line's share when the take has too few
-pauses; a new take replacing every cut, and an older one picked to play; a line's words changed; the
-Voice card, the Make view's Voice column and the timeline; the animatic playing the take in time from
-shot 1 and shot 3, a cut playing on past its shot under the next line, pause and scrub; and export's
-`voice-over.mp3`. Last
-`motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+speech made on the Mac with `say`, line by line, so each word's time is known and the mock's
+speech-to-text sends it back; it spends nothing. One request with every line in order and one for its
+word times; each break after its line's last word, an unusually short line and a breath longer than a
+real break among them; a break far from its line's share of the characters; lines that run on with no
+pause, cut at the quietest point between the words; the longest pauses when no word times come back;
+`whisper-cli` when it is on the Mac; a new take replacing every cut, and an older one picked to play; a
+line's words changed; the Voice card, the Make view's Voice column and the timeline; the animatic
+playing the take in time from shot 1 and shot 3, a cut playing on past its shot under the next line,
+pause and scrub; and export's `voice-over.mp3`. Then `beats.test.mjs`, which can also run on its own,
+with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, Note on
+a cell and the headline's other options in the message, Say as in the voice text only, and the voice
+off until the script is approved; the cards on a phone; each check catching its case, their count in
+the step bar and their list; the safe zones over a 9:16 frame and a 4:5 one; the words under the voice
+track and Fit shots to the voice; every take kept, failed ones too, with what each cost; both themes.
+Last `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
 graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
 filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
 It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the

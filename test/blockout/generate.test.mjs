@@ -226,9 +226,13 @@ const flagged = await generate(['--round', '1', '--variant', 'B-split', '--scree
 assert.equal(flagged.code, 1)
 assert.match(flagged.out, /Nano Banana 2.1 failed: Prompt contains disallowed content \(code 1039\)/)
 mock.state.mode = 'ok'
-assert.equal(files().length, 6, 'a refusal saves nothing')
+// Each keeps a .json of the try with its error, under its time, so the storyboard's studio lists it; no
+// image, no number taken, nothing spent.
+const failedTries = files().filter(file => file.includes('-failed-'))
+assert.equal(files().length - failedTries.length, 6, 'a refusal saves no image')
+assert.deepEqual(failedTries.map(file => JSON.parse(readFileSync(join(generatedDir, file), 'utf8'))).map(record => [record.cost, record.error.split(':')[0]]).sort(), [[0, 'Atlas Cloud refused generateImage'], [0, 'Nano Banana 2.1 failed']])
 for (const output of [noKey, first, two, broke, flagged]) assert.ok(!output.out.includes(MOCK_KEY), 'no output shows the key')
-console.log(`ok  a refusal or a failed image says why and saves nothing:\n    ${broke.out.trim()}\n    ${flagged.out.trim()}`)
+console.log(`ok  a refusal or a failed image says why and saves no image, only a .json of the try with its error:\n    ${broke.out.trim()}\n    ${flagged.out.trim()}`)
 
 // The round file holds the images, packed by generate.mjs in place and again by a build, newest first.
 const packed = () => JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(htmlFile, 'utf8'))[1])

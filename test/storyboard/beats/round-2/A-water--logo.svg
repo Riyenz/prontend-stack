@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" font-family="system-ui, sans-serif" font-size="40" fill="#4d4d4d">
+  <rect width="1080" height="1920" fill="#f2f2f2"/>
+  <g id="card"><rect width="1080" height="1920" fill="#e6e6e6"/><text x="70" y="340">Pale card</text></g>
+  <g id="logo"><circle cx="540" cy="900" r="170" fill="#c4c4c4"/><text x="495" y="910">Logo</text></g>
+</svg>

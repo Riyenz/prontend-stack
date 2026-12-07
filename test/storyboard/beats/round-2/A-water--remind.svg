@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" font-family="system-ui, sans-serif" font-size="40" fill="#4d4d4d">
+  <rect width="1080" height="1920" fill="#f2f2f2"/>
+  <g id="table"><rect y="1200" width="1080" height="720" fill="#e0e0e0"/><text x="70" y="1300">Table</text></g>
+  <g id="screen"><rect x="330" y="700" width="420" height="860" rx="50" fill="#bdbdbd"/><text x="380" y="1100">Phone · reminder</text></g>
+  <g id="super"><rect x="80" y="330" width="640" height="200" fill="#dddddd"/><text x="120" y="440">Headline</text></g>
+  <g id="caption"><rect x="340" y="1330" width="400" height="100" fill="#d4d4d4"/><text x="470" y="1395">Caption</text></g>
+</svg>
