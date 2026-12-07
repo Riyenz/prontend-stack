@@ -232,6 +232,10 @@ const results = GENERATED?.results ?? [];
 // by label, the one key B brings back.
 let resultOnCanvas = null;
 const lastResult = {};
+// A storyboard's Blockout | Result switch is the whole board's, and board.js sets where it starts. On
+// Result each shot shows its chosen picture on the canvas and the animatic plays what was made; on
+// Blockout, the sketches. Another shot, or playing, keeps it.
+let resultMode = false;
 // By label, the text layer the agent set over a result with compose.mjs: { file, png, result, layers,
 // src }, file its text file and png the composed image from the image folder, result the generated image
 // under it, layers each { id, region }, and src the composed PNG as a data: URL.
@@ -676,7 +680,7 @@ function show(groupIndex, screenIndex) {
   if (document.body.dataset.screens === 'true') renderScreens();
   document.body.dataset.variant = label;
   if (reframe?.label !== label) reframe = null;
-  if (resultOnCanvas?.label !== label) resultOnCanvas = null;
+  if (resultOnCanvas?.label !== label) resultOnCanvas = resultMode ? chosenResult(label) : null;
   if (textOnCanvas && TEXTS[label] !== textOnCanvas) textOnCanvas = null;
   setRatioMenu(false, false);
   if (PROMPTS) {
@@ -1189,6 +1193,7 @@ function setResultOnCanvas(result) {
   resultOnCanvas = result;
   textOnCanvas = null;
   if (result) lastResult[result.label] = result.file;
+  if (BOARD) resultMode = Boolean(result);
   renderResults();
   renderPins();
   saveState();
@@ -1223,15 +1228,34 @@ function textSummary(text) {
   return text.layers.map(function idOf(layer) { return layer.id; }).join(', ') + (text.result ? ' over ' + resultName(text.result) : '');
 }
 
-// Key B: the blockout or the generated image last shown for it, else the newest.
+// The generated image chosen for a screen: the one last shown for it, else the newest.
+function chosenResult(label) {
+  return resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
+}
+
+// A storyboard's switch: Result puts the shot's chosen picture on the canvas, when it has one.
+function setResultMode(on) {
+  const chosen = on ? chosenResult(currentLabel()) : null;
+  if (chosen !== resultOnCanvas) setResultOnCanvas(chosen);
+  else {
+    resultMode = on;
+    renderResults();
+  }
+}
+
+// Key B: the blockout or the generated image chosen for it; in a storyboard, the switch.
 function toggleResult() {
   if (!GENERATED) return;
+  if (BOARD) {
+    setResultMode(!resultMode);
+    return;
+  }
   if (resultOnCanvas) {
     setResultOnCanvas(null);
     return;
   }
   const label = currentLabel();
-  const result = resultByFile(lastResult[label]) ?? labelResults(label)[0];
+  const result = chosenResult(label);
   if (result) setResultOnCanvas(result);
   else showToast('No generated image of ' + label + ' yet. Press I to generate one.');
 }
@@ -1268,9 +1292,10 @@ function renderResults() {
   document.getElementById('result-download').disabled = !resultOnCanvas;
   document.getElementById('results-empty').hidden = shown.length > 0;
   document.getElementById('results-for').textContent = currentLabel() ? screenName(currentLabel()) : 'this image';
-  document.getElementById('result-switch').hidden = !shown.length && !text;
-  document.getElementById('show-blockout').setAttribute('aria-pressed', String(!onCanvas));
-  document.getElementById('show-result').setAttribute('aria-pressed', String(Boolean(resultOnCanvas) && !textOnCanvas));
+  // A storyboard's switch shows once anything in the board is made, and holds on every shot.
+  document.getElementById('result-switch').hidden = BOARD ? !boardMade() : !shown.length && !text;
+  document.getElementById('show-blockout').setAttribute('aria-pressed', String(BOARD ? !resultMode : !onCanvas));
+  document.getElementById('show-result').setAttribute('aria-pressed', String(BOARD ? resultMode : Boolean(resultOnCanvas) && !textOnCanvas));
   document.getElementById('show-text').hidden = !text;
   document.getElementById('show-text').setAttribute('aria-pressed', String(Boolean(textOnCanvas)));
   // With text sits apart above Results, which counts only what the model made, so a phone, which has
@@ -3327,8 +3352,15 @@ document.getElementById('generate-count').addEventListener('click', function onC
 });
 document.getElementById('image-hide').addEventListener('click', function onImageHide() { setImagePanel(false, true); });
 document.getElementById('image-rail').addEventListener('click', function onImageRail() { setImagePanel(true, true); });
-document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() { if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null); });
+document.getElementById('show-blockout').addEventListener('click', function onShowBlockout() {
+  if (BOARD) setResultMode(false);
+  else if (resultOnCanvas || textOnCanvas) setResultOnCanvas(null);
+});
 document.getElementById('show-result').addEventListener('click', function onShowResult() {
+  if (BOARD) {
+    setResultMode(true);
+    return;
+  }
   if (textOnCanvas) setTextOnCanvas(false);
   if (!resultOnCanvas) toggleResult();
 });

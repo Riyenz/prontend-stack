@@ -14,8 +14,8 @@ back in the shot's place; see [Clips and VO](#clips-and-vo).
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
 own views: the shots on a timeline under the frame, a shot panel, the script (key V), and the
-animatic (Space), which plays the frames, or the clips, with their camera moves, the VO and the
-supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
+animatic (Space), which plays each shot's clip, picture or frame with its camera move, the VO and
+the supers, in time. The shot panel has two tabs. Story says the shot in plain words: what happens,
 the camera (a small picture, « From the waist up, at eye level », « The camera slowly moves
 closer », the film terms small under them), what the narrator says and whether it fits, the text on
 screen, the sound and what comes next. Make has the three steps that make it, each with its state
@@ -199,7 +199,8 @@ motion graphics can stay a flat SVG. In a scene:
 The image model gets the clean render, with no labels, bands or marks. The animatic, and the
 shot's « Play the camera move », draw the set live and move the camera through the shot's `move`,
 so a push-in comes closer and a pan turns. « Look around the set » turns the view as the user
-drags; it snaps back when the shot plays. A shot with a clip plays the clip in the animatic.
+drags; it snaps back when the shot plays. On Result a shot with a clip or a picture plays that
+instead; see [Clips and VO](#clips-and-vo).
 
 **Marks.** The studio marks each frame for people: the shot's number at the top left, its time at
 the top right, the move in words at the bottom left, and the move drawn in red: a dashed box where
@@ -285,8 +286,9 @@ with a clip and says what is left and about what it costs.
 
 **Make the picture** (Make tab, step 2, key I) draws a shot's start frame, a still, from its clean
 frame and start prompt with an image model, as blockout's [Generate](../blockout/SKILL.md#generate)
-does; key E picks the model. The user picks the still to start from by clicking it, so it shows on
-the canvas. A shot whose real screen is its start image needs no still.
+does; key E picks the model. On Result the canvas shows the shot's newest picture, and the user picks
+another by clicking it; the picture on the canvas is the still the clip starts from. A shot whose
+real screen is its start image needs no still.
 
 **Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
 prompt to an image-to-video model. The studio calls a draft a preview. A draft is cheap, to judge
@@ -303,9 +305,17 @@ their limits in `scripts/video-models.mjs`. A shot has sound when it has `audio`
 starts from, in order: the last frame of the shot before's clip when the shot `continues`; the
 still picked on the canvas; the clean frame for a real screen. It is saved as
 `clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
-the cost Atlas billed, and its last frame. The round is built again and the animatic plays the
-newest final, else the newest draft, marked F or P on the timeline and FINAL or PREVIEW on the slate. A clip made
-from an older motion prompt stays listed but no longer plays.
+the cost Atlas billed, and its last frame. The round is built again with it.
+
+**What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
+board: another shot or Play never turns it. It starts on Result in the Make step and once anything is
+made. On Result each shot plays, in order, its newest final; else its newest draft; else its chosen
+picture, the one picked on the canvas or else the newest, with the camera move played over it; else
+its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
+check the board as drawn, and « Play the camera move » always does. While it plays, the slate names
+what shows: CLIP, PREVIEW, PICTURE or SKETCH, with the model. The timeline's cards show the same: the
+clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
+motion prompt stays listed but no longer plays.
 
 **Make the voice** (Make tab, step 1), or **Voice for N lines** on the timeline, reads lines with
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
