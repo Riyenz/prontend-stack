@@ -164,8 +164,25 @@ body:not([data-pickable="true"]) .pick-key { display: none; }
 /* Light or dark studio: the icon shows the mode a press gives, a moon in light and a sun in dark. */
 :root[data-theme="dark"] .theme-moon, :root:not([data-theme="dark"]) .theme-sun { display: none; }
 
-/* Narrow windows drop key hints and labels before the bar has to wrap. */
+/* Download, with the blockout with its labels under its ▾: one control. */
+.download-switcher { position: relative; flex: none; }
+#download-more[aria-expanded="true"] { background: var(--chrome-3); color: var(--text); }
+#download-more .caret { width: 14px; height: 14px; }
+.download-menu { top: calc(100% + 6px); right: 0; width: max-content; }
+
+/* From 1440 px the bar keeps one row: a long folder name gives way, with an ellipsis. Narrower
+   windows drop key hints and the wordmark, then labels, before the bar has to wrap; the keys stay in
+   the titles and under ?, the name in the brand's title. */
 body:not([data-rounds="true"]) .round-keys { display: none; }
+@media (min-width: 1440px) {
+  .topbar { flex-wrap: nowrap; }
+  .topbar > *, .topbar-start > * { flex-shrink: 0; }
+  .topbar-start { flex-shrink: 1; }
+  .topbar-start > .screen-name { flex-shrink: 1; }
+}
+@media (max-width: 1439px) {
+  .topbar .segmented kbd, .topbar .tool kbd, .round-keys, .brand-name { display: none; }
+}
 @media (max-width: 1180px) {
   .size { display: none; }
 }

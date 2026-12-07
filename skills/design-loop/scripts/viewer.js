@@ -175,6 +175,8 @@ const roundMenu = document.getElementById('round-menu');
 const roundTrigger = document.getElementById('round-trigger');
 const ratioMenu = document.getElementById('ratio-menu');
 const ratioTrigger = document.getElementById('ratio-trigger');
+const downloadMenu = document.getElementById('download-menu');
+const downloadMore = document.getElementById('download-more');
 const modelPicker = document.getElementById('model-picker');
 const modelTrigger = document.getElementById('model-trigger');
 const modelMenu = document.getElementById('model-menu');
@@ -329,7 +331,7 @@ changesPanel.hidden = !CHANGES;
 setChangesFolded(readChangesFolded(), false);
 setChangesShown(Boolean(CHANGES) && start.get('c') === '1');
 setupGenerate();
-if (SERVED) document.getElementById('atlas-offline').textContent = 'Save the key on your Mac: open this round from its file there while your agent waits for notes, and paste the key in this card. Generate then works here too.';
+if (SERVED) document.getElementById('atlas-offline').textContent = 'Save the key on your Mac: open this round there and paste the key in this card. Generate then works here too.';
 document.getElementById('round-name').textContent = roundLabel(HERE);
 for (const hint of document.querySelectorAll('.send-key')) hint.textContent = SEND_KEY;
 
@@ -964,6 +966,14 @@ async function downloadImage(withLabels) {
   finally {
     for (const button of buttons) button.disabled = false;
   }
+}
+
+// Download's ▾ opens the other way to download, the blockout with its labels; Esc, the pick or a click
+// outside closes it.
+function setDownloadMenu(open, moveFocus) {
+  downloadMenu.hidden = !open;
+  downloadMore.setAttribute('aria-expanded', String(open));
+  if (moveFocus) (open ? downloadMenu.querySelector('button') : downloadMore).focus();
 }
 
 function saveFile(blob, name) {
@@ -1714,6 +1724,12 @@ function showAdded(newest) {
 // helper alone, in a POST body, which checks it with Atlas Cloud and saves it in the Keychain; then the
 // field is emptied. With no helper the card says how to start one.
 
+// Whether this page may save, change and remove the key: from its file, through inbox.mjs, or served
+// on the Mac at 127.0.0.1, as the server's inbox.js says. Served to a phone, never.
+function keyFromHere() {
+  return !SERVED || inbox?.mac === true;
+}
+
 function atlasConnected() {
   return atlasKey?.key === 'saved' || atlasKey?.key === 'env';
 }
@@ -1745,9 +1761,9 @@ function renderAtlas() {
   atlasBox.hidden = !card && !confirm && !connectedLine;
   document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
   document.getElementById('atlas-card').hidden = !card;
-  // Served, as on a phone, the key is saved on the Mac alone.
-  document.getElementById('atlas-form').hidden = !inbox || SERVED;
-  document.getElementById('atlas-offline').hidden = Boolean(inbox) && !SERVED;
+  // Served to a phone, the key is saved on the Mac alone.
+  document.getElementById('atlas-form').hidden = !inbox || !keyFromHere();
+  document.getElementById('atlas-offline').hidden = Boolean(inbox) && keyFromHere();
   document.getElementById('atlas-cancel').hidden = !atlasChanging;
   document.getElementById('atlas-save').disabled = Boolean(atlasBusy);
   const refused = atlasKey?.key === 'refused' && !atlasChanging ? 'Atlas Cloud didn\'t accept the saved key …' + atlasKey.ending + '. Paste a new one.' : '';
@@ -1760,9 +1776,9 @@ function renderAtlas() {
   document.getElementById('atlas-line').hidden = !connectedLine;
   document.getElementById('atlas-confirm').hidden = !confirm;
   const fromEnv = atlasKey?.key === 'env';
-  // Served, as on a phone, the key is changed or removed on the Mac alone. A storyboard's line shows
-  // the balance itself.
-  const manage = !fromEnv && !SERVED;
+  // Served to a phone, the key is changed or removed on the Mac alone. A storyboard's line shows the
+  // balance itself.
+  const manage = !fromEnv && keyFromHere();
   const balanceRow = Boolean(atlasKey?.balance) && !BOARD;
   atlasMore.hidden = !connected || !(balanceRow || fromEnv || manage);
   if (atlasMore.hidden) setGenerateMenu(atlasMenu, false, false);
@@ -1784,8 +1800,8 @@ function renderAtlas() {
 // Key I, or a Generate that found no key: the card, with focus in its field when a helper can save.
 function focusAtlasCard() {
   if (!imagePanelShown()) setImagePanel(true, true);
-  if (inbox && !SERVED) atlasField.focus();
-  showToast(SERVED ? 'Connect Atlas Cloud first: save the key on your Mac.' : inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
+  if (inbox && keyFromHere()) atlasField.focus();
+  showToast(!keyFromHere() ? 'Connect Atlas Cloud first: save the key on your Mac.' : inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
 }
 
 // A call to the helper: inbox.mjs on this Mac's loopback with its token, or the server that served the page.
@@ -1905,7 +1921,7 @@ function setKeyShown(shown) {
 // Save key or Enter: the helper checks the key with Atlas Cloud and saves it in the Keychain. A key
 // Atlas Cloud refuses stays in the field to fix, and nothing is saved.
 async function saveAtlasKey() {
-  if (atlasBusy || !inbox || SERVED) return;
+  if (atlasBusy || !inbox || !keyFromHere()) return;
   if (!atlasField.value.trim()) {
     atlasMessage = 'Paste your Atlas Cloud API key first.';
     renderAtlas();
@@ -1951,7 +1967,7 @@ function setAtlasConfirm(open) {
 }
 
 async function removeAtlasKey() {
-  if (atlasBusy || SERVED) return;
+  if (atlasBusy || !keyFromHere()) return;
   atlasBusy = 'removing';
   renderAtlas();
   const answer = await askHelper('/atlas/remove');
@@ -3459,6 +3475,7 @@ function closeTopLayer() {
   if (openGenerateMenu()) setGenerateMenu(openGenerateMenu(), false, true);
   else if (!roundMenu.hidden) setRoundMenu(false, true);
   else if (!ratioMenu.hidden) setRatioMenu(false, true);
+  else if (!downloadMenu.hidden) setDownloadMenu(false, true);
   else if (!copyDialog.hidden) closeCopyDialog();
   else if (!finalDialog.hidden) cancelPrimary();
   else if (!help.hidden) toggleHelp(false);
@@ -3771,7 +3788,11 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
 annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
-document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() { downloadImage(true); });
+downloadMore.addEventListener('click', function onDownloadMore() { setDownloadMenu(downloadMenu.hidden, true); });
+document.getElementById('download-labels').addEventListener('click', function onDownloadLabels() {
+  setDownloadMenu(false, true);
+  downloadImage(true);
+});
 document.getElementById('prompt-copy').addEventListener('click', function onPromptCopy() { copyPrompt(); });
 wirePromptNoteButton(document.getElementById('prompt-note'), currentLabel, 'start');
 document.getElementById('generate-button').addEventListener('click', function onGenerate() { generateImage(); });
@@ -3878,6 +3899,7 @@ document.addEventListener('pointerdown', function onOutsideMenu(event) {
   if (event.target.closest('#theme-button')) return;
   if (!roundMenu.hidden && !document.getElementById('rounds').contains(event.target)) setRoundMenu(false, false);
   if (!ratioMenu.hidden && !document.getElementById('ratio').contains(event.target)) setRatioMenu(false, false);
+  if (!downloadMenu.hidden && !document.getElementById('download').contains(event.target)) setDownloadMenu(false, false);
   if (!modelMenu.hidden && !modelPicker.contains(event.target)) setModelMenu(false, false);
   if (!countMenu.hidden && !countMenu.contains(event.target) && !countTrigger.contains(event.target)) setGenerateMenu(countMenu, false, false);
   if (!atlasMenu.hidden && !atlasMenu.contains(event.target) && !atlasMore.contains(event.target)) setGenerateMenu(atlasMenu, false, false);
