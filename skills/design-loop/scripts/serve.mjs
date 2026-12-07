@@ -1,12 +1,12 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process'
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { accessSync, closeSync, constants, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { createServer, request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
+import { ATLAS_SCRIPT, atlasRoute, JOBS, NAME, runJob } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
@@ -16,8 +16,9 @@ import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, w
 // agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
 // bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
 // to the page to copy; and Generate runs here with the Keychain key. The key itself is saved and
-// removed only from the Mac. On 127.0.0.1 alone, file/<lab>/ takes the same Send from the lab's file
-// pages when no inbox.mjs answers them, with the key in the lab's studio.js.
+// removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
+// takes the same Send from the lab's file pages when no inbox.mjs answers them, with the key in the
+// lab's studio.js.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
@@ -28,7 +29,9 @@ import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, w
 // start installs a LaunchAgent, ~/Library/LaunchAgents/dev.prontend.studio.plist, that runs
 // `serve.mjs run` with KeepAlive: launchd starts it at login and again whenever it stops, so it
 // outlives the agent session that started it. Run from another checkout or another node, start
-// rewrites the plist. The plist holds paths and settings only, never the token or a key.
+// rewrites the plist. When the code on disk is not the code the server started with, as after a
+// merge, start has launchd start it again. The plist holds paths and settings only, never the token or
+// a key.
 const SELF = fileURLToPath(import.meta.url)
 const PID_FILE = 'serve.pid'
 const STATE_FILE = 'serve.json'
@@ -223,6 +226,24 @@ function readText(file) {
 
 const lastLogLines = count => (readText(cacheFile(LOG_FILE)) ?? '').trim().split('\n').slice(-count).join('\n')
 
+// The code the server runs, as a hash: serve.mjs, the files it imports, theirs in turn, and atlas.mjs,
+// which jobs.mjs loads for the key. The server keeps the hash it started with in serve.json, and start
+// compares it with the files on disk. Round pages need no restart: the server reads them at each request.
+function codeHash() {
+  const hash = createHash('sha256')
+  const seen = new Set()
+  const add = (file) => {
+    const text = seen.has(file) ? null : readText(file)
+    seen.add(file)
+    if (text === null) return
+    hash.update(`${file}\0${text}\0`)
+    for (const [, name] of text.matchAll(/^import [^'\n]* from '(\.\.?\/[^']+)'$/gm)) add(resolve(dirname(file), name))
+  }
+  add(SELF)
+  add(ATLAS_SCRIPT)
+  return hash.digest('hex').slice(0, 16)
+}
+
 async function stopProcess(pid) {
   process.kill(pid, 'SIGTERM')
   await until(() => !isAlive(pid), 5000)
@@ -234,7 +255,10 @@ async function start() {
   const plist = plistText()
   const job = launchdJob()
   const live = await liveServer()
-  if (job && live?.pid === job.pid && readText(PLIST) === plist) return status()
+  const current = job && live?.pid === job.pid && readText(PLIST) === plist
+  // A server of this checkout that started on other code, as before a merge, starts again on this code.
+  const stale = current && live.code !== codeHash()
+  if (current && !stale) return status()
   try {
     readTailscale()
   }
@@ -260,7 +284,10 @@ async function start() {
       up = await liveServer()
       return up
     }, 10000)
-    if (up) return status()
+    if (up) {
+      if (stale) console.log('Restarted the studio server on the new code: its code changed since it started.')
+      return status()
+    }
   }
   // Nothing is left behind, so launchd does not start a failing server again and again.
   const tail = loaded.ok ? lastLogLines(3) : `launchctl bootstrap: ${loaded.out}`
@@ -356,6 +383,8 @@ async function waitForTailscale() {
 }
 
 async function serveForever() {
+  // Hashed first, as close as can be to when the code was loaded.
+  const code = codeHash()
   const servers = []
   // A stop says so in the log, so a server that went away shows how.
   const quit = (signal) => {
@@ -368,7 +397,7 @@ async function serveForever() {
   const token = readToken({ create: true })
   const tailscale = await waitForTailscale()
   const { port, orcaTo } = readConfig()
-  const state = { pid: process.pid, port, ...tailscale, started: new Date().toISOString() }
+  const state = { pid: process.pid, port, ...tailscale, started: new Date().toISOString(), code }
   // The Host a request may name: an attacker's DNS name pointed at this Mac never matches. Read again from
   // Tailscale, at most every 30 s, when an unknown one comes, in case the Mac was renamed.
   let hosts = hostsOf(state)
@@ -405,6 +434,13 @@ async function serveForever() {
 function hostsOf({ ip, name, port }) {
   const names = [ip, '127.0.0.1', 'localhost', name, name?.split('.')[0]].filter(Boolean)
   return new Set(names.map(host => `${host}:${port}`.toLowerCase()))
+}
+
+// Whether a request came in on 127.0.0.1, from this Mac: by the socket's own addresses, which no header
+// can change. A phone's comes in on the Tailscale address.
+function onMac(request) {
+  const { localAddress, remoteAddress } = request.socket
+  return localAddress === '127.0.0.1' && ['127.0.0.1', '::ffff:127.0.0.1'].includes(remoteAddress)
 }
 
 function sameToken(given, token) {
@@ -445,7 +481,8 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (rest.length <= 1 && !first && reading) return redirect(response, headers, latestOf(lab))
   if (first === 'api' && request.method === 'POST') return api(request, reply, json, lab, rest.slice(1), orcaTo)
   if (!reading) return reply(404, 'not found')
-  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
+  // mac tells the page whether it may save and remove the key.
+  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
   return reply(404, 'not found')
@@ -462,9 +499,7 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
     response.end(text)
   }
   const json = value => reply(200, JSON.stringify(value), 'application/json')
-  const { localAddress, localPort, remoteAddress } = request.socket
-  const loopback = localAddress === '127.0.0.1' && ['127.0.0.1', '::ffff:127.0.0.1'].includes(remoteAddress) && request.headers.host === `127.0.0.1:${localPort}`
-  if (!loopback || request.headers.origin !== 'null') return reply(403, 'forbidden')
+  if (!onMac(request) || request.headers.host !== `127.0.0.1:${request.socket.localPort}` || request.headers.origin !== 'null') return reply(403, 'forbidden')
   const [labPart, action, extra] = parts
   const lab = readLabs().find(item => item.id === labPart)
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
@@ -527,8 +562,9 @@ async function api(request, reply, json, lab, path, orcaTo) {
   if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab, orcaTo)
   if (path.length === 1 && JOBS.includes(first)) return runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
   if (path.length === 2 && first === 'atlas' && second === 'status') return atlasRoute(request, 'status', reply)
-  // The key goes into this Mac's Keychain from the Mac alone, never over the network.
-  if (path.length === 2 && first === 'atlas') return reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
+  // The key goes into this Mac's Keychain from a page on the Mac alone, never over Tailscale: in the
+  // POST body, to security on stdin, as from the file page, and never logged or sent back.
+  if (path.length === 2 && first === 'atlas') return onMac(request) ? atlasRoute(request, second, reply) : reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
   return reply(404, 'not found')
 }
 

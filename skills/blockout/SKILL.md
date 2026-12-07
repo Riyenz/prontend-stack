@@ -192,9 +192,9 @@ and give the change per pin in the reply.
 
 The user can also take any image out of the studio: **Download** at the right of the top bar (key
 S) saves the variant and size on screen as a PNG at its exact output size without labels, the
-same as `export.mjs`'s clean PNG; **With labels** (Shift+S) saves it with them. The files are named
-`<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png` for the labelled one. It
-needs no server or network and leaves notes and pins as they are.
+same as `export.mjs`'s clean PNG; **Download with labels** under its ▾ (Shift+S) saves it with
+them. The files are named `<image>_<round>_<variant>[--<size>].png`, with `_labels` before `.png`
+for the labelled one. It needs no server or network and leaves notes and pins as they are.
 
 The **Prompt** section of the Image panel shows the prompt for the image on screen, the one to send
 with its clean PNG. **Copy** (key G) puts it on the clipboard. It has three plain paragraphs: the
@@ -465,10 +465,12 @@ row; never run it on a build.
 
 The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
 item `atlascloud`. The user pastes it into the studio's Connect Atlas Cloud card, which shows in
-place of the Generate row while `inbox.mjs` runs and finds no key: the helper checks it with Atlas
-Cloud's read-only balance and saves it in that item through `security`'s stdin. Never ask the user
-for the key, never print it and never write it to a file. Without a key, `generate.mjs` says where
-it goes and sends nothing: pass that on, and start `inbox.mjs` so the card can take it.
+place of the Generate row when there is no key, on the Mac: while `inbox.mjs` runs, or on a round
+`serve.mjs open` showed from the studio server. The helper or the server checks it with Atlas
+Cloud's read-only balance and saves it in that item through `security`'s stdin. The phone cannot
+save or remove it. Never ask the user for the key, never print it and never write it to a file.
+Without a key, `generate.mjs` says where it goes and sends nothing: pass that on, and start
+`inbox.mjs` so the card can take it.
 
 ## Writing a blockout
 

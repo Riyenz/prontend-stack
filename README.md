@@ -180,7 +180,8 @@ node <skills>/design-loop/scripts/serve.mjs stop     # stops it, and it no longe
 `start` installs a LaunchAgent, `~/Library/LaunchAgents/dev.prontend.studio.plist`, so launchd runs
 the server: it outlives the agent session that started it, launchd starts it again if it stops, and
 at login it waits for Tailscale to come up. Run `start` from another checkout and the plist moves
-there. The server logs to `~/.cache/prontend/serve.log`, a stop included. The plist holds paths
+there; run it after an update and launchd starts the server again on the new code, which `start`
+says in one line. The server logs to `~/.cache/prontend/serve.log`, a stop included. The plist holds paths
 only, no token or key, so Generate from the phone uses the Atlas Cloud key in the Keychain, never
 one in `ATLASCLOUD_API_KEY`.
 
@@ -196,7 +197,8 @@ another default in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, 
 `PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Yvann` on a build names the bot outright), else it shows the
 notes to copy. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
 `serve.mjs open <lab folder>` opens the latest round from it. Generate runs on the Mac; the Atlas Cloud key
-is saved on the Mac only. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
+is saved and removed from the Mac only, from a round file or a round the server shows at 127.0.0.1,
+never over Tailscale. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
 
 ## Stacks
 
@@ -230,7 +232,8 @@ steps and the stepper's links; and design-loop and blockout rounds. Then
 `serve.test.mjs`, the studio server with mock `tailscale`, `orca`, `security` and `launchctl` CLIs:
 it refuses without Tailscale, installs a LaunchAgent with KeepAlive and no token or key in it, moves
 it to another checkout, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token
-with 404 and another origin with 403, refuses to save the Atlas Cloud key, runs Generate on the Mac,
+with 404 and another origin with 403, starts again on new code, saves and removes the Atlas Cloud
+key from 127.0.0.1 and refuses it over Tailscale, runs Generate on the Mac,
 sends notes to a waiting agent or to the mocked `orca`, to the bot that built the lab before
 `config.json`'s, answers a round opened from its file on 127.0.0.1 with the key in its `studio.js`,
 opens the latest round with `open`, a served tab follows a new round, at login it waits for
