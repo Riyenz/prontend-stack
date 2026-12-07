@@ -1,0 +1,120 @@
+/* The storyboard's Make view, with make.js: a table of the board's shots in the canvas's place, a row
+   a shot and a column each for its voice, picture and clip, each column's Make all in its head, and the
+   totals under it. It takes viewer.css's and board.css's tokens, light and dark, and writes no colour
+   of its own. The table scrolls inside itself when the window is narrow. On a phone the rows are cards
+   of three compact rows, and Make all is a sheet; every target is 44 px or more there. */
+.make-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
+body[data-board-view="make"] .board-centre > .stage, body[data-board-view="make"] .board-timeline { display: none; }
+body[data-board-view="make"] .make-view { display: flex; }
+.make-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
+.make-title { margin: 0; font-size: 15px; font-weight: 650; }
+.make-scroll { flex: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.make-table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
+.make-table th { font-weight: inherit; text-align: left; }
+.make-table th, .make-table td { padding: 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.make-head-shot { width: 176px; }
+.make-table tbody tr:last-child > * { border-bottom: 0; }
+.make-row[aria-current="true"] > * { background: var(--chrome-2); }
+.make-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.make-head-shot .make-check { float: left; margin-right: 10px; }
+.make-hint { margin: 2px 0 12px; color: var(--text-2); font-size: 12px; }
+.make-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-bottom: 12px; }
+.make-model { max-width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: inherit; }
+.make-count button { justify-content: center; width: 28px; padding: 0; font-variant-numeric: tabular-nums; }
+.make-actions { display: grid; gap: 8px; justify-items: start; }
+.make-actions .make-all { max-width: 100%; }
+.make-actions .make-all .label { overflow: hidden; text-overflow: ellipsis; }
+.make-batch, .make-done { display: flex; flex-wrap: wrap; align-items: center; margin: 0; color: var(--text-2); font-size: 12.5px; }
+.make-batch .text-button { padding: 2px 4px; }
+
+/* A row's head: the checkbox, then the shot, which opens its Make tab. */
+.make-shot-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; }
+.make-check { display: inline-grid; place-items: center; width: 20px; height: 20px; cursor: pointer; }
+.make-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--selected); cursor: pointer; }
+.make-shot-open { display: grid; gap: 8px; justify-items: start; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.make-shot-thumb { display: block; width: 100%; max-width: 128px; max-height: 128px; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.make-shot-open:hover .make-shot-thumb { border-color: var(--text-3); }
+.make-shot-open:focus-visible { outline: 2px solid var(--selected); outline-offset: 3px; border-radius: 4px; }
+.make-shot-words { display: grid; gap: 1px; min-width: 0; }
+.make-shot-words strong { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
+.make-shot-words span { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* A cell: its pill, what was made, a line, then its button or the job's progress. */
+.make-cell { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.make-cell > * { max-width: 100%; }
+.make-cell-top { display: flex; align-items: center; gap: 8px; }
+.make-cell-name { display: none; }
+.make-pill { margin-top: 0; }
+.make-line { margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+.make-line[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
+.make-cell .board-progress { width: 100%; }
+.make-cell .board-take { padding: 4px 10px 4px 4px; }
+.make-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.make-thumb { position: relative; display: block; height: 44px; min-width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; cursor: pointer; }
+.make-thumb img { display: block; height: 100%; width: auto; min-width: 44px; object-fit: cover; }
+.make-thumb[aria-pressed="true"], .make-thumb-old[data-chosen="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
+.make-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.make-thumb-old { cursor: default; }
+.make-poster { position: relative; display: block; width: 112px; height: 63px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--board-caption); overflow: hidden; cursor: pointer; }
+.make-poster video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.make-pass { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 700 11px/1 var(--font); }
+.make-poster[data-pass="final"] .make-pass { background: var(--board-ok); }
+.make-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.make-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.make-totals, .make-selected { margin: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.make-selected { display: flex; align-items: center; font-weight: 500; }
+.make-selected .text-button { padding: 2px 4px; }
+.make-foot .make-totals { margin-left: auto; }
+
+/* The phone's Make all sheet is drawn only below 700 px. */
+.make-sheet { display: none; }
+
+@media (max-width: 700px) {
+  /* Board, Script and Make share the top bar with the round, which drops its "of 3" for them. */
+  body[data-board-stage="board"] #round-count { display: none; }
+  .make-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
+  .make-top .tool { height: 44px; }
+  .make-scroll { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .make-table, .make-table tbody, .make-row { display: block; width: auto; min-width: 0; }
+  .make-row { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); overflow: hidden; }
+  .make-row[aria-current="true"] { border-color: var(--text-3); }
+  .make-row[aria-current="true"] > * { background: transparent; }
+  .make-table .make-row > th, .make-table .make-row > td { display: block; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .make-table .make-row > :last-child { border-bottom: 0; }
+  .make-shot-inner { grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 4px; }
+  .make-check { width: 44px; height: 44px; }
+  .make-check input { width: 20px; height: 20px; }
+  .make-shot-open { grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; }
+  .make-shot-thumb { max-width: 80px; max-height: 80px; }
+  /* Three compact rows: the part's name and pill with its one button beside them, what was made under. */
+  .make-cell { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
+  .make-cell > * { grid-column: 1 / -1; }
+  .make-cell > .make-cell-top { grid-column: 1; grid-row: 1; flex-wrap: wrap; gap: 4px 8px; }
+  .make-cell > .board-main { grid-column: 2; grid-row: 1; justify-self: end; }
+  .make-cell-name { display: inline; min-width: 52px; font-size: 13px; font-weight: 650; }
+  .make-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .make-choice .tool { justify-content: center; min-width: 0; }
+  .make-cell .board-take .board-round { width: 44px; height: 44px; }
+  .make-poster { width: 128px; height: 72px; }
+  .make-foot .make-totals { margin-left: 0; }
+
+  .make-sheet { position: fixed; z-index: 40; right: 0; bottom: var(--phone-bar); left: 0; display: flex; flex-direction: column; max-height: min(85dvh, calc(100dvh - var(--phone-bar) - 16px)); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--chrome); box-shadow: 0 -12px 32px color-mix(in srgb, var(--shadow) 18%, transparent); visibility: hidden; transform: translateY(calc(100% + var(--phone-bar))); }
+  body[data-sheet] .make-sheet { transition: transform 220ms ease-out, visibility 0s linear 220ms; }
+  body[data-sheet="make"] .make-sheet { visibility: visible; transform: translateY(var(--drag, 0px)); transition: transform 220ms ease-out; }
+  body[data-sheet="make"] .sheet-scrim { display: block; }
+  .make-sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 4px 20px; touch-action: none; }
+  .make-sheet-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .make-sheet-body { display: grid; gap: 4px; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
+  .make-sheet-group { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .make-sheet-group h3 { margin: 0; font-size: 14px; font-weight: 650; }
+  .make-sheet-group .make-settings { margin: 0; }
+  .make-sheet-group .make-actions { justify-items: stretch; }
+  .make-sheet-group .make-all { justify-content: center; }
+  .make-sheet-body > .make-totals { padding-top: 12px; }
+  .make-model { height: 44px; font-size: 16px; }
+  .make-count button { width: 44px; height: 44px; }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  body[data-sheet] .make-sheet, body[data-sheet="make"] .make-sheet { transition: none; }
+}

@@ -248,14 +248,15 @@ await page.evaluate((made) => {
 }, picture)
 assert.equal(await pill(page, 'Picture'), 'Made ✓')
 assert.equal(await pictureCard.locator('.result-thumb').count(), 1)
-assert.equal(await pictureCard.locator(':scope > .board-step-note').innerText(), 'Click a picture to put it on the canvas: the clip starts from it.')
+assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Nano Banana 2.1 · 37 s · $0.061', 'the only picture is the chosen one: the clip starts from it')
+assert.equal(await pictureCard.locator('.result-thumb').getAttribute('aria-pressed'), 'true', 'and it is ringed')
 assert.equal(await words(page.locator('#board-picture-button')), await page.evaluate(() => 'Make another · ' + (modelChoice(pickedModel).about ? 'about ' : '') + money(modelChoice(pickedModel).prices['A-tour--end'])))
 await pictureCard.locator('.result-thumb').click()
 assert.equal(await pictureCard.locator('.result-thumb').getAttribute('aria-pressed'), 'true')
 assert.equal(await pictureCard.locator('.board-picture-caption').innerText(), 'Nano Banana 2.1 · 37 s · $0.061', 'one caption: the model, the time it took and its cost')
 assert.match(await pictureCard.locator('.result-thumb').getAttribute('aria-label'), /^Picture 1, Nano Banana 2\.1, \d\d:\d\d, \$0\.061$/, 'what made it is in what a screen reader gets')
 assert.equal(await pill(page, 'Moving clip'), 'Not made')
-assert.match(await card(page, 'Moving clip').locator('.board-clip-button[data-pass="draft"]').getAttribute('class'), /\bprimary\b/, 'the clip is next once the picture is on the canvas')
+assert.match(await card(page, 'Moving clip').locator('.board-clip-button[data-pass="draft"]').getAttribute('class'), /\bprimary\b/, 'the clip is next once the shot has a picture chosen')
 // A second picture: two thumbnails, each with its own download, shown on hover and always on the one picked.
 await page.evaluate((made) => {
   results.unshift({ ...made, file: 'round-2-A-tour--end-2.png', seconds: 31, created: new Date().toISOString() })
@@ -296,7 +297,7 @@ await fold.locator('summary').click()
 assert.match(await words(fold.locator('.board-other-tool').first()), /^Using another tool\? Copy the prompt G and set \d+:\d+ \d+ x \d+$/)
 await fold.locator('summary').click()
 await page.waitForFunction(() => !openParts.has('picture'))
-ok('the picture: Making… with the model\'s name and the time left, then taking longer than usual; Didn\'t work with one line and Try again; Made ✓ with thumbnails, the one on the canvas ringed with a caption, a download on each; the card in order (results, the model and How many, the button, the fold); the button\'s words and price follow How many and the model; the Copy line and chips only in the fold')
+ok('the picture: Making… with the model\'s name and the time left, then taking longer than usual; Didn\'t work with one line and Try again; Made ✓ with thumbnails, the chosen one ringed with a caption, a download on each; the card in order (results, the model and How many, the button, the fold); the button\'s words and price follow How many and the model; the Copy line and chips only in the fold')
 
 // ---- A pin on the made picture: its message says it is about the made picture and names its file.
 await page.keyboard.press('c')
