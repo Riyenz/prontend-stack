@@ -6,6 +6,15 @@
   --board-ok: #24704a;
   --board-caption: rgb(20 18 16 / 0.8);
   --board-caption-text: #ffffff;
+  /* Subtitles sit on the film, not the page, so they keep these in both themes: white over footage
+     with yellow for the word being said, dark on a white pill over motion graphics with orange. */
+  --board-subs-text: #ffffff;
+  --board-subs-edge: rgb(8 12 16);
+  --board-subs-mark: #ffd43b;
+  --board-subs-pill: #ffffff;
+  --board-subs-ink: #15171b;
+  --board-subs-ink-mark: #c2410c;
+  --board-subs-font: "Subtitles Display", "Avenir Next", Futura, "Century Gothic", var(--font);
 }
 :root[data-theme="dark"] {
   --board-warn: #f0975c;
@@ -35,6 +44,9 @@ body[data-playing="true"] .board-marks, body[data-pins="hidden"] .board-marks { 
 .board-super { position: absolute; display: flex; align-items: center; justify-content: center; padding: 4px 8px; color: var(--board-caption-text); background: var(--board-caption); border-radius: 6px; font: 800 clamp(13px, 2vw, 28px)/1.15 var(--font); text-align: center; pointer-events: none; }
 .board-slate { position: absolute; top: 3%; left: 2%; padding: 3px 8px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 12px/1.3 var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
 .board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
+/* The camera move's words stay out of the picture, where the subtitles go: the shot panel says the
+   move, and the marks show it. */
+.board-marks [data-chip="move"] { display: none; }
 
 /* The shot, in the studio's right panel: its head, the Story and Make tabs, Approve pinned under them. */
 body[data-board] .image-panel { width: 384px; }

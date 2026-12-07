@@ -42,11 +42,11 @@ const middle = pause => (pause.start + pause.end) / 2
 const round = value => Math.round(value * 1000) / 1000
 
 // A word as the matching compares it: lower case, its letters and digits only.
-const bare = word => String(word).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
+export const bare = word => String(word).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
 const wordsOf = line => String(line).split(/\s+/).map(bare).filter(Boolean)
 
 // How alike two words are, 0 to 1: the same, or for longer ones the share of letter pairs in common.
-function alike(said, heard) {
+export function alike(said, heard) {
   if (said === heard) return 1
   if (said.length < 3 || heard.length < 3) return 0
   return heardMatch(said, heard)

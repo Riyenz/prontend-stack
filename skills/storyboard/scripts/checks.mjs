@@ -1,4 +1,5 @@
 import { countWords, seconds } from './board.mjs'
+import { subtitleBox } from './subtitles.mjs'
 
 // The round's checks: what the reels got wrong before they were delivered, in plain words, each on
 // the shot it is about, so the studio lists them and opens the shot on a click, and verify.mjs prints
@@ -16,6 +17,7 @@ export const CHECKS = {
   'brand-hook': 'Brand colours in the hook',
   'length': 'Length against the brief',
   'voice-long': 'Voice line longer than its shot',
+  'subtitles-headline': 'Subtitles on a headline or caption',
 }
 
 // Where TikTok's and Instagram Reels' buttons and text cover a 9:16 frame at 1080 x 1920, as measured
@@ -97,8 +99,9 @@ function showsPrice(text, price) {
 const percentWords = share => `about ${Math.max(1, Math.round(share * 100))}%`
 
 // The checks of one board. shots are its timed shots in play order, each with texts, its #super and
-// #caption boxes in pixels as [{ id, box }], and colours, the share of its picture in each brand
-// colour by hex, or null when it has no picture to look at. Returns [{ id, label, n, text, kept }],
+// #caption boxes in pixels as [{ id, box }], subtitleState, whether it shows subtitles (subtitles.mjs),
+// and colours, the share of its picture in each brand colour by hex, or null when it has no picture to
+// look at. Returns [{ id, label, n, text, kept }],
 // kept the shot's reason for keeping it, and problems, each an allow that names no check.
 export function checkBoard({ shots, brief, size, total }) {
   const found = []
@@ -110,6 +113,9 @@ export function checkBoard({ shots, brief, size, total }) {
   const upright = size[0] <= size[1]
   const hooks = shots.some(shot => shot.part) ? shots.filter(shot => shot.part === 'hook') : shots.slice(0, 1)
   const priced = []
+  // Where the subtitles go, when the brief has them: a shot that shows them, or will once its line is
+  // heard, keeps its texts out of their box.
+  const subtitles = brief.subtitles ? subtitleBox(size) : null
   for (const shot of shots) {
     for (const id of Object.keys(shot.allow ?? {})) {
       if (!CHECKS[id]) problems.push(`${shot.label}: allow names "${id}", which is no check. The checks: ${Object.keys(CHECKS).join(', ')}`)
@@ -117,6 +123,9 @@ export function checkBoard({ shots, brief, size, total }) {
     for (const { id, box } of shot.texts ?? []) {
       const hit = zones.filter(zone => overlaps(box, zone))
       if (hit.length) add(shot, 'safe-zone', `The ${TEXT_NAMES[id]} reaches into ${listWords([...new Set(hit.map(zone => ZONE_WORDS[zone.id]))])}.`, { zones: hit.map(zone => zone.id), box: shown(box) })
+    }
+    for (const { id, box } of subtitles && ['shown', 'unheard'].includes(shot.subtitleState) ? shot.texts ?? [] : []) {
+      if (overlaps(box, subtitles)) add(shot, 'subtitles-headline', `The subtitles land on the ${TEXT_NAMES[id]}: it reaches below y ${subtitles.y}, where they start. Move it up, or set "subtitles": false on this shot.`, { box: shown(box) })
     }
     const headline = (shot.texts ?? []).find(text => text.id === 'super')
     if (headline && upright) {

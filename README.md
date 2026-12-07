@@ -336,7 +336,7 @@ a cell and the headline's other options in the message, Say as in the voice text
 off until the script is approved; the cards on a phone; each check catching its case, their count in
 the step bar and their list; the safe zones over a 9:16 frame and a 4:5 one; the words under the voice
 track and Fit shots to the voice; every take kept, failed ones too, with what each cost; both themes.
-Last `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
+Then `motion.test.mjs`, which can also run on its own: a 5-shot reel that mixes a filmed hook, motion
 graphics written for the test with GSAP (installed once into `~/.cache/prontend/test-gsap`), a
 filmed shot with a caption over it, and an end card, joined by a match, a cut, a fade and a push.
 It checks each shot's kind and `transitionIn`; each composition's still at its key moment as the
@@ -345,7 +345,16 @@ at the cuts, their menu and the note it sends; a note on a motion shot naming it
 time; the animatic seeking each composition within a frame of the playhead and two shots overlapping
 through a transition; a match's clip ending on the next shot's first frame, sent as Kling's
 `end_image` and Seedance's `last_image` to the mock, and a match out of motion graphics starting
-from their last frame; the phone at 390 x 844; light and dark.
+from their last frame; the phone at 390 x 844; light and dark. Last `subtitles.test.mjs`, which can
+also run on its own, with the Leafy reel and no Subtitles line, so they are on: phrases of 3 words at
+most from word times, broken at pauses; each word moved onto the film's timeline by its shot's cut,
+and never two phrases at once; the words as written, punctuation kept, not as Say as has the voice
+say them; a take cut by hand, its words heard once from the whole take; none on the logo beat, the
+end card, a shot whose headline says its line, or a shot turned off; the check for subtitles on a
+caption; the word being said marked within a frame of the voice; the Subtitles switch; the phrase
+at the playhead's time when paused, scrubbed, stepped to another shot or just opened, with the camera
+move's chip out of the picture; their look and place inside a 9:16 frame on a desktop
+and a phone, light and dark, white over footage and on a white pill over motion graphics.
 
 ## License
 

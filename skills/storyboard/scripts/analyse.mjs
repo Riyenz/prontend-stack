@@ -13,7 +13,8 @@ import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreensho
 import { attemptsOf, clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionFile, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { plainShot } from './plain.mjs'
-import { localSpeech } from './take.mjs'
+import { cardsOf, handCutWords, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
+import { hearTake, localSpeech } from './take.mjs'
 import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
@@ -55,12 +56,16 @@ export async function analyseRound(roundDir, browser) {
   // A line the take says as the voice reads it now gives the shot's VO its measured length, its cut's,
   // in place of the estimate.
   const clips = readClips(videoDir)
-  const takes = readTakes(videoDir)
+  // A take cut by hand gets its words from the whole take, heard on this Mac for free when the brief
+  // asks for subtitles, else only if they were heard before.
+  const hear = brief.subtitles ? hearTake : () => null
+  const takes = readTakes(videoDir).map(take => handCutWords(videoDir, take, hear))
   const use = readUse(videoDir)
   // Every try at each shot's picture and clip, and at each board's voice-over, failed ones too.
   const attempts = attemptsOf(videoDir)
   const voiceLines = shots => shots.filter(shot => shot.vo).map(shot => ({ id: shot.id, spoken: spokenLine(shot, brief) }))
   const heard = (shots, take) => Object.fromEntries(shots.map(shot => [shot.id, cutFor(take, shot.id, spokenLine(shot, brief))?.seconds]).filter(([, value]) => Number.isFinite(value)))
+  if (brief.displayFont && !existsSync(join(videoDir, brief.displayFont.src))) warnings.push(`brief: the Display font's file, ${brief.displayFont.src}, is not in the video's folder, so the subtitles use the studio's font`)
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
   const timedBoards = boards.map((board) => {
     const voice = takesFor(takes, use, board.variant)
@@ -252,8 +257,13 @@ export async function analyseRound(roundDir, browser) {
       screens.push({ label, svg })
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
+    // Whether each shot shows subtitles; the logo beat and the end card say their words themselves.
+    const cards = cardsOf(timed)
+    for (const shot of timed) shotsOut[`${board.variant}--${shot.id}`].subtitleState = subtitleState(shotsOut[`${board.variant}--${shot.id}`], { card: cards.has(shot) })
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks })
+    // The subtitle track, in the shape export burns in: { on, chunks }.
+    const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   return {
@@ -284,7 +294,11 @@ export async function analyseRound(roundDir, browser) {
       // Where the apps' buttons and text cover the frame, in percent, for the studio's overlay; and the
       // brand colours, the first of which marks a headline's accent words.
       safe: safeZonesShown(size),
+      // Where subtitles sit, in percent of the frame.
+      subtitleBox: subtitleBoxShown(size),
       brand: brief.brand,
+      // The brief's display font for the subtitles, its file inside the video's folder.
+      displayFont: brief.displayFont,
       shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, texts: _texts, ...shot }]) => [label, shot])),
     },
   }

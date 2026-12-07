@@ -17,7 +17,8 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // models Generate offers, the image's own, and the images already generated from this round, newest
 // first. The round's changes.json goes in too; warnings are its problems, for round.mjs to print.
 // board is null, or for a storyboard, its shots, timeline and models: the studio then adds
-// board.css and board.js, motion.css and motion.js, its motion graphics and transitions, beats.css
+// board.css and board.js, motion.css and motion.js, its motion graphics and transitions,
+// subtitles.css and subtitles.js, the subtitles over the animatic, beats.css
 // with beats.js, its script as a beat table, checks.js, the safe zones and the round's checks,
 // takes.js, every try at a picture, clip or voice-over, and make.css and make.js, its Make view.
 // modules is HTML put after them:
@@ -32,8 +33,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('phone.css')}`)
     .replace('__SCRIPT__', () => `${studioFile('prompts.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
-    .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('motion.css')}\n${studioFile('beats.css')}\n${studioFile('make.css')}` : ''))
-    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('make.js')}` : ''))
+    .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('motion.css')}\n${studioFile('subtitles.css')}\n${studioFile('beats.css')}\n${studioFile('make.css')}` : ''))
+    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))

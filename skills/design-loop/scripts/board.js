@@ -582,6 +582,7 @@ function storyPane(shot) {
     };
     if (!shot.vo) pair('Narrator says', '');
     pair('Text on screen', shot.super);
+    if (shot.vo && subtitleWords(shot)) pair('Subtitles', subtitleWords(shot));
     pair('Sound', shot.sfx);
     pair('Then', shot.plain.then);
     if (shot.realUI) pair('Screen', 'The real app screen');
@@ -1536,6 +1537,7 @@ function rulerStep(total) {
 
 function renderTimeline() {
   const board = currentBoard();
+  renderSubtitles();
   // The strip keeps its scroll while it shows the same board.
   const shownTrack = timeline.querySelector('.board-track[data-current="true"]');
   const scrolled = shownTrack && shownTrack.dataset.variant === board.variant ? shownTrack.scrollLeft : 0;
@@ -1611,7 +1613,7 @@ function renderTimeline() {
     setTransportMenu(false);
     noteAtPlayhead();
   });
-  extras.append(voice, note);
+  extras.append(...[voice, subtitlesButton(board), note].filter(Boolean));
   if (BOARD.stage !== 'concepts') extras.append(safeButton());
   const more = element('button', 'icon-button phone-only board-transport-more');
   more.type = 'button';
@@ -2165,7 +2167,8 @@ function planVoice(board) {
 }
 
 function renderPlayOverlays(shot) {
-  caption.textContent = playing && shot?.vo ? shot.vo : '';
+  // The line under the frame, unless the subtitles say it over the frame.
+  caption.textContent = playing && shot?.vo && !subtitlesShown(boardOf(playing.variant)) ? shot.vo : '';
   caption.hidden = !caption.textContent;
   superText.textContent = playing && shot?.super ? shot.super : '';
   superText.hidden = !superText.textContent;
@@ -2178,6 +2181,7 @@ function renderPlayOverlays(shot) {
   slate.textContent = media ? 'Shot ' + shot.n + ' · ' + shotTime(playhead) + ' · ' + media.kind.toUpperCase() + (shot.kind === 'footage+motion' ? ' + MOTION' : '') + (made ? ' · ' + made : '') : '';
   slate.dataset.kind = media ? media.kind : '';
   slate.hidden = !slate.textContent;
+  renderSubtitles();
 }
 
 function speak(shot) {
@@ -2318,6 +2322,7 @@ function viewHash() {
 function renderMarks() {
   const shot = currentShot();
   marks.innerHTML = shot && BOARD.stage !== 'concepts' ? shot.overlay : '';
+  renderSubtitles();
 }
 
 function renderBoard() {

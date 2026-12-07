@@ -81,7 +81,8 @@ assert.equal(colours.checks[0].text, 'The hook\'s picture is about 21% emerald. 
 const kept = checkBoard({ ...base, shots: [shot(1, { part: 'hook', caption: 'Which plant needs water when', allow: { 'caption-long': 'The client asked for this line' } }), shot(2), shot(3, { part: 'end', super: '$3.99/mo' })] })
 assert.deepEqual([kept.checks[0].kept, kept.problems], ['The client asked for this line', []])
 assert.deepEqual(checkBoard({ ...base, shots: [shot(1, { allow: { 'no-such': 'x' } })] }).problems.length, 1)
-assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length'].sort())
+// subtitles.test.mjs checks the subtitles' own.
+assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline'].sort())
 ok(`each check catches its case: ${Object.values(CHECKS).join(', ')}; "allow" keeps one with its reason`)
 
 // ---- The rounds: round 1 the script, round 2 a frame per shot, round 3 round 2 with a take of the
@@ -237,12 +238,13 @@ ok('on a phone: each shot a card with its fields named, no sideways scroll, ever
 // ---- Round 2: the checks in the step bar's sentence and their list; the safe zones on the frame.
 const frames = await open('beats', 'round-2', { hash: 'b=board' })
 const count = frames.locator('#step-checks')
-assert.equal(await text(count), '3 things to check')
+assert.equal(await text(count), '4 things to check')
 await count.click()
 const list = frames.locator('#checks-panel')
 assert.equal(await list.isVisible(), true)
-assert.deepEqual(await list.locator('.checks-name').allTextContents(), ['Text in a safe zone', 'Headline off-centre', 'Voice line longer than its shot'])
-assert.deepEqual(await list.locator('.checks-where').allTextContents(), ['Shot 1 · Dry fern', 'Shot 3 · Reminder', 'Shot 3 · Reminder'])
+// The reminder's caption sits where the subtitles go.
+assert.deepEqual(await list.locator('.checks-name').allTextContents(), ['Text in a safe zone', 'Headline off-centre', 'Voice line longer than its shot', 'Subtitles on a headline or caption'])
+assert.deepEqual(await list.locator('.checks-where').allTextContents(), ['Shot 1 · Dry fern', 'Shot 3 · Reminder', 'Shot 3 · Reminder', 'Shot 3 · Reminder'])
 await shoot(frames, 'checks-list.png')
 // A check on a text opens its shot with the safe zones on and the text outlined in the zone it is in.
 await list.locator('.checks-open').first().click()
@@ -273,7 +275,7 @@ assert.equal(await text(frames.locator('#board-safe')), 'Safe zones: on O')
 await count.click()
 await list.locator('.checks-open').nth(2).click()
 assert.equal(await frames.evaluate(() => currentLabel()), 'A-water--remind')
-ok('round 2: "3 things to check" in the step bar opens the list, each naming its shot; a click opens the shot, the safe zones on and the caption outlined in the bottom bar; zones at their places, labels on hover, O and the button toggle them')
+ok('round 2: "4 things to check" in the step bar opens the list, each naming its shot; a click opens the shot, the safe zones on and the caption outlined in the bottom bar; zones at their places, labels on hover, O and the button toggle them')
 await frames.context().close()
 
 const four = await open('four', 'round-2', { hash: 'b=board' })

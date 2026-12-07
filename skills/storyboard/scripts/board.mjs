@@ -24,7 +24,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
 // purpose, by its id, with the reason.
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues', 'subtitles']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
 // the product and ends on a card.
@@ -167,7 +167,9 @@ export function timecode(seconds) {
 export const seconds = value => `${Math.round(value * 10) / 10} s`
 
 // What brief.md says that a board needs: the frame size from the Output line, the target Length in
-// seconds, the Draft model and Final model, the Motion kit and HyperFrames version, the Look paragraph, each Subject's fixed description, and
+// seconds, the Draft model and Final model, the Motion kit and HyperFrames version, whether
+// subtitles show (unless "Subtitles: off"), the Display font, the Look paragraph, each Subject's
+// fixed description, and
 // for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
 // line, a word the voice reads as written after the colon.
 export function readBrief(videoDir) {
@@ -194,6 +196,11 @@ export function readBrief(videoDir) {
     // HyperFrames version it renders with.
     motionKit: field('motion kit')?.replace(/`/g, '') ?? null,
     hyperframes: field('hyperframes')?.replace(/`/g, '').split(/\s/)[0] ?? null,
+    // Subtitles that follow the voice, burnt into the film, unless "Subtitles: off".
+    subtitles: !/^off\b/i.test(field('subtitles') ?? ''),
+    // The heaviest type on screen, the subtitles' too: "Display font: Sora, motion/assets/fonts/Sora.woff2",
+    // its family and its file in the video folder, as { family, src }.
+    displayFont: displayFont(field('display font')),
     look: paragraph(text, 'look'),
     subjects,
   }
@@ -217,6 +224,12 @@ function sayAsList(text) {
     if (pair) items.push({ word: pair[1].trim(), spoken: pair[2].trim() })
   }
   return items
+}
+
+// "Display font: Sora, motion/assets/fonts/Sora.woff2": the family and its file, { family, src }, else null.
+function displayFont(line) {
+  const found = /^([^,]+?)\s*,\s*(\S+\.(?:woff2?|ttf|otf))\s*$/i.exec(String(line ?? '').replace(/`/g, ''))
+  return found ? { family: found[1].trim(), src: found[2] } : null
 }
 
 // "Brand colours: emerald #10b981, mint #d1fae5": each colour with its name, { name, hex }. The checks
@@ -287,6 +300,7 @@ export function readBoard(file) {
       if (raw[key] !== undefined && typeof raw[key] !== 'string') say(`${key} must be text`)
     }
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
+    if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles is false, to show none on this shot; leave it out to show them')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
     if (raw.part !== undefined && !Object.hasOwn(PARTS, raw.part)) say(`part is one of ${Object.keys(PARTS).join(', ')}`)
@@ -310,6 +324,7 @@ export function readBoard(file) {
       clipSound: raw.clipSound === true,
       approved: raw.approved === true,
       continues: raw.continues === true,
+      subtitles: raw.subtitles !== false,
     }
   }).filter(Boolean)
   return { variant, file, shots, problems }
@@ -500,6 +515,7 @@ export function shotChanges(before, after, frameChanged) {
   if (join(before) !== join(after)) lines.push(`transition ${transitionName(before.transitionIn ?? CUT)} → ${transitionName(after.transitionIn ?? CUT)}`)
   if (frameChanged) lines.push(after.kind === 'motion' ? 'motion graphics changed' : 'frame redrawn')
   if (!before.approved && after.approved) lines.push('approved, now locked')
+  if ((before.subtitles ?? true) !== (after.subtitles ?? true)) lines.push(after.subtitles === false ? 'subtitles turned off' : 'subtitles turned on')
   if (before.approved && !after.approved) lines.push('unlocked')
   return lines
 }
