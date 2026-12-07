@@ -50,11 +50,15 @@ const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign
 const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
-const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes']
+const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'final']
 // What the server sends, by extension: the rounds, the media, and a storyboard's motion graphics, each
 // composition with the kit, GSAP, fonts, screens and pictures it loads, in motion/ at any depth.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', ...MEDIA }
 const MOTION_DEPTH = 8
+// A composition elsewhere in the project, and what it loads, under project/: any name but . and .., as
+// a motion kit's own folder may start with a dot; motion.mjs's servedFolders says which files.
+const PROJECT_PART = /^(?!\.{1,2}$)[\w.-]+$/
+const PROJECT_DEPTH = 16
 
 // reason says what is wrong, the message also how to fix it.
 class Refusal extends Error {
@@ -490,6 +494,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
   if (first === 'motion' && rest.length >= 2 && rest.length <= MOTION_DEPTH && rest.slice(1).every(part => FILE.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendFile(request, response, headers, lab.dir, rest)
+  if (first === 'project' && rest.length >= 2 && rest.length <= PROJECT_DEPTH && rest.slice(1).every(part => PROJECT_PART.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendProjectFile(request, response, headers, lab.dir, rest.slice(1))
   return reply(404, 'not found')
 }
 
@@ -533,6 +538,20 @@ function redirect(response, headers, location) {
 
 // A file of the lab, never one outside it, also through a link. Videos and sounds come in ranges, as
 // Safari asks for them.
+// A file of the project a composition loads: only inside the folders motion graphics may load from,
+// each composition's own, the Motion kit and the brief's Motion assets, and never a dotfile there.
+async function sendProjectFile(request, response, headers, videoDir, segments) {
+  const { insideFolders, projectRoot, servedFolders } = await import('../../storyboard/scripts/motion.mjs')
+  let file = null
+  try { file = realpathSync(join(projectRoot(videoDir), ...segments)) }
+  catch {}
+  if (!file || !insideFolders(file, servedFolders(videoDir))) {
+    response.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' })
+    return response.end('not found')
+  }
+  return sendFile(request, response, headers, dirname(file), [basename(file)])
+}
+
 function sendFile(request, response, headers, dir, segments) {
   let file
   try {

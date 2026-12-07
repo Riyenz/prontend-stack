@@ -1,0 +1,8 @@
+{ "shots": [
+  { "id": "final", "beat": "Final clip", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A cup on the counter.", "start": "Medium shot of a cup on a counter", "motion": "The camera holds still as the steam rises from the cup." },
+  { "id": "preview", "beat": "Preview only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A till drawer.", "start": "Medium shot of a till drawer", "motion": "The camera holds still as the till drawer slides open." },
+  { "id": "picture", "beat": "Picture only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A rack of aprons.", "start": "Medium shot of a rack of aprons", "motion": "The camera holds still as the aprons sway a little." },
+  { "id": "sketch", "beat": "Sketch only", "duration": 1, "size": "MS", "angle": "eye level", "move": "static", "action": "A chalk menu.", "start": "Medium shot of a chalk menu board", "motion": "The camera holds still as the menu catches the light." },
+  { "id": "dots", "kind": "motion", "beat": "Dot pops", "duration": 2, "transitionIn": { "type": "dip", "seconds": 0.6 }, "action": "A dot pops on navy.",
+    "composition": { "file": "videos/demo/index.html", "id": "main", "from": 2, "to": 4 } }
+] }

@@ -7,10 +7,11 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, endPrompt, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkModelIds, checkShot, endPrompt, hasFootage, hasMotion, lockedFields, motionPrompt, PACE, parseMove, passModels, readBoards, readBrief, seconds, shotChanges, spokenLine, startPrompt, SUBTITLE_WORDS, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { clipsFor, cutFor, readClips, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
-import { builtCompositions, compositionFile, onSketch, renderComposition, stillSvg } from './motion.mjs'
+import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { plainShot } from './plain.mjs'
 import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VOICE, PASS_MODELS, PASSES, takeText, videoModelChoices, VOICE_MODEL } from './video-models.mjs'
 
@@ -76,9 +77,11 @@ export async function analyseRound(roundDir, browser) {
   // Each motion shot's composition, rendered: its still, its first and last frames, and its checks.
   // A script round has none yet; from the first board round, every motion shot needs one.
   const compositions = new Map()
+  const folders = motionFolders(videoDir, brief, boards.flatMap(board => board.shots))
+  const compositionFile = shot => compositionOf(shot, videoDir).file
   if (stage === 'round') {
     for (const { board, timed } of timedBoards) {
-      for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot, size }))
+      for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot, size, folders }))
     }
   }
   if (stage === 'round' && !brief.motionKit && timedBoards.some(({ timed }) => timed.some(hasMotion))) warnings.push('motion: brief.md has no "Motion kit:" line, so motion shots have no kit to follow. Name the folder of the repo\'s motion kit, such as .claude/skills/app-demo-3d')
@@ -98,7 +101,7 @@ export async function analyseRound(roundDir, browser) {
       const label = `${variant}--${shot.id}`
       if (into.seconds > shot.duration) say(`${label}: the ${transitionName(into)} into it runs longer than the shot's ${seconds(shot.duration)}`)
       if (into.type !== 'match') continue
-      if (before.kind === 'motion' && shot.kind === 'motion') warn(`layout: the match into ${label} joins two motion shots, so it is a cut: draw ${compositionFile(shot.id)}'s first frame as ${compositionFile(before.id)}'s last  (${label})`)
+      if (before.kind === 'motion' && shot.kind === 'motion') warn(`layout: the match into ${label} joins two motion shots, so it is a cut: draw ${compositionFile(shot)}'s first frame as ${compositionFile(before)}'s last  (${label})`)
       else if (hasFootage(before) && shot.kind === 'motion') {
         // The filmed clip before ends on this shot's first frame: every model it is made on takes an end image.
         const models = passModels(before, brief)
@@ -107,7 +110,7 @@ export async function analyseRound(roundDir, browser) {
         }
         if (before.end) say(`${variant}--${before.id}: has an end prompt, but the match into shot ${index + 1} ends its clip on that shot's first frame. Take out end`)
       }
-      else if (before.kind === 'motion' && shot.continues) warn(`prompt: ${label} continues the shot before and matches into it: the match already starts it from ${compositionFile(before.id)}'s last frame. Take out continues  (${label})`)
+      else if (before.kind === 'motion' && shot.continues) warn(`prompt: ${label} continues the shot before and matches into it: the match already starts it from ${compositionFile(before)}'s last frame. Take out continues  (${label})`)
     }
   }
 
@@ -123,9 +126,9 @@ export async function analyseRound(roundDir, browser) {
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
-      for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot.id)} with the motion kit` : `Draw ${board.variant}--${shot.id}.svg`}`)
+      for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot)} with the motion kit` : `Draw ${board.variant}--${shot.id}.svg`}`)
     }
-    for (const shot of timed.filter(shot => shot.kind === 'footage+motion' && frames.has(`${board.variant}--${shot.id}`) && !compositions.get(`${board.variant}--${shot.id}`)?.found)) problems.push(`${board.variant}--${shot.id}: is filmed with graphics on top, but ${compositionFile(shot.id)} is not there. Write its motion layer with the motion kit`)
+    for (const shot of timed.filter(shot => shot.kind === 'footage+motion' && frames.has(`${board.variant}--${shot.id}`) && !compositions.get(`${board.variant}--${shot.id}`)?.found)) problems.push(`${board.variant}--${shot.id}: is filmed with graphics on top, but ${compositionFile(shot)} is not there. Write its motion layer with the motion kit`)
     if (stage === 'round') checkJoins(board.variant, timed, { say: line => problems.push(line), warn: line => warnings.push(line) })
     const old = before.find(item => item.variant === board.variant) ?? (before.length === 1 ? before[0] : null)
     const oldTimed = old ? new Map(timeShots(old.shots).map(shot => [shot.id, shot])) : null
@@ -138,7 +141,7 @@ export async function analyseRound(roundDir, browser) {
       for (const line of motion?.problems ?? []) say(line)
       for (const line of motion?.warnings ?? []) warnings.push(`${line}  (${label})`)
       // A motion shot's frame is its composition's still; a sketch file beside it is not used.
-      if (shot.kind === 'motion' && frames.has(label)) warnings.push(`layout: ${basename(frames.get(label).source)} is not used: a motion shot's frame is its composition, ${compositionFile(shot.id)}  (${label})`)
+      if (shot.kind === 'motion' && frames.has(label)) warnings.push(`layout: ${basename(frames.get(label).source)} is not used: a motion shot's frame is its composition, ${compositionFile(shot)}  (${label})`)
       const frame = shot.kind === 'motion' ? null : frames.get(label)
       const drawn = shot.kind === 'motion' ? Boolean(motion?.found) : Boolean(frame)
       const models = passModels(shot, brief)
@@ -245,13 +248,25 @@ export async function analyseRound(roundDir, browser) {
       screens.push({ label, svg })
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null })
+    const subtitles = subtitleTrack(board, timed, compositions)
+    if (stage === 'round' && !board.subtitles) {
+      for (const chunk of subtitles?.chunks.filter(item => item.words.length > SUBTITLE_WORDS) ?? []) problems.push(`${board.variant}: the caption "${chunk.words.map(word => word.text).join(' ')}" at ${seconds(chunk.start)} is ${chunk.words.length} words: a caption is one phrase of at most ${SUBTITLE_WORDS} words`)
+    }
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, subtitles })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
+  // The Export step's film of each board: its renders, and what it would show in place of what is
+  // missing, with the start picture each shot has now.
+  const films = readFilms(videoDir)
+  for (const out of stage === 'concepts' ? [] : boardsOut) {
+    const plan = planFilm({ board: { boards: boardsOut }, shots: shotsOut, brief, size }, out.variant, { videoDir, round })
+    out.film = { renders: films[out.variant] ?? {}, missing: plan.missing }
+  }
   return {
     brief,
     stage,
     size,
+    folders,
     problems,
     warnings,
     screens,
@@ -268,6 +283,7 @@ export async function analyseRound(roundDir, browser) {
       ease: TRANSITION_EASE,
       motionKit: brief.motionKit,
       hyperframes: brief.hyperframes,
+      music: musicBed(brief, videoDir),
       voice: { model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
@@ -276,6 +292,28 @@ export async function analyseRound(roundDir, browser) {
       shots: Object.fromEntries(Object.entries(shotsOut).map(([label, { regions: _regions, ...shot }]) => [label, shot])),
     },
   }
+}
+
+// The subtitles of a board, in its seconds: the board file's, else one chunk a cue its shots'
+// compositions mark, its words spread evenly over it, each shown while its shot plays that part of its
+// composition. off holds [in, out] of each shot with "subtitles": false, which shows none. null when
+// there are none.
+function subtitleTrack(board, timed, compositions) {
+  const off = timed.filter(shot => !shot.subtitles).map(shot => [shot.in, shot.out])
+  if (board.subtitles) return { ...board.subtitles, off }
+  const chunks = []
+  for (const shot of timed) {
+    const composition = compositions.get(`${board.variant}--${shot.id}`)?.composition
+    for (const cue of composition?.captions ?? []) {
+      const start = shot.in + Math.max(cue.at, composition.from) - composition.from
+      const end = shot.in + Math.min(cue.until, composition.from + shot.duration) - composition.from
+      if (end <= start) continue
+      const texts = cue.text.split(/\s+/)
+      const each = (end - start) / texts.length
+      chunks.push({ start, end, words: texts.map((text, index) => ({ text, start: start + index * each, end: start + (index + 1) * each })) })
+    }
+  }
+  return chunks.length ? { on: true, chunks: chunks.sort((a, b) => a.start - b.start), off } : null
 }
 
 // How a 3D frame is drawn for its shot. A camera that frames an object takes the shot's size and

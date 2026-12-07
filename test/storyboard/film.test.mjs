@@ -1,0 +1,326 @@
+// The whole film, on the film fixture: a 6 s board of a filmed shot and one film-long composition
+// played as two shots by range, joined by a fade, with a take of the voice-over spoken with say, a
+// music bed, a sound effect in the composition and subtitles; and a board of a shot for each thing a
+// filmed shot can show. Its composition is a small one written for the test. Checks: the subtitles
+// track, with a shot that turns it off; in the studio, the composition seeked at from + t in both of
+// its shots, within a frame, its sound effect in step under the Sound switch, and the subtitles with
+// the word being said highlighted; the Export view at 1440 x 900 and 390 x 844, light and dark, a
+// draft rendered from its button through inbox.mjs with HyperFrames, mid-render and done; the MP4's
+// length, frames, burnt-in subtitles and loudness read back; the project of the other board with each
+// fallback and what it says is missing; the HyperFrames version from the brief, else a package.json,
+// and the line with no music. Nothing is spent. storyboard.test.mjs runs it after motion.test.mjs.
+// Run: node test/storyboard/film.test.mjs [folder for screenshots]
+import '../temp-cache.mjs'
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { analyseRound } from '../../skills/storyboard/scripts/analyse.mjs'
+import { parseSubtitles, readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { hyperframesVersion, loudness, musicBed, planFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
+import { sayTake } from './say-take.mjs'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const skills = resolve(here, '../../skills')
+const shotsDir = process.argv[2] && import.meta.url === pathToFileURL(process.argv[1]).href ? resolve(process.argv[2]) : null
+if (shotsDir) mkdirSync(shotsDir, { recursive: true })
+const ok = text => console.log(`ok  ${text}`)
+const exec = promisify(execFile)
+const repo = mkdtempSync(join(tmpdir(), 'storyboard-film-'))
+const videoDir = join(repo, '.storyboard/film')
+cpSync(join(here, 'film/video'), videoDir, { recursive: true })
+cpSync(join(here, 'film/demo'), join(repo, 'videos/demo'), { recursive: true })
+const ffmpeg = args => exec('ffmpeg', ['-y', '-loglevel', 'error', ...args])
+await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=1200:d=0.4', join(repo, 'videos/demo/tick.wav')])
+mkdirSync(join(videoDir, 'music'))
+await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=220:d=8', '-f', 'lavfi', '-i', 'sine=f=330:d=8', '-filter_complex', 'amix=inputs=2', join(videoDir, 'music/bed.wav')])
+const quiet = { PRONTEND_CACHE: process.env.PRONTEND_CACHE }
+async function run(script, args) {
+  try {
+    const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...quiet }, encoding: 'utf8', maxBuffer: 1 << 26 })
+    return { code: 0, out: stdout + stderr }
+  }
+  catch (error) {
+    return { code: error.code, out: `${error.stdout}${error.stderr}` }
+  }
+}
+const built = () => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, 'round-1.html'), 'utf8'))[1])
+const build = async () => {
+  const done = await run('round.mjs', ['.storyboard/film/round-1'])
+  assert.equal(done.code, 0, done.out)
+  return built()
+}
+
+// No colour written in film.css: only the studio's tokens.
+const filmCss = readFileSync(join(skills, 'design-loop/scripts/film.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+assert.deepEqual(filmCss.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/gi) ?? [], [], 'film.css writes colours only as tokens')
+
+// ---- The subtitles: one track over the board, a chunk of at most 3 words, each word timed.
+const problems = []
+assert.equal(parseSubtitles(undefined, line => problems.push(line)), null)
+parseSubtitles({ chunks: [{ start: 1, end: 2, words: [{ text: 'One', start: 1, end: 1.2 }, { text: 'two', start: 1.2, end: 1.4 }, { text: 'three', start: 1.4, end: 1.6 }, { text: 'four', start: 1.6, end: 2 }] }] }, line => problems.push(line))
+parseSubtitles({ chunks: [{ start: 1, end: 2, words: [] }] }, line => problems.push(line))
+assert.deepEqual(problems, ['subtitle chunk 1, "One two three four", is 4 words: a chunk is one phrase of at most 3 words', 'subtitle chunk 1 needs start, end and words, each word its text, start and end'])
+let board = await build()
+const L = id => `A-cut--${id}`
+const cut = board.boards.find(item => item.variant === 'A-cut')
+assert.deepEqual(cut.subtitles.chunks.map(chunk => chunk.words.map(word => word.text).join(' ')), ['Doors open', 'Everyone clocks in', 'Done'])
+assert.deepEqual(cut.subtitles.off, [[0, 2]], 'the shot with "subtitles": false has none while it plays')
+assert.deepEqual(['grow', 'pop'].map(id => [board.shots[L(id)].composition.from, board.shots[L(id)].composition.to, board.shots[L(id)].composition.duration, board.shots[L(id)].composition.length]), [[0, 2, 2, 4], [2, 4, 2, 4]])
+ok('subtitles: chunks of at most 3 words, each word timed, off over a shot that turns them off; one film-long composition played as two shots by range')
+
+// ---- What was made: a final clip for the filmed shot, a take of the voice-over, and for the other
+// board a final, a preview and a picture.
+const media = join(repo, 'media')
+mkdirSync(media)
+mkdirSync(join(videoDir, 'clips'))
+const clip = async (id, pass, label, colour) => {
+  await ffmpeg(['-f', 'lavfi', '-i', `${colour ? `color=c=${colour}:` : 'testsrc2='}size=270x480:rate=30`, '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(videoDir, `clips/${id}-${pass}-1.mp4`)])
+  writeFileSync(join(videoDir, `clips/${id}-${pass}-1.json`), JSON.stringify({ file: `${id}-${pass}-1.mp4`, round: 'round-1', shot: id, label, pass, model: 'bytedance/seedance-2.0/image-to-video', name: 'Seedance 2.0', seconds: 3, prompt: board.shots[label].prompts.motion, start: { kind: 'still' }, estimate: 0, created: '2026-12-01T10:00:00.000Z' }))
+}
+await clip('open', 'final', L('open'), '0x4f6d8a')
+await clip('final', 'final', 'B-falls--final')
+await clip('preview', 'draft', 'B-falls--preview')
+mkdirSync(join(videoDir, 'generated'))
+await ffmpeg(['-f', 'lavfi', '-i', 'color=c=0xb07a4a:size=270x480', '-frames:v', '1', join(videoDir, 'generated/round-1-B-falls--picture-1.png')])
+writeFileSync(join(videoDir, 'generated/round-1-B-falls--picture-1.json'), JSON.stringify({ file: 'round-1-B-falls--picture-1.png', round: 'round-1', label: 'B-falls--picture', model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: 'fixture', size: [270, 480], created: '2026-12-01T10:00:00.000Z', seconds: 20, cost: 0.039 }))
+// The take: each line spoken with say, laid one after another with a pause, each cut kept.
+mkdirSync(join(videoDir, 'voice'))
+mkdirSync(join(videoDir, 'voice-takes'))
+const lines = [['open', 'Doors open at seven.'], ['grow', 'Everyone clocks in.'], ['pop', 'Done.']]
+const takeLines = []
+let at = 0.3
+const parts = []
+for (const [id, said] of lines) {
+  const wav = join(media, `${id}.wav`)
+  sayTake(wav, [said])
+  await ffmpeg(['-i', wav, join(videoDir, `voice/${id}-take1.mp3`)])
+  const seconds = Number((await exec('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(videoDir, `voice/${id}-take1.mp3`)])).stdout)
+  takeLines.push({ shot: id, said, file: `${id}-take1.mp3`, seconds, from: at })
+  parts.push(wav)
+  at += seconds + 0.4
+}
+// The take: 0.3 s of quiet, then each line with 0.4 s after it.
+const inputs = ['-f', 'lavfi', '-t', '0.3', '-i', 'anullsrc=r=24000:cl=mono']
+parts.forEach(part => inputs.push('-i', part, '-f', 'lavfi', '-t', '0.4', '-i', 'anullsrc=r=24000:cl=mono'))
+await ffmpeg([...inputs, '-filter_complex', `${Array.from({ length: parts.length * 2 + 1 }, (_, index) => `[${index}:a]`).join('')}concat=n=${parts.length * 2 + 1}:v=0:a=1[take]`, '-map', '[take]', join(videoDir, 'voice-takes/take-1.mp3')])
+writeFileSync(join(videoDir, 'voice-takes/take-1.json'), JSON.stringify({ file: 'take-1.mp3', take: 1, variant: 'A-cut', voice: 'Kore', seconds: at, created: '2026-12-01T10:00:00.000Z', cost: 0, lines: takeLines }))
+board = await build()
+assert.equal(board.shots[L('open')].clips[0].pass, 'final')
+assert.ok(board.shots[L('grow')].voice && !board.boards.find(item => item.variant === 'A-cut').takes[0].stale, 'the take is fresh and cut per shot')
+assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').film.missing, [], 'the film has everything it needs')
+assert.deepEqual(board.music, { file: 'music/bed.wav', line: null })
+
+// ---- The studio.
+const browser = await launchChromium()
+const errors = []
+const roundUrl = pathToFileURL(join(videoDir, 'round-1.html')).href
+const DESKTOP = { viewport: { width: 1440, height: 900 } }
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=board', helper = false } = {}) {
+  const context = await browser.newContext({ ...options, colorScheme })
+  // Playwright sets navigator.webdriver, which stops the studio from reading inbox.js. Hide it.
+  if (helper) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
+  const page = await context.newPage()
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
+  page.on('request', request => !/^(file|data|blob|about):/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:') && errors.push(`network: ${request.url()}`))
+  await page.goto(roundUrl + hash)
+  await page.waitForSelector('body[data-ready="true"]')
+  if (helper) await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  return page
+}
+const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
+const page = await open()
+assert.ok(await page.evaluate(async () => {
+  prepareMotion(currentBoard())
+  for (const deadline = Date.now() + 10000; Date.now() < deadline;) {
+    if ([...motionGroups.values()].every(group => group.ready)) return true
+    await new Promise(done => setTimeout(done, 50))
+  }
+  return false
+}), 'both shots of the composition load')
+
+// One composition drives two shots: each seeks it at its from + t, within a frame of the playhead.
+const samples = await page.evaluate(async (labels) => {
+  stopPlaying()
+  playhead = BOARD.shots[labels[0]].in
+  startPlaying(BOARD.shots[labels[1]].out - 0.05)
+  const seen = []
+  await new Promise((done) => {
+    const sample = () => {
+      if (!playing) return done()
+      const shot = shotAt(currentBoard(), playhead)
+      const group = motionGroups.get(shot.label)
+      if (labels.includes(shot.label) && group?.frame) seen.push([shot.label, shot.composition.from + playhead - shot.in, group.frame.contentWindow.__timelines.main.time()])
+      requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  return seen
+}, [L('grow'), L('pop')])
+for (const label of [L('grow'), L('pop')]) assert.ok(samples.filter(([shot]) => shot === label).length > 20, `${label} sampled`)
+const drift = Math.max(...samples.map(([, want, time]) => Math.abs(want - time)))
+assert.ok(drift < 1 / 30, `each shot seeks the composition at from + t, within a frame: ${drift}`)
+assert.ok(samples.some(([shot, , time]) => shot === L('pop') && time > 3), 'the second shot plays the second half')
+ok(`one composition drives two shots: each seeks it at from + t, at most ${Math.round(drift * 1000)} ms off over ${samples.length} frames`)
+
+// Its sound effect sounds in step, under the Sound switch.
+const tick = await page.evaluate(async (label) => {
+  const shot = BOARD.shots[label]
+  const effect = shot.composition.effects[0]
+  stopPlaying()
+  voiceOn = true
+  playhead = shot.in + effect.start - shot.composition.from + 0.05
+  startPlaying(shot.in + effect.start - shot.composition.from + 0.35)
+  await new Promise(done => setTimeout(done, 200))
+  const audio = effectSounds.get(label + ' 0')
+  const want = effect.mediaStart + (shot.composition.from + playhead - shot.in) - effect.start
+  const step = { src: audio?.src.split('/').slice(-2).join('/'), playing: audio ? !audio.paused : false, off: Math.abs((audio?.currentTime ?? 0) - want) }
+  stopPlaying()
+  voiceOn = false
+  playhead = shot.in + effect.start - shot.composition.from + 0.05
+  startPlaying(shot.in + effect.start - shot.composition.from + 0.35)
+  await new Promise(done => setTimeout(done, 150))
+  step.mutedSilent = [...effectSounds.values()].every(item => item.paused)
+  stopPlaying()
+  voiceOn = true
+  return step
+}, L('pop'))
+assert.deepEqual({ ...tick, off: tick.off < 0.2 }, { src: 'demo/tick.wav', playing: true, off: true, mutedSilent: true }, JSON.stringify(tick))
+ok(`the composition's sound effect plays in step, ${Math.round(tick.off * 1000)} ms off, and not with the sound off`)
+
+// The subtitles over every shot: the chunk at the playhead, the word being said highlighted, none over
+// the shot that turns them off.
+const words = await page.evaluate(async () => {
+  const at = async (t) => {
+    stopPlaying()
+    playhead = t
+    startPlaying(t + 0.3)
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const caption = document.querySelector('.board-caption')
+    const seen = { text: caption.hidden ? '' : caption.textContent, now: [...caption.querySelectorAll('[data-current="true"]')].map(word => word.textContent) }
+    stopPlaying()
+    return seen
+  }
+  return [await at(0.7), await at(2.8), await at(4.5)]
+})
+assert.deepEqual(words, [{ text: '', now: [] }, { text: 'Everyone clocks in', now: ['clocks'] }, { text: 'Done', now: ['Done'] }])
+await page.context().close()
+ok('subtitles over every shot in the animatic, the word being said highlighted, none over the shot that turns them off')
+
+// ---- The Export view, through inbox.mjs: Render draft runs HyperFrames on this Mac.
+const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
+let inboxOut = ''
+inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
+inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
+const exporter = await open({ hash: '#b=export', helper: true })
+assert.equal(await exporter.evaluate(() => document.body.dataset.boardView), 'export')
+assert.deepEqual(await exporter.locator('.film-render .label').allTextContents(), ['Render draft', 'Render final'])
+assert.match(await exporter.locator('.film-empty').innerText(), /No film yet/)
+assert.match(await exporter.locator('.film-music').innerText(), /^Music: music\/bed\.wav, lowered under the voice\.$/)
+assert.match(await exporter.locator('.film-missing').innerText(), /Nothing missing/)
+await exporter.click('.film-render[data-quality="draft"]')
+await exporter.waitForFunction(() => /^Rendering the draft: drawing frame/.test(document.querySelector('.film-progress-line')?.textContent ?? ''), null, { timeout: 120000 })
+assert.match(await exporter.locator('.film-progress-line').innerText(), /^Rendering the draft: drawing frame \d+ of 180 · \d+ %$/)
+assert.equal(await exporter.locator('.film-render[data-quality="final"]').isDisabled(), true, 'one render at a time')
+await shoot(exporter, 'film-export-rendering.png')
+await exporter.waitForSelector('.film-video', { timeout: 240000 })
+const card = await exporter.evaluate(() => ({
+  src: document.querySelector('.film-video').getAttribute('src').split('?')[0],
+  download: [document.querySelector('.film-download').getAttribute('href'), document.querySelector('.film-download').getAttribute('download')],
+  stills: document.querySelectorAll('.film-still img').length,
+  facts: document.querySelector('.film-facts').textContent,
+  loudness: document.querySelector('.film-loudness').textContent,
+}))
+assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4) }, { src: 'final/film-draft.mp4', download: ['final/film-draft.mp4', 'A-cut-draft.mp4'], stills: 3, facts: ['Draft', '6 s', '270 × 480', 'HyperFrames 0.8.231'], loudness: card.loudness })
+assert.match(card.loudness, /^Loudness −1[45]\.\d LUFS, on the aim of about −15\.$/)
+await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
+await shoot(exporter, 'film-export-done.png')
+await exporter.context().close()
+ok('the Export view: Render draft runs on this Mac through the helper, its progress in plain words, then the film with Download, a still a shot and its loudness')
+
+for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+  for (const colorScheme of ['light', 'dark']) {
+    const view = await open({ colorScheme, options, hash: '#b=export' })
+    await view.waitForSelector('.film-video')
+    const fit = await view.evaluate(() => ({
+      wide: document.documentElement.scrollWidth <= innerWidth,
+      targets: [...document.querySelectorAll('.film-render, .film-download')].map(node => Math.round(node.getBoundingClientRect().height)),
+    }))
+    assert.ok(fit.wide, `${size} ${colorScheme}: nothing wider than the screen`)
+    if (size === 'phone') assert.ok(fit.targets.every(height => height >= 44), `44 px targets: ${fit.targets}`)
+    await shoot(view, `film-export-${size}-${colorScheme}.png`)
+    await view.context().close()
+  }
+}
+inbox.kill('SIGTERM')
+ok('the Export view at 1440 x 900 and 390 x 844, light and dark: no sideways scroll, 44 px targets on a phone')
+
+// ---- The render: its length, frames, subtitles and loudness, read back.
+const film = join(videoDir, 'final/film-draft.mp4')
+const record = JSON.parse(readFileSync(join(videoDir, 'final/film-draft.json'), 'utf8'))
+const length = Number((await exec('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', film])).stdout)
+assert.ok(Math.abs(length - 6) < 0.1, `the film runs 6 s: ${length}`)
+const lufs = await loudness(film)
+assert.ok(Math.abs(lufs - -15) <= 1, `about -15 LUFS: ${lufs}`)
+assert.ok(Math.abs(lufs - record.lufs) <= 0.2, `the record's loudness is the file's: ${record.lufs} and ${lufs}`)
+assert.deepEqual([record.hyperframes, record.hyperframesFrom, record.music, record.missing, record.stills.length], ['0.8.231', 'brief.md', 'music/bed.wav', [], 3])
+// A pixel of a frame, as [r, g, b].
+const pixel = async (t, x, y) => [...(await exec('ffmpeg', ['-loglevel', 'error', '-ss', String(t), '-i', film, '-frames:v', '1', '-vf', `format=rgb24,crop=2:2:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' })).stdout].slice(0, 3)
+const near = (rgb, hex, by = 40) => rgb.every((value, index) => Math.abs(value - Number.parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16)) <= by)
+assert.ok(near(await pixel(0.7, 10, 10), '#4f6d8a'), 'shot 1 shows its final clip')
+assert.ok(near(await pixel(3.2, 10, 10), '#d9f2ea'), 'shot 2 shows the first half of the composition, on mint')
+assert.ok(near(await pixel(5.5, 10, 10), '#1d2b4f'), 'shot 3 shows the second half, on navy')
+assert.ok(near(await pixel(5.5, 135, 240), '#f4c542'), 'its dot has popped')
+// The subtitles burnt in: the word being said in the highlight, none over the shot that turns them off.
+const highlighted = async (t) => {
+  const { stdout } = await exec('ffmpeg', ['-loglevel', 'error', '-ss', String(t), '-i', film, '-frames:v', '1', '-vf', 'crop=270:120:0:300', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer', maxBuffer: 1 << 24 })
+  let count = 0
+  for (let i = 0; i < stdout.length; i += 3) if (stdout[i] > 200 && stdout[i + 1] > 170 && stdout[i + 2] < 120) count++
+  return count
+}
+assert.ok(await highlighted(2.85) > 20, 'the word being said is highlighted over shot 2')
+assert.equal(await highlighted(0.7), 0, 'no subtitles over the shot that turns them off')
+// The sound: the take laid whole from its first line on the first shot, the bed, the tick.
+const project = join(videoDir, 'final/film')
+assert.deepEqual(readdirSync(join(project, 'media')).sort(), ['01-open.mp4', '02-grow.mp4', '03-pop.mp4', 'music.wav', 'sounds.wav', 'voice.wav'])
+const { stderr: silences } = await exec('ffmpeg', ['-hide_banner', '-i', join(project, 'media/voice.wav'), '-af', 'silencedetect=n=-40dB:d=0.05', '-f', 'null', '-'])
+const firstWord = Number(/silence_end: ([\d.]+)/.exec(silences)?.[1] ?? 0)
+assert.ok(firstWord < 0.45, `the take's first line starts with the film: ${firstWord}`)
+const html = readFileSync(join(project, 'index.html'), 'utf8')
+assert.match(html, /data-composition-id="film"/)
+assert.match(html, /"text":"clocks"/)
+assert.match(readFileSync(join(project, 'package.json'), 'utf8'), /hyperframes@0\.8\.231 render/)
+ok(`the draft: ${length.toFixed(2)} s, ${lufs} LUFS read back, each half of the composition in its shot, the word being said burnt in and none over the shot that turns them off, the take laid whole, the bed and the tick`)
+
+// ---- The other board's project: each fallback, and what it says is missing.
+const result = await analyseRound(join(videoDir, 'round-1'), browser)
+const plan = planFilm(result, 'B-falls', { videoDir, round: 'round-1' })
+assert.deepEqual(plan.shots.map(shot => [shot.id, shot.source.type, shot.source.pass ?? shot.source.file ?? null]), [['final', 'clip', 'final'], ['preview', 'clip', 'draft'], ['picture', 'picture', 'generated/round-1-B-falls--picture-1.png'], ['sketch', 'sketch', null], ['dots', 'motion', null]])
+assert.deepEqual(plan.missing, ['Shot 2 has no final clip yet, so it shows its preview', 'Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'])
+const other = join(repo, 'other-film')
+await writeProject(plan, { result, browser, videoDir, dir: other, quality: 'draft', version: '0.8.231', say: () => {} })
+assert.deepEqual(readdirSync(join(other, 'media')).sort(), ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4', 'music.wav', 'sounds.wav'])
+const otherHtml = readFileSync(join(other, 'index.html'), 'utf8')
+for (const file of ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4']) assert.ok(otherHtml.includes(`media/${file}`), file)
+assert.match(otherHtml, /"type":"dip","direction":null,"colour":"#[0-9a-f]{6}"/, 'the dip goes through its colour')
+ok('the other board\'s project: a final clip, a preview, a start picture held, a sketch and motion graphics, and the three lines of what is missing')
+
+// The HyperFrames version: the brief's line, else a package.json beside the composition; and no music.
+const brief = readBrief(videoDir)
+assert.deepEqual(await hyperframesVersion(videoDir, brief, [join(repo, 'videos/demo')]), { version: '0.8.231', from: 'brief.md' })
+writeFileSync(join(repo, 'videos/demo/package.json'), JSON.stringify({ scripts: { render: 'npx --yes hyperframes@0.8.200 render' } }))
+assert.deepEqual(await hyperframesVersion(videoDir, { ...brief, hyperframes: null }, [join(repo, 'videos/demo')]), { version: '0.8.200', from: 'videos/demo/package.json' })
+assert.match(musicBed({ ...brief, music: null }, videoDir).line, /^No music: the film is voice and sound only\./)
+assert.match(musicBed({ ...brief, music: 'music/none.mp3' }, videoDir).line, /^No music: brief\.md's Music: line names music\/none\.mp3, which is not in the video folder$/)
+assert.ok(readdirSync(join(repo, 'videos/demo')).every(name => !/\.(?:mp4|webm)$/.test(name)), 'nothing rendered is left beside the composition')
+ok('the HyperFrames version from the brief, else a package.json beside the composition; one line when there is no music')
+
+await browser.close()
+assert.deepEqual(errors, [], 'no page errors and no request off this computer')
+console.log('film checks passed')

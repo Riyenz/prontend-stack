@@ -76,7 +76,9 @@ there that ignores it all):
   voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
-  final/            from export.mjs
+  final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
+  final/film/       the whole film as a HyperFrames project: index.html, media/ and package.json
+  final/film-draft.mp4, film-final.mp4   each render, with film-<draft|final>.json, its record
   rounds.js, inbox.js, notes/   as in design-loop
 ```
 
@@ -134,8 +136,15 @@ Subject Ana: a barista in her 20s, black hair in a low ponytail, an emerald gree
   [Clips and VO](#clips-and-vo).
 - **Motion kit:** the folder of the repo's motion kit, such as `.claude/skills/app-demo-3d`, whose
   skill and template the motion shots are written with. **HyperFrames:** the version the repo pins
-  for rendering, such as `0.8.164`, from its own scripts: the export renders the film with it.
-  Ask for both when the video has motion shots and the repo has a kit.
+  for rendering, such as `0.8.164`, from its own scripts: the film renders with it. With no line,
+  the film takes the version a `package.json` beside a composition or at the repo's root pins, else
+  the newest 0.8. Ask for both when the video has motion shots and the repo has a kit.
+- **Motion assets:** folders, from the repo's root and split by commas, that a composition loads
+  from besides its own folder and the Motion kit, such as `videos/shared/fonts`. The studio serves
+  nothing else of the repo.
+- **Music:** the music bed, a file in the video folder, such as `Music: music/bed.mp3`. The film
+  lays it under the voice, lowered and ducked while the narrator speaks. With no line the film has
+  no music, and the Export view says so.
 
 For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
@@ -327,9 +336,10 @@ A shot is one of three kinds, which the studio names with an icon and plain word
 the shot panel, the script and the Make view:
 
 - **Footage**, « Filmed look · made by the video model »: a frame, a picture and a clip, as above.
-- **Motion**, « Motion graphics · built from the app's screens »: a HyperFrames composition,
-  `motion/<shot id>.html`, written with the brief's motion kit. It costs nothing: no picture, no
-  clip. It plays live in the studio and is rendered with the whole film at export.
+- **Motion**, « Motion graphics · <composition> »: a HyperFrames composition, `motion/<shot id>.html`,
+  written with the brief's motion kit, or a part of the kit's film-long one. The studio adds « built
+  from the app's screens » when the shot names a real screen in `realUI`. It costs nothing: no
+  picture, no clip. It plays live in the studio and is rendered with the whole film at export.
 - **Footage + motion**, « Filmed look with graphics on top »: footage, with a composition over it,
   such as a caption card or a ring round a tap. Both parts are kept.
 
@@ -344,19 +354,39 @@ the storyboard adds. One composition a shot, `motion/<shot id>.html`, at the Out
 
 - Its root has `data-composition-id` set to the shot's id, `data-width` and `data-height` at the
   Output size, and `data-duration`, the shot's length. Its script ends with one paused GSAP
-  timeline registered as `window.__timelines["<shot id>"]`, its length the shot's. A kit that names
-  one film-long timeline, such as `main`, is split a shot a composition: each its own id.
+  timeline registered as `window.__timelines["<shot id>"]`, its length the shot's.
+- **A part of a film-long composition.** A kit that writes one composition for a whole reel, as
+  app-demo-3d does with `videos/<reel>/index.html` and its `main` timeline, keeps it as it is: each
+  shot names the part it plays, in seconds of the composition, with the file from the repo's root:
+  `"composition": { "file": "videos/reel/index.html", "id": "main", "from": 3.2, "to": 4.6 }`. The
+  studio seeks it at `from` plus the time into the shot, so one composition can drive several
+  shots; `to - from` is the shot's length.
 - A part that shows for a while is a `.clip` with `data-start` and `data-duration`, in seconds of
   the shot.
-- Everything it loads lives in `motion/`: copy the kit's CSS and scripts, GSAP, the fonts and each
-  real screen it shows in, and load them by relative paths. The build refuses a load from anywhere
-  else, so the studio, the phone link and the export find the same files.
+- It loads by relative paths from its own folder, the Motion kit folder or a Motion assets folder,
+  and from nowhere else: for `motion/<shot id>.html`, copy the kit's CSS and scripts, GSAP, the fonts
+  and each real screen into `motion/`. A composition elsewhere stays where it is, with its kit and
+  assets. The build refuses a load from anywhere else, so the studio, the phone link and the export
+  find the same files; the studio server serves those folders and no dotfile.
 - On a footage + motion shot the page is see-through: no background on `html`, `body` or the root.
-- Sound effects stay out: the voice and the sound are laid in the edit.
+- Its `<audio>` elements, but the voice-over's and the music (`data-audio-group="voiceover"` or
+  `"music"`, or `id="music"`), are its sound effects: the animatic plays them in step under the
+  Sound switch, and the film mixes them in.
 
 `round.mjs` opens each composition in Chromium, checks the rules above, and saves its still at
 `poster`, its first frame and its last frame to `motion/frames/`. A problem names the file and the
 fix; a composition that runs longer or shorter than its shot is a `timing:` line.
+
+### Subtitles
+
+A board's subtitles are one track over the whole film, kept in its board file next to `shots`:
+`"subtitles": { "on": true, "chunks": [{ "start": 2.1, "end": 3.3, "words": [{ "text": "Everyone",
+"start": 2.1, "end": 2.7 }, ...] }] }`, in seconds of the board, a chunk one phrase of at most 3
+words, each word timed from the voice-over. A shot with `"subtitles": false` shows none while it
+plays. With none in the board file, the cues the compositions mark with `data-caption` make the
+track, their words spread evenly. The animatic draws the chunk at the playhead over every shot, the
+word being said highlighted; the film burns it in the same way, centred, above the bottom 360 px of
+1920 and clear of the right 150 px, where a reel's buttons sit.
 
 ### Transitions
 
@@ -534,10 +564,34 @@ for each tool (ratio, length, model) on a line of their own, with the clips and 
 `script.md`, the A/V script with timecodes, each shot's kind, composition and way in; and
 `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
 beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
-still. It warns when the take is older than the words. It stops when verify would fail. Rendering
-the whole film, footage and compositions joined by their transitions, with the brief's HyperFrames
-version, comes next; until then the edit takes the clips, the compositions, the voice-over and
-`script.md`.
+still. It warns when the take is older than the words. It stops when verify would fail.
+
+**The whole film.** The studio's Export view (key X, and where the Export step opens) renders the
+board on this Mac with HyperFrames, at no cost, only when the user presses Render draft (quick, to
+check the cut) or Render final (full quality, to post). Run the same yourself only when asked:
+
+```bash
+node <skill>/scripts/render.mjs .storyboard/<video> --round 5 --variant A-rounds --quality draft
+```
+
+It writes the HyperFrames project to `final/film/` and renders it to `final/film-draft.mp4` or
+`final/film-final.mp4`:
+
+- A filmed shot shows its final clip, else its preview, else its start picture held still, else
+  its sketch. A clip that ends on a match plays its last seconds, so it lands on the cut.
+- A motion shot shows its composition, or its part of one; footage + motion lays the composition
+  over the footage. Each composition renders first in its own folder, so it finds its kit.
+- The shots join with their transitions, as the animatic plays them; the voice-over is the take the
+  board plays, laid whole, or each shot's line when the words changed since; the `Music:` bed goes
+  under it, ducked; each composition's sound effects and the subtitles go in.
+- The sound is evened to about -15 LUFS and read back. `film-<quality>.json` keeps the length, the
+  loudness, the HyperFrames version, a still a shot and what the film showed in place of what was
+  missing.
+
+The Export view shows the render's progress in plain words, then the film with Download, a still a
+shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as "Shot 2
+has no final clip yet, so it shows its preview", with one line on the music. Make what the list
+names, then render the final.
 
 ## Build, check, open
 

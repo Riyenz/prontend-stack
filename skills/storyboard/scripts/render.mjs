@@ -1,0 +1,72 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { analyseRound } from './analyse.mjs'
+import { buildRound } from './build.mjs'
+import { FILM_DIR, filmStills, FINAL_DIR, hyperframesVersion, mediaSeconds, planFilm, QUALITIES, renderFilm, writeProject } from './film.mjs'
+import { startJob } from './job.mjs'
+
+// Renders the whole film of one board on this Mac, at no cost: the HyperFrames project in
+// final/film/, then final/film-<quality>.mp4 with film-<quality>.json beside it, its record. draft is
+// quick, to watch the cut; final is full quality, to post. --picture <label>=<file in generated/>
+// names the start picture a shot with no clip shows, as the studio shows it. Run it when the user
+// presses Render in the studio's Export step, or asks.
+
+const job = startJob(`Usage: node render.mjs <video folder> --round <n> --variant <board> --quality draft|final [--picture <label>=<file>]... [--json]
+  e.g. node render.mjs .storyboard/clocktap-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true } })
+const { options, videoDir, round, say, fail, cancel } = job
+if (!options.variant || !QUALITIES[options.quality]) fail('Name the board with --variant and the render with --quality draft or --quality final.')
+const roundDir = join(videoDir, round)
+if (!existsSync(roundDir)) fail(`No round folder ${relative(process.cwd(), roundDir)}.`)
+const quality = options.quality
+const pictures = Object.fromEntries((options.picture ?? []).map(pair => pair.split('=')).filter(pair => pair.length === 2))
+
+const started = Date.now()
+// Progress as one line of plain words and a share of the whole: reading the round is the first 5 %,
+// the motion graphics and the cuts the next 35 %, HyperFrames drawing the film up to 95 %.
+const status = (text, share) => say('status', { text: `${text}${share === undefined ? '' : ` · ${Math.round(share * 100)} %`}`, share })
+const browser = await launchChromium()
+let record
+try {
+  status('Reading the round', 0)
+  const result = await analyseRound(roundDir, browser)
+  if (!result.board.boards.some(item => item.variant === options.variant)) fail(`No board ${options.variant} in ${round}: ${result.board.boards.map(item => item.variant).join(', ')}`)
+  const plan = planFilm(result, options.variant, { videoDir, round, pictures })
+  const found = await hyperframesVersion(videoDir, result.brief, plan.shots.filter(shot => shot.composition).map(shot => join(shot.composition.path, '..')))
+  if (!found) fail('HyperFrames is not on this Mac and npm cannot be reached to fetch it. Connect once, or name a version on a HyperFrames: line in brief.md.')
+  const finalDir = join(videoDir, FINAL_DIR)
+  const dir = join(finalDir, FILM_DIR)
+  mkdirSync(dir, { recursive: true })
+  await writeProject(plan, { result, browser, videoDir, dir, quality, version: found.version, signal: cancel.signal, say: (text, share) => status(text, 0.05 + share * 0.35) })
+  const file = `film-${quality}.mp4`
+  const lufs = await renderFilm(dir, join(finalDir, file), { version: found.version, quality, signal: cancel.signal, say: (text, share) => status(`Rendering the ${quality}: ${text}`, 0.4 + share * 0.55) })
+  status('Taking a still of each shot', 0.97)
+  record = {
+    file,
+    round,
+    variant: options.variant,
+    quality,
+    seconds: Math.round(await mediaSeconds(join(finalDir, file)) * 100) / 100,
+    size: plan.size,
+    lufs: lufs === null ? null : Math.round(lufs * 10) / 10,
+    hyperframes: found.version,
+    hyperframesFrom: found.from,
+    music: plan.music.file,
+    musicLine: plan.music.line,
+    missing: plan.missing,
+    stills: await filmStills(join(finalDir, file), plan, cancel.signal),
+    created: new Date().toISOString(),
+    took: Math.round((Date.now() - started) / 100) / 10,
+  }
+  writeFileSync(join(finalDir, `film-${quality}.json`), `${JSON.stringify(record, null, 2)}\n`)
+  await browser.close()
+  say('result', { result: { ...record, src: `${FINAL_DIR}/${file}` } })
+  say('status', { text: 'Building the round again with the film' })
+  await buildRound(roundDir, { quiet: true })
+}
+catch (error) {
+  await browser.close().catch(() => {})
+  fail(cancel.signal.aborted ? 'Cancelled. The film was not rendered.' : error?.message || error)
+}
+if (!options.json) console.log(relative(process.cwd(), join(videoDir, FINAL_DIR, record.file)))
+say('done', { files: [record.file] })

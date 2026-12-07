@@ -6,8 +6,8 @@
 // spent, and the export. Then phone.test.mjs: the studio on a phone, and the ruler at every width;
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
-// voice.test.mjs: the voice-over as one take, cut per shot; and motion.test.mjs: motion graphics and
-// transitions.
+// voice.test.mjs: the voice-over as one take, cut per shot; motion.test.mjs: motion graphics and
+// transitions; and film.test.mjs: the whole film, rendered from the Export view.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -78,11 +78,11 @@ assert.equal(thenWords({ type: 'fade' }, null), 'The video ends')
 const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/design-loop/scripts', file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|var|class) (\w+)/gm)].map(match => match[1]))
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
-// board.js, motion.js and make.js are one script: a name in two of them is a SyntaxError.
-const boardNames = ['board.js', 'motion.js', 'make.js'].map(topNames)
+// board.js, motion.js, film.js and make.js are one script: a name in two of them is a SyntaxError.
+const boardNames = ['board.js', 'motion.js', 'film.js', 'make.js'].map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
-  assert.deepEqual([...names].filter(name => others.has(name)), [], `${['board.js', 'motion.js', 'make.js'][index]} declares a name another studio script has`)
+  assert.deepEqual([...names].filter(name => others.has(name)), [], `${['board.js', 'motion.js', 'film.js', 'make.js'][index]} declares a name another studio script has`)
 }
 ok('plain words: framing, move and what comes next; board.js declares no name the other studio scripts have')
 
@@ -394,3 +394,4 @@ await import('./make.test.mjs')
 await import('./makeview.test.mjs')
 await import('./voice.test.mjs')
 await import('./motion.test.mjs')
+await import('./film.test.mjs')

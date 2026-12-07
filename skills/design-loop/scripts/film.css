@@ -1,0 +1,49 @@
+/* The storyboard's Export view, with film.js: the two render buttons, the progress of one, the film with
+   Download, its facts, loudness and a still a shot, and what it shows in place of what is missing. It
+   takes viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a
+   phone it is one column, the film as wide as the screen, every target 44 px or more. */
+.film-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
+body[data-board-view="export"] .board-centre > .stage, body[data-board-view="export"] .board-timeline { display: none; }
+body[data-board-view="export"] .film-view { display: flex; }
+.film-view > * { flex: none; max-width: 760px; }
+.film-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.film-intro { margin: -8px 0 0; color: var(--text-2); font-size: 13px; }
+.film-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.film-render { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: auto; min-height: 44px; padding: 6px 14px; font-weight: 600; }
+.film-render.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.film-render:disabled { opacity: 0.5; cursor: default; }
+.film-render-hint { font-size: 11.5px; font-weight: 500; opacity: 0.85; }
+.film-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
+.film-progress .board-progress-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
+.film-progress-line { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.film-failed { margin: 0; color: var(--text); font-size: 13px; }
+.film-empty { margin: 0; padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--text-2); font-size: 13px; }
+.film-card { display: grid; gap: 10px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.film-video { display: block; width: auto; max-width: 100%; max-height: 62vh; border-radius: 6px; background: var(--canvas); justify-self: center; }
+.film-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.film-facts, .film-loudness, .film-older { margin: 0; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.film-loudness { color: var(--text); font-weight: 600; }
+.film-older { color: var(--text); }
+.film-download { min-height: 32px; text-decoration: none; }
+.film-stills { display: flex; gap: 6px; margin: 0; padding: 0 0 4px; overflow-x: auto; list-style: none; }
+.film-still { position: relative; display: block; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--canvas); cursor: pointer; }
+.film-still img { display: block; width: auto; height: 84px; border-radius: inherit; }
+.film-still-n { position: absolute; top: 3px; left: 3px; min-width: 16px; padding: 1px 4px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 11px/1.3 var(--font); text-align: center; }
+.film-still:hover, .film-still:focus-visible { outline: 2px solid var(--selected); outline-offset: 1px; }
+.film-missing { display: grid; gap: 6px; font-size: 13px; line-height: 1.45; }
+.film-missing h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.film-missing ul, .film-missing p { margin: 0; }
+.film-missing ul { padding-left: 18px; }
+.film-music { color: var(--text-2); }
+
+@media (max-width: 700px) {
+  .film-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
+  .film-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .film-render { width: 100%; }
+  .film-card { padding: 10px; }
+  .film-video { max-height: 56vh; }
+  .film-download { min-height: 44px; }
+  .film-pick button { min-height: 44px; }
+  .film-still img { height: 96px; }
+  .film-progress .text-button { min-height: 44px; }
+}

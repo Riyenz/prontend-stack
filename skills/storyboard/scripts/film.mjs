@@ -1,0 +1,479 @@
+import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, extname, join, relative, sep } from 'node:path'
+import { promisify } from 'node:util'
+import { readRecords } from '../../blockout/scripts/generated.mjs'
+import { TRANSITIONS } from './board.mjs'
+import { shotPngs } from './frames.mjs'
+import { folderStamp, projectRoot } from './motion.mjs'
+
+// The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
+// this Mac at no cost to final/film-draft.mp4 or final/film-final.mp4. Each shot shows the best it has:
+// a filmed shot its final clip, else its preview, else its start picture held still, else its sketch; a
+// motion shot its composition, or the part of one it plays; footage+motion its graphics over its
+// footage. The project joins them with each shot's transitionIn, lays the voice-over take the board
+// plays, the music bed of the brief's "Music:" line ducked under the voice, the composition's sound
+// effects and the subtitles, burnt in with the word being said highlighted. Every composition is
+// rendered first by HyperFrames in its own folder, so it finds its kit, and cut to its shots; the
+// project itself is plain clips, a colour for dips and zooms, the subtitles and a small timeline.
+// Rendered, the film's loudness is evened to about LOUDNESS LUFS, and its record, film-<quality>.json,
+// keeps its length, loudness, HyperFrames version, a still a shot and what was missing.
+
+export const FINAL_DIR = 'final'
+export const FILM_DIR = 'film'
+export const LOUDNESS = -15
+export const QUALITIES = {
+  draft: { hyperframes: 'draft', crf: '26', preset: 'veryfast' },
+  final: { hyperframes: 'delivery', crf: '16', preset: 'medium' },
+}
+const FPS = 30
+const PICTURE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
+const HIGHLIGHT = '#ffd43b'
+
+const run = promisify(execFile)
+const ffmpeg = (args, signal) => run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], { signal, maxBuffer: 1 << 26 })
+const fixed = value => String(Math.round(value * 1000) / 1000)
+const posix = path => path.split(sep).join('/')
+
+// The HyperFrames version the film is rendered with: the brief's "HyperFrames:" line, else one a
+// package.json pins beside a composition or at the project's root, else the newest 0.8 on npm, else
+// the newest 0.8 this Mac already has. { version, from }.
+export async function hyperframesVersion(videoDir, brief, compositionDirs) {
+  const named = brief.hyperframes?.replace(/^hyperframes@/, '')
+  if (named) return { version: named, from: 'brief.md' }
+  const root = projectRoot(videoDir)
+  for (const start of [...compositionDirs, root]) {
+    for (let dir = start; ; dir = dirname(dir)) {
+      const file = join(dir, 'package.json')
+      const pinned = existsSync(file) && /hyperframes(?:@|"\s*:\s*"[\^~]?)(\d+\.\d+\.\d+)/.exec(readFileSync(file, 'utf8'))
+      if (pinned) return { version: pinned[1], from: posix(relative(root, file)) }
+      if (dir === root || dir === dirname(dir) || relative(root, dir).startsWith('..')) break
+    }
+  }
+  try {
+    const { stdout } = await run('npm', ['view', 'hyperframes@0.8', 'version', '--json'], { timeout: 20000 })
+    const versions = [].concat(JSON.parse(stdout))
+    if (versions.length) return { version: versions.at(-1), from: 'npm' }
+  }
+  catch {}
+  const npx = join(homedir(), '.npm/_npx')
+  const cached = existsSync(npx)
+    ? readdirSync(npx).map(dir => join(npx, dir, 'node_modules/hyperframes/package.json')).filter(existsSync).map(file => JSON.parse(readFileSync(file, 'utf8')).version).filter(version => /^0\.8\.\d+$/.test(version))
+    : []
+  cached.sort((a, b) => Number(a.split('.')[2]) - Number(b.split('.')[2]))
+  return cached.length ? { version: cached.at(-1), from: 'this Mac' } : null
+}
+
+// What the film of a board is made of, from the analysed round: each shot with what it shows, the
+// voice, the music, the sound effects, the subtitles, and what is missing in plain words. pictures
+// holds, by label, the start picture the studio shows for a shot, a file in generated/.
+export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
+  const board = result.board.boards.find(item => item.variant === variant)
+  const shots = board.labels.map(label => result.shots[label])
+  const root = projectRoot(videoDir)
+  const records = readRecords(videoDir, round)
+  const missing = []
+  const planned = shots.map((shot, index) => {
+    const next = shots[index + 1]
+    const composition = shot.composition && { ...shot.composition, path: join(root, shot.composition.project) }
+    const base = { n: shot.n, id: shot.id, label: shot.label, kind: shot.kind, in: shot.in, duration: shot.duration, tail: next?.transitionIn.seconds || 0, transitionIn: shot.transitionIn, composition: null, source: null, sound: false }
+    if (shot.kind === 'motion') {
+      if (composition) return { ...base, composition, source: { type: 'motion' } }
+      missing.push(`Shot ${shot.n} has no motion graphics yet, so it shows its sketch`)
+      return { ...base, source: { type: 'sketch' } }
+    }
+    if (shot.kind === 'footage+motion' && !composition) missing.push(`Shot ${shot.n} has no graphics yet, so it shows its footage alone`)
+    const { source, line } = footageSource(shot, { videoDir, records, picture: pictures[shot.label] })
+    if (line) missing.push(line)
+    return { ...base, composition, source, sound: source.type === 'clip' && shot.clipSound }
+  })
+  const voice = voiceTrack(board, shots, missing)
+  const effects = planned.flatMap(shot => effectsOf(shot))
+  const music = musicBed(result.brief, videoDir)
+  return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles: board.subtitles?.on ? board.subtitles : null, missing }
+}
+
+// A filmed shot's footage: its final clip, else its preview, else its start picture, else its sketch,
+// with the line that says what it shows instead. A clip that ends on the next shot's first frame plays
+// from where its last duration seconds start, so it ends on the cut.
+function footageSource(shot, { videoDir, records, picture }) {
+  const fresh = shot.clips.filter(clip => !clip.stale)
+  const clip = fresh.find(item => item.pass === 'final') ?? fresh[0]
+  if (clip) {
+    const lead = clip.endsOn ? Math.max(0, clip.seconds - shot.duration) : 0
+    return { source: { type: 'clip', file: clip.src, lead, pass: clip.pass }, line: clip.pass === 'final' ? null : `Shot ${shot.n} has no final clip yet, so it shows its preview` }
+  }
+  const held = `Shot ${shot.n} has no clip yet, so it shows its start picture`
+  if (picture && PICTURE.test(picture) && existsSync(join(videoDir, 'generated', picture))) return { source: { type: 'picture', file: `generated/${picture}` }, line: held }
+  if (shot.still === 'frame') return { source: { type: 'sketch' }, line: `Shot ${shot.n} has no clip yet, so it shows its start frame` }
+  const made = records.find(record => record.label === shot.label)
+  if (made) return { source: { type: 'picture', file: `generated/${made.file}` }, line: held }
+  if (shot.oldPicture?.sameSketch) return { source: { type: 'picture', file: shot.oldPicture.src }, line: held }
+  return { source: { type: 'sketch' }, line: `Shot ${shot.n} has no clip or picture yet, so it shows its sketch` }
+}
+
+// The voice the film lays: the take the board plays, whole, placed so each line lands on its shot as
+// in the animatic, while the words are those it read; else each shot's cut of a line at its shot's
+// start. { take: { file, at } } or { cuts: [{ file, at }] }, null for none.
+function voiceTrack(board, shots, missing) {
+  const speaking = shots.filter(shot => shot.vo)
+  if (!speaking.length) return null
+  const take = board.takes.find(item => item.src === board.take)
+  if (!take) {
+    missing.push('No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view')
+    return null
+  }
+  if (!take.stale && speaking.every(shot => shot.voice && typeof shot.voice.at === 'number')) return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
+  missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
+  for (const shot of speaking.filter(item => !item.voice)) missing.push(`Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
+  return { cuts: speaking.filter(shot => shot.voice).map(shot => ({ file: shot.voice.src, at: shot.in })) }
+}
+
+// The sound effects of a shot's composition inside the part it plays, at their seconds of the film.
+function effectsOf(shot) {
+  if (!shot.composition) return []
+  const { from, effects = [], path } = shot.composition
+  return effects.flatMap((effect) => {
+    const start = Math.max(effect.start, from)
+    const end = Math.min(effect.duration === null ? Infinity : effect.start + effect.duration, from + shot.duration)
+    if (end <= start) return []
+    const file = join(dirname(path), effect.src)
+    if (!existsSync(file)) return []
+    return [{ file, at: shot.in + start - from, mediaStart: effect.mediaStart + start - effect.start, seconds: Number.isFinite(end) ? end - start : null, volume: effect.volume }]
+  })
+}
+
+// The brief's music bed, a file in the video folder: { file } with its path, or { line } saying why
+// the film has none.
+export function musicBed(brief, videoDir) {
+  if (!brief.music) return { file: null, line: 'No music: the film is voice and sound only. Name a bed on a Music: line in brief.md, such as Music: music/bed.mp3' }
+  const file = join(videoDir, brief.music)
+  if (relative(videoDir, file).startsWith('..') || !existsSync(file)) return { file: null, line: `No music: brief.md's Music: line names ${brief.music}, which is not in the video folder` }
+  return { file: posix(relative(videoDir, file)), line: null }
+}
+
+// Writes the HyperFrames project of a plan into dir: media/ with a clip or picture a shot and the
+// sound tracks, index.html and package.json. Compositions render first, into dir/.parts, once each
+// for what they are and the quality. say(text, share) reports progress, share 0 to 1 of this step.
+export async function writeProject(plan, { result, browser, videoDir, dir, quality, version, say, signal }) {
+  const media = join(dir, 'media')
+  const parts = join(dir, '.parts')
+  rmSync(media, { recursive: true, force: true })
+  mkdirSync(media, { recursive: true })
+  mkdirSync(parts, { recursive: true })
+  const settings = QUALITIES[quality]
+  const [width, height] = plan.size
+  const rendered = new Map()
+  const withMotion = plan.shots.filter(shot => shot.composition)
+  for (const [index, shot] of withMotion.entries()) {
+    const overlay = shot.kind === 'footage+motion'
+    const key = `${shot.composition.path} ${overlay}`
+    if (rendered.has(key)) continue
+    const say1 = (text, share) => say(`Rendering shot ${shot.n}'s motion graphics: ${text}`, (index + share) / withMotion.length)
+    rendered.set(key, await renderPart(shot.composition, { parts, overlay, version, quality: settings.hyperframes, say: say1, signal }))
+  }
+  say('Cutting each shot to its length', 1)
+  const encode = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', settings.preset, '-crf', settings.crf, '-r', String(FPS)]
+  const fit = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,fps=${FPS}`
+  const sketches = join(parts, 'sketches')
+  mkdirSync(sketches, { recursive: true })
+  for (const shot of plan.shots) {
+    const name = `${String(shot.n).padStart(2, '0')}-${shot.id}`
+    const length = shot.duration + shot.tail
+    const hold = `tpad=stop_mode=clone:stop_duration=${fixed(length)}`
+    // The picture under a still shot: its start picture or its clean sketch.
+    const still = async () => {
+      if (shot.source.type === 'picture') return join(videoDir, shot.source.file)
+      const clean = join(sketches, `${name}.png`)
+      await shotPngs(browser, result.screens.find(item => item.label === shot.label), plan.size, { workDir: sketches, clean })
+      return clean
+    }
+    const part = shot.composition && rendered.get(`${shot.composition.path} ${shot.kind === 'footage+motion'}`)
+    if (shot.source.type === 'motion') {
+      shot.file = `media/${name}.mp4`
+      await ffmpeg(['-ss', fixed(shot.composition.from), '-i', part, '-an', '-vf', `${fit},${hold}`, '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
+      continue
+    }
+    const base = shot.source.type === 'clip' ? ['-ss', fixed(shot.source.lead), '-i', join(videoDir, shot.source.file)] : ['-loop', '1', '-framerate', String(FPS), '-i', await still()]
+    if (part) {
+      shot.file = `media/${name}.mp4`
+      await ffmpeg([...base, '-ss', fixed(shot.composition.from), '-c:v', 'libvpx-vp9', '-i', part, '-filter_complex', `[0:v]${fit},${hold}[base];[1:v]scale=${width}:${height},fps=${FPS},${hold}[over];[base][over]overlay=format=auto[film]`, '-map', '[film]', '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
+    }
+    else if (shot.source.type === 'clip') {
+      shot.file = `media/${name}.mp4`
+      await ffmpeg([...base, '-an', '-vf', `${fit},${hold}`, '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
+    }
+    else {
+      const picture = await still()
+      shot.file = `media/${name}${extname(picture).toLowerCase()}`
+      copyFileSync(picture, join(dir, shot.file))
+    }
+  }
+  say('Mixing the voice, music and sound', 1)
+  const tracks = await writeSound(plan, { videoDir, media, signal })
+  writeFileSync(join(dir, 'index.html'), filmHtml(plan, tracks))
+  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `${plan.variant.toLowerCase()}-film`, private: true, type: 'module', scripts: { preview: `npx --yes hyperframes@${version} preview`, render: `npx --yes hyperframes@${version} render` } }, null, 2)}\n`)
+}
+
+// Renders one composition whole with HyperFrames in its own folder, so it finds what it loads: an MP4,
+// or for graphics over footage a WebM that keeps the see-through parts. Kept in parts by a hash of its
+// folder, the version and the quality.
+async function renderPart(composition, { parts, overlay, version, quality, say, signal }) {
+  const dir = dirname(composition.path)
+  const hash = createHash('sha1').update([composition.path, folderStamp(dir), version, quality, overlay].join('\n')).digest('hex').slice(0, 12)
+  const out = join(parts, `${hash}.${overlay ? 'webm' : 'mp4'}`)
+  if (existsSync(out)) return out
+  const args = ['render', dir, '-c', posix(relative(dir, composition.path)), '-o', `${out}.partial.${overlay ? 'webm' : 'mp4'}`, '-q', quality, '--format', overlay ? 'webm' : 'mp4', '--fps', String(FPS)]
+  await hyperframes(version, args, { say, signal })
+  copyFileSync(`${out}.partial.${overlay ? 'webm' : 'mp4'}`, out)
+  rmSync(`${out}.partial.${overlay ? 'webm' : 'mp4'}`)
+  return out
+}
+
+// Runs HyperFrames through npx, its progress lines as plain words.
+const STEPS = { compile: 'getting ready', extract_video: 'reading the clips', process_audio: 'reading the sound', start_browsers: 'opening the renderer', capture: 'drawing frames', encode: 'encoding', assemble: 'putting it together' }
+export function hyperframes(version, args, { say, signal, cwd }) {
+  return new Promise((done, fail) => {
+    const child = spawn('npx', ['--yes', `hyperframes@${version}`, ...args], { cwd, signal, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', DO_NOT_TRACK: '1', HYPERFRAMES_TELEMETRY: '0' } })
+    let tail = ''
+    const read = (chunk) => {
+      tail = (tail + chunk).slice(-4000)
+      for (const line of String(chunk).split('\n')) {
+        const progress = /@hf-progress (\{.*\})/.exec(line)
+        if (!progress) continue
+        let step
+        try { step = JSON.parse(progress[1]) }
+        catch { continue }
+        const words = step.code === 'capture' && step.total ? `drawing frame ${step.done} of ${step.total}` : STEPS[step.code] ?? 'rendering'
+        say(words, Math.max(0, Math.min(1, (step.pct ?? 0) / 100)))
+      }
+    }
+    child.stdout.on('data', read)
+    child.stderr.on('data', read)
+    child.on('error', fail)
+    child.on('close', code => (code === 0 ? done() : fail(new Error(`HyperFrames ${version} stopped: ${tail.trim().split('\n').filter(line => !line.includes('@hf-progress')).slice(-3).join(' ')}`))))
+  })
+}
+
+// The sound tracks of the film, each as long as it and placed in its seconds, in media/: voice.wav,
+// the take or the cuts; music.wav, the bed looped, lowered and ducked under the voice, faded out at
+// the end; sounds.wav, the compositions' effects and the sound of clips made with it. Returns the
+// files written.
+async function writeSound(plan, { videoDir, media, signal }) {
+  const total = fixed(plan.total)
+  const tracks = []
+  const pad = `apad=whole_dur=${total},atrim=0:${total}`
+  const format = ['-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le']
+  const delay = at => `adelay=${Math.round(Math.max(0, at) * 1000)}:all=1`
+  if (plan.voice?.take) {
+    const { file, at } = plan.voice.take
+    await ffmpeg(['-i', join(videoDir, file), '-af', `aresample=48000,atrim=start=${fixed(Math.max(0, -at))},asetpts=PTS-STARTPTS,${delay(at)},${pad}`, ...format, join(media, 'voice.wav')], signal)
+    tracks.push('voice.wav')
+  }
+  else if (plan.voice?.cuts.length) {
+    const cuts = plan.voice.cuts
+    await ffmpeg([...cuts.flatMap(cut => ['-i', join(videoDir, cut.file)]), '-filter_complex', `${cuts.map((cut, index) => `[${index}:a]aresample=48000,${delay(cut.at)}[v${index}]`).join(';')};${cuts.map((_, index) => `[v${index}]`).join('')}amix=inputs=${cuts.length}:normalize=0,${pad}[voice]`, '-map', '[voice]', ...format, join(media, 'voice.wav')], signal)
+    tracks.push('voice.wav')
+  }
+  if (plan.music.file) {
+    const fade = Math.min(1.5, plan.total / 4)
+    const bed = `[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=-12dB,afade=t=in:d=0.3,afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`
+    const duck = tracks.includes('voice.wav') ? ['-i', join(media, 'voice.wav'), '-filter_complex', `${bed}[bed];[1:a]aformat=channel_layouts=stereo[key];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[music]`] : ['-filter_complex', `${bed}[music]`]
+    await ffmpeg(['-stream_loop', '-1', '-i', join(videoDir, plan.music.file), ...duck, '-map', '[music]', '-t', total, ...format, join(media, 'music.wav')], signal)
+    tracks.push('music.wav')
+  }
+  const sounds = [
+    ...plan.effects.map(effect => ({ input: ['-ss', fixed(effect.mediaStart), ...(effect.seconds === null ? [] : ['-t', fixed(effect.seconds)]), '-i', effect.file], at: effect.at, volume: effect.volume })),
+    ...await clipSounds(plan, videoDir),
+  ]
+  if (sounds.length) {
+    await ffmpeg([...sounds.flatMap(sound => sound.input), '-filter_complex', `${sounds.map((sound, index) => `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${fixed(sound.volume)},${delay(sound.at)}[s${index}]`).join(';')};${sounds.map((_, index) => `[s${index}]`).join('')}amix=inputs=${sounds.length}:normalize=0,${pad}[sounds]`, '-map', '[sounds]', ...format, join(media, 'sounds.wav')], signal)
+    tracks.push('sounds.wav')
+  }
+  return tracks
+}
+
+// The sound of each clip made with its sound on, over its shot.
+async function clipSounds(plan, videoDir) {
+  const sounds = []
+  for (const shot of plan.shots.filter(item => item.sound)) {
+    const file = join(videoDir, shot.source.file)
+    const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file])
+    if (stdout.trim()) sounds.push({ input: ['-ss', fixed(shot.source.lead), '-t', fixed(shot.duration), '-i', file], at: shot.in, volume: 1 })
+  }
+  return sounds
+}
+
+// The project's page: a layer a shot, its clip or picture shown from the shot's start to its end and
+// the transition after it, a colour under dips and zooms, the subtitles, and the sound tracks; and the
+// timeline HyperFrames seeks, which plays each transition from the table in board.mjs, eased as the
+// animatic eases it, and the subtitle chunk at each moment.
+function filmHtml(plan, tracks) {
+  const [width, height] = plan.size
+  const scale = width / 1080
+  const layers = plan.shots.map((shot, index) => {
+    const tag = shot.file.endsWith('.mp4') ? `<video class="clip" src="${shot.file}" muted playsinline data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}"></video>` : `<img class="clip" src="${shot.file}" alt="" data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}">`
+    return `  <div class="shot" id="shot-${index + 1}" data-shot="${shot.id}">${tag}</div>`
+  })
+  const audio = tracks.map((file, index) => `  <audio class="clip" src="media/${file}" data-start="0" data-duration="${fixed(plan.total)}" data-track-index="${plan.shots.length + 10 + index}" data-volume="1"></audio>`)
+  const film = {
+    total: plan.total,
+    shots: plan.shots.map(shot => ({ in: shot.in, end: shot.in + shot.duration + shot.tail })),
+    joins: plan.shots.slice(1).flatMap((shot, index) => (shot.transitionIn.seconds ? [{ at: shot.in, seconds: shot.transitionIn.seconds, out: index, in: index + 1, type: shot.transitionIn.type, direction: shot.transitionIn.direction, colour: shot.transitionIn.color }] : [])),
+    keys: TRANSITIONS,
+    subtitles: plan.subtitles && { chunks: plan.subtitles.chunks, off: plan.subtitles.off ?? [] },
+  }
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=${width}, height=${height}">
+<title>${plan.variant}: the film</title>
+<style>
+  html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; background: #000; }
+  #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; }
+  .shot, #colour { position: absolute; inset: 0; overflow: hidden; }
+  .shot { transform-origin: 50% 50%; visibility: hidden; }
+  .shot > video, .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #colour { display: none; }
+  /* Subtitles: centred, above the bottom 360 px of 1920 and clear of the right 150 px of 1080. */
+  #subtitles { position: absolute; left: ${Math.round(150 * scale)}px; right: ${Math.round(150 * scale)}px; bottom: ${Math.round(360 * height / 1920)}px; z-index: 100; color: #fff; font: 800 ${Math.round(64 * scale)}px/1.12 -apple-system, 'Helvetica Neue', Arial, sans-serif; text-align: center; text-shadow: 0 ${Math.round(3 * scale)}px ${Math.round(16 * scale)}px rgba(0, 0, 0, 0.6); }
+  #subtitles .now { color: ${HIGHLIGHT}; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="film" data-start="0" data-duration="${fixed(plan.total)}" data-width="${width}" data-height="${height}">
+  <div id="colour"></div>
+${layers.join('\n')}
+  <div id="subtitles"></div>
+${audio.join('\n')}
+</div>
+<script>
+(function () {
+  var FILM = ${JSON.stringify(film)};
+  var shots = Array.prototype.slice.call(document.querySelectorAll('.shot'));
+  var colour = document.getElementById('colour');
+  var subtitles = document.getElementById('subtitles');
+  function ease(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+  function side(keys, p, direction) {
+    if (!keys) return { opacity: '', transform: '' };
+    var span = keys.span || [0, 1];
+    var eased = ease(Math.max(0, Math.min(1, (p - span[0]) / (span[1] - span[0]))));
+    var value = function (pair, rest) { return pair ? pair[0] + (pair[1] - pair[0]) * eased : rest; };
+    var x = value(keys.x, 0), y = value(keys.y, 0);
+    if (direction === 'right') x = -x;
+    if (direction === 'up') { y = x; x = 0; }
+    if (direction === 'down') { y = -x; x = 0; }
+    return { opacity: keys.opacity ? String(value(keys.opacity, 1)) : '', transform: 'translate(' + x + '%, ' + y + '%) scale(' + value(keys.scale, 1) + ')' };
+  }
+  function words(t) {
+    var track = FILM.subtitles;
+    if (!track || track.off.some(function (span) { return t >= span[0] && t < span[1]; })) return '';
+    var chunk = track.chunks.filter(function (item) { return t >= item.start && t < item.end; })[0];
+    return chunk ? chunk.words.map(function (word) { var span = document.createElement('span'); span.textContent = word.text; if (t >= word.start && t < word.end) span.className = 'now'; return span.outerHTML; }).join(' ') : '';
+  }
+  function apply(t) {
+    shots.forEach(function (layer, index) {
+      var shot = FILM.shots[index];
+      layer.style.visibility = t >= shot.in && t < shot.end ? 'visible' : 'hidden';
+      layer.style.opacity = '';
+      layer.style.transform = '';
+      layer.style.zIndex = String(index + 1);
+    });
+    colour.style.display = 'none';
+    FILM.joins.forEach(function (join) {
+      if (t < join.at || t >= join.at + join.seconds) return;
+      var p = (t - join.at) / join.seconds;
+      var spec = FILM.keys[join.type];
+      var out = side(spec.out, p, join.direction), into = side(spec.in, p, join.direction);
+      shots[join.out].style.opacity = out.opacity;
+      shots[join.out].style.transform = out.transform;
+      shots[join.in].style.opacity = into.opacity;
+      shots[join.in].style.transform = into.transform;
+      shots[join.out].style.zIndex = spec.top === 'out' ? '60' : '50';
+      shots[join.in].style.zIndex = spec.top === 'out' ? '50' : '60';
+      if (join.colour) { colour.style.background = join.colour; colour.style.display = 'block'; colour.style.zIndex = '40'; }
+    });
+    var html = words(t);
+    if (subtitles.innerHTML !== html) subtitles.innerHTML = html;
+  }
+  var time = 0;
+  var timeline = {
+    seek: function (t) { time = t; apply(t); return timeline; },
+    time: function (t) { return t === undefined ? time : timeline.seek(t); },
+    totalTime: function (t) { return t === undefined ? time : timeline.seek(t); },
+    duration: function () { return FILM.total; },
+    totalDuration: function () { return FILM.total; },
+    progress: function () { return time / FILM.total; },
+    pause: function () { return timeline; },
+    play: function () { return timeline; },
+    paused: function () { return true; },
+    eventCallback: function () { return timeline; },
+    getChildren: function () { return []; },
+    kill: function () {},
+  };
+  window.__timelines = window.__timelines || {};
+  window.__timelines.film = timeline;
+  apply(0);
+})();
+</script>
+</body>
+</html>
+`
+}
+
+// The integrated loudness of a file's sound in LUFS, null when it has none.
+export async function loudness(file, signal) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file], { signal })
+  if (!stdout.trim()) return null
+  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-map', '0:a', '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'], { signal, maxBuffer: 1 << 26 })
+  const found = /Integrated loudness:\s*I:\s*(-?[\d.]+|-inf) LUFS/.exec(stderr)
+  return found && found[1] !== '-inf' ? Number(found[1]) : null
+}
+
+// Renders the project in dir to out: HyperFrames draws it, then its sound is evened to LOUDNESS LUFS
+// with a limiter under -1 dBFS, the picture copied as it is. Returns the loudness measured after.
+export async function renderFilm(dir, out, { version, quality, say, signal }) {
+  const raw = join(dir, `.render-${quality}.mp4`)
+  await hyperframes(version, ['render', dir, '-o', raw, '-q', QUALITIES[quality].hyperframes, '--fps', String(FPS)], { say, signal })
+  say('evening the loudness', 1)
+  const before = await loudness(raw, signal)
+  if (before === null) copyFileSync(raw, out)
+  else await ffmpeg(['-i', raw, '-c:v', 'copy', '-af', `volume=${fixed(LOUDNESS - before)}dB,alimiter=limit=0.89:level=false`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], signal)
+  rmSync(raw, { force: true })
+  return loudness(out, signal)
+}
+
+// A still a shot from the film, from the middle of it, as a small JPEG data URL.
+export async function filmStills(file, plan, signal) {
+  const stills = []
+  for (const shot of plan.shots) {
+    const at = shot.in + shot.duration / 2
+    const { stdout } = await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', fixed(at), '-i', file, '-frames:v', '1', '-vf', 'scale=240:-2', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '5', '-'], { signal, encoding: 'buffer', maxBuffer: 1 << 24 })
+    stills.push({ label: shot.label, n: shot.n, at, src: `data:image/jpeg;base64,${stdout.toString('base64')}` })
+  }
+  return stills
+}
+
+// The length of a media file in seconds.
+export async function mediaSeconds(file) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])
+  return Number(stdout.trim())
+}
+
+// The renders kept for a video's boards, by variant: { draft, final }, each its record.
+export function readFilms(videoDir) {
+  const dir = join(videoDir, FINAL_DIR)
+  const films = {}
+  for (const quality of Object.keys(QUALITIES)) {
+    const file = join(dir, `film-${quality}.json`)
+    if (!existsSync(file)) continue
+    const record = JSON.parse(readFileSync(file, 'utf8'))
+    if (!existsSync(join(dir, record.file))) continue
+    films[record.variant] ??= {}
+    films[record.variant][quality] = { ...record, src: `${FINAL_DIR}/${record.file}` }
+  }
+  return films
+}

@@ -1,14 +1,19 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readBoards, readBrief } from './board.mjs'
 
 // Motion graphics in a storyboard. A shot of kind motion or footage+motion is a HyperFrames
-// composition, motion/<shot id>.html in the video folder, written with the repo's motion kit (the
-// brief's "Motion kit:" line). Everything it loads lives in motion/: the kit, GSAP, fonts, screens.
-// A composition is HTML whose root has data-composition-id (the shot's id), data-width and
-// data-height (the Output size) and data-duration, with one paused GSAP timeline registered as
-// window.__timelines[<id>]; a .clip element shows from its data-start for its data-duration.
+// composition: motion/<shot id>.html in the video folder, written with the repo's motion kit (the
+// brief's "Motion kit:" line), or a part of a composition elsewhere in the project, as a kit's one
+// film-long composition, named by the shot's composition { file, id, from, to }. A composition is HTML
+// whose root has data-composition-id, data-width and data-height (the Output size) and data-duration,
+// with one paused GSAP timeline registered as window.__timelines[<id>]; a .clip element shows from its
+// data-start for its data-duration. It loads its kit, fonts and screens by relative paths from where it
+// is: from its own folder, the Motion kit folder, or a folder on the brief's "Motion assets:" line, and
+// from nowhere else. Its <audio> elements other than the voice-over and music are its sound effects,
+// played in the animatic; elements with data-caption are cues of the board's caption track.
 //
 // The build renders each composition here, in the Chromium it draws frames with: its still at the
 // shot's poster moment for the board, and its first and last frames as PNGs, which a match with a
@@ -22,21 +27,68 @@ export const MOTION_FPS = 30
 
 export const compositionFile = id => `${MOTION_DIR}/${id}.html`
 
-// Each file in motion/ but the rendered frames, as "path size mtime" lines: a change to the kit or a
-// screen renders the compositions again.
-function folderStamp(motionDir) {
+// The project's root: the folder that holds .storyboard, which a composition's file and the brief's
+// Motion kit and Motion assets folders are named from.
+export function projectRoot(videoDir) {
+  const parent = dirname(videoDir)
+  return basename(parent) === '.storyboard' ? dirname(parent) : parent
+}
+
+// Where a shot's composition is: { file, path, dir, project, src, id, from, to, range }. file as the
+// board names it, motion/<shot id>.html for a shot's own; path and dir on disk; project, its path from
+// the project root, which the studio server serves it under, so what it loads by a path out of its
+// folder, as the kit, is found; src, its path from the round file; id, the timeline it must register; from and to, the part of it the shot plays,
+// to null for all of it.
+export function compositionOf(shot, videoDir) {
+  if (shot.composition) {
+    const path = join(projectRoot(videoDir), shot.composition.file)
+    return { file: shot.composition.file, path, dir: dirname(path), project: shot.composition.file, src: relative(videoDir, path).split(sep).join('/'), id: shot.composition.id, from: shot.composition.from, to: shot.composition.to, range: true }
+  }
+  const file = compositionFile(shot.id)
+  const path = join(videoDir, file)
+  return { file, path, dir: join(videoDir, MOTION_DIR), project: relative(projectRoot(videoDir), path).split(sep).join('/'), src: file, id: shot.id, from: 0, to: null, range: false }
+}
+
+// The folders compositions may load from, on disk: motion/, each composition's own folder, the Motion
+// kit and the Motion assets of the brief. The studio server serves nothing else of the project.
+export function motionFolders(videoDir, brief, shots) {
+  const root = projectRoot(videoDir)
+  const named = [brief.motionKit, ...(brief.motionAssets ?? [])].filter(Boolean).map(folder => join(root, folder))
+  const own = shots.filter(shot => shot.composition).map(shot => dirname(join(root, shot.composition.file)))
+  return [...new Set([join(videoDir, MOTION_DIR), ...own, ...named])]
+}
+
+// The folders the studio server serves a video's motion graphics from, as real paths: those of its
+// brief and of every shot of every round.
+export function servedFolders(videoDir) {
+  const rounds = readdirSync(videoDir).filter(name => /^round-\d+$/.test(name) && statSync(join(videoDir, name)).isDirectory())
+  const shots = rounds.flatMap(round => readBoards(join(videoDir, round)).flatMap(board => board.shots))
+  return motionFolders(videoDir, readBrief(videoDir), shots).filter(existsSync).map(folder => realpathSync(folder))
+}
+
+// Whether a file is inside one of the folders, with no part of its path there starting with a dot.
+export function insideFolders(path, folders) {
+  return folders.some((folder) => {
+    const rel = relative(folder, path)
+    return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).some(part => part.startsWith('.'))
+  })
+}
+
+// Each file in a composition's folder but motion/'s rendered frames, renders and packages, as "path size
+// mtime" lines: a change to the kit or a screen renders the compositions again.
+const UNSTAMPED = new Set([FRAMES_DIR, 'renders', 'node_modules'])
+export function folderStamp(dir) {
   const lines = []
-  const walk = (dir) => {
-    for (const name of readdirSync(dir).sort()) {
-      const path = join(dir, name)
-      const rel = relative(motionDir, path)
-      if (rel === FRAMES_DIR || name.startsWith('.')) continue
+  const walk = (folder) => {
+    for (const name of readdirSync(folder).sort()) {
+      const path = join(folder, name)
+      if (name.startsWith('.') || (UNSTAMPED.has(name) && folder === dir)) continue
       const stat = statSync(path)
       if (stat.isDirectory()) walk(path)
-      else lines.push(`${rel.split(sep).join('/')} ${stat.size} ${Math.round(stat.mtimeMs)}`)
+      else lines.push(`${relative(dir, path).split(sep).join('/')} ${stat.size} ${Math.round(stat.mtimeMs)}`)
     }
   }
-  walk(motionDir)
+  if (existsSync(dir)) walk(dir)
   return lines.join('\n')
 }
 
@@ -54,36 +106,39 @@ function seekScript() {
 }
 
 // Renders one shot's composition, or says why it cannot: { found, problems, warnings, composition,
-// still }. composition is what the studio and the export need: { file, id, html, duration, width,
-// height, backdrop, transparent, frames: { first, key, last } }, the frames as paths from the video
-// folder. still is a data URL of the poster moment: a JPEG for a motion shot, a PNG with the footage
-// showing through for footage+motion.
-export async function renderComposition(browser, { videoDir, shot, size }) {
-  const file = compositionFile(shot.id)
-  const path = join(videoDir, file)
+// still }. composition is what the studio and the export need: { file, src, project, id, from, to,
+// range, duration (the part the shot plays), length (the whole composition), html, width, height,
+// backdrop, transparent, effects, captions, frames: { first, key, last } }, the frames as paths from the
+// video folder; effects its sound effects, { src, start, duration, volume, mediaStart }, src from its
+// folder; captions its cues, { at, until, text }, in its own seconds. still is a data URL of the poster
+// moment: a JPEG for a motion shot, a PNG with the footage showing through for footage+motion. folders
+// are those it may load from, from motionFolders.
+export async function renderComposition(browser, { videoDir, shot, size, folders }) {
+  const where = compositionOf(shot, videoDir)
+  const { file, path } = where
   const problems = []
   const warnings = []
   if (!existsSync(path)) return { found: false, problems, warnings, composition: null, still: null }
   const motionDir = join(videoDir, MOTION_DIR)
   const html = readFileSync(path, 'utf8')
   const overlay = shot.kind === 'footage+motion'
-  const hash = createHash('sha1').update([html, folderStamp(motionDir), shot.poster, shot.duration, size.join('x'), shot.kind].join('\n')).digest('hex').slice(0, 12)
+  const hash = createHash('sha1').update([html, folderStamp(where.dir), ...(where.range ? [folderStamp(motionDir)] : []), shot.poster, shot.duration, size.join('x'), shot.kind, where.from, where.to, folders.join('|')].join('\n')).digest('hex').slice(0, 12)
   const framesDir = join(motionDir, FRAMES_DIR)
   const name = part => `${MOTION_DIR}/${FRAMES_DIR}/${shot.id}-${hash}-${part}`
   const frames = { first: name('first.png'), key: name('key.png'), last: name('last.png') }
   const stillFile = name(overlay ? 'key.png' : 'key.jpg')
   const record = join(videoDir, name('render.json'))
+  const placed = { file, src: where.src, project: where.project, html, frames }
   if (existsSync(record) && [...Object.values(frames), stillFile].every(each => existsSync(join(videoDir, each)))) {
     const kept = JSON.parse(readFileSync(record, 'utf8'))
-    return { found: true, problems: kept.problems, warnings: kept.warnings, composition: { file, html, frames, ...kept.composition }, still: dataUrl(join(videoDir, stillFile)) }
+    return { found: true, problems: kept.problems, warnings: kept.warnings, composition: { ...placed, ...kept.composition }, still: dataUrl(join(videoDir, stillFile)) }
   }
 
   mkdirSync(framesDir, { recursive: true })
   const [width, height] = size
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
-  const inside = pathToFileURL(motionDir).href + '/'
   const outside = []
-  await context.route(url => !url.href.startsWith(inside) && !/^(data|blob|about):/.test(url.href), (route) => {
+  await context.route(url => !/^(data|blob|about):/.test(url.href) && !(url.protocol === 'file:' && insideFolders(fileURLToPath(url), folders)), (route) => {
     outside.push(route.request().url())
     return route.abort()
   })
@@ -95,10 +150,10 @@ export async function renderComposition(browser, { videoDir, shot, size }) {
   try {
     await page.goto(pathToFileURL(path).href, { waitUntil: 'load', timeout: 20000 })
     await page.evaluate(() => document.fonts.ready)
-    read = await page.evaluate(() => {
+    read = await page.evaluate((wanted) => {
       const root = document.querySelector('[data-composition-id]')
       if (!root) return { root: false }
-      const id = root.getAttribute('data-composition-id')
+      const id = wanted ?? root.getAttribute('data-composition-id')
       const timeline = window.__timelines[id]
       const colour = (element) => {
         const style = getComputedStyle(element)
@@ -107,9 +162,11 @@ export async function renderComposition(browser, { videoDir, shot, size }) {
       }
       const layers = [root, document.body, document.documentElement].map(colour)
       const opaque = layers.find(layer => layer.rgba.length < 4 || layer.rgba[3] > 0)
+      const number = (element, key, otherwise) => Number.isFinite(Number(element.getAttribute(key))) && element.getAttribute(key) !== null ? Number(element.getAttribute(key)) : otherwise
       return {
         root: true,
         id,
+        rootId: root.getAttribute('data-composition-id'),
         width: Number(root.getAttribute('data-width')),
         height: Number(root.getAttribute('data-height')),
         duration: Number(root.getAttribute('data-duration')),
@@ -118,45 +175,60 @@ export async function renderComposition(browser, { videoDir, shot, size }) {
         paused: timeline && typeof timeline.paused === 'function' ? timeline.paused() : null,
         transparent: layers.every(layer => layer.rgba.length === 4 && layer.rgba[3] === 0 && !layer.image),
         backdrop: opaque ? opaque.rgba.slice(0, 3) : null,
+        // Its sound effects: every <audio> but the voice-over's and the music.
+        effects: [...document.querySelectorAll('audio[src]')]
+          .filter(audio => !['voiceover', 'music'].includes(audio.getAttribute('data-audio-group')) && audio.id !== 'music')
+          .map(audio => ({ src: audio.getAttribute('src'), start: number(audio, 'data-start', 0), duration: number(audio, 'data-duration', null), volume: number(audio, 'data-volume', 1), mediaStart: number(audio, 'data-playback-start', number(audio, 'data-media-start', 0)) })),
+        captions: [...document.querySelectorAll('[data-caption]')].map(cue => ({ at: number(cue, 'data-start', 0), until: number(cue, 'data-start', 0) + number(cue, 'data-duration', 0), text: (cue.getAttribute('data-caption') || cue.textContent).replace(/\s+/g, ' ').trim() })).filter(cue => cue.text && cue.until > cue.at),
       }
-    })
+    }, where.range ? where.id : null)
   }
   catch (error) {
     errors.push(error.message)
   }
   const say = line => problems.push(`${file}: ${line}`)
   for (const error of errors) say(`page error: ${error}`)
-  for (const url of outside) say(`loads ${url}, outside ${MOTION_DIR}/. Keep the kit, GSAP, fonts and screens it needs in ${MOTION_DIR}/, so the studio and the export find them`)
+  for (const url of [...new Set(outside)]) say(`loads ${url}, outside its own folder, the Motion kit and the brief's Motion assets. Keep what it loads there, or name its folder on brief.md's "Motion assets:" line`)
   let composition = null
   let still = null
   if (read && !read.root) say('has no element with data-composition-id: put data-composition-id, data-width, data-height and data-duration on its root')
   else if (read && !read.timeline) say(`registers no timeline: end its script with window.__timelines["${read.id}"] = tl, a paused GSAP timeline`)
   else if (read) {
-    if (read.id !== shot.id) say(`data-composition-id is "${read.id}": make it the shot's id, "${shot.id}", so each shot's timeline has its own name in the film`)
+    if (!where.range && read.rootId !== shot.id) say(`data-composition-id is "${read.rootId}": make it the shot's id, "${shot.id}", so each shot's timeline has its own name in the film`)
     if (read.width !== width || read.height !== height) say(`is ${read.width} x ${read.height}, but brief.md states Output ${width}x${height}: set data-width and data-height to it`)
     if (read.paused === false) warnings.push(`timing: ${file}'s timeline plays by itself: make it gsap.timeline({ paused: true }), so the film seeks it`)
-    const duration = read.duration > 0 ? read.duration : read.timelineSeconds ?? shot.duration
-    if (!(read.duration > 0)) say('has no data-duration on its root: set it to the shot\'s length in seconds')
-    else if (Math.abs(read.duration - shot.duration) > 1 / MOTION_FPS) warnings.push(`timing: ${file} runs ${read.duration} s, but the shot is ${shot.duration} s. Make data-duration and its timeline the shot's length`)
+    const length = read.duration > 0 ? read.duration : read.timelineSeconds ?? shot.duration
+    if (!(read.duration > 0)) say(`has no data-duration on its root: set it to ${where.range ? 'the composition\'s length' : 'the shot\'s length'} in seconds`)
+    const from = where.from
+    const to = where.range ? where.to : length
+    const part = to - from
+    if (where.range && to > length + 1 / MOTION_FPS) say(`runs ${length} s, but shot ${shot.id} plays it from ${from} s to ${to} s: keep composition.to within it`)
+    else if (Math.abs(part - shot.duration) > 1 / MOTION_FPS) warnings.push(where.range ? `timing: shot ${shot.id} plays ${Math.round(part * 100) / 100} s of ${file}, from ${from} s to ${to} s, but the shot is ${shot.duration} s. Make to - from the shot's length` : `timing: ${file} runs ${read.duration} s, but the shot is ${shot.duration} s. Make data-duration and its timeline the shot's length`)
     if (overlay && !read.transparent) say('goes over the footage, so its page must be see-through: no background on html, body or the root')
-    const last = Math.max(0, shot.duration - 1 / MOTION_FPS)
+    const last = from + Math.max(0, Math.min(shot.duration, part) - 1 / MOTION_FPS)
     const shoot = async (t, to, type = 'png') => {
       await page.evaluate(([id, at]) => window.__seekComposition(id, at), [read.id, t])
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
       await page.screenshot({ path: join(videoDir, to), type, ...(type === 'jpeg' ? { quality: 82 } : { omitBackground: overlay }) })
     }
     try {
-      await shoot(0, frames.first)
+      await shoot(from, frames.first)
       await shoot(last, frames.last)
-      await shoot(Math.min(shot.poster, last), frames.key)
-      if (!overlay) await shoot(Math.min(shot.poster, last), stillFile, 'jpeg')
+      await shoot(Math.min(from + shot.poster, last), frames.key)
+      if (!overlay) await shoot(Math.min(from + shot.poster, last), stillFile, 'jpeg')
       composition = {
         id: read.id,
-        duration,
+        from,
+        to,
+        range: where.range,
+        duration: part,
+        length,
         width: read.width,
         height: read.height,
         transparent: read.transparent,
         backdrop: read.backdrop ? `#${read.backdrop.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}` : '#ffffff',
+        effects: read.effects,
+        captions: read.captions,
       }
       still = dataUrl(join(videoDir, stillFile))
     }
@@ -166,7 +238,7 @@ export async function renderComposition(browser, { videoDir, shot, size }) {
   }
   await context.close()
   if (composition) writeFileSync(record, `${JSON.stringify({ composition, problems, warnings }, null, 2)}\n`)
-  return { found: true, problems, warnings, composition: composition && { file, html, frames, ...composition }, still }
+  return { found: true, problems, warnings, composition: composition && { ...placed, ...composition }, still }
 }
 
 function dataUrl(file) {
@@ -194,18 +266,17 @@ export function builtCompositions(htmlFile) {
   return Object.fromEntries(Object.entries(board?.shots ?? {}).map(([label, shot]) => [label, shot.composition?.html ?? null]))
 }
 
-// The file URLs of everything in motion/, for a page that may load only them.
-export function motionUrls(videoDir) {
-  const motionDir = join(videoDir, MOTION_DIR)
-  if (!existsSync(motionDir)) return []
+// The file URLs of everything in the folders compositions load from, for a page that may load only them.
+export function motionUrls(folders) {
   const urls = []
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
+      if (name.startsWith('.') || name === 'node_modules') continue
       const path = join(dir, name)
       if (statSync(path).isDirectory()) walk(path)
       else urls.push(pathToFileURL(path).href)
     }
   }
-  walk(motionDir)
-  return urls
+  for (const folder of folders.filter(existsSync)) walk(folder)
+  return [...new Set(urls)]
 }

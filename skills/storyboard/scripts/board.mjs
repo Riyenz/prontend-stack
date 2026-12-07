@@ -20,7 +20,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // say is the VO as the voice reads it, when that differs from the written line: numbers and names
 // spelled out as spoken. The script, captions and the timing keep vo.
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'sfx', 'start', 'end', 'motion', 'audio', 'negative']
-const OTHER_FIELDS = ['id', 'kind', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues']
+const OTHER_FIELDS = ['id', 'kind', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'model', 'clipSound', 'approved', 'continues', 'composition', 'subtitles']
 
 // The kinds of shot. footage is made by the video model from a start picture. motion is motion
 // graphics: a HyperFrames composition the agent writes with the repo's motion kit, in
@@ -28,6 +28,49 @@ const OTHER_FIELDS = ['id', 'kind', 'duration', 'transitionIn', 'poster', 'realU
 // is rendered with the whole film at export. footage+motion is footage with a composition over it,
 // such as captions, a phone sliding in or the logo over its last second: both parts are kept.
 export const KINDS = ['footage', 'motion', 'footage+motion']
+
+// A motion shot may play a part of a composition elsewhere in the project, as a motion kit's one
+// film-long composition: composition { file, id, from, to }, file from the project root (the folder
+// that holds .storyboard), id the timeline it registers, from and to the seconds of it the shot plays.
+// Several shots can play parts of one composition. Without it, a shot plays motion/<shot id>.html whole.
+export function parseComposition(raw, say) {
+  if (raw === undefined) return null
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    say('composition is { "file": "videos/reel/index.html", "id": "main", "from": 3.2, "to": 4.6 }')
+    return null
+  }
+  const file = String(raw.file ?? '')
+  const from = Number(raw.from ?? 0)
+  const to = Number(raw.to)
+  if (!/\.html$/.test(file) || file.startsWith('/') || file.split('/').some(part => part === '..' || part === '')) say(`composition.file "${file}" is the composition's HTML from the project root, such as "videos/reel/index.html"`)
+  else if (typeof raw.id !== 'string' || !raw.id) say('composition.id is the id of the timeline the composition registers, such as "main"')
+  else if (!(from >= 0) || !(to > from)) say('composition.from and composition.to are the seconds of the composition the shot plays, from before to')
+  else return { file, id: raw.id, from, to }
+  return null
+}
+
+// The subtitles of a board: one track over the whole film, { on, chunks: [{ start, end, words: [{ text,
+// start, end }] }] }, in seconds of the board, a chunk one phrase of at most 3 words, each word timed so
+// the one being said shows highlighted. A shot with "subtitles": false has none while it plays.
+export const SUBTITLE_WORDS = 3
+
+export function parseSubtitles(raw, say) {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || !Array.isArray(raw.chunks)) {
+    say('subtitles is { "on": true, "chunks": [{ "start": 1.2, "end": 2, "words": [{ "text": "Who", "start": 1.2, "end": 1.5 }] }] }')
+    return null
+  }
+  const chunks = raw.chunks.map((chunk, index) => {
+    const start = Number(chunk?.start)
+    const end = Number(chunk?.end)
+    const words = (Array.isArray(chunk?.words) ? chunk.words : []).map(word => ({ text: flat(String(word?.text ?? '')), start: Number(word?.start), end: Number(word?.end) }))
+    if (!words.length || words.some(word => !word.text || !(word.start >= 0) || !(word.end > word.start)) || !(start >= 0) || !(end > start)) return say(`subtitle chunk ${index + 1} needs start, end and words, each word its text, start and end`)
+    const count = words.flatMap(word => word.text.split(/\s+/)).length
+    if (count > SUBTITLE_WORDS) say(`subtitle chunk ${index + 1}, "${words.map(word => word.text).join(' ')}", is ${count} words: a chunk is one phrase of at most ${SUBTITLE_WORDS} words`)
+    return { start, end, words }
+  }).filter(Boolean).sort((a, b) => a.start - b.start)
+  return { on: raw.on !== false, chunks }
+}
 export const hasFootage = shot => shot.kind !== 'motion'
 export const hasMotion = shot => shot.kind !== 'footage'
 
@@ -182,8 +225,12 @@ export function readBrief(videoDir) {
     type: field('type'),
     // Motion graphics are built with the repo's own kit, such as .claude/skills/app-demo-3d, at the
     // HyperFrames version it renders with.
-    motionKit: field('motion kit')?.replace(/`/g, '') ?? null,
+    motionKit: field('motion kit')?.replace(/`/g, '').replace(/\/+$/, '') ?? null,
+    // Folders a composition may load from besides its own and the kit's, from the project root.
+    motionAssets: (field('motion assets')?.replace(/`/g, '') ?? '').split(',').map(item => item.trim().replace(/\/+$/, '')).filter(Boolean),
     hyperframes: field('hyperframes')?.replace(/`/g, '').split(/\s/)[0] ?? null,
+    // The music bed the film is mixed with, under the voice, from the video folder.
+    music: field('music')?.replace(/`/g, '').trim() || null,
     look: paragraph(text, 'look'),
     subjects,
   }
@@ -215,10 +262,11 @@ export function readBoard(file) {
     data = JSON.parse(readFileSync(file, 'utf8'))
   }
   catch (error) {
-    return { variant, file, shots: [], problems: [`not valid JSON: ${error.message}`] }
+    return { variant, file, shots: [], subtitles: null, problems: [`not valid JSON: ${error.message}`] }
   }
   const list = Array.isArray(data) ? data : data?.shots
-  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], problems: ['no shots: write { "shots": [ ... ] }'] }
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], subtitles: null, problems: ['no shots: write { "shots": [ ... ] }'] }
+  const subtitles = parseSubtitles(Array.isArray(data) ? undefined : data.subtitles, line => problems.push(line))
   const seen = new Set()
   const shots = list.map((raw, index) => {
     const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
@@ -245,7 +293,10 @@ export function readBoard(file) {
     }
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
+    if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles on a shot is false, to show none while it plays, or left out')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
+    if (raw.composition !== undefined && kind === 'footage') say('composition is the motion graphics a motion shot plays; a filmed shot has none')
+    const composition = kind === 'footage' ? null : parseComposition(raw.composition, say)
     return {
       id: String(raw.id ?? `shot-${index + 1}`),
       kind,
@@ -261,9 +312,11 @@ export function readBoard(file) {
       clipSound: raw.clipSound === true,
       approved: raw.approved === true,
       continues: raw.continues === true,
+      subtitles: raw.subtitles !== false,
+      composition,
     }
   }).filter(Boolean)
-  return { variant, file, shots, problems }
+  return { variant, file, shots, subtitles, problems }
 }
 
 // Each shot's place on the timeline and how its voiceover fits: in and out in seconds, words, the

@@ -4,8 +4,9 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // What the studio asks a helper to run on this Mac: Generate in a blockout round, and in a storyboard
-// round Make a preview, Make the final and Make the voice, through the blockout skill's generate.mjs and
-// the storyboard skill's clip.mjs and voice.mjs; and the Connect Atlas Cloud card's key, through the
+// round Make a preview, Make the final, Make the voice and Render the film, through the blockout skill's
+// generate.mjs and the storyboard skill's clip.mjs, voice.mjs and render.mjs; and the Connect Atlas
+// Cloud card's key, through the
 // blockout skill's atlas.mjs. inbox.mjs, the helper an agent starts, and serve.mjs, the studio server,
 // both answer these with the functions here. A reply is reply(status, text, type), with reply.response
 // the Node response and reply.headers the headers every answer carries.
@@ -14,10 +15,13 @@ const SCRIPTS = {
   generate: script('../../blockout/scripts/generate.mjs'),
   clip: script('../../storyboard/scripts/clip.mjs'),
   voice: script('../../storyboard/scripts/voice.mjs'),
+  render: script('../../storyboard/scripts/render.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final' }
+// Jobs that run on this Mac alone, with no Atlas Cloud key.
+const FREE = new Set(['render'])
 export const NAME = /^[\w.-]+$/
 const isLabel = label => String(label ?? '').split('--').length <= 2 && String(label ?? '').split('--').every(part => NAME.test(part))
 
@@ -44,6 +48,13 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
     return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
   },
+  // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
+  // shot with no clip shows, by label, a file in generated/.
+  render(job, screenDir) {
+    const pictures = Object.entries(job.pictures ?? {})
+    if (!NAME.test(String(job.round)) || !NAME.test(String(job.variant)) || !['draft', 'final'].includes(job.quality) || typeof job.pictures !== 'object' || pictures.some(([label, file]) => !isLabel(label) || !/^[\w.-]+\.(?:png|jpe?g|webp)$/i.test(String(file)))) return null
+    return [SCRIPTS.render, screenDir, '--round', job.round, '--variant', job.variant, '--quality', job.quality, ...pictures.flatMap(([label, file]) => ['--picture', `${label}=${file}`])]
+  },
 }
 
 // A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
@@ -63,8 +74,8 @@ export function runJob(kind, request, reply, { screenDir, cwd }) {
     if (!args) return reply(400, 'bad request')
     if (!existsSync(args[0])) return reply(404, `${args[0].split('/').pop()} is not here`)
     // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
-    // Picking a take to play needs none.
-    if (!job.use && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
+    // Picking a take to play and rendering the film need none.
+    if (!job.use && !FREE.has(kind) && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
     run(args, reply, { screenDir, cwd })
   })
 }
@@ -87,7 +98,7 @@ function run(args, reply, { screenDir, cwd }) {
       try { event = JSON.parse(line) }
       catch {}
       if (event?.type === 'error') failed = true
-      if (event?.type === 'result') console.log(`Generated ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))} with ${event.result.model}`)
+      if (event?.type === 'result') console.log(`${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}`)
       response.write(`${line}\n`)
     }
   })
