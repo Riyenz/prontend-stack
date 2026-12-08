@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
-import { MUSIC_LEVELS } from './board.mjs'
+import { MUSIC_LEVELS, MUSIC_LUFS } from './board.mjs'
 import { CAST_DIR } from './people.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
@@ -132,11 +133,17 @@ function handCut(take) {
 }
 
 // The music beds made for a video, kept beside its rounds so they outlive them: music/take-<n>.mp3
-// with music/take-<n>.json, its record, { n, file, model, prompt, seconds, price, at }, and
+// with music/take-<n>.json, its record, { n, file, model, prompt, seconds, price, lufs, at }, and
 // music/use.json, { use, level, startAt }: the take the film plays, how loud, a key of MUSIC_LEVELS,
-// and the second of it the film opens on. use is null with no take there to play.
+// and the second of it the film opens on. use is null with no take there to play. Each take comes
+// with gain, the dB that evens it to MUSIC_LUFS, from the loudness its record keeps; a take made
+// before records kept it is measured once here, and its record keeps it from then on.
 export function readMusic(videoDir) {
-  const takes = readJson(join(videoDir, MUSIC_DIR)).filter(record => Number.isInteger(record?.n) && typeof record.file === 'string' && existsSync(join(videoDir, MUSIC_DIR, record.file))).sort((a, b) => a.n - b.n)
+  const dir = join(videoDir, MUSIC_DIR)
+  const takes = readJson(dir)
+    .filter(record => Number.isInteger(record?.n) && typeof record.file === 'string' && existsSync(join(dir, record.file)))
+    .sort((a, b) => a.n - b.n)
+    .map(record => musicTake(record.lufs === undefined ? keepLufs(dir, record) : record))
   let picked = {}
   try { picked = JSON.parse(readFileSync(join(videoDir, MUSIC_DIR, USE_FILE), 'utf8')) ?? {} }
   catch {}
@@ -146,6 +153,33 @@ export function readMusic(videoDir) {
     level: Object.hasOwn(MUSIC_LEVELS, picked.level) ? picked.level : 'normal',
     startAt: Number(picked.startAt) > 0 ? Number(picked.startAt) : 0,
   }
+}
+
+function keepLufs(dir, record) {
+  const kept = { ...record, lufs: measureLufs(join(dir, record.file)) }
+  const path = join(dir, `take-${record.n}.json`)
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(kept, null, 2)}\n`)
+  renameSync(`${path}.tmp`, path)
+  return kept
+}
+
+// How loud a sound file is over all of it, in LUFS, by ffmpeg's EBU R128 meter: null when it is
+// silent or ffmpeg cannot read it.
+export function measureLufs(file) {
+  const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+  const found = [...(stderr ?? '').matchAll(/I:\s*(-?[\d.]+) LUFS/g)].pop()
+  const lufs = found ? Number(found[1]) : NaN
+  return lufs > -70 ? lufs : null
+}
+
+// A take as the studio and the export play it: its record, with the gain that evens it.
+export function musicTake(record) {
+  return { ...record, gain: evenGain(record.lufs) }
+}
+
+// The dB that brings a bed measured at lufs to MUSIC_LUFS, at most 24 either way; 0 with no loudness.
+export function evenGain(lufs) {
+  return typeof lufs === 'number' ? Math.round(Math.max(-24, Math.min(24, MUSIC_LUFS - lufs)) * 10) / 10 : 0
 }
 
 // Changes music/use.json: change holds what changes of { use, level, startAt }. Returns it as it is now.

@@ -397,8 +397,13 @@ subtitles show, the word being said and their look, in the animatic and burnt in
 same frame in both; the composition's
 range, within a frame, and its sound effect in step; the Export view's Render draft through the
 helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
-music level and loudness of about -15 LUFS read back; and a board of a shot for each fallback, with
-what it says is missing.
+music evened by its take's gain, the bed carved under the voice, and loudness of about -15 LUFS read
+back; and a board of a shot for each fallback, with what it says is missing.
+Then `bed.test.mjs`, which can also run on its own: the Quiet, Normal and Loud values; a take's
+loudness measured once and kept beside it, and the gain both the animatic and the export play it by;
+a film of one still at Normal, with a `say` voice and a made-up groove, rendered with HyperFrames,
+its bed carved under the voice and faded in and out, the voice about 12 dB above the music on these
+sounds, -15 LUFS and peaks under -1.5 dBTP; and the dip the bed takes where the carve cannot load.
 Then `verify-media.test.mjs`, which can also run on its own, on the same film with a file in every
 folder a round loads from beside it (clips, voice, voice-takes, music, cast, generated, final,
 notes-media and motion): `verify.mjs` passes with a music take chosen, nothing blocked; each of those
@@ -425,12 +430,13 @@ inside a 9:16 frame on a desktop and a phone, light and dark, white over footage
 over motion graphics; a phrase on two lines with a clear gap between them at 1080 x 1920, and the
 word being said, and the white ones, at 3:1 or more against their edge on a bright and a dark frame.
 Last `music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the
-board's music line, its row under the beat table and a note on it in the message; the Make view's
+board's music line, its row under the beat table, Suno v6's request, with the Avoid part as
+its negative tags and a note on it in the message; the Make view's
 music card in each state, two takes made at once against the mock and landing in place, the first
 playing by itself, No music and the step bar's Pick the music, one that fails, Use this on another,
 the level, a file of your own, and the brief's Music: file when no take is chosen;
-every take kept; the Make sentence and the export confirm with no music; the animatic's music
-dipping while the narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light
+every take kept, with its loudness; the Make sentence and the export confirm with no music; the
+animatic's music evened, faded in and out, and dipping while the narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light
 and dark.
 
 ## License

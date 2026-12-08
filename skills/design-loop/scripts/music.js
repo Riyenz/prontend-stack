@@ -3,8 +3,9 @@
 // the beat table with Note on each part. The Make view's first card makes the bed from it on Atlas
 // Cloud: a model, How many and a priced Make, the takes landing in place as small players, each with
 // Use this, the first made chosen by itself, a file of the user's own, and how loud it sits under the voice. The animatic plays the
-// chosen bed from 0:00 under the voice, dipping while the narrator speaks, as the exported film mixes
-// it. BOARD.music holds the takes, the one chosen, the level and the levels' values from board.mjs.
+// chosen bed from 0:00 under the voice, evened by its gain and dipping while the narrator speaks, as
+// close as a volume comes to the carve the exported film makes. BOARD.music holds the takes, the one
+// chosen, the level and the levels' values from board.mjs.
 // Nothing here costs money without a press of Make.
 
 const MUSIC_ON_KEY = 'prontend-studio:storyboard-music';
@@ -14,8 +15,6 @@ const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
 const MUSIC_KIND = 'music-';
 // The longest file of your own the studio takes, as jobs.mjs has it.
 const OWN_MUSIC_BYTES = 40 * 1024 * 1024;
-// The film's bed fades in over its first FADE_IN seconds, as film.mjs mixes it.
-const MUSIC_FADE_IN = 0.3;
 
 let musicOn = true;
 let musicModelId = BOARD.music.model;
@@ -60,8 +59,8 @@ function chosenBed() {
 // brief's Music: file at Normal from its start, else null. { src, level, startAt, name }.
 function playedBed() {
   const take = chosenBed();
-  if (take) return { src: 'music/' + take.file, level: BOARD.music.level, startAt: BOARD.music.startAt, name: 'Take ' + take.n };
-  return BOARD.music.brief ? { src: BOARD.music.brief, level: 'normal', startAt: 0, name: BOARD.music.brief } : null;
+  if (take) return { src: 'music/' + take.file, gain: take.gain, level: BOARD.music.level, startAt: BOARD.music.startAt, name: 'Take ' + take.n };
+  return BOARD.music.brief ? { src: BOARD.music.brief, gain: BOARD.music.briefGain, level: 'normal', startAt: 0, name: BOARD.music.brief } : null;
 }
 
 function musicModel() {
@@ -448,9 +447,10 @@ function musicSheetGroup() {
 }
 
 // ---- The bed in the animatic: what playedBed says plays, from the film's 0:00, startAt seconds into
-// its file, at its level, as film.mjs mixes it: the gain in dB, and down by dip while the narrator speaks, over
-// ramp seconds each way, a pause shorter than hold kept down; faded in at the start and out at the end.
-// Its volume follows the board's clock every frame, so it dips in step with the voice it hears.
+// its file, evened by its gain and at its level's: down by dip while the narrator speaks, over ramp
+// seconds, and back up by release after, as the film's carve comes back, a pause shorter than hold
+// kept down; faded in at the start and out at the end, as film.mjs mixes it. Its volume follows the
+// board's clock every frame, so it dips in step with the voice it hears.
 
 function planMusic(board) {
   stopMusic();
@@ -459,7 +459,7 @@ function planMusic(board) {
     if (playing) playing.music = null;
     return;
   }
-  playing.music = { spans: speechSpans(board), total: board.total, level: bed.level, startAt: bed.startAt };
+  playing.music = { spans: speechSpans(board), total: board.total, gain: bed.gain, level: bed.level, startAt: bed.startAt };
   if (!musicAudio.src.endsWith(bed.src)) musicAudio.src = bed.src;
   musicAudio.currentTime = musicSecond(playhead);
   musicAudio.volume = bedVolume(playing.music, playhead);
@@ -515,12 +515,11 @@ function speechSpans(board) {
 // The bed's volume at the film's second at, 0 to 1.
 function bedVolume(plan, at) {
   const { gain, dip } = BOARD.music.levels[plan.level];
-  const ramp = BOARD.music.ramp;
+  const { ramp, release, fade } = BOARD.music;
   const clamp = function clamp(value) { return Math.max(0, Math.min(1, value)); };
-  const under = Math.min(1, plan.spans.reduce(function add(total, [from, to]) { return total + clamp((at - from + ramp) / ramp) * clamp((to + ramp - at) / ramp); }, 0));
-  const fade = Math.min(1.5, plan.total / 4);
-  const edges = clamp(at / MUSIC_FADE_IN) * clamp((plan.total - at) / fade);
-  return Math.min(1, 10 ** (gain / 20) * (1 - (1 - 10 ** (-dip / 20)) * under) * edges);
+  const under = plan.spans.reduce(function deepest(most, [from, to]) { return Math.max(most, at <= to ? clamp((at - from + ramp) / ramp) : Math.exp((to - at) / release)); }, 0);
+  const edges = clamp(at / fade.in) * clamp((plan.total - at) / Math.min(fade.out, plan.total / 4));
+  return Math.min(1, 10 ** ((plan.gain + gain - dip * under) / 20) * edges);
 }
 
 // The timeline's Music switch, beside Sound, while there is music to play.

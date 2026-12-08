@@ -2,19 +2,20 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
-import { MUSIC_LEVELS, MUSIC_LUFS } from './board.mjs'
+import { MUSIC_LEVELS } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
-import { keepFailure, MUSIC_DIR, musicAttempt, nextNumber, readMusic, writeMusicUse } from './media.mjs'
+import { keepFailure, measureLufs, MUSIC_DIR, musicAttempt, musicTake, nextNumber, readMusic, writeMusicUse } from './media.mjs'
 import { audioSeconds } from './take.mjs'
 import { DEFAULT_MUSIC_MODEL, findMusicModel, musicCost, musicRequest, musicSeconds, musicText } from './video-models.mjs'
 
 // The music bed of a film: one instrumental track under it from 0:00, made on Atlas Cloud from the
 // board's music line (mood, tempo, instruments, what to avoid, where it lifts), as long as the film and
 // a second more. --count makes up to 3 takes side by side, so the user can pick one by ear. Each take
-// is evened to MUSIC_LUFS once, as the voice-over is, so Quiet, Normal and Loud mean the same for every
-// take, and kept as music/take-<n>.mp3 with a .json, its record: { n, file, model, prompt, seconds,
-// price, at } and the line it was made from. The first take to land while none plays is chosen, so the
+// is kept as music/take-<n>.mp3 with a .json, its record: { n, file, model, prompt, seconds, price,
+// lufs, at } and the line it was made from. lufs is how loud the take is, measured once as it lands:
+// the studio and the export even it to MUSIC_LUFS by that, so Quiet, Normal and Loud mean the same for
+// every take. The first take to land while none plays is chosen, so the
 // first music made plays at once. A take that fails keeps its .json, with the error, so the studio lists
 // it with what it cost.
 // It costs money each run: run it only when the user presses Make in the studio's music card or asks.
@@ -79,7 +80,7 @@ async function setUse() {
   say('done', { files: [], music: use })
 }
 
-// A track made elsewhere, kept as a take and played: evened as a made one is, at no cost.
+// A track made elsewhere, kept as a take and played: measured as a made one is, at no cost.
 async function ownFile(path) {
   const source = resolve(process.cwd(), path)
   if (!existsSync(source)) fail(`No file at ${path}`)
@@ -94,18 +95,18 @@ async function ownFile(path) {
   const file = `take-${number}.mp3`
   const name = (options.name ?? basename(path)).replace(/[^\w .()'-]+/g, '').trim().slice(0, 80) || 'your file'
   try {
-    even(source, join(musicDir, file))
+    encode(source, join(musicDir, file))
   }
   catch (error) {
     rmSync(join(musicDir, `take-${number}.json`), { force: true })
     fail(`Could not read ${name}: ${error.message}`)
   }
-  const record = { n: number, file, model: 'own', name: 'Your file', original: name, prompt: null, line: null, variant, round, seconds: round3(audioSeconds(join(musicDir, file))), price: 0, cost: 0, own: true, at: new Date().toISOString(), took: tookSince(started) }
+  const record = { n: number, file, model: 'own', name: 'Your file', original: name, prompt: null, line: null, variant, round, seconds: round3(audioSeconds(join(musicDir, file))), price: 0, cost: 0, own: true, lufs: measureLufs(join(musicDir, file)), at: new Date().toISOString(), took: tookSince(started) }
   writeFileSync(join(musicDir, `take-${number}.json`), `${JSON.stringify(record, null, 2)}\n`)
   // An upload from the studio waits in the video folder's .build/ until it is kept: then it goes.
   if (source.startsWith(join(videoDir, '.build') + sep)) rmSync(source, { force: true })
   const use = writeMusicUse(videoDir, { use: number })
-  say('result', { result: record, attempt: musicAttempt(record), music: use })
+  say('result', { result: musicTake(record), attempt: musicAttempt(record), music: use })
   await buildRound(join(videoDir, round), { quiet: true })
   if (!options.json) console.log(`${relative(process.cwd(), join(musicDir, file))}  ${record.seconds.toFixed(1)} s, ${name}, plays under the film`)
   say('done', { files: [file] })
@@ -149,7 +150,7 @@ async function makeTakes() {
         const number = reserveTake()
         const file = `take-${number}.mp3`
         try {
-          even(raw, join(musicDir, file))
+          encode(raw, join(musicDir, file))
         }
         catch (error) {
           rmSync(join(musicDir, `take-${number}.json`), { force: true })
@@ -167,6 +168,7 @@ async function makeTakes() {
           seconds: round3(audioSeconds(join(musicDir, file))),
           price: share.cost ?? share.estimate,
           ...share,
+          lufs: measureLufs(join(musicDir, file)),
           at: new Date().toISOString(),
           took: tookSince(started),
           prediction: prediction.id,
@@ -174,7 +176,7 @@ async function makeTakes() {
         writeFileSync(join(musicDir, `take-${number}.json`), `${JSON.stringify(record, null, 2)}\n`)
         made.push(record)
         const chosen = readMusic(videoDir).use === null ? { music: writeMusicUse(videoDir, { use: number }) } : {}
-        say('result', { result: record, attempt: musicAttempt(record), ...chosen })
+        say('result', { result: musicTake(record), attempt: musicAttempt(record), ...chosen })
       }
     }
     catch (error) {
@@ -201,21 +203,13 @@ async function makeTakes() {
 
 function needFfmpeg() {
   try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) }
-  catch { fail('music.mjs evens each take with ffmpeg, which is not installed: brew install ffmpeg') }
+  catch { fail('music.mjs reads each take with ffmpeg, which is not installed: brew install ffmpeg') }
 }
 
-// Brings a track to MUSIC_LUFS with one gain for all of it, as a mixer's fader would: measured first,
-// then raised or lowered, the peaks held under -1.5 dBTP. A compressor would flatten the music's
-// lifts and hits.
-function even(input, output) {
-  const measure = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-af', `loudnorm=I=${MUSIC_LUFS}:TP=-1.5:LRA=20:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' })
-  const found = /\{[^{}]*"input_i"[^{}]*\}/.exec(measure.stderr ?? '')
-  if (measure.status !== 0 || !found) throw new Error((measure.stderr ?? '').trim().split('\n').pop() || 'ffmpeg could not read it')
-  const loud = JSON.parse(found[0])
-  const filter = Number.isFinite(Number(loud.input_i))
-    ? `loudnorm=I=${MUSIC_LUFS}:TP=-1.5:LRA=20:measured_I=${loud.input_i}:measured_TP=${loud.input_tp}:measured_LRA=${loud.input_lra}:measured_thresh=${loud.input_thresh}:offset=${loud.target_offset}:linear=true`
-    : 'anull'
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-vn', '-af', filter, '-ar', '48000', '-ac', '2', '-b:a', '192k', output])
+// The track as the studio plays it: an MP3 at 48 kHz in stereo, as loud as it was made.
+function encode(input, output) {
+  const made = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-vn', '-ar', '48000', '-ac', '2', '-b:a', '192k', output], { encoding: 'utf8' })
+  if (made.status !== 0) throw new Error((made.stderr ?? '').trim().split('\n').pop() || 'ffmpeg could not read it')
 }
 
 // The take's number, held by its .json so that takes made at once never share one.

@@ -21,8 +21,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { analyseRound } from '../../skills/storyboard/scripts/analyse.mjs'
-import { MUSIC_LEVELS, readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { MUSIC_CARVE, MUSIC_LEVELS, readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { hyperframesVersion, loudness, musicBed, planFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
+import { readMusic } from '../../skills/storyboard/scripts/media.mjs'
 import { startStudio } from '../studio.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -356,11 +357,15 @@ for (const still of record.stills.slice(0, 2)) assert.ok((await band(still.at)).
 // The sound: the take laid whole from its first line on the first shot, the bed, the tick.
 const project = join(videoDir, 'final/film')
 assert.deepEqual(readdirSync(join(project, 'media')).sort(), ['01-open.mp4', '02-grow.mp4', '03-pop.mp4', 'display.ttf', 'music.wav', 'sounds.wav', 'voice.wav'])
-// The music take from its second second, at the normal level less the dip while the narrator speaks.
+// The music take from its second second, evened by the gain kept with it and at the normal level; the
+// voice carves it in HyperFrames, so the file itself does not dip.
 const source = await level(join(videoDir, 'music/take-1.wav'), 2, 4)
-const { gain, dip } = MUSIC_LEVELS.normal
+const even = readMusic(videoDir).takes.find(take => take.n === 1).gain
+const { gain } = MUSIC_LEVELS.normal
 const underVoice = await level(join(project, 'media/music.wav'), 0.5, 1)
-assert.ok(Math.abs(underVoice - (source + gain - dip)) < 1, `the music plays at ${gain} dB, ${dip} dB lower under the voice: ${underVoice} dB from ${source} dB`)
+assert.ok(Math.abs(underVoice - (source + even + gain)) < 1, `the music plays evened by ${even} dB at ${gain} dB: ${underVoice} dB from ${source} dB`)
+const carve = /<audio id="music"[^>]*data-fx-carve="([^"]+)"/.exec(readFileSync(join(project, 'index.html'), 'utf8'))?.[1]
+assert.deepEqual(JSON.parse(carve.replaceAll('&quot;', '"')), { enabled: true, sources: ['voice'], strength: MUSIC_CARVE }, 'the bed carved under the voice')
 const { stderr: silences } = await exec('ffmpeg', ['-hide_banner', '-i', join(project, 'media/voice.wav'), '-af', 'silencedetect=n=-40dB:d=0.05', '-f', 'null', '-'])
 const firstWord = Number(/silence_end: ([\d.]+)/.exec(silences)?.[1] ?? 0)
 assert.ok(firstWord < 0.45, `the take's first line starts with the film: ${firstWord}`)
@@ -380,7 +385,7 @@ const other = join(repo, 'other-film')
 await writeProject(plan, { result, browser, videoDir, dir: other, quality: 'draft', version: '0.8.231', say: () => {} })
 assert.deepEqual(readdirSync(join(other, 'media')).sort(), ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4', 'display.ttf', 'music.wav', 'sounds.wav'], 'no voice-over, so no subtitles, and the display font for the supers')
 const unspoken = await level(join(other, 'media/music.wav'), 1, 3)
-assert.ok(Math.abs(unspoken - (source + gain)) < 1, `with no narrator the music stays at ${gain} dB: ${unspoken} dB from ${source} dB`)
+assert.ok(Math.abs(unspoken - (source + even + gain)) < 1, `with no narrator the music stays at ${gain} dB: ${unspoken} dB from ${source} dB`)
 const otherHtml = readFileSync(join(other, 'index.html'), 'utf8')
 for (const file of ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4']) assert.ok(otherHtml.includes(`media/${file}`), file)
 assert.match(otherHtml, /"type":"dip","direction":null,"colour":"#[0-9a-f]{6}"/, 'the dip goes through its colour')
