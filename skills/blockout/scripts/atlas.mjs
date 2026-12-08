@@ -96,6 +96,17 @@ export function paidCallProblem(lab) {
   return readApiKey() ? '' : 'noKey'
 }
 
+// A job's record as the scripts keep it in the lab. With the fake on it says fake: true and costs
+// nothing: its cost, estimate and price, and those of its picture check and word times, are 0, so nothing
+// that adds up the labs' records counts a test's job as money. The fake's ledger keeps what each would
+// have cost.
+const MONEY = new Set(['cost', 'estimate', 'price'])
+const free = value => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, MONEY.has(key) && typeof item === 'number' ? 0 : free(item)])) : value)
+
+export function jobRecord(record) {
+  return fakeAtlas() ? { ...free(record), fake: true } : record
+}
+
 // ---- The spend ledger: one JSON line per paid job, in this Mac's studio cache, outside every repo and
 // lab, so a job made from the command line counts as one from the studio does. { at, id, lab, kind,
 // model, price, how }: how is 'estimate' when the job is sent, then 'billed' when Atlas Cloud reports
@@ -151,9 +162,9 @@ export function weekSpend(now = new Date()) {
 
 // The first time, the week so far from the records the scripts kept in the labs the studio knows: each
 // picture, clip, voice, take, look and take of the music made since Monday, with its picture check, at
-// what Atlas Cloud billed, else its estimate. Labs in temporary folders are left out, as theirs are
-// tests' and cost nothing, except with the fake on, whose ledger is its own. Runs once a ledger: a
-// 'backfill' line marks it done.
+// what Atlas Cloud billed, else its estimate. A record the fake wrote is left out, and so is every lab
+// in a temporary folder: theirs are tests' and cost nothing. Runs once a ledger: a 'backfill' line marks
+// it done.
 const MEDIA_DIRS = ['generated', 'clips', 'voice', 'voice-takes', 'cast', 'music']
 
 export function backfillSpend(labDirs, now = new Date()) {
@@ -162,7 +173,7 @@ export function backfillSpend(labDirs, now = new Date()) {
   const known = new Set(lines.map(line => line.id))
   const { start } = atlasWeek(now)
   let added = 0
-  for (const lab of labDirs.filter(dir => fakeAtlas() || !inTempFolder(dir))) {
+  for (const lab of labDirs.filter(dir => !inTempFolder(dir))) {
     for (const folder of MEDIA_DIRS) {
       let names = []
       try { names = readdirSync(join(lab, folder)).filter(name => name.endsWith('.json')) }
@@ -172,7 +183,7 @@ export function backfillSpend(labDirs, now = new Date()) {
         try { record = JSON.parse(readFileSync(join(lab, folder, name), 'utf8')) }
         catch { continue }
         const at = Date.parse(record?.created)
-        if (!record?.model || record.model === 'own' || !(at >= start.getTime() && at <= now.getTime())) continue
+        if (!record?.model || record.model === 'own' || record.fake || !(at >= start.getTime() && at <= now.getTime())) continue
         const reported = record.cost !== undefined && record.cost !== null && Number.isFinite(Number(record.cost))
         const price = (Number(reported ? record.cost : record.estimate ?? record.price) || 0) + (Number(record.check?.cost) || 0)
         const id = record.prediction ? `${record.prediction}` : `file:${join(lab, folder, name)}`

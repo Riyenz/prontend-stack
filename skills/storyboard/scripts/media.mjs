@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { jobRecord } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { MUSIC_LEVELS, MUSIC_LUFS } from './board.mjs'
 import { CAST_DIR } from './people.mjs'
@@ -288,7 +289,7 @@ export function keepFailure(dir, prefix, media, fields, error) {
   mkdirSync(dir, { recursive: true })
   const created = new Date().toISOString()
   const name = `${prefix}failed-${created.replace(/[:.]/g, '-')}`
-  const record = { file: `${name}${media}`, cost: 0, ...fields, error: String(error?.message ?? error), created }
+  const record = jobRecord({ file: `${name}${media}`, cost: 0, ...fields, error: String(error?.message ?? error), created })
   writeFileSync(join(dir, `${name}.json`), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
 }
 

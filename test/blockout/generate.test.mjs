@@ -9,7 +9,7 @@
 // done, an error with Retry and Details, an error with a key in it, a low balance, and both themes.
 // blockout.test.mjs runs it after the 3D scenes; it also runs on its own.
 // Run: node test/blockout/generate.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJob } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -100,7 +100,8 @@ for (const sent of mock.requests) {
 assert.deepEqual(files(), [FILE(1).replace('.png', '.json'), FILE(1)])
 assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage), 'the PNG is kept as it came back')
 const record = JSON.parse(readFileSync(join(generatedDir, FILE(1).replace('.png', '.json')), 'utf8'))
-assert.deepEqual({ ...record, prediction: /^prediction-[0-9a-f]{6}-1$/.test(record.prediction), created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], cost: 0.061344, prediction: true, created: 'string', seconds: 'number' })
+assert.deepEqual({ ...record, prediction: /^prediction-[0-9a-f]{6}-1$/.test(record.prediction), created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], cost: 0, prediction: true, created: 'string', seconds: 'number', fake: true })
+assert.equal(ledgerJob(record.prediction).billed, 0.061344, 'the record, made on the mock, costs nothing; the ledger keeps what Atlas Cloud billed')
 console.log(`ok  generate.mjs uploads the clean PNG (the blockout without its labels), sends the studio's prompt with aspect_ratio 4:5 and resolution 2k, keeps the image as it came back with its record, and sends the key to the API only\n    request: ${JSON.stringify({ ...bodyOf(request), prompt: `${shownPrompt.slice(0, 60)}…` })}`)
 
 // Two more with another model, which takes its image as reference_image_urls and its size in pixels.
@@ -311,10 +312,10 @@ const card = file => page.evaluate((file) => {
   return { text: thumb.innerText.replace(/\s+/g, ' ').trim(), when: thumb.querySelector('.result-when').textContent, name: thumb.getAttribute('aria-label'), title: thumb.title, save: save.title, saveName: save.getAttribute('aria-label') }
 }, file)
 const oldest = await card(FILE(1))
-assert.match(oldest.when, /^\d{2}:\d{2} · \$0\.061$/, 'the time it came back, and what it cost when Atlas Cloud said')
+assert.match(oldest.when, /^\d{2}:\d{2} · \$0\.000$/, 'the time it came back, and what it cost when Atlas Cloud said: nothing, made on the mock')
 assert.equal(oldest.text, `Nano Banana 2.1 ${oldest.when}`, 'two lines under the image, and no "Result 1"')
-assert.match(oldest.name, /^Result 1, Nano Banana 2\.1, \d{2}:\d{2}, \$0\.061$/, 'a screen reader hears the number')
-assert.match(oldest.title, /^Result 1: .*, by google\/nano-banana-2\.1\/edit in [\d.]+ s, at \d{2}:\d{2}, billed \$0\.0613$/, 'the tooltip has the number, the model, the time taken, when, and the bill')
+assert.match(oldest.name, /^Result 1, Nano Banana 2\.1, \d{2}:\d{2}, \$0\.000$/, 'a screen reader hears the number')
+assert.match(oldest.title, /^Result 1: .*, by google\/nano-banana-2\.1\/edit in [\d.]+ s, at \d{2}:\d{2}, billed \$0$/, 'the tooltip has the number, the model, the time taken, when, and the bill')
 assert.deepEqual([oldest.save, oldest.saveName], ['Download result 1', 'Download result 1'], 'its download says which')
 assert.match((await card(FILE(2))).when, /^\d{2}:\d{2}$/, 'a result with no cost shows none')
 // The head: Results and the count on one baseline, and nothing else.
@@ -713,7 +714,7 @@ const fresh = await live.evaluate(() => {
   const scroll = document.getElementById('image-scroll').getBoundingClientRect()
   return { file: thumb.dataset.file, fresh: thumb.dataset.fresh, seen: box.top >= scroll.top - 1 && box.bottom <= scroll.bottom + 1, detail: thumb.querySelector('.result-when').textContent, model: thumb.querySelector('.result-model').textContent, title: thumb.title, ring: getComputedStyle(thumb.querySelector('img')).animationName, canvas: document.getElementById('result-image').dataset.file }
 })
-assert.deepEqual({ ...fresh, detail: /^\d{2}:\d{2} · \$0\.061$/.test(fresh.detail), title: / by google\/nano-banana-2\.1\/edit in [\d.]+ s, at \d{2}:\d{2}, billed \$0\.0613$/.test(fresh.title) }, { file: FILE(4), fresh: 'true', seen: true, detail: true, model: 'Nano Banana 2.1', title: true, ring: 'result-fresh', canvas: FILE(4) }, `the new image first, ringed, in view, with its model and time: ${JSON.stringify(fresh)}`)
+assert.deepEqual({ ...fresh, detail: /^\d{2}:\d{2} · \$0\.000$/.test(fresh.detail), title: / by google\/nano-banana-2\.1\/edit in [\d.]+ s, at \d{2}:\d{2}, billed \$0$/.test(fresh.title) }, { file: FILE(4), fresh: 'true', seen: true, detail: true, model: 'Nano Banana 2.1', title: true, ring: 'result-fresh', canvas: FILE(4) }, `the new image first, ringed, in view, with its model and time: ${JSON.stringify(fresh)}`)
 await sectionShot(live, 'generate-done-light.png')
 await live.waitForFunction(() => document.getElementById('generate').dataset.state === 'rest', null, { timeout: 4000 })
 const doneFor = Date.now() - doneAt

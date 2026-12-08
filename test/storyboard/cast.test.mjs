@@ -10,7 +10,7 @@
 // with their own Note, a check warning in the shot panel and one on a picture. Last the phone at 390 x
 // 844 and the desktop at 1440 x 900, light and dark. storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/cast.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJobs } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
@@ -269,7 +269,9 @@ assert.equal(await words(cell(page, 'hook', 'picture').locator('.make-check-line
 const check = mock.requests.filter(request => request.path.endsWith(':generateContent')).at(-1)
 assert.equal(check.path, `/v1/models/${CHECK_MODEL.id}:generateContent`)
 assert.match(JSON.parse(check.body).contents[0].parts[1].text, /the caption band, top centre/)
-assert.ok(hookRecord.check.cost > 0 && Math.abs(await page.evaluate(() => spentHere) - spentBefore - (hookRecord.cost ?? 0) - hookRecord.check.cost) < 1e-9, 'what was spent counts the check')
+const checkJob = ledgerJobs().filter(job => job.model === CHECK_MODEL.id).at(-1)
+assert.ok((checkJob.billed ?? checkJob.estimate) > 0, 'the check is in the ledger at its price')
+assert.deepEqual([hookRecord.fake, hookRecord.cost ?? 0, hookRecord.check.cost, await page.evaluate(() => spentHere)], [true, 0, 0, spentBefore], 'the fake\'s record keeps the picture and its check at 0, so nothing is added to what was spent')
 ok('shot 1\'s picture: the sketch and Mara\'s look go up and to the model, the prompt as built; the picture check runs in the same job and its warnings show in the cell')
 
 // Shot 2's picture, made before Theo has a look: the sketch alone goes, and the prompt describes him.

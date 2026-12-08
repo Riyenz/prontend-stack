@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
@@ -108,7 +108,7 @@ async function makeTake() {
       for (const other of [...new Set(items.map(item => item.line))]) warnings.push(`Shot ${lines[index].n}'s cut runs into shot ${lines[other].n}'s line: it holds "${items.filter(item => item.line === other).map(item => item.word).join(' ')}". Cut it again at the pause before that word.`)
     })
     if (heard?.error) warnings.push(`No word times: ${heard.error}`)
-    record = {
+    record = jobRecord({
       file,
       take: number,
       ...about,
@@ -126,7 +126,7 @@ async function makeTake() {
       prediction: prediction.id,
       created: new Date().toISOString(),
       took: Math.round((Date.now() - started) / 100) / 10,
-    }
+    })
     writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`)
   }
   catch (error) {

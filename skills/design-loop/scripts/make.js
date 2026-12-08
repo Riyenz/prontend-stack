@@ -505,15 +505,15 @@ function takeActions() {
     button.classList.add('make-all');
     button.dataset.action = 'voice';
     button.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike';
-    box.append(button);
+    box.append(button, spendNote(button));
   }
   const tries = takesButton(null, 'voice');
   if (tries) box.append(tries);
   return box;
 }
 
-// A column's Make all: its button with the total, or a line when nothing is left; and while a batch of
-// it runs, how many are being made, with Cancel all.
+// A column's Make all: its button with the total and the week's line under it, or a line when nothing is
+// left; and while a batch of it runs, how many are being made, with Cancel all.
 function columnActions(kind) {
   if (kind === 'voice') return takeActions();
   const box = element('div', 'make-actions');
@@ -524,7 +524,7 @@ function columnActions(kind) {
       const button = priceButton(makeAllWords(action, shots), sum(shots, action.price), '', 'all ' + action.id, function onAll() { makeAll(action); });
       button.classList.add('make-all');
       button.dataset.action = action.id;
-      box.append(button);
+      box.append(button, spendNote(button));
     }
     if (running.length) {
       const line = element('p', 'make-batch');
@@ -659,7 +659,7 @@ function renderMakeSheet() {
     group.append(element('h3', '', column.title));
     if (column.kind === 'picture') group.append(...[pictureSettings()].filter(Boolean));
     const actions = columnActions(column.kind);
-    group.append(actions, phoneSpend(...actions.querySelectorAll('[data-price]')));
+    group.append(actions);
     body.append(group);
   }
   body.append(element('p', 'make-totals', totalsWords()));

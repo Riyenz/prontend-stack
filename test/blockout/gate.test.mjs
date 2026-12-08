@@ -2,8 +2,9 @@
 // fake on it reads no key from ATLASCLOUD_API_KEY or the Keychain, and sends nothing past this Mac.
 // With it off it spends nothing on a lab in a temporary folder, and says so before it reads a key. Its
 // ledger: a line per paid job, the job's last line what it cost, read as Atlas Cloud's week, Monday
-// 00:00 UTC to the next; filled once from the job records in the labs; a 429 for the key's weekly
-// quota said as such, written nowhere and never tried again.
+// 00:00 UTC to the next; filled once from the job records in the labs, never a fake one's or a temporary
+// lab's; a job record the fake wrote marked as such, at no price; a 429 for the key's weekly quota said
+// as such, written nowhere and never tried again.
 // blockout.test.mjs runs it after atlas-key.test.mjs; it also runs on its own.
 // Run: node test/blockout/gate.test.mjs
 import '../temp-cache.mjs'
@@ -11,6 +12,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as gate from '../../skills/blockout/scripts/atlas.mjs'
 import { FAKE_KEY, startAtlasFake } from '../atlas-fake.mjs'
 
@@ -94,25 +96,29 @@ await withEnv({ PRONTEND_CACHE: cache() }, () => {
 ok('the week runs from Monday 00:00 UTC to the next; a job counts at its last line, billed over its estimate and a failed one at 0; last week\'s jobs are left out')
 
 // ---- Filled once from the job records in the labs the studio knows: this week's, at what Atlas Cloud
-// billed with the picture check, else the estimate; not a file of the user's own, nor a job the ledger
-// has already.
-const lab = join(work, 'lab')
-const record = (folder, name, fields) => {
-  mkdirSync(join(lab, folder), { recursive: true })
-  writeFileSync(join(lab, folder, name), JSON.stringify(fields))
+// billed with the picture check, else the estimate; not a file of the user's own, a record the fake
+// wrote, a job the ledger has already, or any lab in a temporary folder, the fake on or off. spend-lab
+// sits in the repo, outside every temporary folder.
+const lab = fileURLToPath(new URL('spend-lab', import.meta.url))
+assert.equal(gate.inTempFolder(lab), false, `run the tests from a checkout outside a temporary folder: ${lab}`)
+const tempLab = join(work, 'lab')
+mkdirSync(join(tempLab, 'generated'), { recursive: true })
+writeFileSync(join(tempLab, 'generated', 'test.json'), JSON.stringify({ created: '2026-12-08T09:00:00Z', model: 'test/image', cost: 0.06, prediction: 'p-test' }))
+for (const fake of ['fake', '']) {
+  await withEnv({ PRONTEND_CACHE: cache(), PRONTEND_ATLAS: fake }, () => {
+    gate.writeSpend({ at: '2026-12-08T09:30:00Z', id: 'p-known', price: 0.06, how: 'billed' })
+    assert.equal(gate.backfillSpend([lab, tempLab], now), 2)
+    assert.equal(gate.backfillSpend([lab, tempLab], now), 0, 'once a ledger')
+    assert.equal(gate.weekSpend(now).spent, 0.9612)
+  })
 }
-record('generated', 'a.json', { created: '2026-12-08T09:00:00Z', model: 'test/image', cost: 0.06, check: { cost: 0.0012 }, prediction: 'p-a' })
-record('clips', 'b.json', { created: '2026-12-07T10:00:00Z', model: 'test/video', estimate: 0.84 })
-record('voice-takes', 'old.json', { created: '2026-12-05T10:00:00Z', model: 'test/voice', cost: 0.02 })
-record('music', 'own.json', { created: '2026-12-08T10:00:00Z', model: 'own' })
-record('generated', 'known.json', { created: '2026-12-08T09:30:00Z', model: 'test/image', cost: 0.06, prediction: 'p-known' })
-await withEnv({ PRONTEND_CACHE: cache() }, () => {
-  gate.writeSpend({ at: '2026-12-08T09:30:00Z', id: 'p-known', price: 0.06, how: 'billed' })
-  assert.equal(gate.backfillSpend([lab], now), 2)
-  assert.equal(gate.backfillSpend([lab], now), 0, 'once a ledger')
-  assert.equal(gate.weekSpend(now).spent, 0.9612)
-})
-ok('the first time, the week is filled from the labs\' job records, once: billed with the picture check, else the estimate; not last week\'s, a file of your own, or a job already in the ledger')
+ok('the first time, the week is filled from the labs\' job records, once: billed with the picture check, else the estimate; not last week\'s, a file of your own, a record the fake wrote, a job already in the ledger, or a lab in a temporary folder')
+
+// ---- A job record the fake wrote says so, at no price: its own, its check's and its word times'.
+const record = { model: 'test/image', estimate: 0.05, cost: 0.04, price: 0.04, check: { cost: 0.0012, passed: true }, words: { by: 'Seed ASR', estimate: 0.01 }, prediction: 'p-1' }
+assert.deepEqual(gate.jobRecord(record), { model: 'test/image', estimate: 0, cost: 0, price: 0, check: { cost: 0, passed: true }, words: { by: 'Seed ASR', estimate: 0 }, prediction: 'p-1', fake: true })
+await withEnv({ PRONTEND_ATLAS: '', NODE_TEST_CONTEXT: undefined }, () => assert.equal(gate.jobRecord(record), record, 'with the fake off, as it is'))
+ok('a job record written with the fake on says fake: true and costs 0, with its check and word times; with the fake off it is kept as it is')
 
 // ---- With the fake off: a lab in a temporary folder is never paid for, before a key is read. The key
 // here is the fake's and the address this Mac's, so nothing could go out even so.

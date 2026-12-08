@@ -387,7 +387,7 @@ assert.deepEqual(await page.locator('.make-cell[data-kind="clip"] .make-pass').a
 const hookClip = JSON.parse(readFileSync(join(videoDir, 'clips/hook-final-1.json'), 'utf8'))
 assert.equal(hookClip.start.file, 'round-3-A-tour--hook-1.png', 'shot 1\'s final started from the picture chosen in its cell')
 assert.match(await page.locator('#make-totals').textContent(), /^Spent \$\d+\.\d\d so far · everything is made$/)
-assert.ok(await page.evaluate(() => spentHere) > 0, 'what came back adds to what was spent')
+assert.equal(await page.evaluate(() => spentHere), 0, 'what came back from the fake adds nothing to what was spent')
 assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a final clip. Export when you are ready.')
 assert.equal(loads, 0)
 ok(`a batch over $1 asks first, "Make 3 finals for ${money(finals)}?", and Esc makes nothing; confirmed, they land in place, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}"`)

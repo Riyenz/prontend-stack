@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { MUSIC_LEVELS } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
@@ -162,7 +162,7 @@ async function makeTakes() {
         }
         // price is what the take cost: what Atlas Cloud billed when it says, else the estimate.
         const share = { estimate: round4(estimate / outputs.length), ...(reported === undefined ? {} : { cost: round4(reported / outputs.length) }) }
-        const record = {
+        const record = jobRecord({
           n: number,
           file,
           ...about,
@@ -173,7 +173,7 @@ async function makeTakes() {
           at: new Date().toISOString(),
           took: tookSince(started),
           prediction: prediction.id,
-        }
+        })
         writeFileSync(join(musicDir, `take-${number}.json`), `${JSON.stringify(record, null, 2)}\n`)
         made.push(record)
         const chosen = readMusic(videoDir).use === null ? { music: writeMusicUse(videoDir, { use: number }) } : {}

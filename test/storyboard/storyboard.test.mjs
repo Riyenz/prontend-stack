@@ -18,7 +18,7 @@
 // cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check;
 // subtitles.test.mjs: subtitles that follow the voice; and music.test.mjs: the film's music bed.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJob } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -375,7 +375,8 @@ assert.ok(audio[0].model === 'google/gemini-2.5-pro-tts' && audio[0].voice === '
 assert.equal(audio[0].text, takeText(brief.voice.direction, spoken3))
 assert.equal(audio[0].text.split('\n').at(-1), 'Try Clock Tap free.', 'the spoken URL')
 const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-final-1.json'), 'utf8'))
-assert.equal(record.estimate, 0.45)
+assert.deepEqual([record.fake, record.estimate], [true, 0], 'a job the fake made costs nothing in its record')
+assert.equal(ledgerJob(record.prediction).estimate, 0.45, 'the ledger keeps its estimate')
 assert.equal(record.start.kind, 'frame')
 assert.ok(existsSync(join(videoDir, 'clips', record.lastFrame)))
 for (const dir of ['clips', 'voice', 'voice-takes']) {
@@ -402,7 +403,7 @@ await page.click('#board-tab-make')
 const clipCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Moving clip' }) })
 assert.equal(await clipCard.locator('.board-step-state').textContent(), 'Made ✓')
 assert.match(await clipCard.locator('.board-poster').textContent(), /^Final · 5 sSeedance 2\.0 · plays in the animatic$/)
-assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-final-1\.mp4, ≈ \$0\.45$/, 'the price stays out of the card')
+assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-final-1\.mp4, ≈ \$0\.000$/, 'the price stays out of the card: the estimate, which the fake\'s record keeps at 0')
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)

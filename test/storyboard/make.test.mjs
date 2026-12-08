@@ -13,7 +13,7 @@
 // A pin on a made picture names it. Then a phone at 390 x 844, and both themes. In a blockout round,
 // a note on the Image panel's prompt. storyboard.test.mjs runs it after phone.test.mjs.
 // Run: node test/storyboard/make.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJob } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -454,7 +454,7 @@ const silentRequest = mock.requests.filter(request => request.path === '/api/v1/
 assert.equal(silentRequest[findVideoModel(draftModel).audio], false, 'a shot with sound cues sends sound off')
 assert.doesNotMatch(silentRequest.prompt, /Ambient noise/, 'and no cues in the prompt')
 const silentRecord = JSON.parse(readFileSync(join(videoDir, 'clips/live-draft-1.json'), 'utf8'))
-assert.deepEqual([silentRecord.sound, silentRecord.estimate], [false, Math.round(clipRate(findVideoModel(draftModel), false) * 5 * 10000) / 10000], 'priced silent')
+assert.deepEqual([silentRecord.sound, silentRecord.estimate, ledgerJob(silentRecord.prediction).estimate], [false, 0, Math.round(clipRate(findVideoModel(draftModel), false) * 5 * 10000) / 10000], 'priced silent, in the ledger')
 assert.equal(await clipPage.evaluate(() => window.samePage), true)
 ok('making a clip: Making… with "Making the preview with <model> · about N left" and its over-time line, then Preview made with a poster that plays in the animatic, in the same page; a shot with sound cues is priced and made silent')
 
@@ -484,7 +484,7 @@ const soundRequest = mock.requests.filter(request => request.path === '/api/v1/m
 assert.equal(soundRequest[findVideoModel(soundDraft).audio], true, 'a shot with clipSound sends sound on')
 assert.match(soundRequest.prompt, /Ambient noise: a quiet office, a keyboard\.$/, 'with its cues')
 const soundRecord = JSON.parse(readFileSync(join(videoDir, 'clips/live-draft-2.json'), 'utf8'))
-assert.deepEqual([soundRecord.sound, soundRecord.estimate], [true, Math.round(clipRate(findVideoModel(soundDraft), true) * 5 * 10000) / 10000], 'priced with sound')
+assert.deepEqual([soundRecord.sound, soundRecord.estimate, ledgerJob(soundRecord.prediction).estimate], [true, 0, Math.round(clipRate(findVideoModel(soundDraft), true) * 5 * 10000) / 10000], 'priced with sound, in the ledger')
 ok(`clipSound: "Clip sound: on" right above the buttons; the toggle moves both prices and the line (${await price(soundDraft, true)} → ${await price(soundDraft, false)} for the preview); the clip sends sound on with its cues, priced with sound`)
 await clipPage.context().close()
 

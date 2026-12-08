@@ -2,8 +2,9 @@
 // week from the gate's ledger and the weekly limit from its settings. In the Make step the step bar's
 // sentence ends with one quiet line, "This week $6.40 of $10 · this costs $0.04", the price of the Make
 // under the pointer; on a phone, where the step bar folds away, the line sits under each card's Make and
-// each Make all in the sheet. A Make that would go past the limit says so in that line, and its button
-// reads Make anyway; it still makes. The limit is set under ⋮, on the Mac. A Make that Atlas Cloud
+// each Make all in the sheet. A Make that would go past the limit says so in a line right under it, on
+// the card or under its Make all, while the step bar stays quiet; its button reads Make anyway, and it
+// still makes. The limit is set under ⋮, on the Mac. A Make that Atlas Cloud
 // refuses with 429 for the key's weekly quota says when the key resets, keeps Try again and is sent
 // once. With the fake off, a lab in a temporary folder is never sent, and its card says why. Desktop at
 // 1440 x 900 and a phone at 390 x 844, light and dark. storyboard.test.mjs runs it after
@@ -95,6 +96,12 @@ async function showCard(page, shot) {
   await page.click('#board-tab-make')
 }
 const OVER = 'This would go past your $10 weekly Atlas limit ($9.98 used). Atlas will likely refuse it.'
+// A line right under its button: below it, less than 24 px down, and starting where it starts.
+async function underButton(button, line) {
+  const [box, under] = await Promise.all([button.boundingBox(), line.boundingBox()])
+  assert.ok(under.y >= box.y + box.height && under.y - (box.y + box.height) < 24, `right under the button: ${JSON.stringify([box, under])}`)
+  assert.ok(Math.abs(under.x - box.x) < 2, `lined up with the button: ${JSON.stringify([box, under])}`)
+}
 const WEEK_WORDS = /^(This would go past your \$10 weekly Atlas limit \(\$\d+\.\d\d used\)\. Atlas will likely refuse it\.|This week \$\d+\.\d\d of \$10 · this costs \$\d+\.\d\d\d?)$/
 
 // ---- The Make step: the step bar's sentence, then the week in one quiet line, near Make only.
@@ -107,10 +114,11 @@ for (const scheme of ['light', 'dark']) {
   const final = page.locator('.make-all[data-action="final"]')
   await final.hover()
   assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await final.getAttribute('data-price')))}`, 'the price of the Make under the pointer')
-  assert.equal(await stepLine(page).getAttribute('data-over'), 'false')
+  assert.equal(await stepLine(page).getAttribute('data-over'), null, 'the step bar\'s line is always quiet')
   const [line, strip] = await Promise.all([stepLine(page).boundingBox(), page.locator('#step-strip').boundingBox()])
   assert.ok(line.y >= strip.y && line.y + line.height <= strip.y + strip.height, 'in the step bar')
   assert.equal(await page.locator('.spend-line:visible').count(), 1, 'one line on a desktop: the step bar\'s')
+  assert.ok(await page.locator('#make-view .make-all + .spend-note').count() > 0, 'a line under each Make all, hidden while the week fits')
   await shoot(page, `spend-1440-${scheme}.png`)
   await page.context().close()
 }
@@ -127,9 +135,34 @@ assert.match(await pictureButton(page).innerText(), /^Make anyway\s*· (about )?
 const voice = card(page, 'Voice').locator('.board-main')
 const voicePrice = Number(await voice.getAttribute('data-price'))
 assert.equal(await label(voice), 9.98 + voicePrice > 10 ? 'Make anyway' : 'Make the voice-over', 'a Make that fits stays as it was')
+// The warning sits right under the Make it is about; the step bar keeps its quiet line.
+const warning = card(page, 'Picture').locator('.spend-note')
+assert.equal(await warning.textContent(), OVER)
+assert.equal(await warning.getAttribute('data-over'), 'true')
+assert.equal(await card(page, 'Voice').locator('.spend-note').isVisible(), (await label(voice)) === 'Make anyway', 'a Make that fits has no line')
+await warning.scrollIntoViewIfNeeded()
 await pictureButton(page).hover()
-assert.deepEqual([await stepLine(page).textContent(), await stepLine(page).getAttribute('data-over')], [OVER, 'true'])
+assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(picturePrice)}`, 'the step bar stays quiet')
+assert.equal(await stepLine(page).getAttribute('data-over'), null)
+await underButton(pictureButton(page), warning)
+const warnings = await page.locator('.spend-note:visible').allTextContents()
+assert.deepEqual(await page.locator('.spend-line:visible').allTextContents(), [`This week $9.98 of $10 · this costs ${cost(picturePrice)}`, ...warnings])
+assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:visible', { hasText: 'Make anyway' }).count()).fill(OVER), 'a warning under each Make anyway, and no other line')
+assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent === 'Make anyway'))), 'each right after its Make anyway')
 await shoot(page, 'spend-over-1440-light.png')
+// Make all: the warning under its own button, the one that would go past the limit.
+await page.click('.board-views button[data-view="make"]')
+const finals = page.locator('#make-view .make-all[data-action="final"]')
+await finals.waitFor()
+assert.equal(await label(finals), 'Make anyway')
+const finalsWarning = page.locator('#make-view .make-all[data-action="final"] + .spend-note')
+assert.equal(await finalsWarning.textContent(), OVER)
+await underButton(finals, finalsWarning)
+await finals.hover()
+assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(Number(await finals.getAttribute('data-price')))}`, 'the step bar stays quiet')
+assert.equal(await page.locator('#step-strip .spend-line[data-over="true"]').count(), 0)
+await shoot(page, 'spend-over-make-1440-light.png')
+await showCard(page, 'A-tour--end')
 const before = submits()
 await pictureButton(page).click()
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'Made the picture of shot 4.', null, { timeout: 20000 })
@@ -165,10 +198,13 @@ await page.fill('#atlas-limit-field', 'ten')
 await page.keyboard.press('Enter')
 assert.equal(await page.locator('#atlas-limit-message').textContent(), 'Type an amount in US dollars, such as 10.')
 await shoot(page, 'spend-limit-1440-light.png')
+const balances = () => fake.requests.filter(sent => sent.path === '/public/v1/balance').length
+const asked = balances()
 await page.fill('#atlas-limit-field', '$12.50')
 await page.keyboard.press('Enter')
 await page.locator('#atlas-limit').waitFor({ state: 'hidden' })
 assert.equal(config().atlasLimit, 12.5, 'in the studio\'s settings')
+assert.equal(balances(), asked, 'saving the limit asks Atlas Cloud nothing')
 assert.equal(await page.locator('#toast').textContent(), 'Weekly limit set to $12.50.')
 assert.equal(await label(voice), 'Make the voice-over', 'under the new limit, the button is itself again, in place')
 await pictureButton(page).hover()
@@ -181,7 +217,7 @@ assert.equal(config().atlasLimit, null)
 await pictureButton(page).hover()
 assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d · this costs \$0\.\d\d\d?$/, 'with no limit, the week and the price')
 await page.context().close()
-ok('the weekly limit under ⋮: the field opens on $10 and says when the week starts again; a word is refused in a line; $12.50 is saved in the settings and the buttons are themselves again; No limit leaves the week alone')
+ok('the weekly limit under ⋮: the field opens on $10 and says when the week starts again; a word is refused in a line; $12.50 is saved in the settings, asking Atlas Cloud nothing, and the buttons are themselves again; No limit leaves the week alone')
 
 // Saved back at $10, for the phone.
 setLimit(10)
@@ -196,7 +232,8 @@ for (const scheme of ['light', 'dark']) {
   await phone.waitForFunction(() => getComputedStyle(document.getElementById('make-sheet')).transform === 'none' || /, 0\)$/.test(getComputedStyle(document.getElementById('make-sheet')).transform))
   await phone.locator('#make-sheet .make-sheet-group[data-column="picture"] .spend-line').scrollIntoViewIfNeeded()
   const lines = await phone.locator('#make-sheet .spend-line:visible').allTextContents()
-  assert.equal(lines.length, await phone.locator('#make-sheet .make-sheet-group:has(.make-all)').count(), 'a line under each group\'s Make all')
+  assert.equal(lines.length, await phone.locator('#make-sheet .make-all').count(), 'a line under each Make all')
+  for (const button of await phone.locator('#make-sheet .make-all').all()) assert.equal(await button.evaluate(node => node.nextElementSibling.classList.contains('spend-note')), true)
   assert.ok(lines.every(text => WEEK_WORDS.test(text)), lines.join('\n'))
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no sideways scroll')
   const small = await phone.evaluate(() => [...document.querySelectorAll('#make-sheet button, #make-sheet select')].filter(node => node.checkVisibility()).map(node => [node.textContent.trim().slice(0, 24), Math.round(node.getBoundingClientRect().height)]).filter(([, height]) => height < 44))
@@ -213,9 +250,8 @@ for (const scheme of ['light', 'dark']) {
   const under = card(phone, 'Picture').locator('.spend-line')
   assert.equal(await under.isVisible(), true, 'under the picture\'s Make')
   assert.match(await under.textContent(), WEEK_WORDS)
-  const [button, line] = await Promise.all([pictureButton(phone).boundingBox(), under.boundingBox()])
-  assert.ok(line.y >= button.y + button.height && line.y - (button.y + button.height) < 24, 'right under the button')
-  assert.ok(button.height >= 44, 'the Make is 44 px')
+  await underButton(pictureButton(phone), under)
+  assert.ok((await pictureButton(phone).boundingBox()).height >= 44, 'the Make is 44 px')
   await under.scrollIntoViewIfNeeded()
   await shoot(phone, `spend-card-390-${scheme}.png`)
   await phone.context().close()

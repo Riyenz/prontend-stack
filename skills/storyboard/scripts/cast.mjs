@@ -1,6 +1,6 @@
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { briefModel, GENERATED_DIR, readBuiltRound } from '../../blockout/scripts/generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from '../../blockout/scripts/models.mjs'
 import { asPng } from '../../blockout/scripts/png.mjs'
@@ -146,7 +146,7 @@ async function makeOne(body) {
   const file = `${person.id}-${nextNumber(dir, `${person.id}-`)}.png`
   writeFileSync(join(dir, file), png, { flag: 'wx' })
   const cost = reportedCost(prediction)
-  const record = {
+  const record = jobRecord({
     file,
     person: person.id,
     model: model.id,
@@ -159,7 +159,7 @@ async function makeOne(body) {
     prediction: prediction.id,
     created: new Date().toISOString(),
     seconds: Math.round((Date.now() - started) / 100) / 10,
-  }
+  })
   writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
   saved.push(file)
   say('status', { text: `Saved ${saved.length} of ${count}` })
