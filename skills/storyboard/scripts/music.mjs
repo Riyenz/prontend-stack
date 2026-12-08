@@ -7,7 +7,7 @@ import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, measureLufs, MUSIC_DIR, musicAttempt, musicTake, nextNumber, readMusic, writeMusicUse } from './media.mjs'
 import { audioSeconds } from './take.mjs'
-import { DEFAULT_MUSIC_MODEL, findMusicModel, musicCost, musicRequest, musicSeconds, musicText } from './video-models.mjs'
+import { findMusicModel, musicCost, musicRequest, musicSeconds, musicText, videoMusicModel } from './video-models.mjs'
 
 // The music bed of a film: one instrumental track under it from 0:00, made on Atlas Cloud from the
 // board's music line (mood, tempo, instruments, what to avoid, where it lifts), as long as the film and
@@ -27,6 +27,7 @@ import { DEFAULT_MUSIC_MODEL, findMusicModel, musicCost, musicRequest, musicSeco
 
 const job = startJob(`Usage: node music.mjs <video folder> --round <n> [--variant <board>] [--model <id>] [--count 1-3] [--json]
   Makes the music bed from the board's music line: the film's length and a second more, instrumental.
+  --model defaults to the one the video's music was made with, else Suno v6.
   These cost nothing:
   --use <n>|none                 plays take n under the film, or no music
   --level quiet|normal|loud      how loud the music sits under the voice
@@ -115,7 +116,7 @@ async function ownFile(path) {
 async function makeTakes() {
   const line = film.music
   if (!line) fail(`${variant} has no music line yet. Write "music": { "mood", "tempo", "instruments", "avoid", "lifts" } in ${variant}.board.json, then build ${round}.`)
-  const model = findMusicModel(options.model ?? DEFAULT_MUSIC_MODEL)
+  const model = findMusicModel(options.model ?? videoMusicModel(readMusic(videoDir)))
   if (!model) fail(`The storyboard does not know the music model ${options.model}.`)
   const count = Number(options.count ?? 1)
   if (![1, 2, 3].includes(count)) fail('--count is 1, 2 or 3.')

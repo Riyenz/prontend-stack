@@ -113,20 +113,31 @@ export function voiceCost(text) {
 }
 
 // The music bed: one instrumental track under the whole film, made from the board's music line, its
-// parts in this order. Prices are Atlas Cloud's (atlascloud.ai, 2026-12-07). ElevenLabs Music makes
-// the length it is asked for, so it is the default: the film's length and MUSIC_TAIL more, for the
-// fade at the end. MiniMax picks its own length, asked in words; Suno sends two tracks for one price.
-// typical is about how many seconds a take takes.
+// parts in this order. Prices are Atlas Cloud's (atlascloud.ai, 2026-12-07). Suno v6 is the default:
+// held to the line's style it makes the steady bed a voice needs, two tracks for one price. ElevenLabs
+// Music and Sonilo make the length they are asked for, the film's length and MUSIC_TAIL more, for the
+// fade at the end; MiniMax picks its own length, asked in words. typical is about how many seconds a
+// take takes.
 export const MUSIC_PARTS = { mood: 'Mood', tempo: 'Tempo', instruments: 'Instruments', lifts: 'Lifts and hits', avoid: 'Avoid' }
 export const MUSIC_TAIL = 1
 export const MUSIC_MODELS = [
+  {
+    id: 'suno/chirp-v6',
+    name: 'Suno v6',
+    perTake: 0.132,
+    tracks: 2,
+    typical: 120,
+    note: 'Sends two tracks for one price. The default.',
+    // variety off keeps both tracks close to the style, and style_weight holds them to it: a steady bed.
+    request: (text, seconds, line) => ({ custom: true, instrumental: true, title: 'Background music', style: musicText({ ...line, avoid: '' }), negative_tags: line.avoid ?? '', duration: Math.min(360, Math.max(10, seconds)), variety: 'off', style_weight: 0.9 }),
+  },
   {
     id: 'elevenlabs/music-v2.5/text-to-music',
     name: 'ElevenLabs Music v2.5',
     perMinute: 0.178,
     exact: true,
     typical: 60,
-    note: 'Makes the exact length. The default.',
+    note: 'Makes the exact length.',
     request: (text, seconds) => ({ prompt: text, duration: seconds, force_instrumental: true }),
   },
   {
@@ -147,21 +158,19 @@ export const MUSIC_MODELS = [
     note: 'Makes the exact length, 10 s or more.',
     request: (text, seconds) => ({ prompt: text, duration: Math.max(10, seconds), num_samples: 1 }),
   },
-  {
-    id: 'suno/chirp-v6',
-    name: 'Suno v6',
-    perTake: 0.132,
-    tracks: 2,
-    typical: 120,
-    note: 'Sends two tracks for one price.',
-    // variety off keeps both tracks close to the style, and style_weight holds them to it: a steady bed.
-    request: (text, seconds, line) => ({ custom: true, instrumental: true, title: 'Background music', style: musicText({ ...line, avoid: '' }), negative_tags: line.avoid ?? '', duration: Math.min(360, Math.max(10, seconds)), variety: 'off', style_weight: 0.9 }),
-  },
 ]
 export const DEFAULT_MUSIC_MODEL = MUSIC_MODELS[0].id
 
 export function findMusicModel(id) {
   return MUSIC_MODELS.find(model => model.id === id) ?? null
+}
+
+// The model a video's music is made with, from readMusic's { takes, use }: the one its playing take
+// was made with, else its newest made take's, so a video keeps the model its music started on; the
+// default for a video with none.
+export function videoMusicModel({ takes, use }) {
+  const made = takes.filter(take => findMusicModel(take.model))
+  return (made.find(take => take.n === use) ?? made.at(-1))?.model ?? DEFAULT_MUSIC_MODEL
 }
 
 // The seconds asked for: the film's length and the tail, whole.

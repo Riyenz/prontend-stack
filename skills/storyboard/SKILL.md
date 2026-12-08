@@ -850,15 +850,20 @@ sends nothing: pass that on.
 
 **The music card**, first in the Make view, above the shots (on a phone the first card), makes the
 film's music from the board's music line: its parts with Note, the model with its price for the
-film's length, How many (1 to 3) and « Make · $0.048 ». Each take is the film's length and a second
+film's length, How many (1 to 3) and « Make · $0.13 ». Each take is the film's length and a second
 more, instrumental, so it covers the fade at the end:
 
 | Model | Id | Price |
 |---|---|---|
-| ElevenLabs Music v2.5, the default | `elevenlabs/music-v2.5/text-to-music` | $0.178 a minute, the exact length |
+| Suno v6, the default, for a bed under a voice | `suno/chirp-v6` | $0.132 for two tracks |
+| ElevenLabs Music v2.5 | `elevenlabs/music-v2.5/text-to-music` | $0.178 a minute, the exact length |
 | MiniMax Music 3.0 | `minimax/music-3.0` | $0.15 a take, picks its own length |
 | Sonilo v1.1 | `sonilo/v1.1/text-to-music` | $0.003 a second, 10 s at least |
-| Suno v6, for a bed under a voice | `suno/chirp-v6` | $0.132 for two tracks |
+
+The card opens on Suno v6, or for a video that already has music on the model it was made with: the
+take that plays, else the newest. A model picked in the card stays picked for that video, and Make,
+the step bar's Make sentence and the totals price it. `music.mjs` without `--model` makes with the
+same one.
 
 Suno v6 is asked for that length with the line's style held close
 (`variety: "off"`, `style_weight: 0.9`) and `avoid` as `negative_tags`, so both tracks stay steady.
