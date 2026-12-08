@@ -88,10 +88,7 @@
 .motion-footage { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .motion-footage[hidden] { display: none; }
 img.motion-footage { background: var(--paper); }
-/* A footage+motion shot at rest: its graphics' still over the sketch. */
-.motion-rest { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.motion-rest[hidden] { display: none; }
-body[data-playing="true"] .motion-rest { display: none; }
+.motion-frame[hidden] { display: none; }
 
 /* The shot panel and the Make view. */
 .board-motion { display: grid; gap: 6px; justify-items: start; }

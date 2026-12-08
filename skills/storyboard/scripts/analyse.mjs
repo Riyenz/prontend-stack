@@ -291,6 +291,8 @@ export async function analyseRound(roundDir, browser) {
         regions,
         superBox: percentBox(regions.find(region => region.id === 'super')?.box, size),
         thumb: await thumbnail(browser, shot.kind === 'footage+motion' && motion?.still ? onSketch(svg, motion.still, size) : svg, size, { labels: !drawn }),
+        // A filmed shot with graphics on top, as Blockout's strip shows it: the sketch alone.
+        sketchThumb: shot.kind === 'footage+motion' && motion?.still ? await thumbnail(browser, svg, size, { labels: !drawn }) : null,
         overlay: overlaySvg(marks, size, shot.realUI ? regions.find(region => region.id === 'screen')?.box : null),
         // The set a 3D frame was drawn from, for the studio to play the camera move live.
         set: scene ? { scene, regions: regionsOf(scene), screens: shot.realUI && pictures[shot.realUI] ? { screen: shot.realUI } : {} } : null,

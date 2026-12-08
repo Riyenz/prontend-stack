@@ -8,7 +8,9 @@
 // jobs side by side, and notes on a shot's prompts; makeview.test.mjs: the Make view;
 // voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
-// graphics and transitions; film.test.mjs: the whole film, rendered from the Export view;
+// graphics and transitions; motion-notes.test.mjs: notes on motion graphics; pause.test.mjs: Pause
+// holding the frame that played, and the Blockout | Result switch; film.test.mjs: the whole film,
+// rendered from the Export view;
 // cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check;
 // subtitles.test.mjs: subtitles that follow the voice; and music.test.mjs: the film's music bed.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
@@ -385,13 +387,11 @@ assert.equal(verified3.code, 0, verified3.out)
 ok('clips and VO: the final clip on Seedance from the real screen with its last frame, one take of every line with the brief\'s voice and the spoken URL, cut per shot, measured lengths in the timing, no key in any file, and verify lets the studio load them')
 
 // The rebuilt round plays the clip in the animatic and marks its pass. The tab is on the same URL,
-// so it leaves first to load the file again. A Frames round opens on its sketches; B shows what was made.
+// so it leaves first to load the file again. A Frames round with anything made opens on Result.
 await page.goto('about:blank')
 await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
 await page.waitForSelector('body[data-ready="true"]')
-assert.equal(await page.evaluate(() => resultMode), false, 'Frames opens on the sketches, though a clip is made')
-await page.keyboard.press('b')
-assert.equal(await page.evaluate(() => resultMode), true)
+assert.equal(await page.evaluate(() => resultMode), true, 'Frames opens on Result once a clip is made')
 assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
 await page.click('.board-block[data-shot="A-tour--live"]')
 await page.click('#board-tab-make')
@@ -407,8 +407,8 @@ assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-fina
 assert.match(playingClip.slate, /^Shot \d · 0:\d\d(\.\d)?$/)
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
 await page.keyboard.press('Escape')
-assert.equal(await page.evaluate(() => document.querySelector('.board-clip').hidden), true)
-ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate')
+assert.deepEqual(await page.evaluate(() => [Boolean(playing), document.querySelector('.board-clip:not([hidden])')?.getAttribute('src')]), [false, 'clips/live-final-1.mp4'], 'Esc stops the animatic on the clip\'s frame')
+ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate, and Esc stops it on its frame')
 
 // ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
@@ -458,6 +458,7 @@ await import('./voice.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')
 await import('./motion-notes.test.mjs')
+await import('./pause.test.mjs')
 await import('./film.test.mjs')
 await import('./cast.test.mjs')
 await import('./subtitles.test.mjs')

@@ -1350,6 +1350,12 @@ function chosenResult(label) {
   return resultByFile(lastResult[label]) ?? labelResults(label)[0] ?? null;
 }
 
+// The picture on the canvas on Result: the chosen one, but none on a storyboard's motion shot, whose
+// film is its composition, even when it was filmed in an earlier round.
+function canvasResult(label) {
+  return BOARD?.shots[label]?.kind === 'motion' ? null : chosenResult(label);
+}
+
 // What the canvas shows: 'blockout', 'result' or 'text', With text. A storyboard's switch is the board's.
 function shownView() {
   if (BOARD) return resultMode ? 'result' : 'blockout';
@@ -1358,9 +1364,9 @@ function shownView() {
 
 // The view a step opens on, its own output. A blockout's Rounds shows the blockout until the variant has
 // a picture, then the picture; Text and logo and Final show it with its words. A storyboard's Frames shows
-// the board's sketches, and Make and Export what was made.
+// the board's sketches until anything in it is made, and Make and Export what was made.
 function stepView(state) {
-  if (BOARD) return state === 'make' || state === 'sent' ? 'result' : 'blockout';
+  if (BOARD) return state === 'make' || state === 'sent' || boardMade() ? 'result' : 'blockout';
   return { picture: 'result', text: 'text', sent: 'text' }[state] ?? 'blockout';
 }
 
@@ -1373,7 +1379,7 @@ function placeView(label) {
   const shown = userView && LOOP.states[userView.state].step === LOOP.states[state].step ? userView.view : stepView(state);
   if (BOARD) {
     resultMode = shown === 'result';
-    resultOnCanvas = resultMode ? chosenResult(label) : null;
+    resultOnCanvas = resultMode ? canvasResult(label) : null;
     return;
   }
   textOnCanvas = shown === 'text' ? TEXTS[label] ?? null : null;
@@ -1399,7 +1405,7 @@ function keepUserView() {
 
 // A storyboard's switch: Result puts the shot's chosen picture on the canvas, when it has one.
 function setResultMode(on) {
-  const chosen = on ? chosenResult(currentLabel()) : null;
+  const chosen = on ? canvasResult(currentLabel()) : null;
   if (chosen !== resultOnCanvas) setResultOnCanvas(chosen);
   else {
     resultMode = on;
