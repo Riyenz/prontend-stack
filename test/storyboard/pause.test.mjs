@@ -1,19 +1,22 @@
 // Pause, and the Blockout | Result switch, on the mix fixture: a filmed hook with a clip, a motion logo
-// with a picture left from a round that filmed it, a motion panel, a filmed owner shot with graphics
-// on top and a clip, and a motion end card, joined by a match, a cut, a fade and a push. Each clip is
-// a moving test pattern, so a frame from another moment shows. Checks, at 1440 x 900 and 390 x 844:
-// Pause keeps the frame that played, the screen's pixels just before it against those after, in the
-// filmed shot, the motion shot, the filmed + motion shot, mid-fade and mid-push; that paused frame is
-// the rendered film's frame at that time; scrubbing and stepping while paused show the film there,
-// and no picture, sketch or seeking clip shows in between. Then what each kind shows on Blockout and
-// on Result, at rest, playing, on the strip and in the shot panel; the view each step opens on; and
-// the user's switch kept within the step. The film renders on this Mac with HyperFrames. Nothing is
-// spent. storyboard.test.mjs runs it after motion-notes.test.mjs.
+// with a picture left from a round that filmed it, a motion panel whose headline is typed in, a
+// filmed owner shot with graphics on top and a clip, and a motion end card, joined by a match, a cut,
+// a fade and a push. Each clip is a moving test pattern, so a frame from another moment shows.
+// Checks, at 1440 x 900 and 390 x 844: Pause keeps the frame that played, the screen's pixels just
+// before it against those after, in the filmed shot, the motion shot, the filmed + motion shot,
+// mid-fade, mid-push and mid-way through the typed headline; that paused frame is the rendered film's
+// frame at that time; scrubbing and stepping while paused show the film there, and no picture, sketch
+// or seeking clip shows in between. Then what each kind shows on Blockout and on Result, at rest,
+// playing, on the strip and in the shot panel; the view each step opens on; and the user's switch
+// kept within the step. Last a round with no clips, its start pictures moving with their camera moves,
+// one under its super and one under graphics: paused mid-move, the frame is the film's, the super's
+// box too. The films render on this Mac with HyperFrames. Nothing is spent. storyboard.test.mjs runs
+// it after motion-notes.test.mjs.
 // Run: node test/storyboard/pause.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -35,6 +38,13 @@ cpSync(join(here, 'mix'), videoDir, { recursive: true })
 mkdirSync(join(videoDir, 'motion/vendor'))
 cpSync(gsapFile(), join(videoDir, 'motion/vendor/gsap.min.js'))
 appendFileSync(join(videoDir, 'brief.md'), '\nHyperFrames: 0.8.231\n')
+// The panel's headline typed in a letter at a time from 1.2 s, as a motion kit types one: drawn in an
+// onUpdate, which shows only where a seek fires the timeline's callbacks.
+const panelFile = join(videoDir, 'motion/panel.html')
+const TYPED = 'Monday 7:58 am'
+writeFileSync(panelFile, readFileSync(panelFile, 'utf8').replace('<h2>Monday</h2>', '<h2></h2>').replace('  tl.set({}, {}, 2.5)', `  const typing = { letters: 0 }
+  tl.to(typing, { letters: ${TYPED.length}, duration: 0.8, ease: 'none', onUpdate: () => { document.querySelector('#panel h2').textContent = '${TYPED}'.slice(0, Math.round(typing.letters)) } }, 1.2)
+  tl.set({}, {}, 2.5)`))
 const ffmpeg = args => exec('ffmpeg', ['-y', '-loglevel', 'error', ...args])
 async function build(round) {
   await exec(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/mix/${round}`], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, maxBuffer: 1 << 26 })
@@ -83,14 +93,18 @@ const shot = id => board.shots[L(id)]
 assert.deepEqual(['hook', 'logo', 'panel', 'owner', 'end'].map(id => shot(id).kind), ['footage', 'motion', 'motion', 'footage+motion', 'motion'])
 assert.ok(shot('owner').sketchThumb && shot('owner').sketchThumb !== shot('owner').thumb, 'the owner shot has a sketch of its own for Blockout')
 
-// The film, rendered as Export renders it.
-const result = await analyseRound(join(videoDir, 'round-2'), browser)
-const plan = planFilm(result, 'A-reel', { videoDir, round: 'round-2' })
-assert.deepEqual(plan.shots.map(item => item.source.type), ['clip', 'motion', 'motion', 'clip', 'motion'])
-const filmDir = join(repo, 'film')
-const film = join(repo, 'film.mp4')
-await writeProject(plan, { result, browser, videoDir, dir: filmDir, quality: 'draft', version: '0.8.231', say: () => {} })
-await renderFilm(filmDir, film, { version: '0.8.231', quality: 'draft', say: () => {} })
+// A round's film, rendered as Export renders it: its plan, and the file.
+async function render(round) {
+  const result = await analyseRound(join(videoDir, round), browser)
+  const plan = planFilm(result, 'A-reel', { videoDir, round })
+  const filmDir = join(repo, `film-${round}`)
+  const file = join(repo, `film-${round}.mp4`)
+  await writeProject(plan, { result, browser, videoDir, dir: filmDir, quality: 'draft', version: '0.8.231', say: () => {} })
+  await renderFilm(filmDir, file, { version: '0.8.231', quality: 'draft', say: () => {} })
+  return { plan, file }
+}
+const film = await render('round-2')
+assert.deepEqual(film.plan.shots.map(item => item.source.type), ['clip', 'motion', 'motion', 'clip', 'motion'])
 ok('the film of the fixture renders with HyperFrames: the clips, the compositions and the graphics over the owner\'s clip')
 
 // ---- Pixels: each picture brought to 54 x 96 by averaging, compared as the mean difference of a
@@ -119,13 +133,31 @@ async function pixels(png) {
   return shrink(data, width, height)
 }
 const difference = (a, b) => a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length
-const [filmWidth, filmHeight] = [270, 480]
-const { stdout: raw } = await exec('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', film, '-vf', `scale=${filmWidth}:${filmHeight}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { encoding: 'buffer', maxBuffer: 1 << 28 })
-const filmFrames = []
-for (let at = 0; at + filmWidth * filmHeight * 4 <= raw.length; at += filmWidth * filmHeight * 4) filmFrames.push(shrink(raw.subarray(at, at + filmWidth * filmHeight * 4), filmWidth, filmHeight))
+// The mean difference inside a box of the frame, { x, y, w, h } in percent.
+function boxDifference(a, b, box) {
+  const [left, top] = [Math.floor(box.x / 100 * SMALL[0]), Math.floor(box.y / 100 * SMALL[1])]
+  const [right, bottom] = [Math.ceil((box.x + box.w) / 100 * SMALL[0]), Math.ceil((box.y + box.h) / 100 * SMALL[1])]
+  let sum = 0
+  let count = 0
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      for (let channel = 0; channel < 3; channel++) sum += Math.abs(a[(y * SMALL[0] + x) * 3 + channel] - b[(y * SMALL[0] + x) * 3 + channel])
+      count += 3
+    }
+  }
+  return sum / count
+}
+// Every frame of a rendered film.
+async function filmFrames(file) {
+  const [width, height] = [270, 480]
+  const { stdout: raw } = await exec('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `scale=${width}:${height}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { encoding: 'buffer', maxBuffer: 1 << 28 })
+  const frames = []
+  for (let at = 0; at + width * height * 4 <= raw.length; at += width * height * 4) frames.push(shrink(raw.subarray(at, at + width * height * 4), width, height))
+  assert.ok(Math.abs(frames.length - board.boards[0].total * 30) <= 1, `the film has ${frames.length} frames`)
+  return frames
+}
 // The film's frame on screen at a moment, as a player shows it: the last one to start by then.
-const filmIndex = at => Math.min(filmFrames.length - 1, Math.floor(at * 30 + 1e-6))
-assert.ok(Math.abs(filmFrames.length - board.boards[0].total * 30) <= 1, `the film has ${filmFrames.length} frames`)
+const filmIndex = (at, frames) => Math.min(frames.length - 1, Math.floor(at * 30 + 1e-6))
 const device = async page => page.screenshot({ clip: await page.locator('#device').boundingBox(), scale: 'css' })
 
 // The frame at rest is drawn once every video has its frame: this waits for that, and for the paint.
@@ -245,6 +277,29 @@ const MOMENTS = [
 ]
 const PAUSE_SLACK = 8
 const FILM_SLACK = 20
+// Pauses at a moment and checks the frame held is the one drawn just before, and the film's at that
+// time. Returns the paused frame on the film's frame, and the film's frame there.
+async function pausedAsFilm(page, name, what, at, frames) {
+  const { before, after, playhead, drawn } = await pauseAt(page, at)
+  if (shotsDir) writeFileSync(join(shotsDir, `pause-${name}-${what.replace(/[^\w]+/g, '-')}.png`), after)
+  const kept = difference(await pixels(before), await pixels(after))
+  // The paused moment on the film's own frame, as a seek puts it at rest, against the film's frames
+  // half a second either side: the frame there matches best, give or take one, and graphics that
+  // hold still match several frames, the one there among them.
+  const moment = Math.round(playhead * 10) / 10
+  await page.evaluate(at => seek(currentBoard(), at), moment)
+  await settled(page)
+  const shown = await pixels(await device(page))
+  const here = filmIndex(moment, frames)
+  const near = Array.from({ length: 31 }, (_, step) => here - 15 + step).filter(index => index >= 0 && index < frames.length).map(index => [index, difference(shown, frames[index])])
+  const exported = difference(shown, frames[here])
+  const [bestIndex, best] = near.reduce((a, b) => (b[1] < a[1] ? b : a))
+  console.log(`    ${name}, ${what} at ${playhead.toFixed(3)} s: ${kept.toFixed(1)} from the last frame of ${drawn} before Pause; at ${moment.toFixed(1)} s ${exported.toFixed(1)} from the film's frame, its best match ${bestIndex - here} frames off at ${best.toFixed(1)}, ${Math.max(...near.map(([, value]) => value)).toFixed(1)} at most`)
+  assert.ok(kept < PAUSE_SLACK, `${name}, ${what}: Pause keeps the frame that played: ${kept.toFixed(1)}`)
+  assert.ok((Math.abs(bestIndex - here) <= 1 && best < FILM_SLACK) || (exported - best < 0.5 && exported < FILM_SLACK), `${name}, ${what}: the paused frame is the film's: ${exported.toFixed(1)}, its best match ${bestIndex - here} frames off at ${best.toFixed(1)}`)
+  return { moment, shown, film: frames[here] }
+}
+const round2Frames = await filmFrames(film.file)
 for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   const phone = options === PHONE
   page = await open('round-2', options)
@@ -253,25 +308,15 @@ for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   // The line being said shows while it plays, under the frame, and on the phone over its foot: it is
   // the studio's, not the film's, and a paused frame shows only the film.
   await page.addStyleTag({ content: '.board-caption { visibility: hidden; }' })
-  for (const [what, at] of MOMENTS) {
-    const { before, after, playhead, drawn } = await pauseAt(page, at)
-    if (shotsDir) writeFileSync(join(shotsDir, `pause-${name}-${what.replace(/[^\w]+/g, '-')}.png`), after)
-    const kept = difference(await pixels(before), await pixels(after))
-    // The paused moment on the film's own frame, as a seek puts it at rest, against the film's frames
-    // half a second either side: the frame there matches best, give or take one, and graphics that
-    // hold still match several frames, the one there among them.
-    await page.evaluate(at => seek(currentBoard(), at), Math.round(playhead * 10) / 10)
-    await settled(page)
-    const shown = await pixels(await device(page))
-    const here = filmIndex(Math.round(playhead * 10) / 10)
-    const near = Array.from({ length: 31 }, (_, step) => here - 15 + step).filter(index => index >= 0 && index < filmFrames.length).map(index => [index, difference(shown, filmFrames[index])])
-    const exported = difference(shown, filmFrames[here])
-    const [bestIndex, best] = near.reduce((a, b) => (b[1] < a[1] ? b : a))
-    console.log(`    ${name}, ${what} at ${playhead.toFixed(3)} s: ${kept.toFixed(1)} from the last frame of ${drawn} before Pause; at ${(Math.round(playhead * 10) / 10).toFixed(1)} s ${exported.toFixed(1)} from the film's frame, its best match ${bestIndex - here} frames off at ${best.toFixed(1)}, ${Math.max(...near.map(([, value]) => value)).toFixed(1)} at most`)
-    assert.ok(kept < PAUSE_SLACK, `${name}, ${what}: Pause keeps the frame that played: ${kept.toFixed(1)}`)
-    assert.ok((Math.abs(bestIndex - here) <= 1 && best < FILM_SLACK) || (exported - best < 0.5 && exported < FILM_SLACK), `${name}, ${what}: the paused frame is the film's: ${exported.toFixed(1)}, its best match ${bestIndex - here} frames off at ${best.toFixed(1)}`)
-  }
-  ok(`${name}: Pause keeps the frame that played and it is the film's, in the filmed shot, the motion shot, the filmed + motion shot, mid-fade and mid-push`)
+  for (const [what, at] of MOMENTS) await pausedAsFilm(page, name, what, at, round2Frames)
+  // Mid-way through typing, the film has as many letters as the paused frame: its headline's band
+  // matches the film's there, and not the film's before the typing or once it is done.
+  const typed = await pausedAsFilm(page, name, 'a headline typed in', shot('panel').in + 1.6, round2Frames)
+  const band = { x: 18, y: 35, w: 66, h: 6 }
+  const [there, empty, done] = [typed.film, round2Frames[filmIndex(shot('panel').in + 1.15, round2Frames)], round2Frames[filmIndex(shot('panel').in + 2.1, round2Frames)]].map(frame => boxDifference(typed.shown, frame, band))
+  console.log(`    ${name}, the typed headline's band: ${there.toFixed(1)} from the film's, ${empty.toFixed(1)} from it untyped, ${done.toFixed(1)} from it typed`)
+  assert.ok(there < empty / 2 && there < done / 2, `${name}: the film types the headline as the animatic does: ${there.toFixed(1)}, ${empty.toFixed(1)} untyped, ${done.toFixed(1)} typed`)
+  ok(`${name}: Pause keeps the frame that played and it is the film's, in the filmed shot, the motion shot, the filmed + motion shot, mid-fade, mid-push and mid-way through a typed headline`)
 
   // Scrubbing and stepping while paused: every frame shown is the film, never the start picture, a
   // sketch or a clip still seeking. A sampler reads the layers at every frame the page draws.
@@ -392,6 +437,48 @@ assert.equal(await page.evaluate(() => roundState()), 'make')
 assert.equal(await page.evaluate(() => resultMode), true, 'the Make step opens on Result')
 await page.context().close()
 ok('the view each step opens on: Frames on Blockout until anything is made, then Result, and Make on Result; the user\'s switch holds on another shot, through Play and over a reload in the step, and not into the next step')
+
+// ---- A start picture with its camera move, under a super and under graphics, in the film as in the
+// animatic: round 4 is round 2 with no clips, the hook's picture pushing in under its super and the
+// owner's picture panning under its caption card, each picture a still test pattern.
+const round4 = JSON.parse(readFileSync(join(videoDir, 'round-2/A-reel.board.json'), 'utf8'))
+round4.shots.find(item => item.id === 'hook').super = 'Clock in with one tap'
+round4.shots.find(item => item.id === 'owner').move = 'pan-left, slow'
+cpSync(join(videoDir, 'round-2'), join(videoDir, 'round-4'), { recursive: true })
+writeFileSync(join(videoDir, 'round-4/A-reel.board.json'), JSON.stringify(round4, null, 2))
+rmSync(join(videoDir, 'clips'), { recursive: true })
+for (const [id, hue] of [['hook', 40], ['owner', 200]]) {
+  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=270x480', '-vf', `hue=h=${hue}`, '-frames:v', '1', join(videoDir, `generated/round-4-A-reel--${id}-1.png`)])
+  writeFileSync(join(videoDir, `generated/round-4-A-reel--${id}-1.json`), JSON.stringify({ file: `round-4-A-reel--${id}-1.png`, round: 'round-4', label: L(id), model: 'openai/gpt-image-2', name: 'GPT Image 2', prompt: 'fixture', size: [1080, 1920], created: '2026-12-01T10:00:00.000Z', seconds: 20 }))
+}
+board = await build('round-4')
+assert.deepEqual(['hook', 'owner'].map(id => [shot(id).moveKind, shot(id).clips.length, shot(id).super || null]), [['push-in', 0, 'Clock in with one tap'], ['pan-left', 0, null]])
+const moving = await render('round-4')
+assert.deepEqual(moving.plan.shots.map(item => [item.source.type, item.move, item.super?.text ?? null]), [['picture', 'push-in', 'Clock in with one tap'], ['motion', null, null], ['motion', null, null], ['picture', 'pan-left', null], ['motion', null, null]])
+const round4Frames = await filmFrames(moving.file)
+for (const id of ['hook', 'owner']) {
+  const travel = difference(round4Frames[filmIndex(shot(id).in + 0.1, round4Frames)], round4Frames[filmIndex(shot(id).in + shot(id).duration - 0.3, round4Frames)])
+  assert.ok(travel > 10, `the film moves the ${id}'s picture through its camera move: ${travel.toFixed(1)}`)
+}
+ok('round 4\'s film renders: the hook\'s picture pushing in under its super, the owner\'s panning under its graphics')
+const SUPER_BOX = shot('hook').superBox ?? { x: 6, y: 8, w: 50, h: 16 }
+for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+  page = await open('round-4', options)
+  assert.equal(await page.evaluate(() => resultMode), true, `${name}: pictures made: Result`)
+  await markFrames(page)
+  await page.addStyleTag({ content: '.board-caption { visibility: hidden; }' })
+  const headline = await pausedAsFilm(page, name, 'a picture moving under its super', shot('hook').in + 1.5, round4Frames)
+  // The super in the film is the animatic's: its box matches, and without the animatic's it does not.
+  const withSuper = boxDifference(headline.shown, headline.film, SUPER_BOX)
+  await page.evaluate(() => { superText.hidden = true })
+  const withoutSuper = boxDifference(await pixels(await device(page)), headline.film, SUPER_BOX)
+  await page.evaluate(() => { superText.hidden = false })
+  console.log(`    ${name}, the super's box: ${withSuper.toFixed(1)} from the film's, ${withoutSuper.toFixed(1)} with the animatic's hidden`)
+  assert.ok(withSuper < FILM_SLACK && withoutSuper > 3 * withSuper, `${name}: the film burns in the super as the animatic draws it: ${withSuper.toFixed(1)}, ${withoutSuper.toFixed(1)} without it`)
+  await pausedAsFilm(page, name, 'a picture moving under graphics', shot('owner').in + 1.2, round4Frames)
+  ok(`${name}: paused on a start picture mid-move, under its super and under graphics, the frame is the film's`)
+  await page.context().close()
+}
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

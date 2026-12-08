@@ -1,0 +1,15 @@
+/* The super's look, one file for the studio's animatic and the film render.mjs exports, which both
+   draw it with frame-draw.js in a layer at the frame's own pixels, --frame-width wide: the headline in
+   the brief's display font, white on a dark box with round corners, as large as 80 px of 1080 and
+   smaller until it fits its box. These are the film's colours, not the studio's: its theme never
+   changes them. */
+.board-super {
+  --board-super-text: #ffffff;
+  --board-super-fill: rgb(20 18 16 / 0.8);
+  position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden;
+  padding: calc(var(--frame-width, 1080px) / 90) calc(var(--frame-width, 1080px) / 45); border-radius: calc(var(--frame-width, 1080px) / 60);
+  color: var(--board-super-text); background: var(--board-super-fill);
+  font: 800 calc(var(--frame-width, 1080px) * 80 / 1080)/1.15 var(--board-display-font, "Avenir Next", Futura, sans-serif);
+  overflow-wrap: anywhere; text-align: center; pointer-events: none;
+}
+.board-super[hidden] { display: none; }

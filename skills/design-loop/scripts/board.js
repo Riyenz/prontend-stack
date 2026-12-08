@@ -13,27 +13,6 @@
 const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
 const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
-// Shown on the frame while the animatic plays: how far each camera move goes, as the frame's content
-// moves against the camera. scale is the zoom at the start and the end; x and y are shifts in percent
-// of the frame at the start and the end.
-const CAMERA = {
-  'push-in': { scale: [1, 1.16] },
-  'pull-out': { scale: [1.16, 1] },
-  'pan-left': { scale: [1.12, 1.12], x: [-4, 4] },
-  'pan-right': { scale: [1.12, 1.12], x: [4, -4] },
-  'track-left': { scale: [1.12, 1.12], x: [-5, 5] },
-  'track-right': { scale: [1.12, 1.12], x: [5, -5] },
-  'tilt-up': { scale: [1.12, 1.12], y: [-4, 4] },
-  'tilt-down': { scale: [1.12, 1.12], y: [4, -4] },
-  'crane-up': { scale: [1.12, 1.14], y: [-5, 5] },
-  'crane-down': { scale: [1.14, 1.12], y: [5, -5] },
-  'orbit-left': { scale: [1.12, 1.12], x: [-3, 3], turn: [1.5, -1.5] },
-  'orbit-right': { scale: [1.12, 1.12], x: [3, -3], turn: [-1.5, 1.5] },
-  'follow': { scale: [1.1, 1.1], x: [2, -2] },
-  'whip-pan': { scale: [1.12, 1.12], x: [6, -6] },
-  'handheld': { scale: [1.06, 1.06], shake: true },
-};
-
 // 'board' shows the frame; 'script' the A/V script; 'make' every shot's voice, picture and clip, which
 // make.js draws; 'export' the whole film, which film.js renders. A script round, with no frames yet,
 // opens on the script, the Make step on Make, and the Export step on Export.
@@ -535,27 +514,10 @@ document.getElementById('strip-size').before(slate);
 new ResizeObserver(function scaleFrameSpace() {
   if (deviceWrap.clientWidth) frameSpace.style.transform = 'scale(' + deviceWrap.clientWidth / FRAME[0] + ')';
 }).observe(deviceWrap);
-// The shot's super on the frame, playing or paused, as the film has it: in its box, its type as
-// large as SUPER_TYPE frame pixels, 80 of 1080, smaller until it fits, to SUPER_LEAST. Motion graphics
-// carry their own words.
-const SUPER_TYPE = Math.round(FRAME[0] * 80 / 1080);
-const SUPER_LEAST = Math.round(FRAME[0] * 32 / 1080);
+// The shot's super on the frame, playing or paused, as the film has it, drawn by frame-draw.js. Motion
+// graphics carry their own words.
 function renderSuper(shot) {
-  superText.textContent = BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : '';
-  superText.hidden = !superText.textContent;
-  if (shot?.superBox) Object.assign(superText.style, { left: shot.superBox.x + '%', top: shot.superBox.y + '%', width: shot.superBox.w + '%', height: shot.superBox.h + '%' });
-  else Object.assign(superText.style, { left: '6%', top: '8%', width: '50%', height: '16%' });
-  const key = superText.textContent + ' ' + superText.style.width + ' ' + superText.style.height;
-  if (superText.hidden || superText.dataset.fitted === key) return;
-  let size = SUPER_TYPE;
-  superText.style.fontSize = size + 'px';
-  // Hidden, as while looking at a picture, it has no size to fit: it is fitted when it shows.
-  if (!superText.clientHeight) return;
-  while (size > SUPER_LEAST && (superText.scrollHeight > superText.clientHeight || superText.scrollWidth > superText.clientWidth)) {
-    size -= Math.max(1, Math.round(SUPER_TYPE / 40));
-    superText.style.fontSize = size + 'px';
-  }
-  superText.dataset.fitted = key;
+  drawSuper(superText, BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : null, shot?.superBox, FRAME[0]);
 }
 
 const viewSwitch = element('div', 'segmented board-views');
@@ -2310,16 +2272,8 @@ function hideLabels(hidden) {
 // progress, 0 to 1. With no shot it stands still, as a motion shot's still does: its graphics move.
 function moveFrame(target, shot, progress) {
   if (!target) return;
-  const move = CAMERA[shot?.moveKind];
-  if (!move) {
-    target.style.transform = '';
-    return;
-  }
-  const eased = progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-  const between = function between(pair) { return pair ? pair[0] + (pair[1] - pair[0]) * eased : 0; };
-  const shake = move.shake ? [Math.sin(progress * 37) * 0.6, Math.cos(progress * 29) * 0.5] : [0, 0];
   target.style.transformOrigin = '50% 50%';
-  target.style.transform = 'translate(' + (between(move.x) + shake[0]) + '%, ' + (between(move.y) + shake[1]) + '%) scale(' + between(move.scale) + ') rotate(' + between(move.turn) + 'deg)';
+  target.style.transform = cameraTransform(shot?.moveKind, progress);
 }
 
 // The shot's chosen picture over the frame, the camera move played over it, or with null none.
