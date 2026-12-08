@@ -45,7 +45,7 @@ const exec = promisify(execFile)
 // Async, so a mock in this process can answer the script.
 async function run(script, args, env = {}) {
   try {
-    const { stdout, stderr } = await exec(process.execPath, [join(scripts, script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...env }, encoding: 'utf8', maxBuffer: 1 << 24 })
+    const { stdout, stderr } = await exec(process.execPath, [join(scripts, script), ...args], { cwd: repo, env: { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...env }, encoding: 'utf8', maxBuffer: 1 << 24 })
     return { code: 0, out: stdout + stderr }
   }
   catch (error) {
@@ -347,8 +347,8 @@ await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=
 // The voice model's take is real speech, every line of round 3 read on this Mac with say.
 const spoken3 = Object.values(boardOf('round-3').shots).filter(shot => shot.vo).map(shot => shot.spoken)
 const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: sayTake(join(media, 'take.wav'), spoken3), lastFrame: readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png')) })
-const env = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
-const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'draft'])
+const env = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
+const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'draft'], { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: '' })
 assert.equal(noKey.code, 1)
 assert.match(noKey.out, /No Atlas Cloud API key/)
 // A shot that starts from a real app screen is never sent to a picture model, whatever the round says.
@@ -459,6 +459,7 @@ await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./studio-make.test.mjs')
 await import('./makeview.test.mjs')
+await import('./spend.test.mjs')
 await import('./voice.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')

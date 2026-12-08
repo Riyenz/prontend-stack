@@ -12,6 +12,7 @@
 // with no orca the copy sheet's message lists the paths too. studio.test.mjs runs it after
 // phone.test.mjs.
 // Run: node test/design-loop/images.test.mjs [folder for screenshots]
+import '../fake-env.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'

@@ -122,6 +122,7 @@ function makeMusic(board, batch = null) {
     label: board.variant,
     kind: 'music',
     model,
+    price: musicPrice(board),
     path: '/music',
     body: { round: ROUND, variant: board.variant, model: model.id, count },
     what: 'music',
@@ -416,12 +417,14 @@ function musicMakePart(board, step) {
   }
   settings.append(setting('Model', models), setting('How many', count));
   const buttons = element('div', 'music-buttons');
+  let spend = null;
   if (board.music) {
     const label = BOARD.music.takes.length ? (musicCount === 1 ? 'Make another' : 'Make ' + musicCount + ' more') : musicCount === 1 ? 'Make' : 'Make ' + musicCount + ' takes';
     const make = priceButton(label, musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'music make', function onMake() { makeMusic(board); });
     make.id = 'music-make';
     make.title = musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
     buttons.append(make);
+    spend = phoneSpend(make);
   }
   const own = element('button', 'text-button music-own', 'Use my own file');
   own.type = 'button';
@@ -432,7 +435,7 @@ function musicMakePart(board, step) {
   const tries = takesButton(null, 'music');
   if (tries) buttons.append(tries);
   if (board.music) part.append(settings);
-  part.append(buttons);
+  part.append(...[buttons, spend].filter(Boolean));
   return part;
 }
 
@@ -447,7 +450,7 @@ function musicSheetGroup() {
   else if (board.music) {
     const make = priceButton(musicCount === 1 ? 'Make the music' : 'Make ' + musicCount + ' takes of the music', musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'sheet music', function onMake() { makeMusic(board); });
     make.classList.add('make-all');
-    group.append(make);
+    group.append(make, phoneSpend(make));
   }
   else group.append(element('p', 'make-done', 'The script has no music line yet.'));
   return group;

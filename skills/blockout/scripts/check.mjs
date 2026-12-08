@@ -82,6 +82,7 @@ export function checkCost(answer) {
 export async function checkPicture(atlas, png, band) {
   try {
     const answer = await atlas.api(`/v1/models/${CHECK_MODEL.id}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(checkRequest(png, band)) })
+    atlas.spent(CHECK_MODEL.id, checkCost(answer))
     return { model: CHECK_MODEL.id, warnings: checkWarnings(answer, band), cost: checkCost(answer) }
   }
   catch (error) {

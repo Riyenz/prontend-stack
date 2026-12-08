@@ -34,7 +34,7 @@ const ok = text => console.log(`ok  ${text}`)
 const repo = mkdtempSync(join(tmpdir(), 'storyboard-cast-'))
 const videoDir = join(repo, '.storyboard/bikes')
 cpSync(join(here, 'cast'), videoDir, { recursive: true })
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const round = () => execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/bikes/round-1'], { cwd: repo, env: quiet, encoding: 'utf8' })
 const roundFile = join(videoDir, 'round-1.html')
 const packed = name => JSON.parse(new RegExp(`^const ${name} = (.*);$`, 'm').exec(readFileSync(roundFile, 'utf8'))[1])
@@ -127,7 +127,7 @@ await painter.setContent('<body style="margin:0;display:grid;place-items:center;
 const image = await painter.screenshot()
 await painter.close()
 const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: readFileSync(join(mockMedia, 'line.wav')), image, lastFrame: image })
-const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const env = { ...process.env, ...atlas }
 const generate = (label, extra = []) => runScript('blockout/scripts/generate.mjs', ['.storyboard/bikes', '--round', '1', '--variant', 'A-ride', '--screen', label, ...extra], env)
 assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Make shot 2's picture first: this shot continues from it, so it goes with the sketch\./)

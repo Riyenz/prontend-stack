@@ -38,7 +38,7 @@ cpSync(gsapFile(), join(videoDir, 'motion/vendor/gsap.min.js'))
 const exec = promisify(execFile)
 async function run(script, args, env = {}) {
   try {
-    const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...env }, encoding: 'utf8', maxBuffer: 1 << 24 })
+    const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...env }, encoding: 'utf8', maxBuffer: 1 << 24 })
     return { code: 0, out: stdout + stderr }
   }
   catch (error) {
@@ -121,7 +121,7 @@ mkdirSync(media)
 await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x2266aa:size=270x480:rate=30', '-t', '4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(media, 'clip.mp4')])
 const firstFrame = readFileSync(join(videoDir, shot('logo').composition.frames.first))
 const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: Buffer.alloc(0), lastFrame: firstFrame })
-const env = { ...quiet, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
+const env = { ...quiet, ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
 const motionClip = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('logo'), '--pass', 'draft'], env)
 assert.equal(motionClip.code, 1)
 assert.match(motionClip.out, /is motion graphics, motion\/logo\.html: nothing to make/)

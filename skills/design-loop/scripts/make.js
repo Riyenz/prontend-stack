@@ -219,7 +219,7 @@ function openMakeConfirm(action, shots, total) {
   dialog.setAttribute('aria-labelledby', 'make-confirm-title');
   const title = element('h2', '', 'Make ' + batchThings(action, shots) + ' for ' + money(total) + '?');
   title.id = 'make-confirm-title';
-  const go = element('button', 'button primary', 'Make ' + batchThings(action, shots));
+  const go = element('button', 'button primary', overLimit(total) ? 'Make anyway' : 'Make ' + batchThings(action, shots));
   go.type = 'button';
   go.id = 'make-confirm-go';
   go.addEventListener('click', function onGo() {
@@ -232,7 +232,7 @@ function openMakeConfirm(action, shots, total) {
   cancel.addEventListener('click', closeMakeConfirm);
   const buttons = element('div', 'actions');
   buttons.append(go, cancel);
-  dialog.append(title, element('p', 'final-next', 'Shots ' + listWords(shots.map(function number(shot) { return String(shot.n); })) + '. Up to ' + MAX_JOBS + ' are made at once; the rest wait in line. You can cancel them all, or one at a time.'), buttons);
+  dialog.append(title, element('p', 'final-next', 'Shots ' + listWords(shots.map(function number(shot) { return String(shot.n); })) + '. Up to ' + MAX_JOBS + ' are made at once; the rest wait in line. You can cancel them all, or one at a time.'), spendLine([total]), buttons);
   makeConfirm.replaceChildren(dialog);
   makeConfirm.hidden = false;
   go.focus();
@@ -251,7 +251,7 @@ makeConfirm.addEventListener('click', function onOutside(event) { if (event.targ
 
 // A button with its price inside: "Make · $0.06".
 function priceButton(label, price, look, focusKey, onClick) {
-  const button = mainButton(label, price > 0 ? money(price) : '', look);
+  const button = mainButton(label, price, look);
   button.dataset.focus = focusKey;
   button.addEventListener('click', onClick);
   return button;
@@ -658,7 +658,8 @@ function renderMakeSheet() {
     group.dataset.column = column.kind;
     group.append(element('h3', '', column.title));
     if (column.kind === 'picture') group.append(...[pictureSettings()].filter(Boolean));
-    group.append(columnActions(column.kind));
+    const actions = columnActions(column.kind);
+    group.append(actions, phoneSpend(...actions.querySelectorAll('[data-price]')));
     body.append(group);
   }
   body.append(element('p', 'make-totals', totalsWords()));

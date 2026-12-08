@@ -1,6 +1,6 @@
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { briefModel, GENERATED_DIR, readBuiltRound } from '../../blockout/scripts/generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from '../../blockout/scripts/models.mjs'
 import { asPng } from '../../blockout/scripts/png.mjs'
@@ -92,10 +92,10 @@ if (!Number.isInteger(count) || count < 1 || count > 4) fail(`--count is 1 to 4,
 const model = findModel(options.model ?? briefModel(videoDir))
 if (!model) fail(`The studio does not know the model ${options.model}. Pick one of: ${MODELS.map(item => item.id).join(', ')}.`)
 const prompt = castPrompt({ ...person, ...personWords(person.look) }, readBrief(videoDir))
-const key = readApiKey()
-if (!key) fail(NO_KEY)
-job.hideKey(key)
-const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }) })
+let atlas
+try { atlas = atlasClient({ lab: videoDir, kind: 'cast', signal: cancel.signal, onStatus: text => say('status', { text }) }) }
+catch (error) { fail(error.message) }
+job.hideKey(atlas.key)
 
 const dir = join(videoDir, CAST_DIR)
 mkdirSync(dir, { recursive: true })
@@ -137,7 +137,7 @@ async function sheetPng() {
 }
 
 async function makeOne(body) {
-  const prediction = await atlas.run('generateImage', body, model.name)
+  const prediction = await atlas.run('generateImage', body, model.name, estimatePrice(model, CAST_SIZE, prompt))
   const [output] = outputsOf(prediction)
   if (!output) throw new Error(`${model.name} finished with no image.`)
   const png = await asPng(browser, await atlas.download(output, 'the look'))

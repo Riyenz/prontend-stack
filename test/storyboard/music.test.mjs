@@ -34,7 +34,7 @@ const repo = mkdtempSync(join(tmpdir(), 'storyboard-music-'))
 const videoDir = join(repo, '.storyboard/beats')
 const musicDir = join(videoDir, 'music')
 cpSync(join(here, 'beats'), videoDir, { recursive: true })
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const build = round => execFileSync(process.execPath, [join(scripts, 'round.mjs'), `.storyboard/beats/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
@@ -199,7 +199,7 @@ const tone = (file, seconds) => execFileSync('ffmpeg', ['-y', '-loglevel', 'erro
 tone(join(media, 'music.wav'), 16)
 tone(join(media, 'mine.wav'), 20)
 const mock = await startMediaMock({ audio: readFileSync(join(media, 'music.wav')) })
-const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const env = { ...process.env, ...atlas }
 const studio = await startStudio(atlas)
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/beats'], { cwd: repo, env })

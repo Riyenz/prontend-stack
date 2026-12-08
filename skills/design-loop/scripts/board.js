@@ -988,14 +988,21 @@ function stepLine(step) {
   return line;
 }
 
-// A step's main button: what it does, with its price inside. The next step to make has it filled, a
-// made step has it quiet.
+// A step's main button: what it does, with its price inside, or Make anyway when the price would take
+// the week past the weekly limit. The next step to make has it filled, a made step has it quiet.
 function mainButton(label, price, look) {
   const button = element('button', 'tool board-main' + (look === 'primary' ? ' primary' : look === 'quiet' ? ' quiet' : ''));
   button.type = 'button';
   button.append(element('span', 'label', label));
-  if (price) button.append(element('span', 'board-price', '· ' + price));
-  return button;
+  if (price > 0) button.append(element('span', 'board-price', '· ' + money(price)));
+  return priced(button, price);
+}
+
+// On a phone the step bar folds away, so the week's line sits under the card's Make buttons instead.
+function phoneSpend(...buttons) {
+  const line = spendLineFor(buttons);
+  line.classList.add('phone-only');
+  return line;
 }
 
 function buttonLook(step) {
@@ -1151,11 +1158,11 @@ function voiceCard(shot, step) {
   item.append(...[stepLine(step), takeNote(played), shot.over > 0 ? element('p', 'board-step-note board-over-note', overWords(shot)) : null].filter(Boolean));
   if (step.job) item.append(progressRow(step.job));
   else {
-    const button = mainButton(step.state === 'failed' ? 'Try again' : played ? 'New take of the whole voice-over' : 'Make the voice-over', money(takeCost(board)), buttonLook(step));
+    const button = mainButton(step.state === 'failed' ? 'Try again' : played ? 'New take of the whole voice-over' : 'Make the voice-over', takeCost(board), buttonLook(step));
     button.classList.add('board-voice-button');
     button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.addEventListener('click', function onVoice() { makeTake(board.variant); });
-    item.append(actions(button));
+    item.append(actions(button), phoneSpend(button));
   }
   const line = promptBox(shot.label, 'vo', shot.vo, 'The narrator\'s line');
   if (shot.spoken && shot.spoken !== shot.vo) line.append(element('p', 'board-step-note', 'Read as: ' + shot.spoken));
@@ -1309,11 +1316,11 @@ function pictureCard(shot, step) {
   else if (!step.waits) {
     const settings = element('div', 'board-settings');
     settings.append(setting('Picture model', pictureParts.model), setting('How many', pictureParts.count));
-    const button = mainButton('', '', buttonLook(step));
+    const button = mainButton('', 0, buttonLook(step));
     button.id = 'board-picture-button';
     pictureButton(button, shot);
     button.addEventListener('click', function onPicture() { makePicture(shot.label); });
-    item.append(settings, actions(button));
+    item.append(settings, actions(button), phoneSpend(button));
     if (missingLooks(shot).length) item.append(looksLine(missingLooks(shot), 'board-step-note board-looks-line'));
   }
   item.append(...[promptChecks(shot), promptPartsBox(shot)].filter(Boolean));
@@ -1406,6 +1413,7 @@ function pictureButton(button, shot) {
         : count > 1 ? 'Make ' + count + ' pictures' : 'Make the picture';
   button.querySelector('.label').textContent = label;
   pictureCost(button, shot);
+  priced(button, picturePrice(shot));
 }
 
 // "Using another tool? Copy the prompt and set 9:16 1080 x 1920": the prompt for another tool, quiet,
@@ -1434,7 +1442,7 @@ function clipCard(shot, step) {
   else {
     if (step.state !== 'blocked' && !start.ready) item.append(element('p', 'board-step-note', start.text));
     item.append(clipSettings(shot));
-    if (start.ready) item.append(clipChoice(shot, step, start));
+    if (start.ready) item.append(...clipChoice(shot, step, start));
   }
   const motion = shot.prompts.motion;
   const model = passModel(shot, 'final');
@@ -1503,9 +1511,9 @@ function clipChoice(shot, step, start) {
     button.title = (pass === 'draft' ? 'A cheap clip to judge the timing and the motion' : 'The clip the edit uses') + ': ' + model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.disabled = !seconds;
     button.addEventListener('click', function onClip() { makeClip(shot.label, pass, start.still); });
-    choice.append(button);
+    choice.append(priced(button, seconds ? clipRate(model, shot) * seconds : 0));
   }
-  return choice;
+  return [choice, phoneSpend(...choice.querySelectorAll('[data-price]'))];
 }
 
 // The clip the animatic plays, as a small poster with its pass, length and model; a click plays it on
@@ -1660,6 +1668,10 @@ async function runJob(job) {
     },
   });
   jobs.delete(job.key);
+  // What it cost counts in the week until the studio says the week again, with it in; so does a job
+  // cancelled after Atlas Cloud took it.
+  const charged = job.landed > 0 || ended?.trouble === 'cancelled';
+  if (charged) ranSince.push({ price: job.price, started: job.started });
   if (ended?.trouble === 'cancelled') {
     if (!job.quiet) showToast('Cancelled the ' + job.what + '.' + (job.landed ? ' Kept what came back first.' : ''));
   }
@@ -1667,12 +1679,22 @@ async function runJob(job) {
     const text = ended ? troubleWords(ended, job.model, { thing: job.thing ?? (job.kind === 'voice' ? 'voice-over' : job.kind), otherwise: keyFree(ended.text ?? '').split('\n')[0] }) : 'Nothing came back.';
     jobEnds.set(job.key, { pass: job.pass, text });
     showToast(job.what.charAt(0).toUpperCase() + job.what.slice(1) + ': ' + text);
+    if (QUOTA_USED.test(ended?.text ?? '')) emptyTheLine();
   }
   else showToast(job.done ?? 'Made the ' + job.what + '.');
   pumpJobs();
   if (!playing) renderBoard();
-  if (job.landed) checkAtlas();
+  if (charged) checkAtlas();
   followPendingRound();
+}
+
+// Atlas Cloud refused a job because the key's weekly limit is used up: what waits in line would be
+// refused too, so it leaves the line, with one line that says so. Nothing tries again by itself.
+const QUOTA_USED = /weekly quota|quota reached|weekly limit is used up/i;
+function emptyTheLine() {
+  const waiting = [...jobs.values()].filter(function isWaiting(job) { return job.state === 'waiting'; });
+  for (const job of waiting) jobs.delete(job.key);
+  if (waiting.length) showToast('Took ' + (waiting.length === 1 ? 'the ' + waiting[0].what : waiting.length + ' jobs') + ' out of the line: your Atlas key\'s weekly limit is used up. It resets ' + resetsWords() + '.');
 }
 
 // Make the picture, key I: the clean sketch and the prompt to the picture model, How many times. A
@@ -1695,6 +1717,7 @@ function makePicture(label, batch = null) {
     label,
     kind: 'picture',
     model,
+    price: picturePrice(shot),
     path: '/generate',
     body: { round: ROUND, label, model: model.id, count, ...(follows ? { follows } : {}) },
     what: (count > 1 ? count + ' pictures' : 'picture') + ' of shot ' + shot.n,
@@ -1728,6 +1751,7 @@ function makeClip(label, pass, still, batch = null) {
     kind: 'clip',
     pass,
     model,
+    price: clipCost(shot, pass),
     path: '/clip',
     body: { round: ROUND, label, pass, still: still ?? null, sound },
     what,
@@ -1753,6 +1777,7 @@ function makeTake(variant, batch = null) {
     label: variant,
     kind: 'voice',
     model: { name: 'The voice model' },
+    price: takeCost(board),
     path: '/voice',
     body: { round: ROUND, variant },
     what: 'voice-over',
@@ -2725,6 +2750,7 @@ function renderBoard() {
   if (boardView === 'script') renderScript();
   if (boardView === 'make') renderMakeView();
   if (boardView === 'export') renderFilmView();
+  renderStepSpend();
 }
 
 // Keys for the storyboard, ahead of the studio's own. Returns true when one did something.

@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { IMAGE_TYPES, MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
-import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from './atlas.mjs'
+import { atlasClient, outputsOf, reportedCost } from './atlas.mjs'
 import { checkPicture } from './check.mjs'
 import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, readRecords, resultPrefix } from './generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from './models.mjs'
@@ -80,13 +80,13 @@ const what = item => (item.kind === 'cast' ? `${item.name}'s look` : item.kind =
 if (1 + wanted.length > (model.references ?? 1)) fail(`${model.name} takes ${model.references ?? 1} reference images, and this shot needs ${1 + wanted.length}: its sketch${wanted.map(item => `, ${what(item)}`).join('')}. Pick a model that takes more.`)
 const references = wanted.map(findReference)
 
-apiKey = readApiKey()
-if (!apiKey) fail(NO_KEY)
-
 // Cancel in the studio, or Ctrl+C: stop waiting, keep the images already saved, and pack them.
 const cancel = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => cancel.abort())
-const atlas = atlasClient({ key: apiKey, signal: cancel.signal, onStatus: text => say('status', { text }) })
+let atlas
+try { atlas = atlasClient({ lab: imageDir, kind: 'picture', signal: cancel.signal, onStatus: text => say('status', { text }) }) }
+catch (error) { fail(error.message) }
+apiKey = atlas.key
 
 const size = built.canvas[label]
 const prompt = entry.text
@@ -173,7 +173,7 @@ async function generateOne(body, number) {
 }
 
 async function drawOne(body, number) {
-  const prediction = await atlas.run('generateImage', body, model.name)
+  const prediction = await atlas.run('generateImage', body, model.name, estimatePrice(model, size, prompt))
   const id = prediction.id
   const [output] = outputsOf(prediction)
   if (!output) throw new Error(`${model.name} finished with no image.`)

@@ -18,6 +18,7 @@
 // with Origin null and that key, its status and Send; a lab an Orca bot built sends to that bot, never
 // to config.json's; and open opens the latest round from the server, or says to open the file. studio.test.mjs runs it after pick.test.mjs.
 // Run: node test/design-loop/serve.test.mjs
+import '../fake-env.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -79,7 +80,7 @@ console.log('ok  start refuses with no Tailscale, Tailscale stopped, or no 100.x
 // ---- start: in the background, on the Tailscale address and loopback only.
 const mock = await startAtlasMock({ output: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
 // The key and the agent's identity are in start's environment: neither may reach the plist or the server.
-const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_API_KEY: MOCK_KEY, ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
+const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
 const started = sandbox.serve(['start'], serverEnv)
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()
@@ -289,13 +290,19 @@ console.log('ok  the file route answers a file page on 127.0.0.1 with its lab\'s
 // Tailscale: by the address the request came in on, whatever its Host and Origin say.
 const overTailscale = host => ({ host: '::1', headers: { Host: `${host}:${port}`, Origin: `http://${host}:${port}`, 'Content-Type': 'text/plain' } })
 for (const [what, via] of [['the phone', overTailscale(TAILSCALE_NAME)], ['the Tailscale address', overTailscale(TAILSCALE_IP)], ['a request over Tailscale that names 127.0.0.1', overTailscale('127.0.0.1')]]) {
-  for (const action of ['key', 'remove']) {
-    const refused = await keep(ask(at(`api/atlas/${action}`), { method: 'POST', body: JSON.stringify({ key: MOCK_KEY }), ...via }))
+  for (const action of ['key', 'remove', 'limit']) {
+    const refused = await keep(ask(at(`api/atlas/${action}`), { method: 'POST', body: JSON.stringify({ key: MOCK_KEY, limit: 10 }), ...via }))
     assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], `${what}: ${action}`)
   }
   assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"waiting":false,"agent":null,"orca":"Pxel"})\n', `${what}: inbox.js tells the page it may not save the key`)
 }
-assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/status'), {}))).body), { key: 'none' }, 'status says there is no key')
+// Each key answer carries this week's Atlas spend; the fresh cache has none yet and no limit set.
+const keyAnswer = (body) => {
+  const { week, ...rest } = JSON.parse(body)
+  assert.deepEqual([week.spent, week.limit, new Date(week.resets).getUTCDay()], [0, null, 1], 'this week: nothing spent, no limit, resets on a Monday')
+  return rest
+}
+assert.deepEqual(keyAnswer((await keep(post(at('api/atlas/status'), {}))).body), { key: 'none' }, 'status says there is no key')
 assert.ok(sandbox.securityRuns().every(run => run.args[0] === 'find-generic-password'), 'over Tailscale the Keychain was only read')
 assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
 // From the Mac: a key Atlas Cloud refuses is saved nowhere; a good one goes to security on stdin.
@@ -303,13 +310,13 @@ const BAD_KEY = 'refused-key-00000000'
 assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/key'), { key: BAD_KEY }))).body), { refused: true })
 assert.ok(sandbox.securityRuns().every(run => run.args[0] === 'find-generic-password'), 'a refused key is saved nowhere')
 const savedKey = await keep(post(at('api/atlas/key'), { key: MOCK_KEY }))
-assert.deepEqual([savedKey.status, JSON.parse(savedKey.body)], [200, { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } }], 'saved from the Mac, named by its last 4 characters')
+assert.deepEqual([savedKey.status, keyAnswer(savedKey.body)], [200, { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } }], 'saved from the Mac, named by its last 4 characters')
 const adds = sandbox.securityRuns().filter(run => run.args[0] === '-i')
 assert.equal(adds.length, 1)
 assert.ok(adds[0].stdin.startsWith(`add-generic-password -U -s ${env.ATLASCLOUD_KEYCHAIN} -a `) && adds[0].stdin.endsWith(` -X ${Buffer.from(MOCK_KEY).toString('hex')}\n`), 'the key went to security -i on stdin, as hex, into the Keychain item')
-assert.deepEqual(JSON.parse((await keep(post(at('api/atlas/status'), {}))).body), { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } })
+assert.deepEqual(keyAnswer((await keep(post(at('api/atlas/status'), {}))).body), { key: 'saved', ending: MOCK_KEY.slice(-4), balance: { amount: 22.83, currency: 'usd' } })
 const removedKey = await keep(post(at('api/atlas/remove'), {}))
-assert.deepEqual([removedKey.status, JSON.parse(removedKey.body)], [200, { key: 'none' }], 'removed from the Mac')
+assert.deepEqual([removedKey.status, keyAnswer(removedKey.body)], [200, { key: 'none' }], 'removed from the Mac')
 assert.ok(sandbox.securityRuns().some(run => run.args[0] === 'delete-generic-password'), 'Remove deleted the Keychain item')
 assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
 // The key in no answer, no log, no URL and no file of the server's.
@@ -470,8 +477,9 @@ const waiter = sandbox.job().pid
 const waitingLine = () => sandbox.log().split('\n').filter(line => line.includes('waiting for Tailscale'))
 await waitFor(() => waitingLine().length, 'the server never said it waits for Tailscale')
 const asked = sandbox.tailscaleRuns().length
-await sleep(600)
-assert.ok(alive(waiter) && sandbox.tailscaleRuns().length > asked + 3, 'it kept running and asked Tailscale again and again')
+// Every 0.1 s, though a busy Mac, with every suite running at once, starts each mock tailscale slower.
+await waitFor(() => sandbox.tailscaleRuns().length > asked + 3, 'it stopped asking Tailscale', 5000)
+assert.ok(alive(waiter), 'it kept running and asked Tailscale again and again')
 assert.match(waitingLine().join('\n'), /^\S+ waiting for Tailscale, trying again every 0\.1 s: Tailscale is not up$/, 'it said so once, with the reason')
 const waiting = sandbox.serve(['status'])
 assert.deepEqual([waiting.code, waiting.out.split(': ')[0]], [1, 'The studio server is not running. launchd runs it, but it does not serve yet'], waiting.out)

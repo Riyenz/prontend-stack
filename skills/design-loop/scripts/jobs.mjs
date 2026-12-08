@@ -144,8 +144,12 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
     const { response } = reply
     response.writeHead(200, { ...reply.headers, 'Content-Type': 'application/x-ndjson; charset=utf-8' })
     response.write(`${JSON.stringify({ type: 'started' })}\n`)
-    // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
-    if (!keyless(kind, job) && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return response.end(`${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`)
+    // A lab in a temporary folder is never paid for, and with no key the script could only fail: the
+    // studio says why, or shows its Connect Atlas Cloud card. The folder is checked before the key.
+    const atlas = !keyless(kind, job) && existsSync(ATLAS_SCRIPT) ? await import(ATLAS_SCRIPT) : null
+    const problem = atlas?.paidCallProblem(screenDir)
+    if (problem === 'tempLab') return response.end(`${JSON.stringify({ type: 'error', tempLab: true, text: atlas.TEMP_LAB })}\n`)
+    if (problem === 'noKey') return response.end(`${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`)
     if (response.destroyed) return
     run(args, response, { screenDir, cwd, running })
   })
@@ -207,16 +211,21 @@ export function stopJobs(running) {
 
 // The Atlas Cloud key, for the studio's Connect Atlas Cloud card. status says whether there is a key,
 // key checks a pasted one with Atlas Cloud and saves it in the Keychain, remove deletes the Keychain
-// item. A reply names the key by its last 4 characters at most: { key: 'none' }; { key: 'saved' or
-// 'env', ending, balance }, balance { amount, currency } or null when Atlas Cloud cannot say; { key:
-// 'refused', ending }, a saved key Atlas Cloud no longer takes. key answers { refused: true } for a key
-// Atlas Cloud does not take, and saves nothing; any failure is { error }, with no key in it. Both come
-// with 200, as the studio's answers, so the browser logs no failed request.
+// item, limit sets the key's weekly limit, { limit } in US dollars or null for none. A reply names the
+// key by its last 4 characters at most: { key: 'none' }; { key: 'saved' or 'env', ending, balance },
+// balance { amount, currency } or null when Atlas Cloud cannot say; { key: 'refused', ending }, a saved
+// key Atlas Cloud no longer takes. Each also has week, what this Mac's paid jobs cost this week as
+// atlasWeek counts it: { spent, limit, resets }. key answers { refused: true } for a key Atlas Cloud
+// does not take, and saves nothing; any failure is { error }, with no key in it. Both come with 200, as
+// the studio's answers, so the browser logs no failed request.
 export async function atlasRoute(request, action, reply) {
   const answer = (status, json) => reply(status, JSON.stringify(json), 'application/json')
-  if (!['status', 'key', 'remove'].includes(action)) return answer(404, { error: 'not found' })
+  if (!['status', 'key', 'remove', 'limit'].includes(action)) return answer(404, { error: 'not found' })
   if (!existsSync(ATLAS_SCRIPT)) return answer(404, { error: 'The blockout skill\'s atlas.mjs is not here.' })
   const atlas = await import(ATLAS_SCRIPT)
+  // The labs this server knows and its settings, imported here so this file stays one a running helper
+  // can read again on its own, as cast.test.mjs does.
+  const labs = await import('./labs.mjs')
   let body = ''
   request.setEncoding('utf8')
   for await (const chunk of request) {
@@ -226,25 +235,41 @@ export async function atlasRoute(request, action, reply) {
   let pasted = ''
   try {
     if (action === 'remove') await atlas.removeApiKey()
-    if (action !== 'key') return answer(200, await atlasStatus(atlas))
+    if (action === 'limit') {
+      let limit
+      try { limit = JSON.parse(body).limit }
+      catch {}
+      if (!(limit === null || (typeof limit === 'number' && limit > 0 && limit <= 100000))) return answer(200, { error: 'The weekly limit is an amount in US dollars, such as 10.' })
+      labs.writeConfig({ atlasLimit: limit === null ? null : Math.round(limit * 100) / 100 })
+    }
+    if (action !== 'key') return answer(200, await atlasStatus(atlas, labs))
     try { pasted = String(JSON.parse(body).key ?? '').trim() }
     catch {}
     if (!atlas.isKeyShaped(pasted)) return answer(200, { refused: true })
     const checked = await atlas.checkApiKey(pasted)
     if (checked.refused) return answer(200, { refused: true })
     await atlas.saveApiKey(pasted)
-    return answer(200, { key: 'saved', ending: atlas.keyEnding(pasted), balance: checked.balance })
+    return answer(200, { key: 'saved', ending: atlas.keyEnding(pasted), balance: checked.balance, week: weekOf(atlas, labs) })
   }
   catch (error) {
     return answer(200, { error: atlas.scrubKeys(error?.message || error, pasted) })
   }
 }
 
-async function atlasStatus(atlas) {
+async function atlasStatus(atlas, labs) {
+  const week = weekOf(atlas, labs)
   const { key, from } = atlas.findApiKey()
-  if (!key) return { key: 'none' }
+  if (!key) return { key: 'none', week }
   const ending = atlas.keyEnding(key)
   const checked = await atlas.checkApiKey(key).catch(() => ({ balance: null }))
-  if (checked.refused && from === 'keychain') return { key: 'refused', ending }
-  return { key: from === 'env' ? 'env' : 'saved', ending, balance: checked.balance ?? null }
+  if (checked.refused && from === 'keychain') return { key: 'refused', ending, week }
+  return { key: from === 'env' ? 'env' : 'saved', ending, balance: checked.balance ?? null, week }
+}
+
+// This week's spend from the gate's ledger, filled the first time from the labs this server knows, and
+// the weekly limit the user set.
+function weekOf(atlas, labs) {
+  atlas.backfillSpend(labs.readLabs().map(lab => lab.dir))
+  const { spent, resets } = atlas.weekSpend()
+  return { spent, limit: labs.readConfig().atlasLimit, resets }
 }

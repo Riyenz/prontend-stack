@@ -7,7 +7,8 @@
 // Remove key under Generate's ⋯; Change key, and Remove key, which asks in the studio first; with no
 // studio server set up the card says how to start one. Throughout, the
 // key is in no file, page, storage, log, URL, reply or command line. Both themes, from the tokens, with
-// no red. Last, the same save and remove on the real Keychain, with a test-only item it deletes.
+// no red. Last, when PRONTEND_TEST_REAL_KEYCHAIN=1 asks, the same save and remove on the real Keychain,
+// with a test-only item it deletes.
 // blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
 // Run: node test/blockout/atlas-key.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -45,10 +46,10 @@ const ENDING = MOCK_KEY.slice(-4)
 const BAD = 'apikey-not-the-right-one-77ab'
 
 const mock = await startAtlasMock({ output: Buffer.alloc(0) })
-const env = { ...process.env, PATH: `${join(securityDir, 'bin')}:${process.env.PATH}`, MOCK_SECURITY_DIR: securityDir, ATLASCLOUD_API_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' }
+const env = { ...process.env, PATH: `${join(securityDir, 'bin')}:${process.env.PATH}`, MOCK_SECURITY_DIR: securityDir, PRONTEND_ATLAS_FAKE_KEYCHAIN: join(securityDir, 'bin/security'), PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' }
 
 // The studio server takes the key and runs Generate; the helper waits for notes and passes a job on.
-const studio = await startStudio({ PATH: env.PATH, MOCK_SECURITY_DIR: securityDir, ATLASCLOUD_API_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' })
+const studio = await startStudio({ PATH: env.PATH, MOCK_SECURITY_DIR: securityDir, PRONTEND_ATLAS_FAKE_KEYCHAIN: join(securityDir, 'bin/security'), PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' })
 const helper = spawn(process.execPath, [join(scripts, 'design-loop/scripts/inbox.mjs'), '.blockout/key'], { cwd: repo, env })
 let helperOut = ''
 helper.stdout.on('data', (chunk) => { helperOut += chunk })
@@ -99,7 +100,8 @@ for (const [why, request] of [
   assert.equal(answer.cors, request.origin === 'null' ? 'null' : undefined, `${why}: only the studio may read the reply`)
 }
 const none = await ask({ path: withToken('/atlas/status'), origin: 'null' })
-assert.deepEqual([none.status, none.cors, JSON.parse(none.text)], [200, 'null', { key: 'none' }], 'the studio may read the helper\'s answer: no key')
+const { week, ...noKey } = JSON.parse(none.text)
+assert.deepEqual([none.status, none.cors, noKey, typeof week.spent, week.limit], [200, 'null', { key: 'none' }, 'number', null], 'the studio may read the helper\'s answer: no key, and this week\'s spend')
 const noKeyJob = await ask({ path: withToken('/generate'), origin: 'null', body: JSON.stringify({ round: 'round-1', label: 'B-split--1080x1350', model: 'google/nano-banana-2.1/edit', count: 1 }) })
 assert.deepEqual(noKeyJob.text.trim().split('\n').map(line => JSON.parse(line)), [{ type: 'started' }, { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }], 'with no key Generate, passed on to the studio server, runs nothing and says so in one line')
 assert.ok(!existsSync(join(imageDir, 'generated')), 'nothing was generated')
@@ -369,8 +371,10 @@ await mock.close()
 console.log(`ok  the key went only in POST bodies to the studio server (${carried.length}); it is in no URL, file, page, storage, clipboard, console, server or helper output, reply (only "${ENDING}") or command line; themes: ${themed.join(', ')}`)
 
 // The real Keychain, with a test-only item it deletes: security -i with the key as hex saves it, -U
-// updates it, atlas.mjs reads it back, and Remove deletes it.
-if (process.platform === 'darwin') {
+// updates it, atlas.mjs reads it back, and Remove deletes it. Only when asked for with
+// PRONTEND_TEST_REAL_KEYCHAIN=1, with the fake Atlas off for that one process: a test run never touches
+// the Keychain otherwise, and the canary (test/run.mjs) fails one that does.
+if (process.platform === 'darwin' && process.env.PRONTEND_TEST_REAL_KEYCHAIN === '1') {
   const item = `prontend-test-atlas-${process.pid}`
   const testKey = `apikey-prontend-test-${randomBytes(6).toString('hex')}`
   const atlasUrl = pathToFileURL(join(scripts, 'blockout/scripts/atlas.mjs')).href
@@ -384,7 +388,7 @@ if (process.platform === 'darwin') {
       const second = atlas.readApiKey()
       await atlas.removeApiKey()
       console.log(JSON.stringify({ from: first.from, saved: first.key === key, updated: second === key + '"\\\\$b', removed: atlas.readApiKey() === '' }))
-    `], { env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: item, TEST_KEY: testKey }, encoding: 'utf8' })
+    `], { env: { ...process.env, PRONTEND_ATLAS: '', ATLASCLOUD_API_KEY: '', ATLASCLOUD_API_BASE: 'http://127.0.0.1:9', ATLASCLOUD_KEYCHAIN: item, TEST_KEY: testKey }, encoding: 'utf8' })
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(JSON.parse(result.stdout), { from: 'keychain', saved: true, updated: true, removed: true }, 'the real security saves, updates and removes the item')
   }

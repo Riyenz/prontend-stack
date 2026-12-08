@@ -515,6 +515,14 @@ body[data-skill="blockout"] .generate-fill { background: var(--text-2); }
 .atlas-line .atlas-more { width: 28px; height: 28px; margin-right: -6px; border-color: transparent; background: transparent; color: var(--text-2); }
 .atlas-line .atlas-more .icon { transform: rotate(90deg); }
 .atlas-line .atlas-menu { right: 0; }
+/* The weekly limit, typed in US dollars after a $ that sits in the field. */
+.atlas-limit-field input { padding-left: 22px; font-family: var(--font); font-variant-numeric: tabular-nums; }
+.atlas-limit-sign { position: absolute; top: 0; bottom: 0; left: 10px; display: flex; align-items: center; color: var(--text-2); font-size: 12px; pointer-events: none; }
+/* The week's Atlas spend, near a Make: quiet, and plain about a Make that would go past the limit. */
+.spend-line { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.spend-line[data-over="true"] { color: var(--board-warn, var(--text)); font-weight: 600; }
+.spend-line[hidden] { display: none; }
+.step-spend { flex: 0 1 auto; max-width: 36ch; }
 /* With text sits apart, above Results: it is a generated result with the agent's text layer over it,
    not another image from the model, so Results does not count it. */
 .text-result { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }

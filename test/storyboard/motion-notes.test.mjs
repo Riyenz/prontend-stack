@@ -10,6 +10,7 @@
 // the corner handle draws the box, 44 px targets and no sideways scroll. Nothing is spent.
 // storyboard.test.mjs runs it after motion.test.mjs.
 // Run: node test/storyboard/motion-notes.test.mjs [folder for screenshots]
+import '../fake-env.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -32,7 +33,7 @@ const videoDir = join(repo, '.storyboard/mix')
 cpSync(join(here, 'mix'), videoDir, { recursive: true })
 mkdirSync(join(videoDir, 'motion/vendor'))
 cpSync(gsapFile(), join(videoDir, 'motion/vendor/gsap.min.js'))
-execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/mix/round-2'], { cwd: repo, env: { ...env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/mix/round-2'], { cwd: repo, env: { ...env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()

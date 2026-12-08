@@ -158,7 +158,10 @@ function castCard(person) {
   if (state.state === 'failed') line.dataset.tone = 'error';
   body.append(line);
   if (state.job) body.append(progressRow(state.job));
-  else if (GENERATED) body.append(castMake(person, state));
+  else if (GENERATED) {
+    const make = castMake(person, state);
+    body.append(make, phoneSpend(make));
+  }
   const made = madePictures(person);
   if (made.length && GENERATED) body.append(castPickMade(person));
   card.append(face, body);
@@ -247,7 +250,7 @@ function castMade(person, made, state) {
 function castMake(person, state) {
   const failed = state.state === 'failed';
   const label = failed ? 'Try again' : person.options.length ? 'Make ' + castCount + ' more' : 'Make ' + castCount + ' options';
-  const button = mainButton(label, money(lookPrice() * castCount), person.options.length && !failed ? 'quiet' : 'primary');
+  const button = mainButton(label, lookPrice() * castCount, person.options.length && !failed ? 'quiet' : 'primary');
   button.classList.add('cast-make');
   button.dataset.focus = 'cast make ' + person.id;
   button.title = castCount + ' options of ' + person.name + '\'s look with ' + modelChoice(pickedModel).name + ': the face and the whole outfit on a plain backdrop' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
@@ -310,6 +313,7 @@ function makeLooks(id) {
     kind: 'cast',
     thing: 'look',
     model,
+    price: lookPrice() * count,
     path: '/cast',
     body: { round: ROUND, person: id, model: model.id, count },
     what: count + ' looks of ' + person.name,

@@ -50,7 +50,7 @@ await painter.close()
 const mock = await startAtlasMock({ output: modelImage })
 // Nano Banana 2.1 reports what it cost, as Atlas Cloud did in round 4; Qwen Image 3.0 reports nothing.
 mock.state.costs['google/nano-banana-2.1/edit'] = 0.061344
-const env = { ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'blockout-test-no-such-item' }
+const env = { PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'blockout-test-no-such-item' }
 
 // generate.mjs runs as a child while the mock answers in this process, so it runs async.
 function generate(args, extra = {}) {
@@ -68,7 +68,7 @@ const bodyOf = request => JSON.parse(request.body.toString('utf8'))
 const submitted = () => mock.requests.filter(request => request.path === '/api/v1/model/generateImage')
 
 // No key: it says where the key goes, and nothing is sent.
-const noKey = await generate(['--round', '1', '--variant', 'B-split', '--screen', '1080x1350'], { ATLASCLOUD_API_KEY: '' })
+const noKey = await generate(['--round', '1', '--variant', 'B-split', '--screen', '1080x1350'], { PRONTEND_ATLAS_FAKE_KEY: '' })
 assert.equal(noKey.code, 1, noKey.out)
 for (const part of ['No Atlas Cloud API key', 'ATLASCLOUD_API_KEY', 'security add-generic-password -s blockout-test-no-such-item -a "$USER" -w']) assert.ok(noKey.out.includes(part), `no key: expected "${part}" in:\n${noKey.out}`)
 const several = await generate(['--round', '1', '--variant', 'B-split'])
@@ -100,7 +100,7 @@ for (const sent of mock.requests) {
 assert.deepEqual(files(), [FILE(1).replace('.png', '.json'), FILE(1)])
 assert.ok(readFileSync(join(generatedDir, FILE(1))).equals(modelImage), 'the PNG is kept as it came back')
 const record = JSON.parse(readFileSync(join(generatedDir, FILE(1).replace('.png', '.json')), 'utf8'))
-assert.deepEqual({ ...record, created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], cost: 0.061344, prediction: 'prediction-1', created: 'string', seconds: 'number' })
+assert.deepEqual({ ...record, prediction: /^prediction-[0-9a-f]{6}-1$/.test(record.prediction), created: typeof record.created, seconds: typeof record.seconds }, { file: FILE(1), round: 'round-1', label: LABEL, model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: shownPrompt, size: [1080, 1350], parameters: { aspect_ratio: '4:5', resolution: '2k' }, pixels: [864, 1080], cost: 0.061344, prediction: true, created: 'string', seconds: 'number' })
 console.log(`ok  generate.mjs uploads the clean PNG (the blockout without its labels), sends the studio's prompt with aspect_ratio 4:5 and resolution 2k, keeps the image as it came back with its record, and sends the key to the API only\n    request: ${JSON.stringify({ ...bodyOf(request), prompt: `${shownPrompt.slice(0, 60)}…` })}`)
 
 // Two more with another model, which takes its image as reference_image_urls and its size in pixels.

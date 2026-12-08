@@ -463,6 +463,7 @@ await import('./generate.test.mjs')
 await import('./note-references.test.mjs')
 await import('./text.test.mjs')
 await import('./atlas-key.test.mjs')
+await import('./gate.test.mjs')
 await import('./steps.test.mjs')
 await import('./views.test.mjs')
 

@@ -110,6 +110,7 @@ applyTheme();
   <div class="step-detail" id="step-detail">
     <ol class="stepper" id="stepper" aria-label="Steps"></ol>
     <p class="step-now" id="step-now" role="status"></p>
+    <p class="spend-line step-spend" id="step-spend" hidden></p>
     <button type="button" class="step-own" id="step-own" hidden><span class="label"></span></button>
   </div>
   <button type="button" class="step-primary" id="step-primary"><span class="label"></span><svg class="icon next-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 8h10.5M9 3.75 13.25 8 9 12.25"/></svg><svg class="icon sent-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg><kbd>F</kbd></button>
@@ -203,6 +204,7 @@ applyTheme();
             <div class="generate-menu atlas-menu" id="atlas-menu" role="group" aria-label="Atlas Cloud account" hidden>
               <p class="generate-menu-note" id="atlas-menu-env" hidden>Key from ATLASCLOUD_API_KEY</p>
               <p class="generate-menu-note" id="atlas-balance"></p>
+              <button type="button" class="generate-menu-row" id="atlas-menu-limit">Weekly limit<span class="detail" id="atlas-menu-limit-value"></span></button>
               <button type="button" class="generate-menu-row" id="atlas-menu-change">Change key</button>
               <button type="button" class="generate-menu-row" id="atlas-menu-remove">Remove key</button>
             </div>
@@ -225,6 +227,17 @@ applyTheme();
                 <p class="atlas-offline" id="atlas-offline" hidden>The studio isn't set up on this Mac, so the key can't be saved yet. Ask your agent to start it: serve.mjs start.</p>
               </div>
               <div class="atlas-line" id="atlas-line" hidden><span class="atlas-status" id="atlas-status"></span></div>
+              <div class="atlas-confirm atlas-limit" id="atlas-limit" role="group" aria-labelledby="atlas-limit-title" hidden>
+                <label class="atlas-title" id="atlas-limit-title" for="atlas-limit-field">Weekly Atlas limit</label>
+                <p id="atlas-limit-about"></p>
+                <div class="atlas-field atlas-limit-field"><span class="atlas-limit-sign" aria-hidden="true">$</span><input type="text" id="atlas-limit-field" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="10" aria-describedby="atlas-limit-about atlas-limit-message"></div>
+                <p class="atlas-message" id="atlas-limit-message" role="status" hidden></p>
+                <div class="atlas-actions">
+                  <button type="button" class="button primary" id="atlas-limit-save">Save limit</button>
+                  <button type="button" class="button" id="atlas-limit-cancel">Cancel<kbd>Esc</kbd></button>
+                  <button type="button" class="text-button" id="atlas-limit-clear">No limit</button>
+                </div>
+              </div>
               <div class="atlas-confirm" id="atlas-confirm" role="group" aria-labelledby="atlas-confirm-text" hidden>
                 <p id="atlas-confirm-text"></p>
                 <div class="atlas-actions">

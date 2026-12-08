@@ -10,6 +10,7 @@
 // work on a tablet and on a phone with a keyboard, and at 1440x900, opened from disk, the page draws as
 // it would without the phone's styles and parts. studio.test.mjs runs it after serve.test.mjs.
 // Run: node test/design-loop/phone.test.mjs [folder for screenshots]
+import '../fake-env.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

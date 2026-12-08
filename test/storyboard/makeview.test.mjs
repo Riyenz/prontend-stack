@@ -29,7 +29,7 @@ const ok = text => console.log(`ok  ${text}`)
 const repo = mkdtempSync(join(tmpdir(), 'storyboard-makeview-'))
 const videoDir = join(repo, '.storyboard/video')
 cpSync(join(here, 'video'), videoDir, { recursive: true })
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const build = () => execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/video/round-3'], { cwd: repo, env: quiet, encoding: 'utf8' })
 const builtBoard = () => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, 'round-3.html'), 'utf8'))[1])
 
@@ -91,7 +91,7 @@ const cleanFrame = readFileSync(join(videoDir, 'round-3-shots/A-tour--end.clean.
 // The voice model's take: every line read on this Mac with say.
 const takeAudio = sayTake(join(mockMedia, 'take.wav'), Object.values(board.shots).map(shot => shot.spoken))
 const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: takeAudio, image: cleanFrame, lastFrame: cleanFrame })
-const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 const env = { ...process.env, ...atlas }
 // The studio server makes everything; a helper waits for notes.
 const studio = await startStudio(atlas)

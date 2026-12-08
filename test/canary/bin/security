@@ -1,0 +1,7 @@
+#!/bin/sh
+# The canary's security, first on PATH in a test run (test/run.mjs): anything that asks macOS's
+# Keychain lands here instead, is written to the canary's log, and fails. A test's own stand-in for
+# security comes before it on PATH.
+if [ -n "$PRONTEND_CANARY_LOG" ]; then printf '{"what":"to run security %s, the Keychain"}\n' "$1" >> "$PRONTEND_CANARY_LOG"; fi
+echo "Canary: a test tried to run security, the Keychain." >&2
+exit 1

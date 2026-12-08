@@ -30,7 +30,7 @@ const repo = mkdtempSync(join(tmpdir(), 'storyboard-beats-'))
 const videoDir = join(repo, '.storyboard/beats')
 cpSync(join(here, 'beats'), videoDir, { recursive: true })
 // WHISPER_CLI=none: the build prices the word times as on a Mac with no whisper.
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const build = (dir, round) => execFileSync(process.execPath, [join(scripts, 'round.mjs'), `.storyboard/${dir}/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 const builtBoard = (dir, round) => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(repo, '.storyboard', dir, `${round}.html`), 'utf8'))[1])
 

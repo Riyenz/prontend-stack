@@ -62,9 +62,10 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
     MOCK_LISTEN_LOG: join(logs, 'listen.log'),
     // The Keychain is the security mock's, and no key comes from the environment.
     MOCK_SECURITY_DIR: join(root, 'security'),
-    ATLASCLOUD_API_KEY: '',
+    PRONTEND_ATLAS_FAKE_KEY: '',
     ATLASCLOUD_KEYCHAIN: 'prontend-test-serve',
-    NODE_OPTIONS: `--import=${join(here, 'listen-mock.mjs')}`,
+    PRONTEND_ATLAS_FAKE_KEYCHAIN: join(bin, 'security'),
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${join(here, 'listen-mock.mjs')}`.trim(),
   }
   // A test that fails leaves no server behind.
   process.on('exit', function stopServer() {

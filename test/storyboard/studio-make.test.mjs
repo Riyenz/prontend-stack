@@ -31,13 +31,13 @@ const ok = text => console.log(`ok  ${text}`)
 const repo = realpathSync(mkdtempSync(join(tmpdir(), 'storyboard-studio-make-')))
 const videoDir = join(repo, '.storyboard/video')
 cpSync(join(here, 'video'), videoDir, { recursive: true })
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 for (const round of ['concepts', 'round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/video/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 execFileSync(process.execPath, [join(skills, 'storyboard/scripts/verify.mjs'), '.storyboard/video/round-2.html'], { cwd: repo, env: quiet, encoding: 'utf8' })
 const picture = readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png'))
 const mock = await startMediaMock({ video: picture, audio: picture, image: picture, lastFrame: picture })
 const made = () => mock.predictions.size
-const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 let studio = await startStudio(atlas)
 const generated = () => readdirSync(join(videoDir, 'generated')).filter(name => name.endsWith('.png')).length
 
@@ -146,7 +146,7 @@ await fails('Couldn\'t reach the studio on this Mac. Ask your agent to start it:
 assert.ok(Date.now() - started >= 5500 && Date.now() - started < 9000, `after a few seconds: ${Date.now() - started} ms`)
 silent.close()
 // No Atlas key on this Mac.
-studio = await startStudio({ ...atlas, ATLASCLOUD_API_KEY: '' })
+studio = await startStudio({ ...atlas, PRONTEND_ATLAS_FAKE_KEY: '' })
 await page.evaluate(() => { studioAsked = 0; poll() })
 await page.waitForFunction(port => studioServer?.port === port, studio.port)
 await press(page)
