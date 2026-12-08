@@ -111,7 +111,7 @@ async function state(page) {
     slate: document.querySelector('.board-slate').textContent,
     still: document.querySelector('.board-still').hidden ? null : document.querySelector('.board-still img').getAttribute('src'),
     move: document.querySelector('.board-still img').style.transform,
-    clip: document.querySelector('.board-clip').hidden ? null : document.querySelector('.board-clip').getAttribute('src'),
+    clip: document.querySelector('.board-clip:not([hidden])')?.getAttribute('src') ?? null,
     mode: resultMode,
     pressed: document.getElementById('show-result').getAttribute('aria-pressed'),
   }))
