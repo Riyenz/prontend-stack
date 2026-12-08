@@ -21,7 +21,7 @@ import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readBoards, readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { checkBoard } from '../../skills/storyboard/scripts/checks.mjs'
 import { readTakes } from '../../skills/storyboard/scripts/media.mjs'
-import { cardsOf, handCutWords, MAX_WORDS, subtitleBox, subtitleBoxShown, subtitleState, subtitleTrack, timeWritten } from '../../skills/storyboard/scripts/subtitles.mjs'
+import { cardsOf, handCutWords, MAX_WORDS, PHRASE_LEAD, subtitleBox, subtitleBoxShown, subtitleState, subtitleTrack, timeWritten } from '../../skills/storyboard/scripts/subtitles.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
@@ -30,6 +30,7 @@ const shotsDir = process.argv[2] && import.meta.url === pathToFileURL(process.ar
 if (shotsDir) mkdirSync(shotsDir, { recursive: true })
 const ok = text => console.log(`ok  ${text}`)
 const texts = chunks => chunks.map(chunk => chunk.words.map(word => word.text).join(' '))
+const near = (one, two) => Math.abs(one - two) < 0.0005
 
 // No colour written in subtitles.css's rules: the film's colours are tokens, set once on .board-subs,
 // since the film's page has no studio theme.
@@ -62,8 +63,14 @@ for (const after of Object.keys(pauses).map(Number)) {
   assert.ok(longChunks.some(chunk => chunk.words[chunk.words.length - 1].text === word), `a phrase ends at the pause after "${word}": ${texts(longChunks).join(' | ')}`)
 }
 assert.ok(!longChunks.some(chunk => ['the', 'your', 'so'].includes(chunk.words[chunk.words.length - 1].text)), 'no phrase ends on a word that leans on the next')
-assert.ok(longChunks.every((chunk, index) => chunk.start === chunk.words[0].start && chunk.end >= chunk.words[chunk.words.length - 1].end && chunk.end <= (longChunks[index + 1]?.start ?? Infinity)), 'each phrase starts on its first word and stays until the next')
-ok(`phrases from word times: ${texts(longChunks).join(' | ')}; 3 words at most, broken at the pauses, never after "the"`)
+const nextStart = index => longChunks[index + 1]?.start ?? Infinity
+assert.ok(longChunks.every((chunk, index) => near(chunk.start, Math.max(0, chunk.words[0].start - PHRASE_LEAD)) && chunk.end >= Math.min(chunk.words.at(-1).end, nextStart(index)) && chunk.end <= nextStart(index)), 'each phrase shows PHRASE_LEAD before its first word and stays until its last is said or the next shows, never over it')
+// After a long pause, a phrase leaves soon after its last word, and none shows until the next's lead.
+const paused = 'Water them now. Then rest.'
+const pausedChunks = subtitleTrack([{ in: 0, vo: paused, voice: { words: heardOf(paused, { 2: 1.2 }) } }, END]).chunks
+assert.deepEqual(texts(pausedChunks), ['Water them now.', 'Then rest.'])
+assert.ok(pausedChunks[0].end - pausedChunks[0].words.at(-1).end <= 0.3 + 0.0005 && pausedChunks[0].end < pausedChunks[1].start, `gone ${Math.round((pausedChunks[0].end - pausedChunks[0].words.at(-1).end) * 1000)} ms after "now." and through the 1.2 s pause, back ${PHRASE_LEAD} s before "Then": ${JSON.stringify(pausedChunks.map(chunk => [chunk.start, chunk.end]))}`)
+ok(`phrases from word times: ${texts(longChunks).join(' | ')}; 3 words at most, broken at the pauses, never after "the"; each shown ${PHRASE_LEAD} s before its first word, and gone 0.3 s after its last through a long pause`)
 
 // ---- Onto the film's timeline: a word at its shot's start plus its time in the shot's cut; a line
 // ends a phrase; the end card's line shows none.
@@ -79,7 +86,7 @@ assert.deepEqual(track.chunks.map(chunk => chunk.over), ['footage', 'footage', '
 assert.deepEqual(Object.keys(track.chunks[0]), ['start', 'end', 'over', 'words'])
 // A line that runs on into the next shot's ends where the next one starts: one phrase at a time.
 const runOn = subtitleTrack([{ in: 0, vo: 'Forgot to water again?', voice: { words: heardOf('Forgot to water again?', { 2: 0.3 }) } }, { in: 1.4, vo: 'Meet Leafy.', voice: { words: heardOf('Meet Leafy.') } }, END]).chunks
-assert.deepEqual(runOn.map(chunk => [chunk.start, chunk.end]), [[0.1, 1.3], [1.3, 1.5], [1.5, 2.5]], '"again?" ends at 1.55 s, but "Meet" starts at 1.5 s: never two phrases at once')
+assert.deepEqual(runOn.map(chunk => [chunk.start, chunk.end]), [[0, 1.2], [1.2, 1.4], [1.4, 2.35]], '"again?" ends at 1.55 s, but "Meet" starts at 1.5 s and its phrase shows at 1.4 s: never two phrases at once')
 assert.deepEqual(Object.keys(track.chunks[0].words[0]), ['text', 'start', 'end'])
 ok('onto the film\'s timeline: each word at its shot\'s start plus its time in the cut; { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }, none on the end card')
 
@@ -128,15 +135,20 @@ let heardTimes = 0
 const hear = () => { heardTimes++; return { by: 'whisper-cli', words: whole } }
 const [handTake] = readTakes(handDir)
 assert.deepEqual(handTake.lines.map(line => line.cut), [{ from: 0, to: 1.7 }, { from: 1.7, to: 2.9 }])
-const heardTake = handCutWords(handDir, handTake, hear)
-assert.deepEqual(heardTake.lines[1].words.map(word => [word.word, word.start]), [['Meet', 0.2], ['Leafy', 0.5]], 'the logo line\'s words from 1.7 s into the whole take')
+// The logo's cut was trimmed of its silence after it was cut at 1.7 s: its sound starts at 1.8 s.
+const placedAt = []
+const place = (takeFile, cutFile, cut) => { placedAt.push(cutFile.split('/').pop()); return cut.from === 0 ? 0 : 1.8 }
+const heardTake = handCutWords(handDir, handTake, hear, place)
+assert.deepEqual(heardTake.lines[1].words.map(word => [word.word, word.start]), [['Meet', 0.1], ['Leafy', 0.4]], 'the logo line\'s words from 1.8 s into the whole take, where its cut\'s sound starts')
 assert.ok(existsSync(join(handDir, 'voice-takes/words/whole-1.json')))
-assert.deepEqual(handCutWords(handDir, handTake, () => assert.fail('heard twice')).lines, heardTake.lines, 'heard once, then kept')
+assert.deepEqual(JSON.parse(readFileSync(join(handDir, 'voice-takes/words/whole-1.json'), 'utf8')).starts, { 'hook-1.mp3': 0, 'logo-1.mp3': 1.8 }, 'where each cut starts, kept')
+assert.deepEqual(handCutWords(handDir, handTake, () => assert.fail('heard twice'), () => assert.fail('placed twice')).lines, heardTake.lines, 'heard and placed once, then kept')
 assert.equal(heardTimes, 1)
+assert.deepEqual(placedAt, ['hook-1.mp3', 'logo-1.mp3'])
 assert.equal(readTakes(handDir).length, 1, 'the kept words are no take')
 const handTrack = subtitleTrack([{ in: 0, vo: 'Forgot to water again?', voice: { words: heardTake.lines[0].words } }, { in: 2.5, vo: 'Meet Leafy.', voice: { words: heardTake.lines[1].words } }, END])
-assert.deepEqual(handTrack.chunks[handTrack.chunks.length - 1].words.map(word => word.start), [2.7, 3])
-ok('a take cut by hand: its words heard once from the whole take and kept in voice-takes/words/, each line\'s from its cut, then onto the film at its shot')
+assert.deepEqual(handTrack.chunks[handTrack.chunks.length - 1].words.map(word => word.start), [2.6, 2.9])
+ok('a take cut by hand: its words heard once from the whole take and kept in voice-takes/words/, each line\'s from where its cut\'s sound starts, found once and kept, then onto the film at its shot')
 
 // ---- The Leafy reel, its brief with no Subtitles line, so they are on: the water shot's headline
 // says its whole line, the end card is turned off as well, and the hook's caption sits where the
@@ -198,11 +210,12 @@ const round3 = builtBoard('round-3')
 const { subtitles } = round3.boards[0]
 assert.equal(subtitles.on, true)
 assert.ok(subtitles.chunks.every(chunk => chunk.words.length <= MAX_WORDS))
-const inShot = id => subtitles.chunks.filter(chunk => chunk.start >= round3.shots[`A-water--${id}`].in && chunk.start < round3.shots[`A-water--${id}`].out)
+const inShot = id => subtitles.chunks.filter(chunk => chunk.words[0].start >= round3.shots[`A-water--${id}`].in && chunk.words[0].start < round3.shots[`A-water--${id}`].out)
 assert.deepEqual(texts(inShot('hook')), ['Forgot to water', 'again?'], 'broken at the pause before "again?"')
 assert.deepEqual(inShot('logo'), [], 'none on the logo beat')
 assert.equal(texts(inShot('remind')).join(' '), 'It tells you which plant is thirsty, and when.', 'the reminder\'s words as written, with its headline, which says something else')
-assert.equal(inShot('remind')[0].start, round3.shots['A-water--remind'].in + lines[2].words[0].start)
+assert.ok(near(inShot('remind')[0].start, round3.shots['A-water--remind'].in + lines[2].words[0].start - PHRASE_LEAD), `the reminder's first phrase shows ${PHRASE_LEAD} s before its first word`)
+assert.ok(near(inShot('remind')[0].words[0].start, round3.shots['A-water--remind'].in + lines[2].words[0].start), 'its first word marked as it starts')
 assert.equal(texts(inShot('water')).join(' '), 'One tap. Done.', 'on under a headline that says the same words')
 assert.deepEqual(inShot('end'), [], 'none on the end card, turned off')
 assert.ok(subtitles.chunks.every(chunk => chunk.over === 'footage'))
@@ -226,10 +239,11 @@ async function open({ width = 1440, height = 900, theme = 'light' } = {}) {
   return page
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
-// The phrase the film has at a time, its word being said in brackets, and the one the frame shows.
+// The phrase the film has at a time, its word being said in brackets, -1 before the first starts,
+// and the one the frame shows.
 const atNow = (at) => {
   const chunk = subtitles.chunks.find(item => item.start <= at && at < item.end)
-  return chunk ? `${chunk.words.map(word => word.text).join(' ')} [${chunk.words.reduce((last, word, index) => word.start <= at ? index : last, 0)}]` : ''
+  return chunk ? `${chunk.words.map(word => word.text).join(' ')} [${chunk.words.reduce((last, word, index) => word.start <= at ? index : last, -1)}]` : ''
 }
 const shownOn = page => page.evaluate(() => {
   const words = [...document.querySelectorAll('.board-sub-word')]
@@ -265,8 +279,8 @@ const FRAME = 1 / 30
 const edges = subtitles.chunks.flatMap(chunk => [chunk.start, chunk.end, ...chunk.words.map(word => word.start)])
 const wanted = (at) => {
   const chunk = subtitles.chunks.find(item => item.start <= at && at < item.end)
-  if (!chunk) return null
-  return [chunk.words.reduce((last, word, index) => word.start <= at ? index : last, 0), chunk.words.map(word => word.text).join(' ')]
+  const said = chunk ? chunk.words.reduce((last, word, index) => word.start <= at ? index : last, -1) : -1
+  return said < 0 ? null : [said, chunk.words.map(word => word.text).join(' ')]
 }
 const missed = samples.filter(sample => JSON.stringify(sample.said) !== JSON.stringify(wanted(sample.voice)) && !edges.some(edge => Math.abs(edge - sample.voice) < FRAME))
 assert.ok(samples.filter(sample => sample.said).length > 60, `a word marked in most frames: ${samples.filter(sample => sample.said).length} of ${samples.length}`)
@@ -510,6 +524,16 @@ for (const [name, backdrop] of [['bright', [244, 241, 234]], ['dark', [14, 17, 2
     return Math.round(contrastOf(luminance(colour), edge.reduce((sum, value) => sum + value, 0) / edge.length) * 100) / 100
   }
   drawn[name] = { gap, said: edgeContrast(BRAND), white: edgeContrast([255, 255, 255]) }
+  // The word being said changes colour as it starts, and none before the first does: the phrase's lead.
+  const marks = await drawPage.evaluate(() => {
+    const layer = document.querySelector('.board-subs')
+    const chunk = { start: 0.9, end: 2, over: 'footage', words: [{ text: 'Water', start: 1, end: 1.3 }, { text: 'them', start: 1.3, end: 1.6 }] }
+    return [0.95, 1, 1.299, 1.3].map((at) => {
+      drawSubtitle(layer, chunk, at)
+      return [...layer.querySelectorAll('.board-sub-word')].findIndex(word => word.dataset.said === 'true')
+    })
+  })
+  assert.deepEqual(marks, [-1, 0, 0, 1], `${name}: none marked in the lead, each word as it starts`)
   if (shotsDir) writeFileSync(join(shotsDir, `subtitles-drawn-${name}.png`), shot)
 }
 for (const [name, seen] of Object.entries(drawn)) {
@@ -517,7 +541,7 @@ for (const [name, seen] of Object.entries(drawn)) {
   assert.ok(seen.said >= 3 && seen.white >= 3, `${name}: the word being said at ${seen.said}:1 and the white ones at ${seen.white}:1 against their edge`)
 }
 await drawPage.close()
-ok(`the drawing the animatic and the film share: two lines ${drawn.bright.gap} px apart at 1080 x 1920; the word being said at ${drawn.bright.said}:1 on a bright frame and ${drawn.dark.said}:1 on a dark one, the white ones at ${drawn.bright.white}:1 and ${drawn.dark.white}:1`)
+ok(`the drawing the animatic and the film share: no word marked in a phrase's lead, each marked as it starts; two lines ${drawn.bright.gap} px apart at 1080 x 1920; the word being said at ${drawn.bright.said}:1 on a bright frame and ${drawn.dark.said}:1 on a dark one, the white ones at ${drawn.bright.white}:1 and ${drawn.dark.white}:1`)
 
 assert.deepEqual(errors, [])
 await browser.close()

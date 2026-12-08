@@ -8,7 +8,8 @@
 // jobs side by side, and notes on a shot's prompts; studio-make.test.mjs: Make in the studio server,
 // with or without a helper, across a restart, each failure in plain words, annotating and on a phone;
 // makeview.test.mjs: the Make view;
-// voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
+// voice.test.mjs: the voice-over as one take, cut per shot; word-times.test.mjs: word times fitted to
+// the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
 // graphics and transitions; motion-notes.test.mjs: notes on motion graphics; pause.test.mjs: Pause
 // holding the frame that played, and the Blockout | Result switch; film.test.mjs: the whole film,
@@ -462,6 +463,7 @@ await import('./studio-make.test.mjs')
 await import('./makeview.test.mjs')
 await import('./spend.test.mjs')
 await import('./voice.test.mjs')
+await import('./word-times.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')
 await import('./motion-notes.test.mjs')

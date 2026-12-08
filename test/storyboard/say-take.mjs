@@ -15,11 +15,12 @@ export function sayTake(file, lines, pauses = []) {
 }
 
 // A take made line by line, so where each word is said is known without a speech-to-text: each line
-// spoken alone with say at its rate (words a minute, rates[i]), trimmed of its silence, then the lines
-// in order with pauses[i] milliseconds of silence after line i. "[[slnc N]]" inside a line is a
-// breath. Its words come back spread evenly over their line, as Seed ASR on the Atlas mock sends
-// them: { wav, words: [{ text, start, end, type }], lines: [{ start, end }] } in seconds.
-export function sayLines(file, lines, pauses = [], rates = []) {
+// spoken alone with say at its rate (words a minute, rates[i]), trimmed of its silence, sound quieter
+// than trim dB, then the lines in order with pauses[i] milliseconds of silence after line i.
+// "[[slnc N]]" inside a line is a breath. Its words come back spread evenly over their line, as Seed
+// ASR on the Atlas mock sends them: { wav, words: [{ text, start, end, type }], lines: [{ start, end }] }
+// in seconds.
+export function sayLines(file, lines, pauses = [], rates = [], trim = -50) {
   const rate = 24000
   const parts = []
   const spans = []
@@ -27,8 +28,7 @@ export function sayLines(file, lines, pauses = [], rates = []) {
   for (const [index, line] of lines.entries()) {
     const aiff = `${file}.${index}.aiff`
     execFileSync('say', ['-v', 'Samantha', '-r', String(rates[index] ?? 175), '-o', aiff, line])
-    const trim = 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse'
-    const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', aiff, '-af', trim, '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 })
+    const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', aiff, '-af', trimmed(trim), '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 })
     rmSync(aiff)
     parts.push(pcm)
     spans.push({ start: at, end: at + pcm.length / 2 / rate })
@@ -39,7 +39,51 @@ export function sayLines(file, lines, pauses = [], rates = []) {
       at += gap.length / 2 / rate
     }
   }
-  const data = Buffer.concat(parts)
+  const wav = wavOf(Buffer.concat(parts), rate)
+  writeFileSync(file, wav)
+  const words = lines.flatMap((line, index) => {
+    const own = line.replace(/\[\[[^\]]*\]\]/g, ' ').split(/\s+/).filter(Boolean)
+    const { start, end } = spans[index]
+    const each = (end - start) / own.length
+    return own.map((text, n) => ({ text, start: Math.round((start + n * each) * 1000) / 1000, end: Math.round((start + (n + 1) * each) * 1000) / 1000, type: 'word' }))
+  })
+  return { wav, words, lines: spans }
+}
+
+// A take whose every word's sound is known: each word spoken alone with say, trimmed of sound quieter
+// than trim dB, then laid end to end, gaps[i % gaps.length] seconds of silence after word i of a line,
+// and pauses[i] seconds after line i. { wav, words: [{ word, start, end }] } in seconds, each word
+// where its sound starts and stops, the words as written.
+export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], lead = 0.25, tail = 0.3, trim = -38 } = {}) {
+  const rate = 24000
+  const parts = [Buffer.alloc(Math.round(lead * rate) * 2)]
+  const words = []
+  let at = lead
+  let n = 0
+  for (const [index, line] of lines.entries()) {
+    const own = line.split(/\s+/).filter(Boolean)
+    for (const [place, word] of own.entries()) {
+      const aiff = `${file}.${n++}.aiff`
+      execFileSync('say', ['-v', 'Samantha', '-r', '190', '-o', aiff, word.replace(/[^\p{L}\p{N}'-]/gu, '')])
+      const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', aiff, '-af', trimmed(trim), '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 })
+      rmSync(aiff)
+      words.push({ word, start: round(at), end: round(at + pcm.length / 2 / rate) })
+      parts.push(pcm)
+      at += pcm.length / 2 / rate
+      const after = place < own.length - 1 ? gaps[words.length % gaps.length] : index < lines.length - 1 ? pauses[index] ?? 0.5 : tail
+      parts.push(Buffer.alloc(Math.round(after * rate) * 2))
+      at += Math.round(after * rate) / rate
+    }
+  }
+  writeFileSync(file, wavOf(Buffer.concat(parts), rate))
+  return { wav: readFileSync(file), words }
+}
+
+const round = value => Math.round(value * 1000) / 1000
+const trimmed = db => `silenceremove=start_periods=1:start_threshold=${db}dB,areverse,silenceremove=start_periods=1:start_threshold=${db}dB,areverse`
+
+// 16-bit mono PCM as a WAV file.
+function wavOf(data, rate) {
   const header = Buffer.alloc(44)
   header.write('RIFF', 0)
   header.writeUInt32LE(36 + data.length, 4)
@@ -53,13 +97,5 @@ export function sayLines(file, lines, pauses = [], rates = []) {
   header.writeUInt16LE(16, 34)
   header.write('data', 36)
   header.writeUInt32LE(data.length, 40)
-  const wav = Buffer.concat([header, data])
-  writeFileSync(file, wav)
-  const words = lines.flatMap((line, index) => {
-    const own = line.replace(/\[\[[^\]]*\]\]/g, ' ').split(/\s+/).filter(Boolean)
-    const { start, end } = spans[index]
-    const each = (end - start) / own.length
-    return own.map((text, n) => ({ text, start: Math.round((start + n * each) * 1000) / 1000, end: Math.round((start + (n + 1) * each) * 1000) / 1000, type: 'word' }))
-  })
-  return { wav, words, lines: spans }
+  return Buffer.concat([header, data])
 }

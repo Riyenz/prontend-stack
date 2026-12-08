@@ -5,7 +5,7 @@ import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, hearTake, heardMatch, planCuts, strayWords, wordsOfAtlas, wordsToCuts } from './take.mjs'
+import { audioSeconds, FITTED, fitCuts, fitWords, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
 import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
@@ -88,17 +88,20 @@ async function makeTake() {
       '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
       '-ar', '48000', '-ac', '1', even])
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-b:a', '160k', join(takesDir, file)])
-    // A time for each word, from the speech-to-text on this Mac, else from Atlas Cloud's.
+    // A time for each word, from the speech-to-text on this Mac, else from Atlas Cloud's, fitted to
+    // the take's sound.
     say('status', { text: 'Timing each word' })
     heard = hearTake(even) ?? await askAtlas(atlas, join(takesDir, file))
+    if (heard?.words && !heard.fitted) heard = { ...heard, words: fitWords(even, heard.words), fitted: FITTED }
     say('status', { text: 'Cutting the take after each line' })
     const plan = planCuts(even, lines.map(shot => shot.spoken), heard?.words)
-    const byCut = heard?.words ? wordsToCuts(heard.words, plan.cuts) : []
+    // Each cut's words, fitted again inside it, so each line starts and stops inside its own cut.
+    const byCut = heard?.words ? fitCuts(even, plan.cuts.map(cut => ({ ...cut, words: wordsInCut(heard.words, cut) }))) : []
     const cuts = lines.map((shot, index) => {
       const { from, to } = plan.cuts[index]
       const cut = `${shot.id}-take${number}.mp3`
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-af', `atrim=${from}:${to},asetpts=N/SR/TB`, '-b:a', '160k', join(videoDir, VOICE_DIR, cut)])
-      const words = heard?.words ? { heard: byCut[index]?.text ?? null, words: byCut[index]?.words ?? [] } : {}
+      const words = heard?.words ? { heard: byCut[index].length ? byCut[index].map(item => item.word).join(' ') : null, words: byCut[index] } : {}
       return { shot: shot.id, label: shot.label, line: shot.vo, said: shot.spoken, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
     })
     const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
@@ -119,8 +122,9 @@ async function makeTake() {
       note: plan.note,
       checked: Boolean(heard?.words) && !warnings.length,
       // What timed the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
-      // that cost. Each line's words are timed from the start of its cut.
-      ...(heard ? { words: { by: heard.by, ...(heard.estimate === undefined ? {} : { estimate: heard.estimate }), ...(heard.cost === undefined ? {} : { cost: heard.cost }) } } : {}),
+      // that cost, and that they were fitted to the take's sound. Each line's words are timed from the
+      // start of its cut.
+      ...(heard ? { words: { by: heard.by, ...(heard.fitted ? { fitted: heard.fitted } : {}), ...(heard.estimate === undefined ? {} : { estimate: heard.estimate }), ...(heard.cost === undefined ? {} : { cost: heard.cost }) } } : {}),
       warnings,
       lines: cuts,
       prediction: prediction.id,

@@ -749,7 +749,13 @@ measured length replaces the 2.5 words a second estimate in the timing; a shot w
 cut.
 
 **Word times.** The take's `.json` keeps each line's words, `lines[].words`, each `{ word, start,
-end }` in seconds from the start of its cut, and the timeline shows them under the voice track, a
+end }` in seconds from the start of its cut. Speech-to-text lets a word run on into the pause after
+it, so the words are fitted to the take's sound (`take.mjs`): each pause goes between the two words it
+was heard nearest, the word before ending where the sound stops and the word after starting where it
+comes back; the words between two pauses share that speech by their letters, each meeting on a dip in
+the sound near where they would; and each line is fitted inside its own cut. A take heard before the
+fit has no `"fitted": 1` beside `words.by`, and the next build fits it once, for nothing, keeping its
+words and changing only their times. The timeline shows them under the voice track, a
 phrase at a time as the subtitles split them, each a block where it is said: cut short with an
 ellipsis when it does not fit, whole on hover or focus, and a click puts the playhead on it. A phrase
 the film shows no subtitles for is dashed. Time a headline's change, a tap, a caption's swap or a cut to them, not to
@@ -782,9 +788,17 @@ and a shot with `"subtitles": false`. The shot panel says which. A headline at t
 them, even one that says the same words: the headline is the key words, the subtitles the whole line,
 and a headline that says the whole line is a check. A take cut by hand from one whole
 take, whose `voice/` records name it and their cut, « cut at 0.00 to 1.68 s », gets its words from
-the whole take: the build hears it once with whisper-cli on this Mac, for nothing, and keeps them in
-`voice-takes/words/<take>.json`. With no whisper-cli, it has no subtitles until a take is made in the
-studio.
+the whole take: the build hears it once with whisper-cli on this Mac, for nothing, fits them to its
+sound, and keeps them in `voice-takes/words/<take>.json`. A cut trimmed of its silence after its
+record was written starts later than the record says, so the build finds where each cut's sound sits
+in the whole take, once, and keeps it there too, under `starts`. With no whisper-cli, it has no
+subtitles until a take is made in the studio.
+
+A phrase shows 0.1 s before its first word sounds, so the eye is on it as the word is said, and the
+word being said turns the brand colour as it starts, none before the first. A phrase leaves 0.3 s
+after its last word, or when the next one shows, if sooner; it stays through a gap shorter than
+0.2 s rather than blink. The leads are `PHRASE_LEAD` and `WORD_LEAD` in `subtitles.mjs`, set in the
+track, so the animatic and the film take them from one place.
 
 The animatic lays them out at the frame's own pixels, with the shot's super, in one layer scaled with
 the frame, so both wrap and sit as in the film at any window width: the super in its box in the
