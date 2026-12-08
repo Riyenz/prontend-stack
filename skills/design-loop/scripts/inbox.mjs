@@ -1,20 +1,20 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { join, relative, resolve } from 'node:path'
-import { atlasRoute, jobsNow } from './jobs.mjs'
-import { runningAgent, setBuilder } from './labs.mjs'
+import { atlasRoute } from './jobs.mjs'
+import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.mjs'
 
 // Waits for the studio's Send notes or the step's primary, saves and prints its message as it came, then
 // exits: the notes, and the decision on a line after the Round: line, for the skill to act on: Pick: for
 // a concept used or a variant to carry forward, Approve script: or Approve frames: in a storyboard, or a
 // final, whose message opens with its own title and in a storyboard has a Final export: line. Run it in the
 // background: a harness that wakes the agent when a background command ends hands it the message.
-// Meanwhile, in a blockout or storyboard round, the studio's Generate runs the blockout skill's
-// generate.mjs here, and in a storyboard round its Make a preview, Make the final and Make the voice
-// run the storyboard skill's clip.mjs and voice.mjs; none of them ends the wait. The studio's Connect
-// Atlas Cloud card asks here whether there is an Atlas Cloud key, and saves or removes the one in the
-// Keychain, through the blockout skill's atlas.mjs. jobs.mjs holds both.
+// It runs no Make or Generate: the studio server, serve.mjs, runs every job, whether or not a helper
+// waits, so a press in the gap between two helpers is never lost and no job runs twice. A page built
+// before that still sends its jobs here: they go on to the studio server, and its answer streams back.
+// Such a page's Connect Atlas Cloud card also asks here whether there is an Atlas Cloud key, and saves
+// or removes the one in the Keychain, through the blockout skill's atlas.mjs, as jobs.mjs has it.
 const WAIT_MINUTES = 110
 
 const folderArg = process.argv[2]
@@ -66,10 +66,7 @@ const server = createServer(async (request, response) => {
   // The key's routes take POST from the studio alone, which a browser always sends with its Origin.
   if (url.pathname.startsWith('/atlas/')) return request.method === 'POST' && origin === 'null' ? atlasRoute(request, url.pathname.slice('/atlas/'.length), reply) : reply(403, 'forbidden')
   const job = url.pathname.slice(1)
-  if (request.method === 'POST' && job !== 'notes') {
-    const jobs = await jobsNow()
-    if (jobs.JOBS.includes(job)) return jobs.runJob(job, request, reply, { screenDir, cwd: process.cwd() })
-  }
+  if (request.method === 'POST' && job !== 'notes' && /^[a-z]+$/.test(job)) return passJob(job, request, reply)
   if (request.method !== 'POST' || url.pathname !== '/notes') return reply(404, 'not found')
   let body = ''
   request.setEncoding('utf8')
@@ -85,6 +82,26 @@ const server = createServer(async (request, response) => {
     reply(200, 'sent')
   })
 })
+
+// A job from a page built before the studio server ran them all, to the studio server on this Mac, as
+// its own page on 127.0.0.1 sends it, and its answer back as it comes. Closing either side closes the
+// other, so a Cancel still stops the job.
+function passJob(job, request, reply) {
+  const token = readToken()
+  const { port } = readConfig()
+  const unreachable = () => reply(200, `${JSON.stringify({ type: 'error', unreachable: true, text: 'Couldn\'t reach the studio on this Mac. Ask your agent to start it: serve.mjs start.' })}\n`, 'application/x-ndjson')
+  if (!token) return unreachable()
+  const passing = httpRequest({ host: '127.0.0.1', port, path: `/${token}/${labId(screenDir)}/api/${job}`, method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' } }, (answer) => {
+    reply.response.writeHead(answer.statusCode, { ...reply.headers, 'Content-Type': answer.headers['content-type'] ?? 'text/plain; charset=utf-8' })
+    answer.pipe(reply.response)
+  })
+  passing.on('error', () => {
+    if (!reply.response.headersSent) unreachable()
+    else reply.response.end()
+  })
+  reply.response.on('close', () => passing.destroy())
+  request.pipe(passing)
+}
 
 server.listen(0, '127.0.0.1', () => {
   writeInbox({ port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) })

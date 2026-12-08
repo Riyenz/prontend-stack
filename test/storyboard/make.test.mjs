@@ -25,6 +25,7 @@ import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { atlasRoute, JOBS, runJob } from '../../skills/design-loop/scripts/jobs.mjs'
 import { clipRate, findVideoModel } from '../../skills/storyboard/scripts/video-models.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -70,6 +71,8 @@ const setJob = (target, job) => target.evaluate((job) => {
   renderInspector()
 }, job)
 const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+// The studio server runs every job; the helper only waits for notes.
+const studio = await startStudio({ ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/video'], { cwd: repo, env })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
@@ -667,7 +670,7 @@ await showMake(served, 'A-tour--live')
 await served.waitForFunction(() => atlasKey?.key === 'env')
 const takeBefore = await served.evaluate(() => BOARD.shots['A-tour--live'].voice?.file ?? null)
 await mainButton(served, 'Voice').click()
-assert.equal(await pill(served, 'Voice'), 'Making…')
+assert.match(await pill(served, 'Voice'), /^(Starting|Making)…$/)
 await served.waitForFunction(() => jobs.size === 0, null, { timeout: 30000 })
 const takeAfter = await served.evaluate(() => BOARD.shots['A-tour--live'].voice?.file ?? null)
 assert.ok(takeAfter && takeAfter !== takeBefore, `a new take: ${takeBefore} → ${takeAfter}`)
@@ -713,5 +716,6 @@ await blockout.context().close()
 
 await browser.close()
 await mock.close()
+await studio.stop()
 assert.deepEqual(errors, [], 'no page errors')
 console.log('make checks passed')

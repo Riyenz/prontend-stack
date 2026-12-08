@@ -169,7 +169,7 @@ function makeAll(action) {
 }
 
 function runBatch(action, shots, total) {
-  if (!inbox) {
+  if (!studioKnown()) {
     copyBatch(action, shots);
     return;
   }
@@ -190,7 +190,7 @@ function cancelBatch(action) {
   renderBoard();
 }
 
-// With no helper running: one message for the agent with a command per shot.
+// With no studio server this page knows of: one message for the agent with a command per shot.
 function copyBatch(action, shots) {
   const skill = action.id === 'picture' ? 'blockout' : 'storyboard';
   const message = [
@@ -202,7 +202,7 @@ function copyBatch(action, shots) {
     'Next: use the ' + skill + ' skill. Run each of these, then build ' + ROUND + ' again so the studio shows them:',
     ...shots.map(action.command),
   ].join('\n') + '\n';
-  copyToClipboard(message, 'message for your agent: no helper is running. Paste it into your agent');
+  copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent');
 }
 
 // The confirm for a batch over $1: "Make 4 finals for $1.44?".
@@ -354,7 +354,7 @@ function pictureCell(shot) {
   else {
     const count = imageCount();
     const some = Boolean(chosenPicture(shot));
-    const name = some ? (count > 1 ? 'Make ' + count + ' more' : 'Make another') : count > 1 ? 'Make ' + count : 'Make';
+    const name = step.state === 'failed' ? 'Try again' : some ? (count > 1 ? 'Make ' + count + ' more' : 'Make another') : count > 1 ? 'Make ' + count : 'Make';
     cell.append(priceButton(name, picturePrice(shot), some ? 'quiet' : '', shot.label + ' picture', function onPicture() { makePicture(shot.label); }));
     if (missingLooks(shot).length) cell.append(looksLine(missingLooks(shot), 'make-line make-looks-line'));
   }
@@ -426,7 +426,7 @@ function clipCell(shot) {
   for (const pass of ['draft', 'final']) {
     const seconds = shot.clipSeconds[pass];
     const look = hasClip(shot, pass) ? 'quiet' : earlier && pass === 'draft' ? 'primary' : '';
-    const button = priceButton(passName(pass), clipCost(shot, pass), look, shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
+    const button = priceButton(step.state === 'failed' && step.pass === pass ? 'Try again' : passName(pass), clipCost(shot, pass), look, shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
     button.dataset.pass = pass;
     button.title = (pass === 'draft' ? 'A quick, cheap clip to judge the motion' : 'The clip the edit uses') + ': ' + passModel(shot, pass).name + (seconds ? ', a ' + seconds + ' s clip' : ', whose clips are too short for the shot');
     button.disabled = !seconds;
@@ -499,7 +499,7 @@ function takeActions() {
   }
   else {
     const button = priceButton(played ? 'New take of the whole voice-over' : 'Make the voice-over', takeCost(board), played && !played.stale ? 'quiet' : '', 'all voice', function onTake() {
-      if (inbox && !atlasReady(takeCost(board))) return;
+      if (studioKnown() && !atlasReady(takeCost(board))) return;
       makeTake(board.variant, 'voice');
     });
     button.classList.add('make-all');

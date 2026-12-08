@@ -1,8 +1,8 @@
 // A stand-in for Atlas Cloud's video, audio and image APIs, for the storyboard tests: upload,
 // generateVideo, generateAudio, generateImage, poll and the output URLs, as the docs at atlascloud.ai
 // describe them, and the picture check's generateContent. It records every request so a test can check
-// what went out. mode 'failed' makes predictions fail, and 'hold' keeps them processing until the mode
-// changes back. state.audio, when set, is the audio from then on; state.check is what the picture check
+// what went out. mode 'failed' makes predictions fail, 'hold' keeps them processing until the mode
+// changes back, and 'broke' refuses new ones with 402, as an account with no credit left. state.audio, when set, is the audio from then on; state.check is what the picture check
 // finds, such as { teeth: true }. A generateAudio request with an audio_url is speech-to-text: it comes
 // back with stt_result, its words state.words, each { text, start, end, type } in seconds.
 import { createServer } from 'node:http'
@@ -34,6 +34,7 @@ export async function startMediaMock({ video, audio, image, lastFrame, words = [
     if (request.headers.authorization !== `Bearer ${key}`) return send(401, { code: 401, msg: 'invalid token', data: null })
     if (request.method === 'POST' && url.pathname === '/api/v1/model/uploadMedia') return send(200, { code: 200, data: { download_url: `${base}/media/${requests.length}.png` } })
     const kind = { '/api/v1/model/generateVideo': 'video', '/api/v1/model/generateAudio': 'audio', '/api/v1/model/generateImage': 'image' }[url.pathname]
+    if (request.method === 'POST' && kind && state.mode === 'broke') return send(402, { code: 402, msg: 'insufficient balance', data: null })
     if (request.method === 'POST' && kind) {
       const id = `prediction-${predictions.size + 1}`
       predictions.set(id, { kind, json: JSON.parse(body.toString('utf8')), polls: 0 })

@@ -1,8 +1,8 @@
 // The film's background music, added after takes.js and before make.js in a storyboard round. The
 // script writes a music line: its mood, tempo, instruments, where it lifts and what to avoid, a row under
 // the beat table with Note on each part. The Make view's first card makes the bed from it on Atlas
-// Cloud: a model, How many and a priced Make, the takes landing in place as small players, one chosen
-// and ringed, a file of the user's own, and how loud it sits under the voice. The animatic plays the
+// Cloud: a model, How many and a priced Make, the takes landing in place as small players, each with
+// Use this, the first made chosen by itself, a file of the user's own, and how loud it sits under the voice. The animatic plays the
 // chosen bed from 0:00 under the voice, dipping while the narrator speaks, as the exported film mixes
 // it. BOARD.music holds the takes, the one chosen, the level and the levels' values from board.mjs.
 // Nothing here costs money without a press of Make.
@@ -12,7 +12,7 @@ const MUSIC_MODEL_KEY = 'prontend-studio:music-model';
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
 const MUSIC_KIND = 'music-';
-// The longest file of your own the helper takes, as jobs.mjs has it.
+// The longest file of your own the studio takes, as jobs.mjs has it.
 const OWN_MUSIC_BYTES = 40 * 1024 * 1024;
 // The film's bed fades in over its first FADE_IN seconds, as film.mjs mixes it.
 const MUSIC_FADE_IN = 0.3;
@@ -37,7 +37,7 @@ musicPreview.addEventListener('ended', function onPreviewEnd() {
   previewing = null;
   if (boardView === 'make') renderMakeView();
 });
-// A file of the user's own being kept: its name, while the helper evens it.
+// A file of the user's own being kept: its name, while the studio evens it.
 let keepingOwn = null;
 const ownInput = element('input', 'music-own-input');
 ownInput.type = 'file';
@@ -111,7 +111,7 @@ function musicLeft(board) {
 function makeMusic(board, batch = null) {
   const model = musicModel();
   const count = musicCount;
-  if (inbox && !batch && !atlasReady(musicPrice(board))) return;
+  if (studioKnown() && !batch && !atlasReady(musicPrice(board))) return;
   const command = 'music.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --model ' + model.id + ' --count ' + count;
   const message = ['Make ' + (count === 1 ? 'a take' : count + ' takes') + ' of the music for ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html') + ' with ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio shows the takes.'].join('\n');
   startJob({
@@ -124,7 +124,7 @@ function makeMusic(board, batch = null) {
     what: 'music',
     doing: 'Making ' + (count === 1 ? 'the music' : count + ' takes of the music') + ' with ' + model.name,
     expected: model.typical,
-    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: landMusic,
   });
 }
@@ -137,7 +137,7 @@ function landMusic(event) {
   if (!playing) renderBoard();
 }
 
-// The take the film plays, or none: here at once, and kept through the helper, for nothing.
+// The take the film plays, or none: here at once, and kept through the studio, for nothing.
 function chooseBed(n) {
   if (BOARD.music.use === n) return;
   BOARD.music.use = n;
@@ -153,34 +153,34 @@ function setMusicLevel(level) {
   sendMusic({ level }, 'The music plays ' + MUSIC_LEVEL_NAMES[level].toLowerCase() + ' under the voice.', '--level ' + level);
 }
 
-// Sends a change of what plays to the helper, which keeps it in music/use.json and builds the round
-// again. With no helper it says the command that keeps it.
+// Sends a change of what plays to the studio, which keeps it in music/use.json and builds the round
+// again. A page that knows no studio says the command that keeps it.
 function sendMusic(change, done, flag) {
   const board = currentBoard();
   const command = 'music.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' ' + flag;
-  if (!inbox) {
-    showToast(done + ' No helper is running: ask your agent to run ' + command + ' to keep it.');
+  if (!studioKnown()) {
+    showToast(done + ' The studio isn\'t set up on this Mac: ask your agent to run ' + command + ' to keep it.');
     return;
   }
-  helperFetch('/music', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, ...change }) })
+  studioFetch('/music', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, ...change }) })
     .then(function read(response) { return response.text(); })
     .then(function kept(text) {
       const failed = musicEvents(text).find(function isError(event) { return event.type === 'error'; });
       showToast(failed ? 'Could not keep it: ' + failed.text : done);
       followPendingRound();
     })
-    .catch(function lost() { showToast(done + ' The helper did not answer: ask your agent to run ' + command + ' to keep it.'); });
+    .catch(function lost() { showToast(done + ' Couldn\'t reach the studio on ' + studioPlace() + ': ask your agent to run ' + command + ' to keep it.'); });
 }
 
 function musicEvents(text) {
   return text.split('\n').filter(Boolean).map(function parse(line) { return JSON.parse(line); });
 }
 
-// A sound file of the user's own: sent to the helper, evened and kept as a take, and played.
+// A sound file of the user's own: sent to the studio, evened and kept as a take, and played.
 function useOwnFile(file) {
   const board = currentBoard();
-  if (!inbox) {
-    showToast('No helper is running: ask your agent to run music.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --file <your file>.');
+  if (!studioKnown()) {
+    showToast('The studio isn\'t set up on this Mac: ask your agent to run music.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --file <your file>.');
     return;
   }
   if (file.size > OWN_MUSIC_BYTES) {
@@ -192,7 +192,7 @@ function useOwnFile(file) {
   const reader = new FileReader();
   reader.addEventListener('load', function onRead() {
     const own = { name: file.name, data: String(reader.result).split(',')[1] ?? '' };
-    helperFetch('/music', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, own }) })
+    studioFetch('/music', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, own }) })
       .then(function read(response) { return response.text(); })
       .then(function kept(text) {
         const events = musicEvents(text);
@@ -200,7 +200,7 @@ function useOwnFile(file) {
         for (const event of events.filter(function isResult(item) { return item.type === 'result'; })) landMusic(event);
         showToast(failed ? 'Could not use ' + file.name + ': ' + failed.text : file.name + ' plays under the film.');
       })
-      .catch(function lost() { showToast('The helper did not answer: ' + file.name + ' was not kept.'); })
+      .catch(function lost() { showToast('Couldn\'t reach the studio on ' + studioPlace() + ': ' + file.name + ' was not kept.'); })
       .finally(function done() {
         keepingOwn = null;
         renderBoard();
@@ -279,14 +279,15 @@ function musicCard() {
   return card;
 }
 
-// The takes as small players, each with its length; a click on one plays it under the film, ringed.
+// The takes as small players, each with its length and Use this, which plays it under the film; the
+// one that plays is ringed and says so. No music turns it off.
 function musicTakesPart(board) {
   const takes = BOARD.music.takes;
   if (!takes.length && !keepingOwn) return null;
   const part = element('div', 'music-takes');
   part.setAttribute('role', 'group');
   part.setAttribute('aria-label', 'Takes of the music');
-  part.append(element('h4', 'music-label', 'Takes · the ringed one plays'));
+  part.append(element('h4', 'music-label', 'Takes'));
   const list = element('div', 'music-take-list');
   for (const take of takes) list.append(musicTile(take, board));
   if (keepingOwn) list.append(element('p', 'make-line music-keeping', 'Keeping ' + keepingOwn + '…'));
@@ -311,15 +312,16 @@ function musicTile(take, board) {
   play.dataset.focus = 'music play ' + take.n;
   play.setAttribute('aria-label', (previewing === take.n ? 'Pause take ' : 'Play take ') + take.n);
   play.addEventListener('click', function onPlay() { previewTake(take); });
-  const pick = element('button', 'music-pick');
-  pick.type = 'button';
-  pick.dataset.focus = 'music take ' + take.n;
-  pick.setAttribute('aria-pressed', String(chosen));
-  pick.title = chosen ? 'Plays under the film' : 'Play this take under the film';
+  const about = element('div', 'music-about');
   const facts = [boardSeconds(take.seconds), take.own ? take.original ?? 'Your file' : shortMusicModel(take.name ?? take.model), olderLine(take, board) ? 'older line' : null].filter(Boolean);
-  pick.append(element('strong', '', 'Take ' + take.n), element('span', 'music-facts', facts.join(' · ')));
-  pick.addEventListener('click', function onPick() { chooseBed(take.n); });
-  tile.append(play, pick);
+  about.append(element('strong', '', 'Take ' + take.n), element('span', 'music-facts', facts.join(' · ')));
+  const use = element('button', chosen ? 'tool quiet music-use' : 'tool music-use', chosen ? 'Playing in the film' : 'Use this');
+  use.type = 'button';
+  use.dataset.focus = 'music use ' + take.n;
+  use.disabled = chosen;
+  use.setAttribute('aria-label', chosen ? 'Take ' + take.n + ' plays in the film' : 'Use take ' + take.n + ' in the film');
+  use.addEventListener('click', function onUse() { chooseBed(take.n); });
+  tile.append(play, about, use);
   return tile;
 }
 
@@ -412,7 +414,7 @@ function musicMakePart(board, step) {
     const label = BOARD.music.takes.length ? (musicCount === 1 ? 'Make another' : 'Make ' + musicCount + ' more') : musicCount === 1 ? 'Make' : 'Make ' + musicCount + ' takes';
     const make = priceButton(label, musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'music make', function onMake() { makeMusic(board); });
     make.id = 'music-make';
-    make.title = musicModel().name + ': ' + musicModel().note + (inbox ? '' : ' No helper is running, so this copies a message for your agent.');
+    make.title = musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
     buttons.append(make);
   }
   const own = element('button', 'text-button music-own', 'Use my own file');

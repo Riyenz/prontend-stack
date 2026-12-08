@@ -4,13 +4,14 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// What the studio asks a helper to run on this Mac: Generate in a blockout round, and in a storyboard
-// round Make a preview, Make the final, Make the voice, the music card and Render the film, through the
-// blockout skill's generate.mjs and the storyboard skill's clip.mjs, voice.mjs, music.mjs and
-// render.mjs; and the Connect Atlas Cloud card's key, through the
-// blockout skill's atlas.mjs. inbox.mjs, the helper an agent starts, and serve.mjs, the studio server,
-// both answer these with the functions here. A reply is reply(status, text, type), with reply.response
-// the Node response and reply.headers the headers every answer carries.
+// What the studio runs on this Mac: Generate in a blockout round, and in a storyboard round Make a
+// preview, Make the final, Make the voice, the music card, Cast and Render the film, through the
+// blockout skill's generate.mjs and the storyboard skill's clip.mjs, voice.mjs, music.mjs, cast.mjs
+// and render.mjs; and the Connect Atlas Cloud card's key, through the blockout skill's atlas.mjs.
+// serve.mjs, the studio server, runs every job, for its served pages and for the file pages of every
+// lab it serves; an agent's inbox.mjs only passes on a job from a page built before that. A reply is
+// reply(status, text, type), with reply.response the Node response and reply.headers the headers
+// every answer carries.
 const script = name => fileURLToPath(new URL(name, import.meta.url))
 const SCRIPTS = {
   generate: script('../../blockout/scripts/generate.mjs'),
@@ -33,9 +34,9 @@ const isLabel = label => String(label ?? '').split('--').length <= 2 && String(l
 
 export const JOBS = Object.keys(SCRIPTS)
 
-// This file as it is on disk now. The studio server and an agent's helper keep running while the skills
-// update, so each job reads it again once it changed: a job added since they started runs, with the
-// arguments the scripts take now. A helper started before Cast answered "not found" to Make options.
+// This file as it is on disk now. The studio server keeps running while the skills update, so each job
+// reads it again once it changed: a job added since it started runs, with the arguments the scripts
+// take now.
 export function jobsNow() {
   const url = import.meta.url.split('?')[0]
   return import(`${url}?v=${statSync(fileURLToPath(url)).mtimeMs}`)
@@ -116,10 +117,12 @@ function keepUpload(own, screenDir) {
 // file of the user's own.
 const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
-// A job from the studio as JSON. It runs the script with --json and streams its lines back, one JSON
-// object a line, as they come. When the studio cancels, the request closes and the script stops. cwd is
-// where the script runs and what the "Generated" line it prints is relative to.
-export function runJob(kind, request, reply, { screenDir, cwd }) {
+// A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
+// started line, so the page knows its press arrived; then it runs the script with --json and streams
+// its lines back, one JSON object a line, as they come. When the studio cancels, the request closes and
+// the script stops. cwd is where the script runs and what the "Generated" line it prints is relative
+// to. running, when given, holds each job while it runs, for stopJobs.
+export function runJob(kind, request, reply, { screenDir, cwd, running }) {
   let body = ''
   let tooLong = false
   request.setEncoding('utf8')
@@ -138,17 +141,24 @@ export function runJob(kind, request, reply, { screenDir, cwd }) {
     const args = ARGS[kind](job, screenDir)
     if (!args) return reply(400, 'bad request')
     if (!existsSync(args[0])) return reply(404, `${args[0].split('/').pop()} is not here`)
+    const { response } = reply
+    response.writeHead(200, { ...reply.headers, 'Content-Type': 'application/x-ndjson; charset=utf-8' })
+    response.write(`${JSON.stringify({ type: 'started' })}\n`)
     // With no key the script could only fail: the studio shows its Connect Atlas Cloud card instead.
-    if (!keyless(kind, job) && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return reply(200, `${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`, 'application/x-ndjson')
-    run(args, reply, { screenDir, cwd })
+    if (!keyless(kind, job) && existsSync(ATLAS_SCRIPT) && !(await import(ATLAS_SCRIPT)).readApiKey()) return response.end(`${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`)
+    if (response.destroyed) return
+    run(args, response, { screenDir, cwd, running })
   })
 }
 
-function run(args, reply, { screenDir, cwd }) {
-  const { response } = reply
+function run(args, response, { screenDir, cwd, running }) {
   const child = spawn(process.execPath, [...args, '--json'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
   const name = args[0].split('/').pop()
-  response.writeHead(200, { ...reply.headers, 'Content-Type': 'application/x-ndjson; charset=utf-8' })
+  const live = { child, response }
+  running?.add(live)
+  const send = (line) => {
+    if (!response.writableEnded) response.write(`${line}\n`)
+  }
   let lines = ''
   let errors = ''
   let failed = false
@@ -163,7 +173,7 @@ function run(args, reply, { screenDir, cwd }) {
       catch {}
       if (event?.type === 'error') failed = true
       if (event?.type === 'result') console.log(`${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}`)
-      response.write(`${line}\n`)
+      send(line)
     }
   })
   child.stderr.setEncoding('utf8')
@@ -171,12 +181,28 @@ function run(args, reply, { screenDir, cwd }) {
     errors = (errors + chunk).slice(-2000)
   })
   child.on('close', (code) => {
-    if (code && !failed) response.write(`${JSON.stringify({ type: 'error', text: errors.trim().split('\n').slice(-3).join(' ') || `${name} stopped with code ${code}` })}\n`)
+    running?.delete(live)
+    if (code && !failed) send(JSON.stringify({ type: 'error', text: errors.trim().split('\n').slice(-3).join(' ') || `${name} stopped with code ${code}` }))
     response.end()
   })
   response.on('close', () => {
     if (child.exitCode === null) child.kill('SIGTERM')
   })
+}
+
+// The studio server stops, as on a restart: each job it runs tells its page so, with stopped, ends,
+// and its script stops. Nothing runs it again by itself, so it is never paid for twice: the page shows
+// it stopped, with Try again. Resolves once every page has its answer, or after a second.
+export function stopJobs(running) {
+  const jobs = [...running]
+  running.clear()
+  const ended = jobs.map(({ child, response }) => new Promise((done) => {
+    if (child.exitCode === null) child.kill('SIGTERM')
+    if (response.writableEnded) return done()
+    response.on('finish', done)
+    response.end(`${JSON.stringify({ type: 'error', stopped: true, text: 'The studio on this Mac stopped before this finished.' })}\n`)
+  }))
+  return Promise.race([Promise.all(ended), new Promise(done => setTimeout(done, 1000))])
 }
 
 // The Atlas Cloud key, for the studio's Connect Atlas Cloud card. status says whether there is a key,

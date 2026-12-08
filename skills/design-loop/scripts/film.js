@@ -47,7 +47,7 @@ function renderFilm(quality) {
     what: render.name.toLowerCase() + ' of the film',
     doing: 'Rendering the ' + quality,
     expected: board.total * (quality === 'final' ? 8 : 4) + 20,
-    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       board.film ??= { renders: {}, missing: [] };
       board.film.renders[quality] = event.result;
@@ -156,7 +156,7 @@ function renderFilmView() {
     button.dataset.quality = render.quality;
     button.dataset.focus = 'render ' + render.quality;
     button.disabled = Boolean(job);
-    button.title = render.hint + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.title = render.hint + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.append(element('span', 'label', (renders[render.quality] ? render.label.replace('Render', 'Render again:') : render.label)), element('span', 'film-render-hint', render.hint));
     button.addEventListener('click', function onRender() { renderFilm(render.quality); });
     actions.append(button);

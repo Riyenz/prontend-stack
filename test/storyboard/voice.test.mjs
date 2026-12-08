@@ -23,6 +23,7 @@ import { readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { cutFor, readTakes, takeStale } from '../../skills/storyboard/scripts/media.mjs'
 import { alignWords, audioSeconds, breaksFromWords, heardMatch, localSpeech, strayWords } from '../../skills/storyboard/scripts/take.mjs'
 import { takeText } from '../../skills/storyboard/scripts/video-models.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayLines } from './say-take.mjs'
 
@@ -224,8 +225,10 @@ assert.deepEqual(Object.values(board4.shots).map(shot => [shot.id, Boolean(shot.
 assert.equal(board4.shots['A-tour--end'].measured, false, 'the changed line is timed by its estimate again')
 ok('words changed: every take of the board is marked, the changed line loses its cut and its measured length, the others keep theirs')
 
-// ---- The studio, with inbox.mjs: the Voice card, the take menu, the Make view's Voice column, the
-// timeline, the animatic, and a new take from the card.
+// ---- The studio, with the studio server, which makes the takes, and a helper waiting for notes: the
+// Voice card, the take menu, the Make view's Voice column, the timeline, the animatic, and a new take
+// from the card.
+const studio = await startStudio({ ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none', ...env })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/video'], { cwd: repo, env: { ...quiet, ...env } })
 // A check that fails ends the test early: the inbox goes with it.
 process.on('exit', () => inbox.kill())
@@ -310,7 +313,7 @@ assert.equal(await playing(page), 'voice-takes/take-1.mp3')
 await shoot(page, 'voice-card.png', card)
 ok(`the Voice card: "${await words(card.locator('.board-take'))}", plays the shot's cut and the whole take; the take menu; "${await words(card.locator('.board-main'))}"`)
 
-// Pick Take 2 in the menu: every line plays its cut of take 2 at once, and the helper keeps it.
+// Pick Take 2 in the menu: every line plays its cut of take 2 at once, and the studio server keeps it.
 await card.locator('.board-take-menu').selectOption('voice-takes/take-2.mp3')
 assert.deepEqual(await page.evaluate(() => Object.values(BOARD.shots).map(shot => shot.voice.src)), ['hook', 'tap-in', 'live', 'end'].map(id => `voice/${id}-take2.mp3`))
 await voiceCard(page).locator('.board-take .board-round').click()
@@ -321,7 +324,7 @@ await page.selectOption('.board-take-menu', 'voice-takes/take-1.mp3')
 await page.waitForFunction(() => /plays Take 1\.$/.test(document.getElementById('toast').textContent), null, { timeout: 30000 })
 assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'voice-takes/use.json'), 'utf8')), { 'A-tour': 'take-1.mp3' })
 assert.equal(requests().length, 2, 'picking a take sends nothing to Atlas Cloud')
-ok('the take menu: picking take 2 plays its cuts at once and the helper keeps it in use.json, for nothing; back to take 1 the same way')
+ok('the take menu: picking take 2 plays its cuts at once and the studio server keeps it in use.json, for nothing; back to take 1 the same way')
 
 // The Make view: the Voice column's head makes the one take; each cell plays its shot's cut.
 await page.keyboard.press('m')
@@ -382,7 +385,10 @@ mock.state.audio = breath.wav
 mock.state.words = breath.words
 await showMake(page, 'A-tour--hook')
 await voiceCard(page).locator('.board-main').click()
-assert.match(await words(voiceCard(page).locator('.board-progress-line')), /^Reading 4 lines in one take · about \d+ s left$/)
+// Starting… until the studio server answers, then the take's own words.
+const reading = /^Reading 4 lines in one take · about \d+ s left$/
+await page.waitForFunction(reading => [...document.querySelectorAll('.board-progress-line')].some(line => new RegExp(reading).test(line.innerText.replace(/\s+/g, ' ').trim())), reading.source)
+assert.match(await words(voiceCard(page).locator('.board-progress-line')), reading)
 for (const id of ['tap-in', 'live', 'end']) assert.equal(await page.evaluate(label => voiceStep(BOARD.shots[label]).state, `A-tour--${id}`), 'making', `shot ${id} shows the one take being made`)
 await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
 assert.deepEqual(await page.evaluate(() => Object.values(BOARD.shots).map(shot => shot.voice.src)), ['hook', 'tap-in', 'live', 'end'].map(id => `voice/${id}-take3.mp3`))
@@ -513,6 +519,7 @@ else console.log('skip  whisper-cli: not on this Mac')
 inbox.kill()
 await browser.close()
 await mock.close()
+await studio.stop()
 assert.deepEqual(errors, [], 'no page errors')
-assert.doesNotMatch(inboxOut, /Error/, inboxOut)
+assert.doesNotMatch(inboxOut + studio.output(), /Error/, inboxOut + studio.output())
 console.log('voice checks passed')

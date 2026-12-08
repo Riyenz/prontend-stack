@@ -5,7 +5,7 @@
 // picker and the split row of the count and the button with the total; the model picker with its
 // prices, the count's menu, results under the prompt with what they cost and how long they took, one on
 // the canvas in the blockout's place, the toggle, Download, notes on a result, the message Generate
-// copies with no helper, and Generate through inbox.mjs in each state: running with Cancel and Esc,
+// copies with no studio server set up, and Generate through the studio server in each state: running with Cancel and Esc,
 // done, an error with Retry and Details, an error with a key in it, a low balance, and both themes.
 // blockout.test.mjs runs it after the 3D scenes; it also runs on its own.
 // Run: node test/blockout/generate.test.mjs [folder for screenshots]
@@ -17,6 +17,7 @@ import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DEFAULT_MODEL, estimatePrice, findModel, LEFT_OUT, MODELS, modelChoices, parseCatalog, refresh } from '../../skills/blockout/scripts/models.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startAtlasMock } from './atlas-mock.mjs'
 import { checkClean, download, here, pngSize, promptsOf, renderLikeExport, repo, run, shotsDir } from './helpers.mjs'
 
@@ -249,7 +250,7 @@ writeFileSync(join(imageDir, 'brief.md'), readFileSync(join(imageDir, 'brief.md'
 assert.equal(run('round.mjs', '.blockout/gen/round-1').code, 0)
 console.log('ok  the round file packs every image of the round, newest first, from generate.mjs and from a build; brief.md\'s Model line sets the model; no file holds the key')
 
-// The studio with no helper: results under the prompt, one on the canvas in the blockout's place.
+// The studio with no studio server set up: results under the prompt, one on the canvas in the blockout's place.
 const errors = []
 const studioContext = async (live) => {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true })
@@ -294,7 +295,7 @@ assert.equal(await page.locator('#generate-button').isVisible(), true, 'the Prom
 // tooltip the estimate to a tenth of a cent. Tags and each model's price are in the list.
 const face = target => target.evaluate(() => [document.getElementById('model-trigger').textContent, document.getElementById('count-value').textContent, document.getElementById('generate-label').textContent, document.getElementById('generate-price').textContent, /about (\$[\d.]+)/.exec(document.getElementById('generate-button').title)?.[1]])
 assert.deepEqual(await face(page), ['Nano Banana 2.1', '1', 'Generate', '· $0.06', '$0.061'], 'the trigger shows the model; the button 1 image\'s price at 1080 x 1350, which is 2k, to the cent, and the tooltip to a tenth of a cent')
-assert.deepEqual(await restParts(page), ['section-title generate-head', 'model-picker', 'generate-row'], 'at rest: the head, the model and the split row; with no helper, no ⋯')
+assert.deepEqual(await restParts(page), ['section-title generate-head', 'model-picker', 'generate-row'], 'at rest: the head, the model and the split row; with no studio server, no ⋯')
 assert.equal(await sectionText(page), 'Generate Nano Banana 2.1 1 Generate · $0.06 I', 'no connected line, no cost line, no done line')
 const countBox = await page.locator('#count-trigger').boundingBox()
 const buttonBox = await page.locator('#generate-button').boundingBox()
@@ -427,10 +428,10 @@ for (const part of [
 await page.keyboard.press('c')
 console.log(`ok  notes on a result: pins by the blockout's regions, shown on that result only, sent marked as on the generated image\n\n----- clipboard -----\n${notesMessage}----- end -----\n`)
 
-// Generate with no helper copies a message for the agent.
+// Generate with no studio server set up copies a message for the agent.
 await page.keyboard.press('b')
 await page.keyboard.press('i')
-await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Your agent isn\'t waiting, so Generate can\'t run here. The message to generate B Split with Nano Banana 2.1 is copied'))
+await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('The studio isn\'t set up on this Mac, so Generate can\'t run here. The message to generate B Split with Nano Banana 2.1 is copied'))
 const generateMessage = await page.evaluate(() => navigator.clipboard.readText())
 assert.equal(generateMessage, `Generate B Split, screen 1080x1350, in round 1 with Nano Banana 2.1
 
@@ -463,7 +464,7 @@ await page.waitForFunction(() => document.getElementById('toast').textContent.in
 assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--model openai\/gpt-image-2\.6-flare\/edit --count 2,/)
 assert.equal(await onCanvas(), null, 'the blockout stays')
 await page.context().close()
-console.log(`ok  Generate with no helper (key I or the button) copies a message for the agent, with the model and count picked\n\n----- clipboard -----\n${generateMessage}----- end -----\n`)
+console.log(`ok  Generate with no studio server set up (key I or the button) copies a message for the agent, with the model and count picked\n\n----- clipboard -----\n${generateMessage}----- end -----\n`)
 
 // The model picker: a listbox in a popover, opened by a click or key E, as wide as the panel or wider.
 // Each row is about 52 px: the name with its Default and Newest tags, the price for this image, a hint
@@ -627,16 +628,12 @@ assert.equal(await smallPage.evaluate(() => Math.round(document.getElementById('
 await small.close()
 console.log(`ok  Image panel: ] folds it to a rail and back, the canvas fits ${open.canvas} -> ${closed.canvas} px, the choice survives a reload, it starts as a rail below 1280 px, and an image with no results says what shows there`)
 
-// Through the helper: inbox.mjs runs generate.mjs and streams its steps, at 1440 x 900. The key comes
-// from the environment, so ⋯ shows the balance and where the key is, and offers no Change or Remove.
-const helper = spawn(process.execPath, [join(scripts, 'design-loop/scripts/inbox.mjs'), '.blockout/gen'], { cwd: repo, env: { ...process.env, ...env } })
-let helperOut = ''
-helper.stdout.on('data', (chunk) => { helperOut += chunk })
-helper.stderr.on('data', (chunk) => { helperOut += chunk })
-const helperExit = new Promise(done => helper.on('exit', done))
+// Through the studio server: serve.mjs runs generate.mjs and streams its steps, at 1440 x 900, with no
+// agent waiting. The key comes from the environment, so ⋯ shows the balance and where the key is, and
+// offers no Change or Remove.
+const studio = await startStudio(env)
 const live = await studioContext(true)
 await live.setViewportSize({ width: 1440, height: 900 })
-await live.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 5000 })
 await live.locator('#atlas-more').waitFor({ timeout: 5000 })
 const pngs = () => files().filter(file => file.endsWith('.png')).length
 const polls = () => mock.requests.filter(request => request.path.startsWith('/api/v1/model/prediction/')).length
@@ -649,7 +646,7 @@ await live.click('#atlas-more')
 assert.deepEqual(await live.locator('#atlas-menu > :visible').allInnerTexts(), ['Key from ATLASCLOUD_API_KEY', 'Balance $22.83'], 'a key from the environment: where it is and the balance, no Change key or Remove key')
 await live.keyboard.press('Escape')
 assert.deepEqual([await live.locator('#atlas-menu').isVisible(), await live.evaluate(() => document.activeElement.id)], [false, 'atlas-more'], 'Esc closes it back to ⋯')
-console.log('ok  Generate at rest through the helper: the head with ⋯ (the key\'s source and the balance), the model, and the count joined to Generate · $0.06; nothing else')
+console.log('ok  Generate at rest through the studio server: the head with ⋯ (the key\'s source and the balance), the model, and the count joined to Generate · $0.06; nothing else')
 
 // Running: the button counts the seconds over a thin track, Cancel in the price's place, the picker
 // and the count off. Esc cancels, and so does Cancel: back to rest, nothing saved, no more polls.
@@ -734,7 +731,7 @@ mock.state.mode = 'balance'
 await live.keyboard.press('i')
 await live.locator('#generate-error').waitFor({ timeout: 20000 })
 const errorView = () => live.evaluate(() => ({ text: document.getElementById('generate-error-text').textContent, details: document.getElementById('generate-details').checkVisibility() ? document.getElementById('generate-details').textContent : null, expanded: document.getElementById('generate-details-button').getAttribute('aria-expanded') }))
-assert.deepEqual(await errorView(), { text: 'Not enough balance on Atlas Cloud.', details: null, expanded: 'false' }, 'what failed in plain words')
+assert.deepEqual(await errorView(), { text: 'Out of Atlas credit. Top up on Atlas Cloud, then try again.', details: null, expanded: 'false' }, 'what failed in plain words')
 assert.deepEqual(await restParts(live), ['section-title generate-head', 'model-picker', 'generate-row', 'generate-error'], 'one line under the row')
 await live.click('#generate-details-button')
 const opened = await errorView()
@@ -760,10 +757,10 @@ await live.keyboard.press('Enter')
 mock.state.mode = 'ok'
 console.log(`ok  an error: "${opened.text}" under the row with Retry and Details ("${opened.details}"); the blockout stays; Retry generates again; the next Generate or another model clears it`)
 
-// An error whose message carries a key: Details shows it without the key. The helper's answer is
+// An error whose message carries a key: Details shows it without the key. The studio server's answer is
 // routed here, as Atlas Cloud's own messages are scrubbed before they reach the studio.
 const keyLike = 'tok-51Hc9f8e7d6c5b4a3928170f'
-const isGenerate = url => url.pathname === '/generate'
+const isGenerate = url => url.pathname.endsWith('/generate')
 await live.route(isGenerate, route => route.fulfill({ status: 200, headers: { 'Content-Type': 'application/x-ndjson', 'Access-Control-Allow-Origin': 'null' }, body: `${JSON.stringify({ type: 'status', text: 'Uploading the clean PNG to Atlas Cloud' })}\n${JSON.stringify({ type: 'error', text: `Could not reach Atlas Cloud at https://api.atlascloud.ai: connect ETIMEDOUT, sent with Authorization: Bearer ${MOCK_KEY}, apikey-live-7f3a9c and ${keyLike}` })}\n` }))
 await live.keyboard.press('i')
 await live.locator('#generate-error').waitFor({ timeout: 20000 })
@@ -775,7 +772,7 @@ assert.equal(scrubbed.details, 'Could not reach Atlas Cloud at https://api.atlas
 assert.ok(!(await live.content()).includes(MOCK_KEY) && !(await live.content()).includes(keyLike), 'the page holds no key')
 console.log(`ok  an error with a key in it: "${scrubbed.text}", Details "${scrubbed.details}"`)
 
-// A low balance, once the helper knows it: below the total, the button is off and says so, with the
+// A low balance, once the studio server knows it: below the total, the button is off and says so, with the
 // balance in its tooltip and Top up; a cheaper model or fewer images bring Generate back. A balance
 // Atlas Cloud cannot say is not checked.
 mock.state.balance = '0.050000'
@@ -815,7 +812,7 @@ mock.state.balance = '22.830000'
 console.log(`ok  a low balance: "${low.label}", off, "${low.title}", Top up to ${low.topUp[1]}; key I sends nothing; a cheaper model brings Generate back; an unknown balance is not checked`)
 
 // Both themes: the split control, ⋯ and the error line take the theme's tokens; then a reload shows
-// every image from the round file, with no helper needed.
+// every image from the round file.
 await live.reload()
 await live.waitForSelector('body[data-ready="true"]')
 await live.locator('#atlas-more').waitFor({ timeout: 5000 })
@@ -843,12 +840,11 @@ for (const theme of ['light', 'dark']) {
 }
 await live.keyboard.press('l')
 await live.context().close()
-helper.kill('SIGTERM')
-await helperExit
-assert.ok(helperOut.includes(`Generated .blockout/gen/generated/${FILE(4)} with google/nano-banana-2.1/edit`), helperOut)
-assert.ok(!helperOut.includes(MOCK_KEY), 'the helper prints no key')
-assert.ok(!readFileSync(join(imageDir, 'inbox.js'), 'utf8').includes(MOCK_KEY), 'inbox.js holds no key')
+await studio.stop()
+assert.ok(studio.output().includes(`Generated .blockout/gen/generated/${FILE(4)} with google/nano-banana-2.1/edit`), studio.output())
+assert.ok(!studio.output().includes(MOCK_KEY), 'the studio server prints no key')
+assert.ok(!readFileSync(join(imageDir, 'studio.js'), 'utf8').includes(MOCK_KEY), 'studio.js holds no key')
 await browser.close()
 await mock.close()
 assert.deepEqual(errors, [], 'no page errors')
-console.log(`ok  Generate's split control and ⋯ from the tokens in ${themed.join(', ')}; the helper keeps no key; a reload shows all 5 from the round file`)
+console.log(`ok  Generate's split control and ⋯ from the tokens in ${themed.join(', ')}; the studio server keeps no key; a reload shows all 5 from the round file`)
