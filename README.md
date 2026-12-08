@@ -380,12 +380,15 @@ and the still with the box drawn in red, at 390 x 844 and 1440 x 900 in both the
 `pause.test.mjs`, which can also run on its own, on the same 5-shot reel with a clip for the filmed
 hook and one under the owner shot's graphics, each a moving test pattern, and the film rendered with
 HyperFrames on this Mac at no cost. At 1440 x 900 and 390 x 844 it pauses in a filmed shot, a motion
-shot, a filmed shot under graphics, mid-fade and mid-push, and checks the frame after Pause against
-the last frame drawn before it and against the film's frame at that time; then it scrubs and steps
-while paused, and no start picture, sketch or seeking clip shows in between. Then the Blockout |
-Result switch: what each kind shows under each, at rest, playing, on the strip and in the shot
-panel; the Frames step opening on Blockout until anything is made, then on Result, and Make on
-Result; and the user's switch kept on another shot, through Play and over a reload in the step. Then
+shot, a filmed shot under graphics, mid-fade, mid-push and mid-way through a headline the panel's
+composition types in, and checks the frame after Pause against the last frame drawn before it and
+against the film's frame at that time; then it scrubs and steps while paused, and no start picture,
+sketch or seeking clip shows in between. Then the Blockout | Result switch: what each kind shows
+under each, at rest, playing, on the strip and in the shot panel; the Frames step opening on
+Blockout until anything is made, then on Result, and Make on Result; and the user's switch kept on
+another shot, through Play and over a reload in the step. Last a second film, with no clips: a still
+pattern as the hook's picture, pushing in under its super, and as the owner's, panning under its
+graphics, paused mid-move against the film, with the super's box matching the film's. Then
 `film.test.mjs`, which can also
 run on its own, renders the whole film with HyperFrames on this Mac, at no cost: a 6 s board of a
 filmed shot and one composition played as two shots by range, the last the end card, with a take

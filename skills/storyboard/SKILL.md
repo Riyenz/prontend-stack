@@ -295,8 +295,9 @@ reads:
 
 - `#screen`: where a real screen goes. A shot with `realUI` must have one; the studio and the
   clean PNG fill it with the screenshot.
-- `#super`: the clear band where the super will sit in the edit. A shot with a `super` must have
-  one; the prompts ask for that part of the image to stay calm and empty.
+- `#super`: the clear band where the super sits, over the picture in the animatic and burnt into the
+  film. A shot with a `super` must have one; the prompts ask for that part of the image to stay calm
+  and empty.
 
 A motion shot's frame is its composition, `motion/<shot id>.html`: no SVG. `round.mjs` draws it at
 its `poster` moment as the shot's still, and keeps its first and last frames; a filmed shot keeps
@@ -519,7 +520,8 @@ Prompt rules, which verify checks:
 - No size, ratio, resolution or duration in any prompt: the tool sets those.
 - The motion prompt takes the shape "The camera [one move, speed] as [subject] [one action]." It
   says only what moves; the start image shows the rest. One camera move, matching `move`.
-- No quoted words and no super text in a prompt: models draw them badly. Supers go on in the edit.
+- No quoted words and no super text in a prompt: models draw them badly. Supers are laid over the
+  picture, in the animatic and the film.
 - Say what to show, not what to avoid, unless the model takes a negative prompt.
 - Real UI: the screenshot is the start frame. The motion prompt keeps the screen still and
   readable and moves the camera or the hand, never the screen's content.
@@ -790,8 +792,9 @@ switch beside Sound shows or hides them for whoever watches, and while they show
 frame does not. Each board in the round carries its
 track, `subtitles: { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }`, times in
 seconds on the film's timeline, `over` `footage` or `motion`. The animatic and the rendered film draw
-it with one script and one stylesheet, `subtitle-draw.js` and `subtitles.css`, so a frame of the film
-is the animatic's frame at that time; export also writes it to `final/subtitles.json` with their box,
+it with one script and one stylesheet, `subtitle-draw.js` and `subtitles.css`, and the super and the
+camera move over a start picture with `frame-draw.js` and `super.css`, so a frame of the film is the
+animatic's frame at that time; export also writes it to `final/subtitles.json` with their box,
 font and colour, to burn in elsewhere. Keep every headline and caption
 out of their box; the checks name one that is not.
 
@@ -913,15 +916,17 @@ node <skill>/scripts/render.mjs .storyboard/<video> --round 5 --variant A-rounds
 It writes the HyperFrames project to `final/film/` and renders it to `final/film-draft.mp4` or
 `final/film-final.mp4`:
 
-- A filmed shot shows its final clip, else its preview, else its start picture held still, else
-  its sketch. A clip that ends on a match plays its last seconds, so it lands on the cut.
+- A filmed shot shows its final clip, else its preview, else its start picture with its camera move
+  played over it, as the animatic plays it, else its sketch. A clip that ends on a match plays its
+  last seconds, so it lands on the cut.
 - A motion shot shows its composition, or its part of one; footage + motion lays the composition
   over the footage. Each composition renders first in its own folder, so it finds its kit.
 - The shots join with their transitions, as the animatic plays them; the voice-over is the take the
   board plays, laid whole, or each shot's line when the words changed since; the music take, else
   the `Music:` bed, goes under it at its level, dipping while the narrator speaks; each
-  composition's sound effects go in, and the subtitles are burnt in as the animatic draws them,
-  in the draft and the final alike.
+  composition's sound effects go in, and each shot's super and the subtitles are burnt in as the
+  animatic draws them, in the draft and the final alike. Headlines a composition types in show as
+  in the animatic, a letter at a time.
 - The sound is evened to about -15 LUFS and read back. `film-<quality>.json` keeps the length, the
   loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
   the film showed in place of what was missing.

@@ -86,7 +86,7 @@ const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/de
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
 // The storyboard's studio scripts are one script: a name in two of them is a SyntaxError.
-const BOARD_SCRIPTS = ['board.js', 'motion.js', 'motion-notes.js', 'subtitle-draw.js', 'subtitles.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'film.js', 'make.js']
+const BOARD_SCRIPTS = ['frame-draw.js', 'board.js', 'motion.js', 'motion-notes.js', 'subtitle-draw.js', 'subtitles.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'music.js', 'film.js', 'make.js']
 const boardNames = BOARD_SCRIPTS.map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])

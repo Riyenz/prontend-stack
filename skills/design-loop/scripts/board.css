@@ -37,15 +37,14 @@ body[data-board-view="script"] .board-centre > .stage { display: none; }
 .board-marks .slate { display: none; }
 body[data-frame="film"] .board-marks, body[data-pins="hidden"] .board-marks { display: none; }
 .board-caption { position: absolute; left: 8%; right: 8%; top: calc(100% + 10px); padding: 6px 12px; border-radius: 6px; background: var(--board-caption); color: var(--board-caption-text); font: 600 clamp(12px, 1.6vw, 20px)/1.35 var(--font); text-align: center; pointer-events: none; }
-/* The words on the film, in the frame's own pixels, scaled with it: the super in the display font,
-   fitted to its box by board.js, and the subtitles. */
+/* The words on the film, in the frame's own pixels, scaled with it: the super, super.css's, and the
+   subtitles. */
 .board-frame-space { position: absolute; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; pointer-events: none; }
 body[data-looking="true"] .board-frame-space { display: none; }
-.board-super { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; padding: calc(var(--frame-width, 1080px) / 90) calc(var(--frame-width, 1080px) / 45); color: var(--board-caption-text); background: var(--board-caption); border-radius: calc(var(--frame-width, 1080px) / 60); font: 800 calc(var(--frame-width, 1080px) * 80 / 1080)/1.15 var(--board-display-font); overflow-wrap: anywhere; text-align: center; pointer-events: none; }
 /* The slate, "Shot 2 · 0:04.1", one line over the frame, before its size. */
 .board-slate { flex: none; margin-left: auto; color: var(--text-2); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-slate:not([hidden]) + .strip-size { margin-left: 4px; }
-.board-caption[hidden], .board-super[hidden], .board-slate[hidden] { display: none; }
+.board-caption[hidden], .board-slate[hidden] { display: none; }
 /* The camera move's words stay out of the picture, where the subtitles go: the shot panel says the
    move, and the marks show it. */
 .board-marks [data-chip="move"] { display: none; }

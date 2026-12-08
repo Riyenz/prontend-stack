@@ -14,14 +14,15 @@ import { subtitleBoxShown } from './subtitles.mjs'
 
 // The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
 // this Mac at no cost to final/film-draft.mp4 or final/film-final.mp4. Each shot shows the best it has:
-// a filmed shot its final clip, else its preview, else its start picture held still, else its sketch; a
-// motion shot its composition, or the part of one it plays; footage+motion its graphics over its
-// footage. The project joins them with each shot's transitionIn, lays the voice-over take the board
-// plays, the music bed at its level, dipping while the narrator speaks, the compositions' sound effects
-// and the subtitles, burnt in as the animatic draws them, by subtitle-draw.js with subtitles.css. Every
-// composition is rendered first by HyperFrames in its own folder, so it finds its kit, and cut to its
-// shots; the project itself is plain clips, a colour for dips and zooms, the subtitles and a small
-// timeline.
+// a filmed shot its final clip, else its preview, else its start picture with its camera move played
+// over it, else its sketch; a motion shot its composition, or the part of one it plays; footage+motion
+// its graphics over its footage. The project joins them with each shot's transitionIn, lays the
+// voice-over take the board plays, the music bed at its level, dipping while the narrator speaks, the
+// compositions' sound effects, and burns in each shot's super and the subtitles as the animatic draws
+// them: the camera move and the super by frame-draw.js with super.css, the subtitles by
+// subtitle-draw.js with subtitles.css. Every composition is rendered first by HyperFrames in its own
+// folder, so it finds its kit, and cut to its shots; the project itself is plain clips, a colour for
+// dips and zooms, the words and a small timeline.
 // Rendered, the film's loudness is evened to about LOUDNESS LUFS, and its record, film-<quality>.json,
 // keeps its length, loudness, HyperFrames version, a still a shot and what was missing.
 
@@ -34,9 +35,13 @@ export const QUALITIES = {
 }
 const FPS = 30
 const PICTURE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
-// The subtitles' look and drawing, the studio's own, so the film draws them as the animatic does.
-const SUBTITLES_CSS = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts/subtitles.css')
-const SUBTITLE_DRAW = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts/subtitle-draw.js')
+// The words' look and drawing and the camera move, the studio's own, so the film draws them as the
+// animatic does.
+const STUDIO = join(dirname(fileURLToPath(import.meta.url)), '../../design-loop/scripts')
+const SUBTITLES_CSS = join(STUDIO, 'subtitles.css')
+const SUBTITLE_DRAW = join(STUDIO, 'subtitle-draw.js')
+const SUPER_CSS = join(STUDIO, 'super.css')
+const FRAME_DRAW = join(STUDIO, 'frame-draw.js')
 const FONT_TYPES = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' }
 
 const run = promisify(execFile)
@@ -73,9 +78,11 @@ export async function hyperframesVersion(videoDir, brief, compositionDirs) {
   return cached.length ? { version: cached.at(-1), from: 'this Mac' } : null
 }
 
-// What the film of a board is made of, from the analysed round: each shot with what it shows, the
-// voice, the music, the sound effects, the subtitles, and what is missing in plain words. pictures
-// holds, by label, the start picture the studio shows for a shot, a file in generated/.
+// What the film of a board is made of, from the analysed round: each shot with what it shows, its
+// camera move over a start picture and its super; the voice, the music, the sound effects, the
+// subtitles, the display font when the film has words, and what is missing in plain words. pictures
+// holds, by label, the start picture the studio shows for a shot, a file in generated/. A shot with
+// graphics has no super, as in the animatic: they carry their own words.
 export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   const board = result.board.boards.find(item => item.variant === variant)
   const shots = board.labels.map(label => result.shots[label])
@@ -85,7 +92,7 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   const planned = shots.map((shot, index) => {
     const next = shots[index + 1]
     const composition = shot.composition && { ...shot.composition, path: join(root, shot.composition.project) }
-    const base = { n: shot.n, id: shot.id, label: shot.label, kind: shot.kind, in: shot.in, duration: shot.duration, tail: next?.transitionIn.seconds || 0, transitionIn: shot.transitionIn, composition: null, source: null, sound: false }
+    const base = { n: shot.n, id: shot.id, label: shot.label, kind: shot.kind, in: shot.in, duration: shot.duration, tail: next?.transitionIn.seconds || 0, transitionIn: shot.transitionIn, composition: null, source: null, sound: false, move: null, super: shot.super && !composition ? { text: shot.super, box: shot.superBox ?? null } : null }
     if (shot.kind === 'motion') {
       if (composition) return { ...base, composition, source: { type: 'motion' } }
       missing.push(`Shot ${shot.n} has no motion graphics yet, so it shows its sketch`)
@@ -94,14 +101,15 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
     if (shot.kind === 'footage+motion' && !composition) missing.push(`Shot ${shot.n} has no graphics yet, so it shows its footage alone`)
     const { source, line } = footageSource(shot, { videoDir, records, picture: pictures[shot.label] })
     if (line) missing.push(line)
-    return { ...base, composition, source, sound: source.type === 'clip' && shot.clipSound }
+    return { ...base, composition, source, sound: source.type === 'clip' && shot.clipSound, move: source.type === 'picture' ? shot.moveKind ?? null : null }
   })
   const voice = voiceTrack(board, shots, missing)
   const effects = planned.flatMap(shot => effectsOf(shot))
   const music = musicBed(result.board.music, result.brief, videoDir)
-  const font = result.brief.displayFont
-  const subtitles = board.subtitles?.on && board.subtitles.chunks.length ? { chunks: board.subtitles.chunks, box: subtitleBoxShown(result.size), font: font && fontPath(videoDir, font.src), family: font?.family ?? null, said: result.brief.brand[0]?.hex ?? null } : null
-  return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, missing }
+  const subtitles = board.subtitles?.on && board.subtitles.chunks.length ? { chunks: board.subtitles.chunks, box: subtitleBoxShown(result.size), said: result.brief.brand[0]?.hex ?? null } : null
+  const display = result.brief.displayFont
+  const font = display && (subtitles || planned.some(shot => shot.super)) ? { file: fontPath(videoDir, display.src), family: display.family ?? null } : null
+  return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, font, missing }
 }
 
 // A filmed shot's footage: its final clip, else its preview, else its start picture, else its sketch,
@@ -221,14 +229,18 @@ export async function writeProject(plan, { result, browser, videoDir, dir, quali
       await ffmpeg(['-ss', fixed(shot.composition.from), '-i', part, '-an', '-vf', `${fit},${hold}`, '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
       continue
     }
-    const base = shot.source.type === 'clip' ? ['-ss', fixed(shot.source.lead), '-i', join(videoDir, shot.source.file)] : ['-loop', '1', '-framerate', String(FPS), '-i', await still()]
+    const clip = shot.source.type === 'clip' && ['-ss', fixed(shot.source.lead), '-i', join(videoDir, shot.source.file)]
     if (part) {
+      // The footage under the graphics: the clip, else the picture with its camera move, else a still.
+      const base = clip || (shot.move
+        ? ['-i', await movingPicture(shot, await still(), { parts, size: plan.size, length, version, quality: settings.hyperframes, say: text => say(`Moving shot ${shot.n}'s picture: ${text}`, 1), signal })]
+        : ['-loop', '1', '-framerate', String(FPS), '-i', await still()])
       shot.file = `media/${name}.mp4`
       await ffmpeg([...base, '-ss', fixed(shot.composition.from), '-c:v', 'libvpx-vp9', '-i', part, '-filter_complex', `[0:v]${fit},${hold}[base];[1:v]scale=${width}:${height},fps=${FPS},${hold}[over];[base][over]overlay=format=auto[film]`, '-map', '[film]', '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
     }
-    else if (shot.source.type === 'clip') {
+    else if (clip) {
       shot.file = `media/${name}.mp4`
-      await ffmpeg([...base, '-an', '-vf', `${fit},${hold}`, '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
+      await ffmpeg([...clip, '-an', '-vf', `${fit},${hold}`, '-t', fixed(length), ...encode, join(dir, shot.file)], signal)
     }
     else {
       const picture = await still()
@@ -237,10 +249,25 @@ export async function writeProject(plan, { result, browser, videoDir, dir, quali
     }
   }
   say('Mixing the voice, music and sound', 1)
-  if (plan.subtitles?.font) copyFileSync(plan.subtitles.font, join(media, `display${extname(plan.subtitles.font).toLowerCase()}`))
+  if (plan.font?.file) copyFileSync(plan.font.file, join(media, `display${extname(plan.font.file).toLowerCase()}`))
   const tracks = await writeSound(plan, { videoDir, media, signal })
   writeFileSync(join(dir, 'index.html'), filmHtml(plan, tracks))
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `${plan.variant.toLowerCase()}-film`, private: true, type: 'module', scripts: { preview: `npx --yes hyperframes@${version} preview`, render: `npx --yes hyperframes@${version} render` } }, null, 2)}\n`)
+}
+
+// A start picture with its shot's camera move, length seconds of it, as an MP4 for graphics to go over:
+// drawn by a page of the film of that shot alone, so it moves as the film and the animatic move it.
+async function movingPicture(shot, picture, { parts, size, length, version, quality, say, signal }) {
+  const dir = join(parts, `move-${shot.id}`)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(join(dir, 'media'), { recursive: true })
+  const file = `media/picture${extname(picture).toLowerCase()}`
+  copyFileSync(picture, join(dir, file))
+  const alone = { ...shot, in: 0, tail: length - shot.duration, file, super: null, transitionIn: { seconds: 0 } }
+  writeFileSync(join(dir, 'index.html'), filmHtml({ variant: shot.id, size, total: length, shots: [alone], subtitles: null, font: null }, []))
+  const out = join(parts, `move-${shot.id}.mp4`)
+  await hyperframes(version, ['render', dir, '-o', out, '-q', quality, '--fps', String(FPS)], { say, signal })
+  return out
 }
 
 // Renders one composition whole with HyperFrames in its own folder, so it finds what it loads: an MP4,
@@ -351,13 +378,14 @@ async function clipSounds(plan, videoDir) {
 }
 
 // The project's page: a layer a shot, its clip or picture shown from the shot's start to its end and
-// the transition after it, a colour under dips and zooms, the subtitles, and the sound tracks; and the
-// timeline HyperFrames seeks, which plays each transition from the table in board.mjs, eased as the
-// animatic eases it, and the subtitles' phrase at each moment, drawn by subtitle-draw.js with
-// subtitles.css, the studio's own, so a frame of the film is the animatic's frame at that time.
+// the transition after it, a colour under dips and zooms, the super, the subtitles, and the sound
+// tracks; and the timeline HyperFrames seeks, which plays each transition from the table in board.mjs,
+// eased as the animatic eases it, a picture's camera move, the shot's super and the subtitles' phrase
+// at each moment, drawn by frame-draw.js and subtitle-draw.js with super.css and subtitles.css, the
+// studio's own, so a frame of the film is the animatic's frame at that time.
 function filmHtml(plan, tracks) {
   const [width, height] = plan.size
-  const font = plan.subtitles?.font ? `display${extname(plan.subtitles.font).toLowerCase()}` : null
+  const font = plan.font?.file ? `display${extname(plan.font.file).toLowerCase()}` : null
   const layers = plan.shots.map((shot, index) => {
     const tag = shot.file.endsWith('.mp4') ? `<video class="clip" src="${shot.file}" muted playsinline data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}"></video>` : `<img class="clip" src="${shot.file}" alt="" data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}">`
     return `  <div class="shot" id="shot-${index + 1}" data-shot="${shot.id}">${tag}</div>`
@@ -365,7 +393,8 @@ function filmHtml(plan, tracks) {
   const audio = tracks.map((file, index) => `  <audio class="clip" src="media/${file}" data-start="0" data-duration="${fixed(plan.total)}" data-track-index="${plan.shots.length + 10 + index}" data-volume="1"></audio>`)
   const film = {
     total: plan.total,
-    shots: plan.shots.map(shot => ({ in: shot.in, end: shot.in + shot.duration + shot.tail })),
+    width,
+    shots: plan.shots.map(shot => ({ in: shot.in, out: shot.in + shot.duration, end: shot.in + shot.duration + shot.tail, move: shot.file.endsWith('.mp4') ? null : shot.move, super: shot.super })),
     joins: plan.shots.slice(1).flatMap((shot, index) => (shot.transitionIn.seconds ? [{ at: shot.in, seconds: shot.transitionIn.seconds, out: index, in: index + 1, type: shot.transitionIn.type, direction: shot.transitionIn.direction, colour: shot.transitionIn.color }] : [])),
     keys: TRANSITIONS,
     subtitles: plan.subtitles?.chunks ?? [],
@@ -385,8 +414,10 @@ function filmHtml(plan, tracks) {
   .shot > video, .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #colour { display: none; }
 ${font ? `  @font-face { font-family: "Board Display"; src: url("media/${font}"); font-weight: 1 1000; font-display: block; }
-` : ''}  #root { --frame-width: ${width}px; --board-display-font: ${[font && '"Board Display"', plan.subtitles?.family && JSON.stringify(plan.subtitles.family), '"Avenir Next"', 'Futura', 'sans-serif'].filter(Boolean).join(', ')};${plan.subtitles?.said ? ` --board-subs-said: ${plan.subtitles.said};` : ''} }
+` : ''}  #root { --frame-width: ${width}px; --board-display-font: ${[font && '"Board Display"', plan.font?.family && JSON.stringify(plan.font.family), '"Avenir Next"', 'Futura', 'sans-serif'].filter(Boolean).join(', ')};${plan.subtitles?.said ? ` --board-subs-said: ${plan.subtitles.said};` : ''} }
+  #root > .board-super { z-index: 99; }
   #root > .board-subs { z-index: 100; }
+${readFileSync(SUPER_CSS, 'utf8')}
 ${readFileSync(SUBTITLES_CSS, 'utf8')}</style>
 </head>
 <body>
@@ -396,13 +427,20 @@ ${layers.join('\n')}
 ${audio.join('\n')}
 </div>
 <script>
+${readFileSync(FRAME_DRAW, 'utf8')}
 ${readFileSync(SUBTITLE_DRAW, 'utf8')}
 (function () {
   var FILM = ${JSON.stringify(film)};
   var shots = Array.prototype.slice.call(document.querySelectorAll('.shot'));
   var colour = document.getElementById('colour');
+  var headline = document.createElement('div');
+  headline.className = 'board-super';
+  headline.hidden = true;
+  document.getElementById('root').append(headline);
   var subtitles = FILM.subtitleBox && subtitleLayer(FILM.subtitleBox);
   if (subtitles) document.getElementById('root').append(subtitles);
+  // The display font loads now, so a super is fitted in it from its first frame.
+  if (document.fonts) document.fonts.load('800 80px "Board Display"');
   function ease(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
   function side(keys, p, direction) {
     if (!keys) return { opacity: '', transform: '' };
@@ -425,7 +463,10 @@ ${readFileSync(SUBTITLE_DRAW, 'utf8')}
       layer.style.opacity = '';
       layer.style.transform = '';
       layer.style.zIndex = String(index + 1);
+      if (shot.move) layer.firstElementChild.style.transform = cameraTransform(shot.move, Math.max(0, Math.min(1, (t - shot.in) / (shot.out - shot.in))));
     });
+    var now = FILM.shots.find(function (shot) { return t < shot.out; }) || FILM.shots[FILM.shots.length - 1];
+    drawSuper(headline, now.super && now.super.text, now.super && now.super.box, FILM.width);
     colour.style.display = 'none';
     FILM.joins.forEach(function (join) {
       if (t < join.at || t >= join.at + join.seconds) return;
