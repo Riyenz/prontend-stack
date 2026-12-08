@@ -312,14 +312,9 @@ addEventListener('resize', function onJoinResize() { closeJoinMenu(false); });
 const motionStage = element('div', 'motion-stage');
 motionStage.setAttribute('aria-hidden', 'true');
 motionStage.dataset.shown = 'false';
-clipVideo.after(motionStage);
+clipLayer.after(motionStage);
 const motionColour = element('div', 'motion-colour');
 motionStage.append(motionColour);
-// A footage+motion shot at rest: its graphics' still over the sketch, under the pins.
-const motionRest = element('img', 'motion-rest');
-motionRest.alt = '';
-motionRest.hidden = true;
-liveCanvas.after(motionRest);
 const motionGroups = new Map();
 const sketchUrls = new Map();
 const MOTION_EASES = {
@@ -351,7 +346,8 @@ function motionGroup(shot) {
   if (motionGroups.has(shot.label)) return motionGroups.get(shot.label);
   const box = element('div', 'motion-shot');
   box.dataset.shot = shot.label;
-  const group = { label: shot.label, box, video: null, image: null, frame: null, ready: false, wanted: null };
+  // loaded settles once the composition's page has loaded, ready or not.
+  const group = { label: shot.label, box, video: null, image: null, frame: null, ready: false, wanted: null, loaded: Promise.resolve() };
   if (shot.composition) {
     const frameEl = document.createElement('iframe');
     frameEl.className = 'motion-frame';
@@ -359,10 +355,13 @@ function motionGroup(shot) {
     frameEl.tabIndex = -1;
     frameEl.width = String(shot.composition.width);
     frameEl.height = String(shot.composition.height);
-    frameEl.addEventListener('load', function onComposition() {
-      group.ready = typeof frameEl.contentWindow.__timelines?.[shot.composition.id]?.seek === 'function';
-      if (!group.ready) console.warn('Shot ' + shot.n + '\'s composition registered no timeline "' + shot.composition.id + '".');
-      if (group.wanted !== null) seekGroup(group, shot, group.wanted);
+    group.loaded = new Promise(function onLoaded(resolve) {
+      frameEl.addEventListener('load', function onComposition() {
+        group.ready = typeof frameEl.contentWindow.__timelines?.[shot.composition.id]?.seek === 'function';
+        if (!group.ready) console.warn('Shot ' + shot.n + '\'s composition registered no timeline "' + shot.composition.id + '".');
+        if (group.wanted !== null) seekGroup(group, shot, group.wanted);
+        resolve();
+      });
     });
     frameEl.srcdoc = compositionDoc(shot);
     box.append(frameEl);
@@ -426,27 +425,37 @@ function sketchUrl(shot) {
   return url;
 }
 
+// A group's video of a shot's clip, for the footage in a transition.
+function footageVideo(group, clip) {
+  if (!group.video) {
+    group.video = element('video', 'motion-footage');
+    group.video.muted = true;
+    group.video.playsInline = true;
+    group.video.preload = 'auto';
+    group.box.prepend(group.video);
+  }
+  if (group.video.dataset.src !== clip.src) {
+    group.video.dataset.src = clip.src;
+    group.video.src = clip.src;
+  }
+  return group.video;
+}
+
 // What a shot's footage shows at a moment, in its group: its clip, its picture or its sketch, each as
-// the main frame plays it.
+// the main frame plays it. Playing, the clip plays; at rest it holds at that moment.
 function drawFootage(group, shot, at) {
   const media = playedMedia(shot);
   const into = at - shot.in;
   if (media.clip) {
     if (group.image) group.image.hidden = true;
-    if (!group.video) {
-      group.video = element('video', 'motion-footage');
-      group.video.muted = true;
-      group.video.playsInline = true;
-      group.video.preload = 'auto';
-      group.box.prepend(group.video);
-    }
-    const video = group.video;
-    if (video.dataset.src !== media.clip.src) {
-      video.dataset.src = media.clip.src;
-      video.src = media.clip.src;
-    }
+    const video = footageVideo(group, media.clip);
     video.hidden = false;
     const want = into + clipLead(shot, media.clip);
+    if (!playing) {
+      video.pause();
+      if (Math.abs(video.currentTime - heldTime(video, want)) > 0.001) video.currentTime = heldTime(video, want);
+      return;
+    }
     if (Math.abs(video.currentTime - want) > 0.12) video.currentTime = want;
     if (video.paused) video.play().catch(function noPlay() {});
     return;
@@ -463,7 +472,20 @@ function drawFootage(group, shot, at) {
   const src = media.picture ? media.picture.src : sketchUrl(shot);
   if (group.image.getAttribute('src') !== src) group.image.src = src;
   group.image.hidden = false;
-  moveFrame(group.image, shot, Math.max(0, Math.min(1, into / shot.duration)));
+  moveFrame(group.image, shot.kind === 'motion' ? null : shot, Math.max(0, Math.min(1, into / shot.duration)));
+}
+
+// What the motion layer waits on before the frame at rest shows a moment: each composition it shows
+// loaded, and in a transition each clip seeked to its frame.
+function motionPending(board, at) {
+  const join = joinAt(board, at);
+  const pending = [];
+  for (const item of join ? [join.from, join.to] : [shotAt(board, at)]) {
+    if (graphicsShown(item)) pending.push(motionGroup(item).loaded);
+    const clip = join && !(item.kind === 'motion' && graphicsShown(item)) ? playedMedia(item).clip : null;
+    if (clip) pending.push(seekVideo(footageVideo(motionGroup(item), clip), at - item.in + clipLead(item, clip)));
+  }
+  return pending;
 }
 
 function hideFootage(group) {
@@ -521,9 +543,11 @@ function composeMotion(board, at) {
     group.box.style.zIndex = String(layer);
     group.box.style.opacity = style.opacity;
     group.box.style.transform = style.transform;
-    if (footage && item.kind !== 'motion') drawFootage(group, item, at);
+    const graphics = graphicsShown(item);
+    if (footage && !(item.kind === 'motion' && graphics)) drawFootage(group, item, at);
     else hideFootage(group);
-    if (item.composition) seekGroup(group, item, at - item.in);
+    if (group.frame) group.frame.hidden = !graphics;
+    if (graphics) seekGroup(group, item, at - item.in);
   };
   if (join) {
     const spec = joinSpec(join.to);
@@ -534,7 +558,7 @@ function composeMotion(board, at) {
   }
   else {
     motionColour.hidden = true;
-    if (shot.composition) draw(shot, false, { opacity: '', transform: '' }, 2);
+    if (graphicsShown(shot)) draw(shot, false, { opacity: '', transform: '' }, 2);
   }
   for (const group of motionGroups.values()) {
     if (drawn.has(group)) continue;
@@ -579,14 +603,6 @@ function soundEffects(shots, at) {
   }
 }
 
-// The shot on screen at rest: a footage+motion shot shows its graphics' still over its sketch.
-function restMotion() {
-  const shot = currentShot();
-  const still = !playing && boardView === 'board' && shot?.overlayStill;
-  motionRest.hidden = !still;
-  if (still && motionRest.getAttribute('src') !== still) motionRest.src = still;
-}
-
 // ---- The panel: a motion shot's Story and Make, and a filmed shot's clip that ends on a match.
 
 // The clip step's line for a filmed shot whose next shot matches into it.
@@ -623,7 +639,7 @@ function motionMakeSteps(shot, voice) {
   }
   const card = element('li', 'board-step board-motion-step');
   card.dataset.state = 'motion';
-  card.append(element('p', 'board-motion-line', 'Motion graphics · plays live here. Rendered with the whole film at export.'));
+  card.append(element('p', 'board-motion-line', 'Motion graphics · ' + (resultMode ? 'plays live here' : 'its still on Blockout, live on Result') + '. Rendered with the whole film at export.'));
   if (shot.composition) card.append(element('p', 'board-step-note', shot.composition.file + (BOARD.motionKit ? ', built with ' + BOARD.motionKit : '')), actions(playShotButton(shot)));
   steps.push(card);
   return steps;
@@ -641,7 +657,6 @@ function motionMakeCell(shot) {
 // ---- Wiring.
 
 document.addEventListener('studio:show', function onMotionShow() {
-  restMotion();
   const shot = currentShot();
   if (shot) prepareMotion(boardOf(shot.variant));
 });
@@ -652,7 +667,6 @@ document.addEventListener('keydown', function onJoinKey(event) {
     closeJoinMenu(true);
   }
 }, true);
-new MutationObserver(restMotion).observe(document.body, { attributes: true, attributeFilter: ['data-playing', 'data-board-view'] });
 // A transition note taken away, or edited in the notes list, plays the transition it leaves.
 new MutationObserver(function onJoinNotes() {
   if (!syncJoins() || playing) return;
@@ -660,6 +674,5 @@ new MutationObserver(function onJoinNotes() {
   if (boardView === 'script') renderScript();
 }).observe(notesList, { childList: true, subtree: true, characterData: true });
 requestAnimationFrame(function prepareFirst() {
-  restMotion();
   prepareMotion(currentBoard());
 });

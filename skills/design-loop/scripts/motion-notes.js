@@ -118,8 +118,7 @@ function renderHold() {
   if (!shot) {
     if (heldLabel) {
       heldLabel = null;
-      if (!playing) composeMotion(null);
-      restMotion();
+      if (!playing) drawRest();
     }
     renderHandle();
     return;

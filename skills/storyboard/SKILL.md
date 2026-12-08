@@ -537,7 +537,7 @@ the shot panel, the script and the Make view:
 - **Motion**, « Motion graphics · <composition> »: a HyperFrames composition, `motion/<shot id>.html`,
   written with the brief's motion kit, or a part of the kit's film-long one. The studio adds « built
   from the app's screens » when the shot names a real screen in `realUI`. It costs nothing: no
-  picture, no clip. It plays live in the studio and is rendered with the whole film at export.
+  picture, no clip. It plays live on Result in the studio and is rendered with the whole film at export.
 - **Footage + motion**, « Filmed look with graphics on top »: footage, with a composition over it,
   such as a caption card or a ring round a tap. Both parts are kept.
 
@@ -690,22 +690,31 @@ filmed shot; the shot's chosen picture; the clean frame for a real screen. It is
 the cost Atlas billed, and its last frame. The round is built again with it.
 
 **Motion shots have nothing to make.** Their Make tab says « Motion graphics · plays live here.
-Rendered with the whole film at export. », with no button that costs money; the Make view gives
+Rendered with the whole film at export. » on Result, and « its still on Blockout, live on Result »
+in place of « plays live here » on Blockout, with no button that costs money; the Make view gives
 them one cell across Picture and Clip, and its counts and Make all leave them out.
 
 **What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
-board: another shot or Play never turns it. It starts on Result in the Make step and once anything is
-made. On Result each shot plays, in order, its newest final; else its newest draft; else its chosen
-picture, the one the user chose or else the newest, with the camera move played over it; else
-its sketch, the 3D set live or the flat frame moving. On Blockout every shot plays its sketch, to
-check the board as drawn, and « Play the camera move » always does. A motion shot plays its
-composition live, its timeline seeked with the playhead, over the filmed shot's footage on a
-footage + motion shot; each transition plays with both shots on screen for its length. The picture
-shows only what the film shows, playing or paused, with the note pins and the safe zones when they are
-on; the camera move's arrows show over a sketch only. The slate is one line over the frame, « Shot 2 ·
-0:04.1 », the shot and the playhead's time. What plays is the timeline card's to say, and the shot
-panel's: the clip's first frame, marked F or P, else the picture, else the sketch. A clip made from an older
-motion prompt stays listed but no longer plays.
+step: another shot, Play or a reload never turns it, and the next step opens on its own view. The
+Make and Export steps open on Result, and so does the Frames step once anything is made, a clip or
+a picture; else it opens on Blockout. Result is the film. Each filmed shot plays, in order, its
+newest final; else its newest draft; else its chosen picture, the one the user chose or else the
+newest, with the camera move played over it; else its sketch, the 3D set live or the flat frame
+moving. A motion shot plays its composition live, its timeline seeked with the playhead, and a
+footage + motion shot its footage with the composition on top; each transition plays with both shots
+on screen for its length. Blockout is the plan, to check the board as drawn: every filmed shot plays
+its sketch, a footage + motion shot its sketch alone, and a motion shot shows its composition's
+still, marked « Motion graphics », never live. « Play the camera move » always plays the sketch.
+Pause holds the frame that was playing: each clip stops on its frame, the graphics at their time, a
+transition part-way, the subtitles and the super as they were. Paused, scrubbed or stepped to, the
+frame on Result is the film at the playhead, as the export renders it; each clip seeks to its frame
+before the frame changes, so no start picture, sketch or other moment shows between. The picture
+shows only what the film shows, playing or paused, with the note pins and the safe zones when they
+are on; the camera move's arrows show over a sketch only. The slate is one line over the frame,
+« Shot 2 · 0:04.1 », the shot and the playhead's time. What plays is the timeline card's to say,
+and the shot panel's, with the switch: on Result the clip's first frame, marked F or P, a footage +
+motion shot's graphics over it, else the picture, else the sketch; on Blockout the sketch. A clip
+made from an older motion prompt stays listed but no longer plays.
 
 **Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
 take · $0.07 » on the timeline) reads every narrator line of the board in one take, so the lines share

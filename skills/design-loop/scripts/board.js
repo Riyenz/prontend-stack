@@ -180,20 +180,29 @@ function chosenPicture(shot) {
 
 // What a shot shows in the animatic and on the strip: { kind, clip, picture },
 // kind 'clip' for its final clip, 'preview', 'picture' for its chosen picture, which the camera move
-// plays over, 'sketch', or 'motion' for motion graphics, which play live. On Blockout every filmed
-// shot is its sketch.
+// plays over, 'sketch', or 'motion' for motion graphics, which play live. Result shows the film;
+// Blockout the plan, where every shot is its sketch and a motion shot its composition's still.
 function shownMedia(shot) {
-  if (shot.kind === 'motion') return { kind: 'motion' };
   if (!resultMode) return { kind: 'sketch' };
+  if (shot.kind === 'motion') return { kind: 'motion' };
   const clip = clipToPlay(shot);
   if (clip) return { kind: clip.pass === 'final' ? 'clip' : 'preview', clip };
   const picture = chosenPicture(shot);
   return picture ? { kind: 'picture', picture } : { kind: 'sketch' };
 }
 
-// What plays now for a shot: its sketch while one shot's camera move plays on its own.
+// What plays now for a shot: while one shot plays on its own, a filmed shot's sketch with its camera
+// move, or a motion shot's graphics.
 function playedMedia(shot) {
-  return playing?.sketch && shot.kind !== 'motion' ? { kind: 'sketch' } : shownMedia(shot);
+  if (!playing?.sketch) return shownMedia(shot);
+  return { kind: shot.kind === 'motion' ? 'motion' : 'sketch' };
+}
+
+// Whether a shot's motion graphics show on the frame: a motion shot's when it plays them, and a
+// filmed shot's layer on top over its footage, on Result.
+function graphicsShown(shot) {
+  if (!shot.composition) return false;
+  return shot.kind === 'motion' ? playedMedia(shot).kind === 'motion' : resultMode && !playing?.sketch;
 }
 
 // Whether anything in the board is made: a picture, a clip or an earlier round's still.
@@ -461,7 +470,7 @@ let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
 catch {}
 // The Make step is the voice, picture and clip of each shot: its panel opens on the Make tab, and the
-// canvas on Result. Frames opens on the sketches, as viewer.js's stepView says.
+// canvas on Result. Frames opens on the sketches until anything is made, as viewer.js's stepView says.
 if (['make', 'sent'].includes(roundState())) boardTab = 'make';
 resultMode = stepView(roundState()) === 'result';
 // The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
@@ -488,13 +497,12 @@ const caption = element('div', 'board-caption');
 const superText = element('div', 'board-super');
 const slate = element('div', 'board-slate');
 // The shot's clip plays over its frame, muted: the voice comes from its own audio, voAudio for a
-// line or take played from a card.
-const clipVideo = element('video', 'board-clip');
-clipVideo.muted = true;
-clipVideo.playsInline = true;
-clipVideo.preload = 'auto';
-clipVideo.hidden = true;
-clipVideo.addEventListener('ended', function onEnded() { if (!playing) showClip(null); });
+// line or take played from a card. Each clip has its own video, by src, kept so it loads once and a
+// paused one holds its frame while another seeks.
+const clipLayer = element('div', 'board-clips');
+const clipVideos = new Map();
+// A clip a ▶ in the shot panel plays on the frame, over the animatic at rest, or null.
+let clipPreview = null;
 // A shot's chosen picture while the animatic plays it, the camera move played over it.
 const stillLayer = element('div', 'board-still');
 stillLayer.hidden = true;
@@ -519,7 +527,10 @@ if (BOARD.displayFont) {
 }
 // The marks for people sit over the film's words. The slate, the shot and the time, is a line over the
 // frame, beside its size: the picture shows what the film shows.
-deviceWrap.append(stillLayer, clipVideo, frameSpace, marks, caption);
+// On Blockout a motion shot shows its composition's still, labelled so it is not taken for the film.
+const motionTag = element('div', 'board-motion-tag', 'Motion graphics');
+motionTag.hidden = true;
+deviceWrap.append(stillLayer, clipLayer, frameSpace, marks, motionTag, caption);
 document.getElementById('strip-size').before(slate);
 new ResizeObserver(function scaleFrameSpace() {
   if (deviceWrap.clientWidth) frameSpace.style.transform = 'scale(' + deviceWrap.clientWidth / FRAME[0] + ')';
@@ -2000,7 +2011,7 @@ function setTransportMenu(open) {
 const clipThumbs = new Map();
 
 // The strip's picture of a shot, as the animatic plays it: its clip's first frame, its chosen picture,
-// or its sketch.
+// or its sketch; on Blockout a filmed shot's sketch without the graphics that go over it.
 function shotThumb(shot) {
   const media = shownMedia(shot);
   if (media.clip) {
@@ -2016,9 +2027,19 @@ function shotThumb(shot) {
     return clipThumbs.get(media.clip.src);
   }
   const picture = element('img', 'board-thumb');
-  picture.src = media.picture?.src ?? shot.thumb;
+  picture.src = media.picture?.src ?? (resultMode ? shot.thumb : shot.sketchThumb ?? shot.thumb);
   picture.alt = '';
   return picture;
+}
+
+// On Result, a filmed shot's graphics over its clip or picture on the strip, as the film has them.
+function graphicsThumb(shot) {
+  const media = shownMedia(shot);
+  if (!shot.overlayStill || !(media.clip || media.picture)) return null;
+  const graphics = element('img', 'board-thumb-graphics');
+  graphics.src = shot.overlayStill;
+  graphics.alt = '';
+  return graphics;
 }
 
 function shotBlock(shot) {
@@ -2038,7 +2059,7 @@ function shotBlock(shot) {
   const meta = element('span', 'board-block-meta', boardSeconds(shot.duration) + (shot.over > 0 ? ' · +' + boardSeconds(shot.over) : ''));
   // A phone's card has room for the shot's number and time; its name is in the title.
   const short = element('span', 'board-block-short', shot.n + ' · ' + boardSeconds(shot.duration));
-  block.append(picture, name, meta, short);
+  block.append(picture, ...[graphicsThumb(shot)].filter(Boolean), name, meta, short);
   if (BOARD.stage !== 'concepts') {
     const kind = kindIcon(shot);
     kind.classList.add('board-kind-mark');
@@ -2232,15 +2253,13 @@ function setLooking(shot) {
   if (shot && hasLive(shot)) {
     stopPlaying();
     looking = { label: shot.label, yaw: 0, pitch: 0 };
+    drawRest();
     hideLabels(true);
     showLive(shot, 0);
   }
   else {
     looking = null;
-    if (!playing) {
-      hideLabels(false);
-      showLive(null);
-    }
+    if (!playing) drawRest();
   }
   document.body.dataset.looking = String(Boolean(looking));
   renderInspector();
@@ -2288,7 +2307,7 @@ function hideLabels(hidden) {
 }
 
 // Moves a flat picture, the sketch's SVG or the shot's chosen picture, through shot's camera move at
-// progress, 0 to 1. With no shot it stands still.
+// progress, 0 to 1. With no shot it stands still, as a motion shot's still does: its graphics move.
 function moveFrame(target, shot, progress) {
   if (!target) return;
   const move = CAMERA[shot?.moveKind];
@@ -2303,32 +2322,156 @@ function moveFrame(target, shot, progress) {
   target.style.transform = 'translate(' + (between(move.x) + shake[0]) + '%, ' + (between(move.y) + shake[1]) + '%) scale(' + between(move.scale) + ') rotate(' + between(move.turn) + 'deg)';
 }
 
-// The shot's chosen picture over the frame while the animatic plays it, or with null none.
+// The shot's chosen picture over the frame, the camera move played over it, or with null none.
 function showStill(picture) {
   stillLayer.hidden = !picture;
   if (picture && stillImage.getAttribute('src') !== picture.src) stillImage.src = picture.src;
 }
 
-// A clip on the frame: the shot's clip while the animatic plays, or one a ▶ in the shot panel plays.
+// A clip's video, made the first time it shows.
+function clipVideoFor(clip) {
+  if (clipVideos.has(clip.src)) return clipVideos.get(clip.src);
+  const video = element('video', 'board-clip');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.hidden = true;
+  video.src = clip.src;
+  video.addEventListener('ended', function onEnded() {
+    if (clipPreview?.src !== clip.src) return;
+    clipPreview = null;
+    drawRest();
+  });
+  clipLayer.append(video);
+  clipVideos.set(clip.src, video);
+  return video;
+}
+
+// Shows one clip's video on the frame, or with null none; every other stops and hides.
+function showClipVideo(video) {
+  for (const other of clipVideos.values()) {
+    if (other === video) continue;
+    other.pause();
+    other.hidden = true;
+  }
+  if (video) video.hidden = false;
+}
+
+// A clip playing on the frame from at, in seconds: the shot's clip while the animatic plays, or one a
+// ▶ in the shot panel plays. With null none.
 function showClip(clip, at) {
-  if (!clip) {
-    clipVideo.pause();
-    clipVideo.hidden = true;
-    return;
-  }
-  if (clipVideo.dataset.src !== clip.src) {
-    clipVideo.dataset.src = clip.src;
-    clipVideo.src = clip.src;
-  }
-  clipVideo.hidden = false;
-  try { clipVideo.currentTime = at; }
+  const video = clip ? clipVideoFor(clip) : null;
+  showClipVideo(video);
+  if (!video) return;
+  try { video.currentTime = at; }
   catch {}
-  clipVideo.play().catch(function noPlay() {});
+  video.play().catch(function noPlay() {});
+}
+
+// Pause stops each video on the frame it shows, a little ahead of the playhead's time or behind it.
+// While the playhead stays there, a video at rest keeps that frame instead of the playhead's, t.
+let pausedFrame = null;
+function heldTime(video, t) {
+  return pausedFrame?.at === playhead && pausedFrame.times.has(video) ? pausedFrame.times.get(video) : t;
+}
+
+// Pauses a video at t, in seconds, and resolves once that frame is in it: at once when it already
+// shows it. A video that cannot load resolves too, so the frame round it still draws.
+function seekVideo(video, t) {
+  video.pause();
+  return new Promise(function onSeek(resolve) {
+    const want = heldTime(video, Number.isFinite(video.duration) ? Math.min(t, video.duration) : t);
+    if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - want) < 0.001) {
+      resolve();
+      return;
+    }
+    const done = function done() {
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('error', done);
+      resolve();
+    };
+    video.addEventListener('seeked', done);
+    video.addEventListener('error', done);
+    if (video.readyState >= 1) video.currentTime = want;
+    else video.addEventListener('loadedmetadata', function onMetadata() { video.currentTime = Math.min(t, video.duration); }, { once: true });
+  });
 }
 
 function previewClip(clip) {
   stopPlaying();
+  restDrawn++;
+  clipPreview = clip;
   showClip(clip, 0);
+}
+
+// ---- The frame at a moment: what the film shows then on Result, or the plan's sketches on Blockout,
+// drawn by the same code playing and paused.
+
+// What the frame shows at a moment of a board: the shot, what it plays, how far through it is, where its
+// clip is then, and whether its camera move plays on its 3D set.
+function frameAt(board, at) {
+  const shot = shotAt(board, at);
+  const media = playedMedia(shot);
+  return { shot, media, progress: Math.max(0, Math.min(1, (at - shot.in) / shot.duration)), clipAt: at - shot.in + clipLead(shot, media.clip), onSet: media.kind === 'sketch' && hasLive(shot) };
+}
+
+// Puts every layer of the frame but the clip at a moment: the picture, or the sketch on its 3D set or
+// moved flat, each through the camera move; the motion layer; and the words.
+function placeFrame(board, at, { shot, media, progress, onSet }) {
+  showStill(media.picture ?? null);
+  showLive(onSet ? shot : null, progress);
+  moveFrame(screenSvg(), media.kind === 'sketch' && !onSet && shot.kind !== 'motion' ? shot : null, progress);
+  moveFrame(stillImage, media.kind === 'picture' ? shot : null, progress);
+  composeMotion(board, at);
+  motionTag.hidden = !(media.kind === 'sketch' && shot.kind === 'motion');
+  renderPlayOverlays(shot);
+}
+
+// Whether the frame at rest shows the film at the playhead: on Result, or the plan: the shot's sketch at
+// its framing, with its labels and the camera move's arrows, on Blockout and while looking round a set.
+function restShowsFilm() {
+  return resultMode && !looking && boardView === 'board';
+}
+
+// The frame at rest. On Result it is the film at the playhead, held: paused, scrubbed or stepped to,
+// it shows what playing shows then, so Pause keeps the frame that was playing. Each video seeks there
+// first, and the frame changes once every one has its frame, so no other picture shows meanwhile; a
+// newer draw takes over from one still waiting. On Blockout it is the shot's sketch.
+let restDrawn = 0;
+async function drawRest() {
+  if (playing) return;
+  const token = ++restDrawn;
+  clipPreview = null;
+  const board = currentBoard();
+  const at = playhead;
+  const film = restShowsFilm();
+  document.body.dataset.frame = film ? 'film' : 'plan';
+  if (!film) {
+    showClipVideo(null);
+    showStill(null);
+    moveFrame(screenSvg(), null, 0);
+    moveFrame(stillImage, null, 0);
+    if (!looking) showLive(null);
+    composeMotion(null);
+    hideLabels(false);
+    motionTag.hidden = !(boardView === 'board' && currentShot()?.kind === 'motion' && !looking);
+    renderPlayOverlays(null);
+    holdGraphics();
+    return;
+  }
+  const now = frameAt(board, at);
+  const video = now.media.clip ? clipVideoFor(now.media.clip) : null;
+  await Promise.all([video && seekVideo(video, now.clipAt), ...motionPending(board, at)].filter(Boolean));
+  if (token !== restDrawn || playing) return;
+  showClipVideo(video);
+  placeFrame(board, at, now);
+  hideLabels(true);
+  holdGraphics();
+}
+
+// Motion graphics held for a note, as motion-notes.js holds them, go over the frame at rest.
+function holdGraphics() {
+  if (typeof renderHold === 'function') renderHold();
 }
 
 function playVoice(shot) {
@@ -2504,10 +2647,13 @@ function startPlaying(until, { sketch = false } = {}) {
   if (annotating) setAnnotating(false);
   if (looking) setLooking(null);
   if (playhead >= board.total - 0.05) playhead = 0;
+  restDrawn++;
+  clipPreview = null;
   playing = { variant: board.variant, from: playhead, startedAt: performance.now(), label: null, until: typeof until === 'number' ? until : null, sketch, voice: null };
   preloadVoice(board);
   planVoice(board);
   document.body.dataset.playing = 'true';
+  document.body.dataset.frame = 'film';
   hideLabels(true);
   prepareLive(board.labels.map(function shotOf(label) { return BOARD.shots[label]; }));
   prepareMotion(board);
@@ -2523,21 +2669,20 @@ function playShot(shot) {
   startPlaying(shot.out - 0.02, { sketch: true });
 }
 
-// At the end of the board or of a shot played on its own, a line still sounding plays to its end.
+// Stops the animatic where it is, and the frame holds. Each video on the frame stops on the frame it
+// shows, a little ahead of the playhead's own time or behind it, and keeps it while the playhead stays
+// where Pause left it, so the clips, the graphics and a transition all hold as they played. At the end
+// of the board or of a shot played on its own, a line still sounding plays to its end.
 function stopPlaying({ ended = false } = {}) {
   if (!playing) return;
+  const videos = [...deviceWrap.querySelectorAll('video:not([hidden])')];
+  videos.forEach(function stop(video) { video.pause(); });
+  pausedFrame = ended ? null : { at: playhead, times: new Map(videos.map(function time(video) { return [video, video.currentTime]; })) };
   playing = null;
   document.body.dataset.playing = 'false';
   if (!ended) stopVoice();
   stopMusic();
-  showClip(null);
-  showStill(null);
-  moveFrame(screenSvg(), null, 0);
-  moveFrame(stillImage, null, 0);
-  showLive(null);
-  composeMotion(null);
-  hideLabels(false);
-  renderPlayOverlays(null);
+  soundEffects([], 0);
   renderTimeline();
   markScriptRow();
   document.dispatchEvent(new CustomEvent('board:seek'));
@@ -2555,28 +2700,19 @@ function tick(now) {
   }
   tickVoice();
   tickMusic();
-  const shot = shotAt(board, playhead);
-  const media = playedMedia(shot);
+  const frameNow = frameAt(board, playhead);
+  const { shot, media } = frameNow;
   // A new shot, or the switch turned while it plays.
   if (shot.label !== playing.label || media.kind !== playing.kind) {
     const entered = shot.label !== playing.label;
     playing.label = shot.label;
     playing.kind = media.kind;
     if (entered && shot.label !== currentLabel()) showShot(shot.label);
-    showClip(media.clip ?? null, playhead - shot.in + clipLead(shot, media.clip));
-    showStill(media.picture ?? null);
+    showClip(media.clip ?? null, frameNow.clipAt);
     renderTimeline();
     markScriptRow();
   }
-  // A clip carries its own camera move. A 3D set plays the move live; a flat sketch and a picture
-  // move as pictures.
-  const progress = (playhead - shot.in) / shot.duration;
-  const onSet = media.kind === 'sketch' && hasLive(shot);
-  showLive(onSet ? shot : null, progress);
-  moveFrame(screenSvg(), media.kind === 'sketch' && !onSet ? shot : null, progress);
-  moveFrame(stillImage, media.kind === 'picture' ? shot : null, progress);
-  composeMotion(board, playhead);
-  renderPlayOverlays(shot);
+  placeFrame(board, playhead, frameNow);
   const mark = document.getElementById('board-playhead');
   if (mark) mark.style.left = playhead / board.total * 100 + '%';
   const clock = document.getElementById('board-time');
@@ -2607,6 +2743,7 @@ function setView(view) {
   if (view === 'make') renderMakeView();
   if (view === 'export') renderFilmView();
   renderSafe();
+  drawRest();
   try { history.replaceState(null, '', stateHash() + viewHash()); }
   catch {}
   fit();
@@ -2646,7 +2783,7 @@ function boardKey(event) {
   }
   if (key === 'Escape' && playing) { stopPlaying(); return true; }
   if (key === 'Escape' && looking) { setLooking(null); return true; }
-  if (key === 'Escape' && !clipVideo.hidden) { showClip(null); return true; }
+  if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
   if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
@@ -2674,6 +2811,7 @@ document.addEventListener('studio:show', function onShow() {
     prepareLive([shot, BOARD.shots[labels[labels.indexOf(shot.label) + 1]]]);
   }
   renderBoard();
+  drawRest();
   if (boardView === 'board') return;
   markScriptRow();
   try { history.replaceState(null, '', stateHash() + viewHash()); }
@@ -2685,13 +2823,17 @@ document.addEventListener('studio:cost', function onCost() {
   const button = document.getElementById('board-picture-button');
   if (button && currentShot()) pictureButton(button, currentShot());
 });
+// The switch turned, or a picture picked, changes what the frame, the strip and the panel show.
 document.addEventListener('studio:results', function onResults() {
   if (!playing) {
     renderInspector();
     renderTimeline();
     if (boardView === 'make') renderMakeView();
+    drawRest();
   }
 });
+// Paused, scrubbed or stepped: the frame at the playhead.
+document.addEventListener('board:seek', drawRest);
 new MutationObserver(function onGenerate() {
   if (!playing && boardTab === 'make') renderInspector();
 }).observe(document.getElementById('generate-button'), { attributes: true, attributeFilter: ['disabled'] });
