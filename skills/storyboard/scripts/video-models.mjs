@@ -154,7 +154,8 @@ export const MUSIC_MODELS = [
     tracks: 2,
     typical: 120,
     note: 'Sends two tracks for one price.',
-    request: (text, seconds, line) => ({ custom: true, instrumental: true, title: 'Background music', style: musicText({ ...line, avoid: '' }), negative_tags: line.avoid ?? '', duration: Math.min(360, Math.max(10, seconds)) }),
+    // variety off keeps both tracks close to the style, and style_weight holds them to it: a steady bed.
+    request: (text, seconds, line) => ({ custom: true, instrumental: true, title: 'Background music', style: musicText({ ...line, avoid: '' }), negative_tags: line.avoid ?? '', duration: Math.min(360, Math.max(10, seconds)), variety: 'off', style_weight: 0.9 }),
   },
 ]
 export const DEFAULT_MUSIC_MODEL = MUSIC_MODELS[0].id

@@ -245,13 +245,17 @@ script first » and makes nothing.
 `shots`: one track under the whole film, which the Make step makes.
 
 ```json
-"music": { "mood": "Bright and driving, a morning with momentum", "tempo": "About 118 bpm, a steady four on the floor",
-  "instruments": "Plucked synth, claps, warm bass", "lifts": "Lifts at the logo beat, one hit on the end card",
-  "avoid": "Vocals, calm pads, marimba" }
+"music": { "mood": "Warm and steady, quietly sure of itself", "tempo": "About 118 bpm, a soft steady groove",
+  "instruments": "Warm bass, light hats, a soft kick", "lifts": "None, it stays level to the end",
+  "avoid": "Lead melody, vocals, risers, drops, breaks, marimba, bells" }
 ```
 
 Each part is plain words: `mood`, `tempo` (in bpm), `instruments`, `lifts` (where it lifts or hits,
-by beat) and `avoid`. Music under a voice wants a steady pulse and no singing: always avoid vocals.
+by beat) and `avoid`. A bed under a voice stays minimal and steady, so the words stay on top: a soft
+groove around 118 bpm, warm bass and light hats, and no lead melody, vocals, risers, drops, breaks,
+marimba or bells, all of them named in `avoid`. Make it with Suno v6, the model for a bed under a
+voice: `avoid` goes to it as its negative tags, kept out of the style, and the other models read it
+at the end of the prompt. A film with no voice can move more.
 The beat table shows it as a Music row under the shots, each part with Note; a note comes under
 `## Notes on the music` with `Field: "music.tempo"` and the board file: change that part in the next
 round and say in `brief.md` what changed. A shot's `sfx`, the Sound column, keeps its own cues: a
@@ -854,15 +858,20 @@ more, instrumental, so it covers the fade at the end:
 | ElevenLabs Music v2.5, the default | `elevenlabs/music-v2.5/text-to-music` | $0.178 a minute, the exact length |
 | MiniMax Music 3.0 | `minimax/music-3.0` | $0.15 a take, picks its own length |
 | Sonilo v1.1 | `sonilo/v1.1/text-to-music` | $0.003 a second, 10 s at least |
-| Suno v6 | `suno/chirp-v6` | $0.132 for two tracks |
+| Suno v6, for a bed under a voice | `suno/chirp-v6` | $0.132 for two tracks |
 
+Suno v6 is asked for that length with the line's style held close
+(`variety: "off"`, `style_weight: 0.9`) and `avoid` as `negative_tags`, so both tracks stay steady.
 The takes land in the card as they come, a small player each with its length and « Use this ». The
 first take to land while none plays is chosen by itself, so the first music made plays at once. « Use
 this » on another chooses it: ringed, marked « Playing in the film », and the film plays it from 0:00.
 « No music » takes it away. Use my own file keeps an MP3, WAV, M4A, AAC, OGG or FLAC file as the next
 take and plays it. Music under the voice is Quiet, Normal or Loud: how loud it sits, `MUSIC_LEVELS`
-in `scripts/board.mjs`, the same for the animatic and the exported film. Each take is evened to -12
-LUFS once, as a mastered track is, so a level sounds the same whatever made it. The step bar's Make
+in `scripts/board.mjs`, the same for the animatic and the exported film. At Normal the voice sits
+about 11 dB above the music where nobody speaks; Quiet is 3 dB lower, Loud 5 dB higher. Each take's
+loudness is measured once, when it lands, and kept in its `.json` as `lufs`; the animatic and the
+export both play it evened to -14 LUFS (`MUSIC_LUFS`) by that, so a level sounds the same whatever
+made it. The step bar's Make
 sentence and the totals count the music until a take is chosen: « Left to make: the music, … » with
 no take yet, or « Pick the music. » with takes and none chosen.
 
@@ -876,12 +885,13 @@ node <skill>/scripts/music.mjs .storyboard/<video> --round 3 --file <audio> [--n
 ```
 
 Takes live in the video folder's `music/`, so they outlive the round: `take-<n>.mp3` with a
-`.json` of `{ n, file, model, prompt, seconds, price, at }` and the line it was made from, a failed one
+`.json` of `{ n, file, model, prompt, seconds, price, at, lufs }` and the line it was made from, a failed one
 kept as `take-failed-<time>.json`. A take made from an older line says « older line » on its player.
 `use.json` holds `{ use, level, startAt }`, `startAt` the second of the take the film opens on.
 
-In the animatic the chosen take plays under the voice from 0:00 and dips while the narrator
-speaks, from each line's first word to its last, as the export mixes it. With no take chosen, the
+In the animatic the chosen take plays under the voice from 0:00, fades in and out at the ends, and
+dips while the narrator speaks, from just before each line's first word to its last, coming back up
+slowly in the pauses, close to how the export carves it. With no take chosen, the
 brief's `Music:` file plays in its place at Normal, as in the export, and the card says « From the
 brief ». Sound: off silences it with the voice; Music: on or off, beside it, turns the music alone.
 
@@ -923,11 +933,13 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
   over the footage. Each composition renders first in its own folder, so it finds its kit.
 - The shots join with their transitions, as the animatic plays them; the voice-over is the take the
   board plays, laid whole, or each shot's line when the words changed since; the music take, else
-  the `Music:` bed, goes under it at its level, dipping while the narrator speaks; each
+  the `Music:` bed, goes under it evened and at its level, faded in and out, and carved under the
+  voice with HyperFrames' own voiceover carve at strength `MUSIC_CARVE` (where that HyperFrames
+  version has no carve, the bed dips by its level's `dip` while the narrator speaks instead); each
   composition's sound effects go in, and each shot's super and the subtitles are burnt in as the
   animatic draws them, in the draft and the final alike. Headlines a composition types in show as
   in the animatic, a letter at a time.
-- The sound is evened to about -15 LUFS and read back. `film-<quality>.json` keeps the length, the
+- The sound is evened to about -15 LUFS, its peaks held under -2 dB, and read back. `film-<quality>.json` keeps the length, the
   loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
   the film showed in place of what was missing.
 

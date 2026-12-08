@@ -2,14 +2,15 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, join, relative, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readRecords } from '../../blockout/scripts/generated.mjs'
-import { MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, TRANSITIONS } from './board.mjs'
+import { MUSIC_CARVE, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, TRANSITIONS } from './board.mjs'
 import { shotPngs } from './frames.mjs'
-import { MUSIC_DIR } from './media.mjs'
+import { evenGain, measureLufs, MUSIC_DIR } from './media.mjs'
 import { folderStamp, projectRoot } from './motion.mjs'
+import { carveBed } from './music-carve.mjs'
 import { subtitleBoxShown } from './subtitles.mjs'
 
 // The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
@@ -17,7 +18,7 @@ import { subtitleBoxShown } from './subtitles.mjs'
 // a filmed shot its final clip, else its preview, else its start picture with its camera move played
 // over it, else its sketch; a motion shot its composition, or the part of one it plays; footage+motion
 // its graphics over its footage. The project joins them with each shot's transitionIn, lays the
-// voice-over take the board plays, the music bed at its level, dipping while the narrator speaks, the
+// voice-over take the board plays, the music bed at its level, carved under the voice, the
 // compositions' sound effects, and burns in each shot's super and the subtitles as the animatic draws
 // them: the camera move and the super by frame-draw.js with super.css, the subtitles by
 // subtitle-draw.js with subtitles.css. Every composition is rendered first by HyperFrames in its own
@@ -163,15 +164,16 @@ function effectsOf(shot) {
 }
 
 // The music bed: the take music/use.json picks, else the brief's "Music:" file. { file, startAt,
-// level, line }: file from the video folder, startAt the second of it the film opens on, level a key
-// of MUSIC_LEVELS, and line what plays, or why nothing does, in words.
+// level, gain, line }: file from the video folder, startAt the second of it the film opens on, level a
+// key of MUSIC_LEVELS, gain the dB that evens it to MUSIC_LUFS, the take's own or the brief's file
+// measured, and line what plays, or why nothing does, in words.
 export function musicBed(music, brief, videoDir) {
   const take = music.takes.find(item => item.n === music.use)
-  if (take) return { file: `${MUSIC_DIR}/${take.file}`, startAt: music.startAt, level: music.level, line: `Music: take ${take.n}, ${music.level}, dipping while the narrator speaks` }
+  if (take) return { file: `${MUSIC_DIR}/${take.file}`, startAt: music.startAt, level: music.level, gain: take.gain, line: `Music: take ${take.n}, ${music.level}, dipping while the narrator speaks` }
   if (!brief.music) return { file: null, line: 'No music: the film is voice and sound only. Name a bed on a Music: line in brief.md, such as Music: music/bed.mp3' }
   const file = join(videoDir, brief.music)
   if (relative(videoDir, file).startsWith('..') || !existsSync(file)) return { file: null, line: `No music: brief.md's Music: line names ${brief.music}, which is not in the video folder` }
-  return { file: posix(relative(videoDir, file)), startAt: 0, level: 'normal', line: `Music: ${brief.music}, dipping while the narrator speaks` }
+  return { file: posix(relative(videoDir, file)), startAt: 0, level: 'normal', gain: evenGain(measureLufs(file)), line: `Music: ${brief.music}, dipping while the narrator speaks` }
 }
 
 // The brief's display font, a font file in the video folder, else from the project root: its path, or
@@ -250,7 +252,7 @@ export async function writeProject(plan, { result, browser, videoDir, dir, quali
   }
   say('Mixing the voice, music and sound', 1)
   if (plan.font?.file) copyFileSync(plan.font.file, join(media, `display${extname(plan.font.file).toLowerCase()}`))
-  const tracks = await writeSound(plan, { videoDir, media, signal })
+  const tracks = await writeSound(plan, { videoDir, media, version, signal })
   writeFileSync(join(dir, 'index.html'), filmHtml(plan, tracks))
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `${plan.variant.toLowerCase()}-film`, private: true, type: 'module', scripts: { preview: `npx --yes hyperframes@${version} preview`, render: `npx --yes hyperframes@${version} render` } }, null, 2)}\n`)
 }
@@ -264,7 +266,7 @@ async function movingPicture(shot, picture, { parts, size, length, version, qual
   const file = `media/picture${extname(picture).toLowerCase()}`
   copyFileSync(picture, join(dir, file))
   const alone = { ...shot, in: 0, tail: length - shot.duration, file, super: null, transitionIn: { seconds: 0 } }
-  writeFileSync(join(dir, 'index.html'), filmHtml({ variant: shot.id, size, total: length, shots: [alone], subtitles: null, font: null }, []))
+  writeFileSync(join(dir, 'index.html'), filmHtml({ variant: shot.id, size, total: length, shots: [alone], subtitles: null, font: null }, {}))
   const out = join(parts, `move-${shot.id}.mp4`)
   await hyperframes(version, ['render', dir, '-o', out, '-q', quality, '--fps', String(FPS)], { say, signal })
   return out
@@ -311,33 +313,40 @@ export function hyperframes(version, args, { say, signal, cwd }) {
 }
 
 // The sound tracks of the film, each as long as it and placed in its seconds, in media/: voice.wav,
-// the take or the cuts; music.wav, the bed looped, lowered and ducked under the voice, faded out at
-// the end; sounds.wav, the compositions' effects and the sound of clips made with it. Returns the
-// files written.
-async function writeSound(plan, { videoDir, media, signal }) {
+// the take or the cuts; music.wav, the bed looped, evened, at its level and faded in and out, carved
+// under the voice by HyperFrames from the carve's attributes on its <audio>, or where the carve cannot
+// load, dipped as the animatic dips it; sounds.wav, the compositions' effects and the sound of clips
+// made with it. Returns the files written, each with the attributes its <audio> carries.
+async function writeSound(plan, { videoDir, media, version, signal }) {
   const total = fixed(plan.total)
-  const tracks = []
+  const tracks = {}
   const pad = `apad=whole_dur=${total},atrim=0:${total}`
   const format = ['-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le']
   const delay = at => `adelay=${Math.round(Math.max(0, at) * 1000)}:all=1`
   if (plan.voice?.take) {
     const { file, at } = plan.voice.take
     await ffmpeg(['-i', join(videoDir, file), '-af', `aresample=48000,atrim=start=${fixed(Math.max(0, -at))},asetpts=PTS-STARTPTS,${delay(at)},${pad}`, ...format, join(media, 'voice.wav')], signal)
-    tracks.push('voice.wav')
+    tracks['voice.wav'] = {}
   }
   else if (plan.voice?.cuts.length) {
     const cuts = plan.voice.cuts
     await ffmpeg([...cuts.flatMap(cut => ['-i', join(videoDir, cut.file)]), '-filter_complex', `${cuts.map((cut, index) => `[${index}:a]aresample=48000,${delay(cut.at)}[v${index}]`).join(';')};${cuts.map((_, index) => `[v${index}]`).join('')}amix=inputs=${cuts.length}:normalize=0,${pad}[voice]`, '-map', '[voice]', ...format, join(media, 'voice.wav')], signal)
-    tracks.push('voice.wav')
+    tracks['voice.wav'] = {}
   }
   if (plan.music.file) {
     const { gain, dip } = MUSIC_LEVELS[plan.music.level]
-    const fade = Math.min(1.5, plan.total / 4)
-    const spans = tracks.includes('voice.wav') ? await speechSpans(join(media, 'voice.wav'), plan.total, signal) : []
-    const under = spans.map(([from, to]) => `clip((t-${fixed(from - MUSIC_RAMP)})/${MUSIC_RAMP},0,1)*clip((${fixed(to + MUSIC_RAMP)}-t)/${MUSIC_RAMP},0,1)`).join('+')
-    const dipping = under ? `,volume='1-${fixed(1 - 10 ** (-dip / 20))}*min(1,${under})':eval=frame` : ''
-    await ffmpeg(['-ss', fixed(plan.music.startAt), '-stream_loop', '-1', '-i', join(videoDir, plan.music.file), '-af', `aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${gain}dB${dipping},afade=t=in:d=0.3,afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`, '-t', total, ...format, join(media, 'music.wav')], signal)
-    tracks.push('music.wav')
+    const fade = Math.min(MUSIC_FADE.out, plan.total / 4)
+    const bed = (dipping = '') => ffmpeg(['-ss', fixed(plan.music.startAt), '-stream_loop', '-1', '-i', join(videoDir, plan.music.file), '-af', `aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${fixed(plan.music.gain + gain)}dB${dipping},afade=t=in:d=${MUSIC_FADE.in},afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`, '-t', total, ...format, join(media, 'music.wav')], signal)
+    await bed()
+    let carve = null
+    if (tracks['voice.wav']) {
+      carve = await carveBed(join(media, 'voice.wav'), join(media, 'music.wav'), { version, strength: MUSIC_CARVE, signal })
+      const spans = carve ? [] : await speechSpans(join(media, 'voice.wav'), plan.total, signal)
+      // Down over MUSIC_RAMP while the narrator speaks, back up by MUSIC_RELEASE after, in dB.
+      const under = spans.map(([from, to]) => `if(lte(t,${fixed(to)}),clip((t-${fixed(from - MUSIC_RAMP)})/${MUSIC_RAMP},0,1),exp((${fixed(to)}-t)/${MUSIC_RELEASE}))`)
+      if (under.length) await bed(`,volume='pow(10,-${dip}*${under.reduce((most, span) => `max(${most},${span})`)}/20)':eval=frame`)
+    }
+    tracks['music.wav'] = carve ?? {}
   }
   const sounds = [
     ...plan.effects.map(effect => ({ input: ['-ss', fixed(effect.mediaStart), ...(effect.seconds === null ? [] : ['-t', fixed(effect.seconds)]), '-i', effect.file], at: effect.at, volume: effect.volume })),
@@ -345,7 +354,7 @@ async function writeSound(plan, { videoDir, media, signal }) {
   ]
   if (sounds.length) {
     await ffmpeg([...sounds.flatMap(sound => sound.input), '-filter_complex', `${sounds.map((sound, index) => `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${fixed(sound.volume)},${delay(sound.at)}[s${index}]`).join(';')};${sounds.map((_, index) => `[s${index}]`).join('')}amix=inputs=${sounds.length}:normalize=0,${pad}[sounds]`, '-map', '[sounds]', ...format, join(media, 'sounds.wav')], signal)
-    tracks.push('sounds.wav')
+    tracks['sounds.wav'] = {}
   }
   return tracks
 }
@@ -390,7 +399,7 @@ function filmHtml(plan, tracks) {
     const tag = shot.file.endsWith('.mp4') ? `<video class="clip" src="${shot.file}" muted playsinline data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}"></video>` : `<img class="clip" src="${shot.file}" alt="" data-start="${fixed(shot.in)}" data-duration="${fixed(shot.duration + shot.tail)}" data-track-index="${index + 1}">`
     return `  <div class="shot" id="shot-${index + 1}" data-shot="${shot.id}">${tag}</div>`
   })
-  const audio = tracks.map((file, index) => `  <audio class="clip" src="media/${file}" data-start="0" data-duration="${fixed(plan.total)}" data-track-index="${plan.shots.length + 10 + index}" data-volume="1"></audio>`)
+  const audio = Object.entries(tracks).map(([file, attributes], index) => `  <audio id="${basename(file, '.wav')}" class="clip" src="media/${file}" data-start="0" data-duration="${fixed(plan.total)}" data-track-index="${plan.shots.length + 10 + index}" data-volume="1"${Object.entries(attributes).map(([name, value]) => ` ${name}="${value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')}></audio>`)
   const film = {
     total: plan.total,
     width,
@@ -518,14 +527,16 @@ export async function loudness(file, signal) {
 }
 
 // Renders the project in dir to out: HyperFrames draws it, then its sound is evened to LOUDNESS LUFS
-// with a limiter under -1 dBFS, the picture copied as it is. Returns the loudness measured after.
+// with a limiter at -2 dBFS, which keeps its true peaks under -1.5 dBTP once it is AAC, the picture
+// copied as it is. The encoder gets 16-bit samples: from floats, ffmpeg's own AAC encoder can push a
+// sharp hi-hat past full scale. Returns the loudness measured after.
 export async function renderFilm(dir, out, { version, quality, say, signal }) {
   const raw = join(dir, `.render-${quality}.mp4`)
   await hyperframes(version, ['render', dir, '-o', raw, '-q', QUALITIES[quality].hyperframes, '--fps', String(FPS)], { say, signal })
   say('evening the loudness', 1)
   const before = await loudness(raw, signal)
   if (before === null) copyFileSync(raw, out)
-  else await ffmpeg(['-i', raw, '-c:v', 'copy', '-af', `volume=${fixed(LOUDNESS - before)}dB,alimiter=limit=0.89:level=false`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], signal)
+  else await ffmpeg(['-i', raw, '-c:v', 'copy', '-af', `volume=${fixed(LOUDNESS - before)}dB,alimiter=limit=0.8:level=false,aformat=sample_fmts=s16`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], signal)
   rmSync(raw, { force: true })
   return loudness(out, signal)
 }

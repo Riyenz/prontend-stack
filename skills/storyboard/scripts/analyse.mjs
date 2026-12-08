@@ -7,7 +7,7 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
@@ -324,6 +324,7 @@ export async function analyseRound(roundDir, browser) {
   // missing, with the start picture each shot has now.
   const films = readFilms(videoDir)
   const music = readMusic(videoDir)
+  const briefBed = musicBed({ takes: [], use: null }, brief, videoDir)
   for (const out of stage === 'concepts' ? [] : boardsOut) {
     const plan = planFilm({ board: { boards: boardsOut, music }, shots: shotsOut, brief, size }, out.variant, { videoDir, round })
     out.film = { renders: films[out.variant] ?? {}, missing: plan.missing, music: plan.music.line }
@@ -355,9 +356,10 @@ export async function analyseRound(roundDir, browser) {
       hookClip: HOOK_CLIP,
       cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label), videoDir),
       // The film's music bed: its takes, the one that plays, how loud and from where, the brief's Music:
-      // file that plays while no take is chosen, every try made, and what the Make view's music card
-      // offers, each model priced for each board's length.
-      music: { ...music, brief: musicBed({ takes: [], use: null }, brief, videoDir).file, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, hold: MUSIC_HOLD, parts: MUSIC_PARTS, model: DEFAULT_MUSIC_MODEL, models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
+      // file that plays while no take is chosen and the gain that evens it, every try made, how the
+      // animatic plays a bed, and what the Make view's music card offers, each model priced for each
+      // board's length.
+      music: { ...music, brief: briefBed.file, briefGain: briefBed.gain ?? 0, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, release: MUSIC_RELEASE, hold: MUSIC_HOLD, fade: MUSIC_FADE, parts: MUSIC_PARTS, model: DEFAULT_MUSIC_MODEL, models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
       voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),

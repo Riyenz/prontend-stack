@@ -12,14 +12,15 @@
 // Run: node test/storyboard/music.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, readBoard } from '../../skills/storyboard/scripts/board.mjs'
-import { MUSIC_MODELS, musicCost, musicSeconds } from '../../skills/storyboard/scripts/video-models.mjs'
+import { MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, readBoard } from '../../skills/storyboard/scripts/board.mjs'
+import { evenGain } from '../../skills/storyboard/scripts/media.mjs'
+import { findMusicModel, MUSIC_MODELS, musicCost, musicRequest, musicSeconds } from '../../skills/storyboard/scripts/video-models.mjs'
 import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
@@ -59,6 +60,20 @@ ok('the music line: mood, tempo, instruments, lifts and avoid from the board fil
 assert.equal(musicSeconds(15), 16)
 assert.deepEqual(MUSIC_MODELS.map(model => [model.name, Math.round(musicCost(model, 16) * 10000) / 10000]), [['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048], ['Suno v6', 0.132]])
 ok('the models: ElevenLabs Music v2.5 by the minute, MiniMax Music 3.0 and Suno v6 by the take, Sonilo v1.1 by the second')
+// Suno v6 in custom mode: the line but Avoid as its style, Avoid as negative_tags, and variety off with
+// style_weight 0.9, so both tracks stay close to the style, a steady bed.
+assert.deepEqual(musicRequest(findMusicModel('suno/chirp-v6'), { line: LINE, seconds: 16 }), {
+  model: 'suno/chirp-v6',
+  custom: true,
+  instrumental: true,
+  title: 'Background music',
+  style: 'Instrumental background music for a short video, no vocals. Mood: Bright and driving, a morning with momentum. Tempo: About 118 bpm, a steady four on the floor. Instruments: Plucked synth, claps, warm bass, a light shaker. Lifts and hits: Lifts at the logo beat, one hit on the end card.',
+  negative_tags: 'Vocals, calm pads, marimba',
+  duration: 16,
+  variety: 'off',
+  style_weight: 0.9,
+})
+ok('Suno v6 asks in custom mode for an instrumental of the style, Avoid as its negative tags, variety off and style weight 0.9')
 
 // ---- The rounds: round 2 has no music line, and says so; round 3 is round 2 with every shot approved
 // and a take of the voice-over with its word times, first with no line, then with one.
@@ -128,10 +143,13 @@ assert.deepEqual({ ...board.music, models: board.music.models.map(model => [mode
   level: 'normal',
   startAt: 0,
   brief: null,
+  briefGain: 0,
   attempts: [],
   levels: MUSIC_LEVELS,
   ramp: MUSIC_RAMP,
+  release: MUSIC_RELEASE,
   hold: MUSIC_HOLD,
+  fade: MUSIC_FADE,
   parts: { mood: 'Mood', tempo: 'Tempo', instruments: 'Instruments', lifts: 'Lifts and hits', avoid: 'Avoid' },
   model: 'elevenlabs/music-v2.5/text-to-music',
   models: [['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048], ['Suno v6', 0.132]],
@@ -233,11 +251,14 @@ assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })
 assert.equal(asked[0].prompt, 'Instrumental background music for a short video, no vocals. Mood: Bright and driving, a morning with momentum. Tempo: About 118 bpm, a steady four on the floor. Instruments: Plucked synth, claps, warm bass, a light shaker. Lifts and hits: Lifts at the logo beat, one hit on the end card. Avoid: Vocals, calm pads, marimba.')
 const take1 = readJson(join(musicDir, 'take-1.json'))
-for (const field of ['n', 'file', 'model', 'prompt', 'seconds', 'price', 'at']) assert.ok(take1[field] !== undefined, `a take's record has ${field}`)
+for (const field of ['n', 'file', 'model', 'prompt', 'seconds', 'price', 'lufs', 'at']) assert.ok(take1[field] !== undefined, `a take's record has ${field}`)
+const loud = Number(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', join(musicDir, 'take-1.mp3'), '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1])
+assert.equal(take1.lufs, loud, 'how loud the take is, measured as it landed')
+assert.deepEqual(await page.evaluate(() => BOARD.music.takes.map(take => take.gain)), [evenGain(loud), evenGain(readJson(join(musicDir, 'take-2.json')).lufs)], 'the studio evens each take by it')
 assert.deepEqual([take1.n, take1.file, take1.model, Math.round(take1.seconds), take1.price, take1.variant], [1, 'take-1.mp3', 'elevenlabs/music-v2.5/text-to-music', 16, 0.0475, 'A-water'])
 assert.deepEqual(take1.line, LINE)
 assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
-ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, at }')
+ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, lufs, at }')
 
 // No music: none plays, kept in music/use.json, and with takes and none chosen the step bar asks to
 // pick one.
@@ -284,6 +305,7 @@ await page.waitForFunction(() => document.querySelectorAll('#make-music .music-t
 await kept(use => use.use === 3)
 assert.equal(await words(card(page).locator('.music-tile[data-chosen="true"] .music-about')), 'Take 3 20 s · mine.wav')
 assert.deepEqual(Object.entries(readJson(join(musicDir, 'take-3.json'))).filter(([key]) => ['n', 'model', 'own', 'original', 'price', 'seconds'].includes(key)), [['n', 3], ['model', 'own'], ['original', 'mine.wav'], ['seconds', 20], ['price', 0], ['own', true]])
+assert.equal(typeof readJson(join(musicDir, 'take-3.json')).lufs, 'number', 'measured as a made take is')
 assert.equal(readdirSync(join(videoDir, '.build/music')).filter(file => file.startsWith('upload-')).length, 0, 'the upload goes once it is kept')
 await card(page).locator('.music-tile', { hasText: 'Take 2' }).locator('.music-use').click()
 await kept(use => use.use === 2)
@@ -339,11 +361,13 @@ const samples = await page.evaluate(() => window.musicSamples)
 await page.click('#board-play')
 // The spans film.mjs mixes by, from each line's first word to its last, at the take's own times.
 const spans = takeLines.map(line => [line.from + line.words[0].start, line.from + line.words[line.words.length - 1].end])
+// The take evened by its gain, at Loud: down by dip while a line is said, back up by MUSIC_RELEASE.
 const { gain, dip } = MUSIC_LEVELS.loud
+const even = evenGain(readJson(join(musicDir, 'take-2.json')).lufs)
 const clamp = value => Math.max(0, Math.min(1, value))
-const expected = at => {
-  const under = Math.min(1, spans.reduce((total, [from, to]) => total + clamp((at - from + MUSIC_RAMP) / MUSIC_RAMP) * clamp((to + MUSIC_RAMP - at) / MUSIC_RAMP), 0))
-  return Math.min(1, 10 ** (gain / 20) * (1 - (1 - 10 ** (-dip / 20)) * under) * clamp(at / 0.3) * clamp((15 - at) / 1.5))
+const expected = (at) => {
+  const under = spans.reduce((most, [from, to]) => Math.max(most, at <= to ? clamp((at - from + MUSIC_RAMP) / MUSIC_RAMP) : Math.exp((to - at) / MUSIC_RELEASE)), 0)
+  return Math.min(1, 10 ** ((even + gain - dip * under) / 20) * clamp(at / 0.3) * clamp((15 - at) / 1.3))
 }
 const FRAME = 1 / 30
 const steady = samples.filter(([at]) => at > 0.5)
@@ -352,13 +376,13 @@ for (const [at, volume] of steady) {
   const near = [at - FRAME, at, at + FRAME].map(expected)
   assert.ok(volume >= Math.min(...near) - 1e-6 && volume <= Math.max(...near) + 1e-6, `at ${at.toFixed(3)} s the music is at ${volume.toFixed(4)}, not within a frame of ${near.map(value => value.toFixed(4)).join(' / ')}`)
 }
-const down = 10 ** ((gain - dip) / 20)
-const up = 10 ** (gain / 20)
+const down = 10 ** ((even + gain - dip) / 20)
+const up = 10 ** ((even + gain) / 20)
 assert.ok(steady.some(([at, volume]) => at > 4 && at < 5.5 && Math.abs(volume - down) < 1e-3), 'down while shot 3\'s line is said')
-assert.ok(steady.some(([at, volume]) => at > 1.8 && at < 1.85 && Math.abs(volume - up) < 1e-3) || steady.some(([at, volume]) => at > 1.75 && at < 1.85 && volume > down + 0.05), 'up between lines')
+assert.ok(steady.some(([at, volume]) => at > 1.7 && at < 1.95 && volume > down * 1.05 && volume < up / 2), 'on its way back up between lines, slowly, as the carve comes back')
 assert.ok(steady.every(([, , paused]) => !paused), 'the music plays the whole time')
 assert.ok(steady.every(([at, , , second]) => Math.abs(second - at) < 0.35), 'the music\'s second follows the film\'s')
-ok(`the animatic: take 2 plays from 0:00, at Loud, ${(20 * Math.log10(up)).toFixed(0)} dB, and ${dip} dB lower while the narrator speaks, in step with each line's words within a frame over ${steady.length} frames`)
+ok(`the animatic: take 2 plays from 0:00, evened by ${even} dB and at Loud, ${(20 * Math.log10(up)).toFixed(0)} dB, ${dip} dB lower while the narrator speaks and back up over ${MUSIC_RELEASE} s, in step with each line's words within a frame over ${steady.length} frames`)
 
 // The Music switch beside Sound: off, the voice plays alone; Sound off silences both.
 assert.equal(await page.locator('.board-music').textContent(), 'Music: on')
