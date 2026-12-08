@@ -216,7 +216,8 @@ is made all the same, its prompt describing the person by their `look`, with a c
 « Joy's look isn't approved yet, so she may look different from shot to shot. Approve her look »,
 whose link opens her card. Once approved, every picture of them sends the look and names it. A clip
 needs only the chosen picture. The looks are the video's, kept by person id in `cast/`, not by
-round. When no helper runs, the buttons copy the command; the user pressed the button, so run it:
+round. When the studio server is not set up, the buttons copy the command; the user pressed the button,
+so run it:
 
 ```bash
 node <skill>/scripts/cast.mjs .storyboard/<video> --round 3 --person mara [--model <id>] [--count 2-4]
@@ -798,14 +799,19 @@ and under the next line when it runs long; the timeline and the shot panel flag 
 line runs 0.2 s past this shot. ». Pause stops the voice; a click on the timeline plays it on from
 there.
 
-The studio runs these through `inbox.mjs`, or the studio server on the phone link. Each step of a
-shot shows one state: Not made, Making… (a bar against the usual time, the time left, the step
-Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what came back, or Didn't work with
-Atlas's error in a line and Try again; the Make view's cells show the same. Jobs run side by side,
-one per shot and step and one voice-over per board, 4 at most; the rest wait in line and start by themselves. What comes back
-lands in its card and its cell at once, and the tab never reloads for it. When no inbox runs, the
-button copies a message with the command instead, and Make all copies one with a command a shot. The
-user pressed the button, so run them:
+The studio server, `serve.mjs`, runs these for every lab it serves, from a round file on the Mac and
+from the phone link alike, whether or not `inbox.mjs` waits: `inbox.mjs` only takes notes, and passes
+a job from a round built before this on to the server. Start it once with `serve.mjs start`. Each step
+of a shot shows one state: Not made, Starting… the moment it is pressed, Making… (a bar against the
+usual time, the time left, the step Atlas Cloud is at, and Cancel), Waiting in line, Made ✓ with what
+came back, or Didn't work with the reason in plain words and Try again, such as « Couldn't reach the
+studio on this Mac », « The Atlas key isn't set » or « Out of Atlas credit »; the Make view's cells
+show the same. A job the server was running when it restarted says it stopped, with Try again: nothing
+runs again by itself, so nothing is paid for twice. Jobs run side by side, one per shot and step and
+one voice-over per board, 4 at most; the rest wait in line and start by themselves. What comes back
+lands in its card and its cell at once, and the tab never reloads for it. When the studio server was
+never set up on this Mac, the button copies a message with the command instead, and Make all copies
+one with a command a shot. The user pressed the button, so run them, and start the server:
 
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
@@ -820,7 +826,7 @@ clip. The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or e
 Keychain item `atlascloud`. A key in place is one quiet line at the top of the Make tab, « Atlas
 Cloud · $22.70 left », with ⋮ for Change key and Remove key on the Mac (never from the phone). The
 Connect Atlas Cloud card shows only when there is no key or Atlas Cloud refuses it, and saves the
-pasted key while `inbox.mjs` runs. Never ask the user for the
+pasted key through the studio server. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 
@@ -838,15 +844,18 @@ more, instrumental, so it covers the fade at the end:
 | Sonilo v1.1 | `sonilo/v1.1/text-to-music` | $0.003 a second, 10 s at least |
 | Suno v6 | `suno/chirp-v6` | $0.132 for two tracks |
 
-The takes land in the card as they come, a small player each with its length; a click on one
-chooses it, ringed, and the film plays it from 0:00. « No music » takes it away. Use my own file keeps
-an MP3, WAV, M4A, AAC, OGG or FLAC file as the next take and plays it. Music under the voice is
-Quiet, Normal or Loud: how loud it sits, `MUSIC_LEVELS` in `scripts/board.mjs`, the same for the
-animatic and the exported film. Each take is evened to -12 LUFS once, as a mastered track is, so a
-level sounds the same whatever made it. The step bar's Make sentence and the totals count the music
-until a take is chosen: « Left to make: the music, … » or « Pick the music. ».
+The takes land in the card as they come, a small player each with its length and « Use this ». The
+first take to land while none plays is chosen by itself, so the first music made plays at once. « Use
+this » on another chooses it: ringed, marked « Playing in the film », and the film plays it from 0:00.
+« No music » takes it away. Use my own file keeps an MP3, WAV, M4A, AAC, OGG or FLAC file as the next
+take and plays it. Music under the voice is Quiet, Normal or Loud: how loud it sits, `MUSIC_LEVELS`
+in `scripts/board.mjs`, the same for the animatic and the exported film. Each take is evened to -12
+LUFS once, as a mastered track is, so a level sounds the same whatever made it. The step bar's Make
+sentence and the totals count the music until a take is chosen: « Left to make: the music, … » with
+no take yet, or « Pick the music. » with takes and none chosen.
 
-Choosing, the level and your own file cost nothing; the studio runs them, or with no helper the agent:
+Choosing, the level and your own file cost nothing; the studio runs them, or with no studio server the
+agent:
 
 ```bash
 node <skill>/scripts/music.mjs .storyboard/<video> --round 3 --use <n>|none

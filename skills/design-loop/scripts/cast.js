@@ -5,7 +5,7 @@
 // options of the look on the picture model picked, with its price; Use this look under an option
 // approves it, and Pick from pictures you made approves a picture of their shots already made, both at
 // no cost. Pictures never wait for a look: a shot whose person has none says so in a calm line, and its
-// picture describes them in words. cast.mjs does the work through the helper, as a job of board.js's,
+// picture describes them in words. cast.mjs does the work in the studio, as a job of board.js's,
 // and builds the round again quietly; what it sends lands in place.
 
 const CAST_COUNTS = [2, 3, 4];
@@ -29,7 +29,7 @@ function castLabel(id) {
 function castState(person) {
   const job = jobOf(castLabel(person.id), 'cast') ?? jobOf(castLabel(person.id), 'look');
   const ended = jobEnds.get(jobKey(castLabel(person.id), 'cast')) ?? jobEnds.get(jobKey(castLabel(person.id), 'look'));
-  if (job) return { state: 'making', pill: job.state === 'waiting' ? 'Waiting in line' : job.kind === 'look' ? 'Saving…' : 'Making…', tone: job.state === 'waiting' ? 'muted' : 'accent', line: '', job };
+  if (job) return { state: 'making', pill: job.state === 'waiting' ? 'Waiting in line' : job.starting ? 'Starting…' : job.kind === 'look' ? 'Saving…' : 'Making…', tone: job.state === 'waiting' ? 'muted' : 'accent', line: '', job };
   if (ended) return { state: 'failed', pill: 'Didn\'t work', tone: 'error', line: ended.text };
   if (approvedLook(person)) return { state: 'approved', pill: 'Approved ✓', tone: 'ok', line: 'Every picture of ' + person.name + ' is made with this look.' };
   if (person.options.length) return { state: 'pick', pill: 'Pick one', tone: 'accent', line: 'No look approved yet. Pick the one to keep with Use this look.' };
@@ -84,7 +84,7 @@ function castRow(person) {
   const face = element('span', 'cast-row-face');
   if (look) {
     const image = element('img');
-    image.src = look.src;
+    image.src = look.thumb ?? look.src;
     image.alt = '';
     face.append(image);
   }
@@ -141,7 +141,7 @@ function castCard(person) {
   const face = element('div', 'cast-face');
   if (look) {
     const image = element('img');
-    image.src = look.src;
+    image.src = look.thumb ?? look.src;
     image.alt = person.name + '\'s approved look';
     face.append(image);
   }
@@ -250,7 +250,7 @@ function castMake(person, state) {
   const button = mainButton(label, money(lookPrice() * castCount), person.options.length && !failed ? 'quiet' : 'primary');
   button.classList.add('cast-make');
   button.dataset.focus = 'cast make ' + person.id;
-  button.title = castCount + ' options of ' + person.name + '\'s look with ' + modelChoice(pickedModel).name + ': the face and the whole outfit on a plain backdrop' + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+  button.title = castCount + ' options of ' + person.name + '\'s look with ' + modelChoice(pickedModel).name + ': the face and the whole outfit on a plain backdrop' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
   button.addEventListener('click', function onMake() { makeLooks(person.id); });
   return button;
 }
@@ -265,7 +265,7 @@ function castOptions(person, state) {
     item.dataset.file = option.file;
     item.dataset.approved = String(approved);
     const image = element('img');
-    image.src = option.src;
+    image.src = option.thumb ?? option.src;
     image.alt = person.name + ', ' + option.file;
     const about = element('p', 'cast-option-words', [option.name, option.cost ? money(option.cost) : ''].filter(Boolean).join(' · '));
     item.append(image, about);
@@ -315,7 +315,7 @@ function makeLooks(id) {
     what: count + ' looks of ' + person.name,
     doing: 'Drawing ' + count + ' looks of ' + person.name + ' with ' + model.name,
     expected: pictureSeconds(model),
-    offline: function offline(gone) { copyCast(person, command, 'Make ' + count + ' options of ' + person.name + '\'s look with ' + model.name, gone); },
+    offline: function offline() { copyCast(person, command, 'Make ' + count + ' options of ' + person.name + '\'s look with ' + model.name); },
     land: function landLook(event) {
       if (!event.shown || person.options.some(function isSame(option) { return option.file === event.shown.file; })) return;
       person.options.unshift(event.shown);
@@ -338,7 +338,7 @@ function useLook(id, file) {
     doing: 'Saving ' + person.name + '\'s look',
     done: 'Every picture of ' + person.name + ' is made with this look now.',
     expected: 4,
-    offline: function offline(gone) { copyCast(person, command, 'Use ' + file + ' as ' + person.name + '\'s look', gone); },
+    offline: function offline() { copyCast(person, command, 'Use ' + file + ' as ' + person.name + '\'s look'); },
     land: landApproval(person),
   });
 }
@@ -358,7 +358,7 @@ function useAsLook(id, file) {
     doing: 'Saving ' + person.name + '\'s look',
     done: 'Every picture of ' + person.name + ' is made with this look now.',
     expected: 4,
-    offline: function offline(gone) { copyCast(person, command, 'Use the picture ' + file + ' as ' + person.name + '\'s look', gone); },
+    offline: function offline() { copyCast(person, command, 'Use the picture ' + file + ' as ' + person.name + '\'s look'); },
     land: landApproval(person),
   });
 }
@@ -382,8 +382,8 @@ function landApproval(person) {
   };
 }
 
-// With no helper, a message that asks the agent to run cast.mjs.
-function copyCast(person, command, what, gone) {
+// With no studio server, a message that asks the agent to run cast.mjs.
+function copyCast(person, command, what) {
   const message = [what + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Person: ' + person.name + ' (' + person.id + ')', '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio shows it.'].join('\n');
-  copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent');
+  copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent');
 }

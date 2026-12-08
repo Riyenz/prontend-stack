@@ -58,7 +58,7 @@ if (picked !== undefined) {
     created: new Date().toISOString(),
   }
   writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
-  await approve(file, lookShown(record, person))
+  await approve(file, lookShown(record, person, videoDir))
 }
 
 // Approves a file in cast/ as the person's look, builds the round again, and sends the person's shots
@@ -163,6 +163,6 @@ async function makeOne(body) {
   writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
   saved.push(file)
   say('status', { text: `Saved ${saved.length} of ${count}` })
-  say('result', { result: record, shown: lookShown(record, person) })
+  say('result', { result: record, shown: lookShown(record, person, videoDir) })
   return record
 }

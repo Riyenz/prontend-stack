@@ -5,7 +5,7 @@
 // for the test, its display font one of this Mac's. Checks: which subtitles show, with their look; in
 // the studio, the composition seeked at from + t in both of its shots, within a frame, its sound effect
 // in step under the Sound switch, and the subtitles drawn as the film draws them; the Export view at
-// 1440 x 900 and 390 x 844, light and dark, a draft rendered from its button through inbox.mjs with
+// 1440 x 900 and 390 x 844, light and dark, a draft rendered from its button through serve.mjs with
 // HyperFrames, mid-render and done; the MP4's length, frames, burnt-in subtitles, music level and
 // loudness read back; the project of the other board with each fallback and what it says is missing;
 // the HyperFrames version from the brief, else a package.json, and the music lines. Nothing is spent.
@@ -23,6 +23,7 @@ import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { analyseRound } from '../../skills/storyboard/scripts/analyse.mjs'
 import { MUSIC_LEVELS, readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { hyperframesVersion, loudness, musicBed, planFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
+import { startStudio } from '../studio.mjs'
 import { sayTake } from './say-take.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -261,7 +262,9 @@ await shoot(page, 'film-subtitles.png')
 await page.context().close()
 ok('subtitles in the animatic: the display font, the word being said in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
 
-// ---- The Export view, through inbox.mjs: Render draft runs HyperFrames on this Mac.
+// ---- The Export view, through the studio server: Render draft runs HyperFrames on this Mac. A helper
+// waits for notes.
+const studio = await startStudio({ ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
@@ -291,7 +294,7 @@ assert.match(card.loudness, /^Loudness âˆ’1[45]\.\d LUFS, on the aim of about âˆ
 await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
 await shoot(exporter, 'film-export-done.png')
 await exporter.context().close()
-ok('the Export view: Render draft runs on this Mac through the helper, its progress in plain words, then the film with Download, a still a shot and its loudness')
+ok('the Export view: Render draft runs on this Mac through the studio server, its progress in plain words, then the film with Download, a still a shot and its loudness')
 
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   for (const colorScheme of ['light', 'dark']) {
@@ -308,6 +311,7 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   }
 }
 inbox.kill('SIGTERM')
+await studio.stop()
 ok('the Export view at 1440 x 900 and 390 x 844, light and dark: no sideways scroll, 44 px targets on a phone')
 
 // ---- The render: its length, frames, subtitles and loudness, read back.

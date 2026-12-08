@@ -2,8 +2,8 @@
 // repair shop: 4 shots, Mara in shots 1, 3 and 4, Theo in 2 and 3, and shot 3 continuing from shot 2.
 // The prompt parts joined in order, each person named by their reference; the prompt check catching each
 // case and passing a clean prompt; the brand colours in plain colour words, never their names; the
-// picture check's words and price; the clip lengths. Then the studio against inbox.mjs and the media
-// mock, so no key is needed and nothing is spent: the Cast folded to a line a person; pictures that never
+// picture check's words and price; the clip lengths. Then the studio against the studio server and the
+// media mock, so no key is needed and nothing is spent: the Cast folded to a line a person; pictures that never
 // wait for a look, with a calm line whose link opens the person; making 2 options and approving one; a
 // picture already made used as a look, with no call to Atlas Cloud; the images each picture sends (the
 // sketch, each approved look and the shot before's chosen picture), the models a shot may use, the parts
@@ -23,6 +23,7 @@ import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readCast } from '../../skills/storyboard/scripts/people.mjs'
 import { checkPrompt, colourWords, joinParts, PART_KEYS, pictureParts, PROMPT_MAX } from '../../skills/storyboard/scripts/picture.mjs'
 import { clipSeconds, findVideoModel } from '../../skills/storyboard/scripts/video-models.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -126,7 +127,8 @@ await painter.setContent('<body style="margin:0;display:grid;place-items:center;
 const image = await painter.screenshot()
 await painter.close()
 const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: readFileSync(join(mockMedia, 'line.wav')), image, lastFrame: image })
-const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const env = { ...process.env, ...atlas }
 const generate = (label, extra = []) => runScript('blockout/scripts/generate.mjs', ['.storyboard/bikes', '--round', '1', '--variant', 'A-ride', '--screen', label, ...extra], env)
 assert.match(generate('handoff', ['--model', 'qwen-image-3.0/edit']).out, /Make shot 2's picture first: this shot continues from it, so it goes with the sketch\./)
 assert.equal(mock.requests.length, 0, 'nothing went to Atlas Cloud')
@@ -144,7 +146,8 @@ utimesSync(jobsCopy, new Date(), new Date(Date.now() + 5000))
 assert.deepEqual([startedJobs.JOBS.includes('look'), (await startedJobs.jobsNow()).JOBS.includes('look')], [false, true], 'the job added since runs')
 ok('a running helper reads jobs.mjs again once it changed: a job added since it started runs')
 
-// ---- The studio, with the helper.
+// ---- The studio, with the studio server, which makes everything, and a helper waiting for notes.
+const studio = await startStudio(atlas)
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/bikes'], { cwd: repo, env })
 process.on('exit', () => inbox.kill())
 let inboxOut = ''
@@ -201,17 +204,17 @@ assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 2 
 await page.locator('.cast-count button', { hasText: '3' }).click()
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Make 3 options · ${money(3 * lookEach)}`, 'How many moves the price')
 await page.locator('.cast-count button', { hasText: '2' }).click()
-// A helper older than the page answers "not found" to Make options: the card says so in plain words,
+// A studio server older than the page answers "not found" to Make options: the card says so in plain words,
 // with Try again, and nothing is spent.
 await page.route(/\/cast\?/, route => route.fulfill({ status: 404, body: 'not found', headers: { 'Access-Control-Allow-Origin': 'null', 'Content-Type': 'text/plain; charset=utf-8' } }))
 await castCard(page, 'mara').locator('.cast-make').click()
 await page.waitForFunction(() => document.querySelector('.cast-card[data-person="mara"] .cast-pill')?.textContent === 'Didn\'t work')
-assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'Your agent\'s helper is older than this page, so it can\'t make the look. Ask your agent to restart its helper, then try again.')
+assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'The studio on this Mac is older than this page, so it can\'t make the look. Ask your agent to restart it: serve.mjs start.')
 assert.equal(await words(castCard(page, 'mara').locator('.cast-make')), `Try again · ${money(2 * lookEach)}`)
 assert.ok(await castCard(page, 'mara').locator('.cast-make').evaluate(button => button.classList.contains('primary')))
 await page.unroute(/\/cast\?/)
 assert.deepEqual([generated().length, uploads().length], [0, 0], 'nothing was made or sent')
-ok('the Cast folded to a line a person; pictures never wait for a look: Make with its price and "Mara\'s look isn\'t approved yet, so she may look different from shot to shot. Approve her look", once in the column too, whose link opens her card; Make all for pictures; a helper older than the page said plainly, with Try again')
+ok('the Cast folded to a line a person; pictures never wait for a look: Make with its price and "Mara\'s look isn\'t approved yet, so she may look different from shot to shot. Approve her look", once in the column too, whose link opens her card; Make all for pictures; a studio server older than the page said plainly, with Try again')
 
 // Make 2 options of Mara: the look sheet and the cast prompt, on the picture model picked.
 await castCard(page, 'mara').locator('.cast-make').click()
@@ -382,4 +385,5 @@ assert.ok(!inboxOut.includes(MOCK_KEY), 'the inbox prints no key')
 inbox.kill()
 await mock.close()
 await browser.close()
+await studio.stop()
 console.log('cast checks passed')

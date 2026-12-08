@@ -426,9 +426,11 @@ They are about what the model drew from the blockout, so fix the cause upstream:
 Style paragraph or a label. Apply and log them like any studio note, build the next round, and
 generate again from it.
 
-The studio generates through `inbox.mjs`, which runs `generate.mjs` and streams its steps back: the
-button shows the progress and a Cancel, and an error from Atlas Cloud shows in plain words with its
-message under Details, the blockout kept. When no inbox runs, Generate copies a message instead:
+The studio generates through the studio server, `serve.mjs`, which runs `generate.mjs` and streams its
+steps back, whether or not `inbox.mjs` waits for notes: the button shows the progress and a Cancel,
+and an error shows in plain words with its message under Details, the blockout kept, also when the
+server cannot be reached. When the studio server was never set up on this Mac, Generate copies a
+message instead:
 
 ```
 Generate B Counter in round 4 with Nano Banana 2.1
@@ -481,12 +483,12 @@ row; never run it on a build.
 
 The API key comes from the `ATLASCLOUD_API_KEY` environment variable, or else the macOS Keychain
 item `atlascloud`. The user pastes it into the studio's Connect Atlas Cloud card, which shows in
-place of the Generate row when there is no key, on the Mac: while `inbox.mjs` runs, or on a round
-`serve.mjs open` showed from the studio server. The helper or the server checks it with Atlas
+place of the Generate row when there is no key, on the Mac: from a round file, or a round
+`serve.mjs open` showed from the studio server. The studio server checks it with Atlas
 Cloud's read-only balance and saves it in that item through `security`'s stdin. The phone cannot
 save or remove it. Never ask the user for the key, never print it and never write it to a file.
 Without a key, `generate.mjs` says where it goes and sends nothing: pass that on, and start
-`inbox.mjs` so the card can take it.
+the studio server with `serve.mjs start` so the card can take it.
 
 ## Writing a blockout
 

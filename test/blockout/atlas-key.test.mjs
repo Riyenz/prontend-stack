@@ -1,10 +1,11 @@
-// Connect Atlas Cloud, with Atlas Cloud's API and macOS's security mocked: the helper refuses a request
+// Connect Atlas Cloud, with Atlas Cloud's API and macOS's security mocked. The studio server takes the
+// key from a round file; an agent's helper still answers a page built before, and refuses a request
 // with no token, from a web page or not by POST, and lets no other site read its replies; with no key the
 // studio shows the card in place of the Generate row; a key Atlas Cloud refuses shows the message, stays
 // in the field and saves nothing; a good key is checked, saved in the Keychain through security's stdin,
 // cleared from the page, and the card gives way to the Generate row, with the balance, Change key and
 // Remove key under Generate's ⋯; Change key, and Remove key, which asks in the studio first; with no
-// helper the card says how to start one. Throughout, the
+// studio server set up the card says how to start one. Throughout, the
 // key is in no file, page, storage, log, URL, reply or command line. Both themes, from the tokens, with
 // no red. Last, the same save and remove on the real Keychain, with a test-only item it deletes.
 // blockout.test.mjs runs it after generate.test.mjs; it also runs on its own.
@@ -19,6 +20,7 @@ import { userInfo } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startAtlasMock } from './atlas-mock.mjs'
 import { here, repo, run, shotsDir } from './helpers.mjs'
 
@@ -45,6 +47,8 @@ const BAD = 'apikey-not-the-right-one-77ab'
 const mock = await startAtlasMock({ output: Buffer.alloc(0) })
 const env = { ...process.env, PATH: `${join(securityDir, 'bin')}:${process.env.PATH}`, MOCK_SECURITY_DIR: securityDir, ATLASCLOUD_API_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' }
 
+// The studio server takes the key and runs Generate; the helper waits for notes and passes a job on.
+const studio = await startStudio({ PATH: env.PATH, MOCK_SECURITY_DIR: securityDir, ATLASCLOUD_API_KEY: '', ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_KEYCHAIN: ITEM, ATLASCLOUD_POLL_MS: '20' })
 const helper = spawn(process.execPath, [join(scripts, 'design-loop/scripts/inbox.mjs'), '.blockout/key'], { cwd: repo, env })
 let helperOut = ''
 helper.stdout.on('data', (chunk) => { helperOut += chunk })
@@ -97,7 +101,7 @@ for (const [why, request] of [
 const none = await ask({ path: withToken('/atlas/status'), origin: 'null' })
 assert.deepEqual([none.status, none.cors, JSON.parse(none.text)], [200, 'null', { key: 'none' }], 'the studio may read the helper\'s answer: no key')
 const noKeyJob = await ask({ path: withToken('/generate'), origin: 'null', body: JSON.stringify({ round: 'round-1', label: 'B-split--1080x1350', model: 'google/nano-banana-2.1/edit', count: 1 }) })
-assert.deepEqual(JSON.parse(noKeyJob.text), { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }, 'with no key Generate runs nothing and says so in one line')
+assert.deepEqual(noKeyJob.text.trim().split('\n').map(line => JSON.parse(line)), [{ type: 'started' }, { type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' }], 'with no key Generate, passed on to the studio server, runs nothing and says so in one line')
 assert.ok(!existsSync(join(imageDir, 'generated')), 'nothing was generated')
 assert.deepEqual([keychain(), mock.requests.filter(sent => sent.path !== '/public/v1/balance').length], [[], 0], 'no refused request saved a key or reached Atlas Cloud')
 console.log('ok  the helper refuses no token, a wrong token, a web page\'s Origin, no Origin and a GET on the key\'s routes with 403, lets only Origin null read a reply, never *, and with no key runs no Generate')
@@ -123,7 +127,7 @@ page.on('dialog', (dialog) => {
 })
 page.on('request', request => sent.push({ method: request.method(), url: request.url(), body: request.postData() ?? '' }))
 page.on('response', async (response) => {
-  if (response.url().startsWith(`http://127.0.0.1:${port}/`)) replies.push(await response.text().catch(() => ''))
+  if (response.url().startsWith(`http://127.0.0.1:${port}/`) || response.url().startsWith(`http://127.0.0.1:${studio.port}/`)) replies.push(await response.text().catch(() => ''))
 })
 await page.goto(`${pathToFileURL(htmlFile).href}#v=2&s=1`)
 await page.waitForSelector('body[data-ready="true"]')
@@ -324,26 +328,33 @@ assert.deepEqual(keychain(), [])
 console.log(`ok  an error from Atlas Cloud that echoes the key comes through without it: "${await message()}"`)
 await page.locator('#atlas-key').fill('')
 
-// No helper: the card says how to start one, and offers no other place for the key.
+// No studio server set up on this Mac: the card says how to start one, and offers no other place for
+// the key. The helper waiting changes nothing.
 await blur()
-helper.kill('SIGTERM')
-await helperExit
+const studioScript = readFileSync(join(imageDir, 'studio.js'), 'utf8')
+writeFileSync(join(imageDir, 'studio.js'), 'designLabStudio(null)\n')
+await page.evaluate(() => { studioAsked = 0; poll() })
 await page.locator('#atlas-offline').waitFor({ timeout: 5000 })
 assert.deepEqual(await visible(PARTS), { 'atlas-card': true, 'atlas-form': false, 'atlas-offline': true, 'atlas-more': false, 'atlas-confirm': false, 'model-picker': true, 'generate-button': false })
-assert.equal(await page.locator('#atlas-offline').textContent(), 'No helper is running, so the key can\'t be saved yet. Ask your agent to wait for studio notes.')
+assert.equal(await page.locator('#atlas-offline').textContent(), 'The studio isn\'t set up on this Mac, so the key can\'t be saved yet. Ask your agent to start it: serve.mjs start.')
 await page.keyboard.press('i')
-assert.equal(await page.locator('#toast').textContent(), 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.')
-if (shotsDir) await page.screenshot({ path: join(shotsDir, 'atlas-no-helper.png') })
-console.log(`ok  with no helper the card says "${await page.locator('#atlas-offline').textContent()}"`)
+assert.equal(await page.locator('#toast').textContent(), 'Connect Atlas Cloud first. The studio isn\'t set up on this Mac: ask your agent to start it.')
+if (shotsDir) await page.screenshot({ path: join(shotsDir, 'atlas-no-studio.png') })
+console.log(`ok  with no studio server set up the card says "${await page.locator('#atlas-offline').textContent()}"`)
+writeFileSync(join(imageDir, 'studio.js'), studioScript)
+helper.kill('SIGTERM')
+await helperExit
+await studio.stop()
 
-// The key went from the field to the helper in a POST body, and nowhere else: no URL, no other request,
-// not the page, its storage, the clipboard or the console; not the helper's output, its replies beyond
-// the last 4 characters, a command line it spawned, or a file.
+// The key went from the field to the studio server in a POST body, and nowhere else: no URL, no other
+// request, not the page, its storage, the clipboard or the console; not the server's or the helper's
+// output, their replies beyond the last 4 characters, a command line they spawned, or a file.
 const carried = sent.filter(request => request.url.includes(MOCK_KEY) || request.body.includes(MOCK_KEY))
-assert.ok(carried.length >= 2 && carried.every(request => request.method === 'POST' && request.url === `http://127.0.0.1:${port}/atlas/key?token=${token}` && !request.url.includes(MOCK_KEY)), `only POST bodies to the helper carry the key: ${JSON.stringify(carried.map(request => request.url))}`)
+const keyRoute = new RegExp(`^http://127\\.0\\.0\\.1:${studio.port}/file/[\\w-]+/atlas/key\\?key=[\\w-]+$`)
+assert.ok(carried.length >= 2 && carried.every(request => request.method === 'POST' && keyRoute.test(request.url) && !request.url.includes(MOCK_KEY)), `only POST bodies to the studio server carry the key: ${JSON.stringify(carried.map(request => request.url))}`)
 assert.ok(!sent.some(request => request.url.includes('atlascloud')), 'the page itself never calls Atlas Cloud')
 const pageState = await page.evaluate(() => ({ html: document.documentElement.outerHTML, field: document.getElementById('atlas-key').value, storage: JSON.stringify([{ ...localStorage }, { ...sessionStorage }]), url: location.href }))
-for (const [where, text] of Object.entries({ ...pageState, clipboard: await page.evaluate(() => navigator.clipboard.readText()), console: logs.join('\n'), 'the helper\'s output': helperOut, 'the helper\'s replies': replies.join('\n') })) {
+for (const [where, text] of Object.entries({ ...pageState, clipboard: await page.evaluate(() => navigator.clipboard.readText()), console: logs.join('\n'), 'the helper\'s output': helperOut, 'the studio server\'s output': studio.output(), 'the replies': replies.join('\n') })) {
   assert.ok(!text.includes(MOCK_KEY) && !text.includes(HEX), `${where} holds the key`)
 }
 assert.ok(replies.some(reply => reply.includes(`"ending":"${ENDING}"`)), 'a reply names the key by its last 4 characters')
@@ -355,7 +366,7 @@ assert.deepEqual(errors, [], 'no page errors')
 await context.close()
 await browser.close()
 await mock.close()
-console.log(`ok  the key went only in POST bodies to the helper (${carried.length}); it is in no URL, file, page, storage, clipboard, console, helper output, reply (only "${ENDING}") or command line; themes: ${themed.join(', ')}`)
+console.log(`ok  the key went only in POST bodies to the studio server (${carried.length}); it is in no URL, file, page, storage, clipboard, console, server or helper output, reply (only "${ENDING}") or command line; themes: ${themed.join(', ')}`)
 
 // The real Keychain, with a test-only item it deletes: security -i with the key as hex saves it, -U
 // updates it, atlas.mjs reads it back, and Remove deletes it.

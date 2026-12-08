@@ -69,12 +69,14 @@ if (from) {
 // The studio.
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
-// The round file, and the clips, takes of the voice-over and their cuts, and old stills it shows from
-// beside it: they are too big to pack in. Motion graphics load their kit, GSAP and fonts from motion/.
+// The round file, and the clips, takes of the voice-over and their cuts, old stills, and a cast look
+// with no thumbnail packed in, it shows from beside it: they are too big to pack in. Motion graphics
+// load their kit, GSAP and fonts from motion/.
 const built = readBuiltBoard(htmlFile)
 const media = [
   ...Object.values(built?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src]),
   ...(built?.boards ?? []).flatMap(board => (board.takes ?? []).flatMap(take => [take.src, ...Object.values(take.lines).map(line => line.src)])),
+  ...(built?.cast ?? []).flatMap(person => person.options.filter(option => !option.thumb).map(option => option.src)),
 ].filter(Boolean)
 const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href), ...motionUrls(result.folders)])
 const page = await context.newPage()

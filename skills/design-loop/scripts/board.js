@@ -5,7 +5,7 @@
 // script view, and the live 3D set a shot's camera move plays on. Notes, pins, Send, Final, rounds
 // and the theme stay viewer.js's: a note at a moment, an approval and a model pick are notes like
 // any other, so they reach the agent the same way. A preview clip, a final clip and a take of the
-// voice-over run the storyboard's clip.mjs and voice.mjs through the agent's inbox.mjs; what comes
+// voice-over run the storyboard's clip.mjs and voice.mjs in the studio server on this Mac; what comes
 // back shows in the open page at once, and the tab then follows the round they build again, on the
 // same shot, tab and scroll. The panel speaks plainly (the narrator, text on screen, a preview); the A/V script keeps the
 // film terms.
@@ -53,10 +53,11 @@ try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
 // The jobs of the Make tab and the Make view by "<label> <kind>", kind picture, voice or clip, and a
 // take of the voice-over by "<variant> voice", one for all the board's lines: { key,
-// label, kind, pass, model, path, body, what, doing, expected, offline, land, batch, state, started,
-// text, controller, landed, quiet }, state running or waiting in line, batch the Make all that started
-// it, if one did. jobEnds holds how one that didn't work ended, { pass, text }, until the next job of
-// that shot and kind. spentHere adds up what came back while the page is open, at its cost.
+// label, kind, pass, model, path, body, what, doing, expected, offline, land, batch, state, starting,
+// started, text, controller, landed, quiet }, state running or waiting in line, starting while a
+// running one waits for the studio's first word, batch the Make all that started it, if one did.
+// jobEnds holds how one that didn't work ended, { pass, text }, until the next job of that shot and
+// kind. spentHere adds up what came back while the page is open, at its cost.
 const MAX_JOBS = 4;
 const jobs = new Map();
 const jobEnds = new Map();
@@ -619,7 +620,7 @@ function renderInspector() {
   inspector.scrollTop = scroll;
   // The scroll kept from the build before holds until the panel is tall enough to take it and the key
   // line above the steps has come in, which would push the view down otherwise.
-  if (keptScroll && (keptScroll.pane !== pane || (inspector.scrollTop >= keptScroll.scroll - 1 && (atlasKey || !inbox)))) keptScroll = null;
+  if (keptScroll && (keptScroll.pane !== pane || (inspector.scrollTop >= keptScroll.scroll - 1 && (atlasKey || !studioKnown())))) keptScroll = null;
   focus();
 }
 
@@ -682,7 +683,7 @@ function faceChips(people) {
     face.setAttribute('aria-hidden', 'true');
     if (person.look) {
       const image = element('img');
-      image.src = person.look.src;
+      image.src = person.look.thumb ?? person.look.src;
       image.alt = '';
       face.append(image);
     }
@@ -911,6 +912,7 @@ function fitBar(shot) {
 const STEP_PILLS = {
   todo: ['Not made', 'muted'],
   blocked: ['Not made', 'muted'],
+  starting: ['Starting…', 'accent'],
   making: ['Making…', 'accent'],
   waiting: ['Waiting in line', 'muted'],
   made: ['Made ✓', 'ok'],
@@ -933,7 +935,7 @@ function stepOf(state, fields = {}) {
 // it didn't work; null with neither.
 function jobStep(shot, kind, done) {
   const job = jobOf(shot.label, kind);
-  if (job) return stepOf(job.state === 'waiting' ? 'waiting' : 'making', { done, job, pass: job.pass });
+  if (job) return stepOf(job.state === 'waiting' ? 'waiting' : job.starting ? 'starting' : 'making', { done, job, pass: job.pass });
   const ended = jobEnds.get(jobKey(shot.label, kind));
   return ended ? stepOf('failed', { done, pass: ended.pass, line: ended.text }) : null;
 }
@@ -1036,7 +1038,7 @@ function pictureCost(button, shot) {
   if (each !== undefined) button.append(element('span', 'board-price', '· ' + (model.about ? 'about ' : '') + money(each * count)));
   const sends = imagesSent(shot.label) > 1 ? ', with ' + (imagesSent(shot.label) - 1) + ' more image' + (imagesSent(shot.label) > 2 ? 's' : '') + ' to keep people and places the same' : '';
   const checked = PROMPTS[shot.label]?.check ? '; each picture is checked for teeth, made-up text, hands and the caption band' : '';
-  button.title = (model ? model.name : 'No model') + (count > 1 ? ', ' + count + ' pictures' : '') + ': the clean sketch and the prompt to the picture model' + sends + checked + (inbox ? '' : '. No helper is running, so this copies a message for your agent') + ', key I';
+  button.title = (model ? model.name : 'No model') + (count > 1 ? ', ' + count + ' pictures' : '') + ': the clean sketch and the prompt to the picture model' + sends + checked + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent') + ', key I';
 }
 
 // ---- Making: a bar that fills against the time the model usually takes, what is being made with the
@@ -1064,9 +1066,9 @@ function progressRow(job) {
 function moveProgress(row) {
   const job = progressJobs.get(row);
   row.dataset.state = job.state;
-  if (job.state === 'waiting') {
+  if (job.state === 'waiting' || job.starting) {
     row.querySelector('.board-progress-bar i').style.width = '0%';
-    row.querySelector('.board-progress-line').textContent = 'Waiting in line · it starts when one of the ' + MAX_JOBS + ' being made ends';
+    row.querySelector('.board-progress-line').textContent = job.starting ? 'Starting… · asking the studio on ' + studioPlace() : 'Waiting in line · it starts when one of the ' + MAX_JOBS + ' being made ends';
     row.querySelector('.board-progress-stage').hidden = true;
     return;
   }
@@ -1178,7 +1180,7 @@ function voiceCard(shot, step) {
   else {
     const button = mainButton(step.state === 'failed' ? 'Try again' : played ? 'New take of the whole voice-over' : 'Make the voice-over', money(takeCost(board)), buttonLook(step));
     button.classList.add('board-voice-button');
-    button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.addEventListener('click', function onVoice() { makeTake(board.variant); });
     item.append(actions(button));
   }
@@ -1284,18 +1286,18 @@ function pickTake(board, src) {
   useTake(board, picked);
   renderBoard();
   const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --use ' + picked.file;
-  if (!inbox) {
-    showToast(picked.name + ' plays here. No helper is running: ask your agent to run ' + command + ' to keep it.');
+  if (!studioKnown()) {
+    showToast(picked.name + ' plays here. The studio isn\'t set up on this Mac: ask your agent to run ' + command + ' to keep it.');
     return;
   }
-  helperFetch('/voice', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, use: picked.file }) })
+  studioFetch('/voice', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, variant: board.variant, use: picked.file }) })
     .then(function read(response) { return response.text(); })
     .then(function kept(text) {
       const failed = text.split('\n').filter(Boolean).map(function parse(line) { return JSON.parse(line); }).find(function isError(event) { return event.type === 'error'; });
       showToast(failed ? 'Could not keep ' + picked.name + ': ' + failed.text : variantName(board.variant) + ' plays ' + picked.name + '.');
       followPendingRound();
     })
-    .catch(function lost() { showToast(picked.name + ' plays here. The helper did not answer: ask your agent to run ' + command + ' to keep it.'); });
+    .catch(function lost() { showToast(picked.name + ' plays here. Couldn\'t reach the studio on ' + studioPlace() + ': ask your agent to run ' + command + ' to keep it.'); });
 }
 
 // The picture the clip starts from: the pictures made as thumbnails, the one on the canvas ringed, each
@@ -1525,7 +1527,7 @@ function clipChoice(shot, step, start) {
     button.type = 'button';
     button.dataset.pass = pass;
     button.append(element('span', 'label', name), element('span', 'detail', shortModel(model) + ' · ' + (pass === 'draft' ? 'fast' : 'best') + (seconds ? ' · ' + money(clipRate(model, shot) * seconds) : ' · too short for the shot')));
-    button.title = (pass === 'draft' ? 'A cheap clip to judge the timing and the motion' : 'The clip the edit uses') + ': ' + model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (inbox ? '' : '. No helper is running, so this copies a message for your agent');
+    button.title = (pass === 'draft' ? 'A cheap clip to judge the timing and the motion' : 'The clip the edit uses') + ': ' + model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.disabled = !seconds;
     button.addEventListener('click', function onClip() { makeClip(shot.label, pass, start.still); });
     choice.append(button);
@@ -1602,19 +1604,22 @@ function clipList(shot, clips) {
 }
 
 // ---- Making: every picture, voice and clip being made, one job a shot and kind, side by side. Up to
-// MAX_JOBS run at once; more wait in line and start by themselves. Each has its own progress, Cancel
-// and result in its card, which shows what comes back at once. The scripts build the round file again
-// quietly, so the tab stays where it is. With no helper, a button copies a message asking the agent to
-// run the script.
+// MAX_JOBS run at once; more wait in line and start by themselves. Each runs in the studio server on
+// this Mac and has its own progress, Cancel and result in its card, which shows what comes back at
+// once. A press shows Starting… at once; when the studio does not answer, or stops, the card says why
+// in plain words, with Try again. The scripts build the round file again quietly, so the tab stays
+// where it is. A page that knows no studio server copies a message asking the agent to run the script.
 
 function startJob(spec) {
   const key = jobKey(spec.label, spec.kind);
   if (jobs.has(key)) return;
-  if (!inbox) {
-    spec.offline(false);
+  jobEnds.delete(key);
+  if (!studioKnown()) {
+    jobEnds.set(key, { pass: spec.pass, text: troubleWords({ trouble: 'none' }, spec.model, {}) });
+    spec.offline();
+    renderBoard();
     return;
   }
-  jobEnds.delete(key);
   jobs.set(key, { ...spec, key, state: 'waiting', started: 0, text: '', controller: new AbortController(), landed: 0 });
   stopPlaying();
   pumpJobs();
@@ -1659,52 +1664,34 @@ function cancelJob(key) {
 
 async function runJob(job) {
   job.state = 'running';
+  job.starting = true;
   job.started = Date.now();
-  const helper = inbox;
-  let failure = null;
-  let reached = false;
-  try {
-    const response = await helperFetch(job.path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(job.body), signal: job.controller.signal });
-    reached = true;
-    if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines.filter(Boolean)) {
-        const event = JSON.parse(line);
-        if (event.type === 'status') {
-          job.text = event.text;
-          if (typeof event.share === 'number') job.share = event.share;
-        }
-        if (event.type === 'error') failure = event.text;
-        if (event.noKey) setAtlasKey({ key: 'none' });
-        if (event.type === 'result') {
-          job.landed += 1;
-          spentHere += (Number(event.result?.cost ?? event.result?.estimate ?? 0) || 0) + (Number(event.result?.check?.cost) || 0);
-          job.land(event);
-        }
+  const ended = await runInStudio(job.path, job.body, {
+    signal: job.controller.signal,
+    onStarted: function onStarted() {
+      job.starting = false;
+      job.started = Date.now();
+      if (!playing) renderBoard();
+    },
+    onEvent: function onEvent(event) {
+      if (event.type === 'status') {
+        job.text = event.text;
+        if (typeof event.share === 'number') job.share = event.share;
       }
-    }
-  }
-  catch (error) {
-    if (!job.controller.signal.aborted && !reached) failure = 'unreachable';
-    else failure ??= error?.message || String(error);
-  }
+      if (event.noKey) setAtlasKey({ key: 'none' });
+      if (event.type === 'result') {
+        job.landed += 1;
+        spentHere += (Number(event.result?.cost ?? event.result?.estimate ?? 0) || 0) + (Number(event.result?.check?.cost) || 0);
+        job.land(event);
+      }
+    },
+  });
   jobs.delete(job.key);
-  if (failure === 'unreachable') {
-    dropHelper(helper);
-    job.offline(true);
-  }
-  else if (job.controller.signal.aborted) {
+  if (ended?.trouble === 'cancelled') {
     if (!job.quiet) showToast('Cancelled the ' + job.what + '.' + (job.landed ? ' Kept what came back first.' : ''));
   }
-  else if (!job.landed) {
-    const text = failure ? failureWords(failure, job.model, { thing: job.thing ?? (job.kind === 'voice' ? 'voice-over' : job.kind), otherwise: keyFree(failure).split('\n')[0] }) : 'Nothing came back.';
+  else if (!job.landed || ended) {
+    const text = ended ? troubleWords(ended, job.model, { thing: job.thing ?? (job.kind === 'voice' ? 'voice-over' : job.kind), otherwise: keyFree(ended.text ?? '').split('\n')[0] }) : 'Nothing came back.';
     jobEnds.set(job.key, { pass: job.pass, text });
     showToast(job.what.charAt(0).toUpperCase() + job.what.slice(1) + ': ' + text);
   }
@@ -1740,7 +1727,7 @@ function makePicture(label, batch = null) {
     what: (count > 1 ? count + ' pictures' : 'picture') + ' of shot ' + shot.n,
     doing: 'Drawing ' + (count > 1 ? count + ' pictures' : 'the picture') + ' with ' + model.name,
     expected: pictureSeconds(model),
-    offline: function offline(gone) { copyGenerate(label, model, count, gone); },
+    offline: function offline() { copyGenerate(label, model, count); },
     land: landPicture,
   });
 }
@@ -1773,7 +1760,7 @@ function makeClip(label, pass, still, batch = null) {
     what,
     doing: 'Making the ' + passName(pass).toLowerCase() + ' with ' + model.name,
     expected: clipTime(model),
-    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       if (event.shown) shot.clips = [event.shown, ...shot.clips.filter(function isOther(clip) { return clip.file !== event.shown.file; })];
     },
@@ -1798,7 +1785,7 @@ function makeTake(variant, batch = null) {
     what: 'voice-over',
     doing: 'Reading ' + shots.length + (shots.length === 1 ? ' line' : ' lines') + ' in one take',
     expected: takeSeconds(),
-    offline: function offline(gone) { copyToClipboard(message, 'message for your agent: ' + (gone ? 'its helper stopped' : 'no helper is running') + '. Paste it into your agent'); },
+    offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       if (!event.shown) return;
       board.takes = [event.shown, ...boardTakes(board).filter(function isOther(item) { return item.src !== event.shown.src; })];

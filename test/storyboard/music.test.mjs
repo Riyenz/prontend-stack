@@ -1,9 +1,10 @@
-// The film's music bed, with inbox.mjs and a mock of Atlas Cloud, so no key is needed and nothing is
+// The film's music bed, with serve.mjs and a mock of Atlas Cloud, so no key is needed and nothing is
 // spent, on the 5-shot Leafy reel in test/storyboard/beats. The board's music line: read from its board
 // file, a warning while it has none, a row under the script's beat table with Note on each part that
 // reaches the agent with the field to change. The Make view's music card first, above the shots, in
 // each state: no line yet, ready with each model priced, making with its progress, takes landing in
-// place, a take that failed, a take chosen and ringed, how loud under the voice, a file of your own;
+// place, the first chosen by itself, No music, a take that failed, Use this on another, ringed and
+// marked Playing in the film, how loud under the voice, a file of your own;
 // what music.mjs writes, every take kept, the failed one too; the Make sentence and the export confirm
 // with no music chosen. In the animatic, the chosen take plays from 0:00 and dips while the narrator
 // speaks, in step within a frame, with its own Music switch. Then the card on a phone at 390 x 844, and
@@ -19,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, readBoard } from '../../skills/storyboard/scripts/board.mjs'
 import { MUSIC_MODELS, musicCost, musicSeconds } from '../../skills/storyboard/scripts/video-models.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -158,14 +160,16 @@ await script.waitForFunction(() => boardView === 'make' && document.activeElemen
 await script.context().close()
 ok('the script\'s music row: Mood, Tempo, Instruments, Lifts and hits and Avoid, each with Note; a note reaches the agent under "## Notes on the music" with "music.tempo" to change, and opens on the music card from the Notes list')
 
-// ---- The Make view, with a helper and the Atlas mock. The mock's music is 16 s of a tone.
+// ---- The Make view, with the studio server, a helper and the Atlas mock. The mock's music is 16 s of a tone.
 const media = join(repo, 'media')
 mkdirSync(media)
 const tone = (file, seconds) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `aevalsrc=0.4*sin(2*PI*220*t)*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=${seconds}`, '-ac', '2', file])
 tone(join(media, 'music.wav'), 16)
 tone(join(media, 'mine.wav'), 20)
 const mock = await startMediaMock({ audio: readFileSync(join(media, 'music.wav')) })
-const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const env = { ...process.env, ...atlas }
+const studio = await startStudio(atlas)
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/beats'], { cwd: repo, env })
 process.on('exit', () => inbox.kill())
 let inboxOut = ''
@@ -187,7 +191,21 @@ assert.match(await page.locator('#final-next').textContent(), / No music chosen:
 await page.keyboard.press('Escape')
 ok('the Make view opens on the music card, above the shots: each model with its price, How many 2 makes "Make 2 takes · $0.095"; the Make sentence counts the music, and the export confirm says no music is chosen')
 
-// Making: the progress in Make's place while Atlas Cloud works; then both takes land in place.
+// What use.json says, once it says what check wants.
+const useFile = join(musicDir, 'use.json')
+async function kept(check) {
+  for (let tries = 0; tries < 100; tries++) {
+    if (existsSync(useFile) && check(readJson(useFile))) return
+    await new Promise(done => setTimeout(done, 50))
+  }
+  assert.fail(`use.json is ${existsSync(useFile) ? readFileSync(useFile, 'utf8') : 'missing'}`)
+}
+// Each take's words and its button, in order.
+const tiles = target => card(target).locator('.music-tile').evaluateAll(list => list.map(tile => [tile.dataset.chosen, tile.innerText.replace(/\s+/g, ' ').replace(/^[▶❚]+ /, '').trim()]))
+
+// Making: the progress in Make's place while Atlas Cloud works; then both takes land in place, and the
+// first plays under the film by itself.
+assert.equal(existsSync(useFile), false, 'no take plays yet')
 mock.state.mode = 'hold'
 await card(page).locator('#music-make').click()
 await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'making')
@@ -204,10 +222,12 @@ const dark = await open({ colorScheme: 'dark' })
 await dark.waitForFunction(() => document.querySelector('#make-music')?.dataset.state !== undefined)
 mock.state.mode = 'ok'
 await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 2, null, { timeout: 20000 })
-await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'todo', null, { timeout: 20000 })
-assert.equal(await card(page).locator('.make-pill').textContent(), 'Pick a take')
-assert.deepEqual(await card(page).locator('.music-pick').evaluateAll(picks => picks.map(pick => pick.innerText.replace(/\s+/g, ' ').trim())), ['Take 1 16 s · ElevenLabs Music', 'Take 2 16 s · ElevenLabs Music'])
-assert.match(await page.locator('#step-now').textContent(), /Pick the music\. Then export\.$/)
+await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'made', null, { timeout: 20000 })
+assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
+assert.deepEqual(await tiles(page), [['true', 'Take 1 16 s · ElevenLabs Music Playing in the film'], ['false', 'Take 2 16 s · ElevenLabs Music Use this']])
+await kept(use => use.use === 1)
+assert.equal(await page.evaluate(() => BOARD.music.use), 1, 'the page plays it at once, with no reload')
+assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 final clips, about \$[\d.]+\. Then export\.$/, 'nothing to pick')
 const asked = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body.toString('utf8')))
 assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })
@@ -217,7 +237,16 @@ for (const field of ['n', 'file', 'model', 'prompt', 'seconds', 'price', 'at']) 
 assert.deepEqual([take1.n, take1.file, take1.model, Math.round(take1.seconds), take1.price, take1.variant], [1, 'take-1.mp3', 'elevenlabs/music-v2.5/text-to-music', 16, 0.0475, 'A-water'])
 assert.deepEqual(take1.line, LINE)
 assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
-ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, at }')
+ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, at }')
+
+// No music: none plays, kept in music/use.json, and with takes and none chosen the step bar asks to
+// pick one.
+await card(page).locator('.music-none-button').click()
+await kept(use => use.use === null)
+assert.equal(await card(page).locator('.make-pill').textContent(), 'Pick a take')
+assert.deepEqual((await tiles(page)).map(([chosen, text]) => [chosen, text.split(' ').slice(-2).join(' ')]), [['false', 'Use this'], ['false', 'Use this']])
+assert.match(await page.locator('#step-now').textContent(), /Pick the music\. Then export\.$/)
+ok('No music: no take plays, kept in music/use.json, the pill says Pick a take and the step bar Pick the music')
 
 // A take that fails: the card says so, and the take is kept with the others, at no cost.
 mock.state.mode = 'failed'
@@ -232,19 +261,12 @@ assert.equal(failed.length, 1)
 assert.match(readJson(join(musicDir, failed[0])).error, /did not pass review/)
 ok('a take that failed: "Didn\'t work" on the card in plain words; its record kept with the error')
 
-// Choosing a take: ringed, played under the film, kept in music/use.json; then how loud.
-const useFile = join(musicDir, 'use.json')
-async function kept(check) {
-  for (let tries = 0; tries < 100; tries++) {
-    if (existsSync(useFile) && check(readJson(useFile))) return
-    await new Promise(done => setTimeout(done, 50))
-  }
-  assert.fail(`use.json is ${existsSync(useFile) ? readFileSync(useFile, 'utf8') : 'missing'}`)
-}
-await card(page).locator('.music-pick', { hasText: 'Take 2' }).click()
-assert.deepEqual(await card(page).locator('.music-tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.chosen)), ['false', 'true'])
-assert.equal(await words(card(page).locator('.music-pick[aria-pressed="true"]')), 'Take 2 16 s · ElevenLabs Music')
+// Use this on take 2: ringed, Playing in the film, kept in music/use.json; then how loud.
+await card(page).locator('.music-tile', { hasText: 'Take 2' }).locator('.music-use').click()
+assert.deepEqual(await tiles(page), [['false', 'Take 1 16 s · ElevenLabs Music Use this'], ['true', 'Take 2 16 s · ElevenLabs Music Playing in the film']])
+assert.equal(await card(page).locator('.music-tile[data-chosen="true"] .music-use').isDisabled(), true)
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
+assert.doesNotMatch(await page.locator('#step-now').textContent(), /Pick the music/)
 await kept(use => use.use === 2)
 assert.deepEqual(await card(page).locator('.music-levels button').allTextContents(), ['Quiet', 'Normal', 'Loud'])
 assert.equal(await card(page).locator('.music-levels button[aria-pressed="true"]').textContent(), 'Normal')
@@ -254,16 +276,16 @@ assert.equal(await page.evaluate(() => BOARD.music.level), 'loud')
 await page.keyboard.press('f')
 assert.doesNotMatch(await page.locator('#final-next').textContent(), /No music chosen/)
 await page.keyboard.press('Escape')
-ok('a click on take 2 rings it and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way; the export confirm no longer says there is no music')
+ok('Use this on take 2 rings it, marks it Playing in the film and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way; the export confirm no longer says there is no music')
 
 // A file of your own: kept as the next take, evened as one made is, and played under the film.
 await page.locator('input.music-own-input').setInputFiles(join(media, 'mine.wav'))
 await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 3, null, { timeout: 20000 })
 await kept(use => use.use === 3)
-assert.equal(await words(card(page).locator('.music-pick[aria-pressed="true"]')), 'Take 3 20 s · mine.wav')
+assert.equal(await words(card(page).locator('.music-tile[data-chosen="true"] .music-about')), 'Take 3 20 s · mine.wav')
 assert.deepEqual(Object.entries(readJson(join(musicDir, 'take-3.json'))).filter(([key]) => ['n', 'model', 'own', 'original', 'price', 'seconds'].includes(key)), [['n', 3], ['model', 'own'], ['original', 'mine.wav'], ['seconds', 20], ['price', 0], ['own', true]])
 assert.equal(readdirSync(join(videoDir, '.build/music')).filter(file => file.startsWith('upload-')).length, 0, 'the upload goes once it is kept')
-await card(page).locator('.music-pick', { hasText: 'Take 2' }).click()
+await card(page).locator('.music-tile', { hasText: 'Take 2' }).locator('.music-use').click()
 await kept(use => use.use === 2)
 ok('Use my own file: kept as take 3, 20 s, played under the film at once; the upload is not kept twice')
 
@@ -399,8 +421,9 @@ await fallback.context().close()
 ok('no take chosen and Music: music/bed.wav in the brief: the card says the brief\'s file plays, the step bar asks for no music, the export confirm does not say voice only, and the animatic plays it at Normal')
 
 assert.deepEqual(errors, [])
-assert.doesNotMatch(inboxOut, new RegExp(MOCK_KEY), 'the key never reaches the helper\'s output')
+assert.doesNotMatch(inboxOut + studio.output(), new RegExp(MOCK_KEY), 'the key never reaches the helper\'s or the studio server\'s output')
 await browser.close()
 await mock.close()
 inbox.kill()
+await studio.stop()
 console.log('music checks passed')

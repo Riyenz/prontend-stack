@@ -418,7 +418,7 @@ atlas.state.mode = 'balance'
 await gen.locator('#generate').scrollIntoViewIfNeeded()
 await tap(gen, '#generate-button')
 await gen.locator('#generate-error').waitFor({ timeout: 20000 })
-assert.equal(await gen.locator('#generate-error-text').textContent(), 'Not enough balance on Atlas Cloud.')
+assert.equal(await gen.locator('#generate-error-text').textContent(), 'Out of Atlas credit. Top up on Atlas Cloud, then try again.')
 assert.deepEqual(await smallTargets(gen), [], 'Retry and Details are 44 px or more')
 await tap(gen, '#generate-details-button')
 assert.match(await gen.locator('#generate-details').textContent(), /^Atlas Cloud refused generateImage: 402 insufficient balance/)
@@ -454,8 +454,15 @@ console.log('ok  Generate in the Image sheet: the head with ⋯, the model and t
 const desktop = await open(pathToFileURL(join(labDir, 'round-2.html')).href, { viewport: { width: 1440, height: 900 } })
 assert.deepEqual(await desktop.locator('.phone-only').evaluateAll(parts => parts.filter(part => getComputedStyle(part).display !== 'none').map(part => part.id || part.className)), [], 'no phone part shows on a desktop')
 await desktop.mouse.move(1430, 890)
+// The page settles first: studio.js, read on the first poll, redraws the Atlas Cloud card.
+let before = await desktop.screenshot()
+for (let tries = 0; tries < 20; tries++) {
+  await desktop.waitForTimeout(250)
+  const again = await desktop.screenshot()
+  if (again.equals(before)) break
+  before = again
+}
 await shot(desktop, 'desktop.png')
-const before = await desktop.screenshot()
 const phoneCss = readFileSync(join(skills, 'design-loop/scripts/phone.css'), 'utf8')
 const stripped = await desktop.evaluate(css => {
   const style = [...document.querySelectorAll('style')].find(element => element.textContent.includes(css))

@@ -14,8 +14,9 @@ import { DEFAULT_MUSIC_MODEL, findMusicModel, musicCost, musicRequest, musicSeco
 // a second more. --count makes up to 3 takes side by side, so the user can pick one by ear. Each take
 // is evened to MUSIC_LUFS once, as the voice-over is, so Quiet, Normal and Loud mean the same for every
 // take, and kept as music/take-<n>.mp3 with a .json, its record: { n, file, model, prompt, seconds,
-// price, at } and the line it was made from. A take that fails keeps its .json, with the error, so the
-// studio lists it with what it cost.
+// price, at } and the line it was made from. The first take to land while none plays is chosen, so the
+// first music made plays at once. A take that fails keeps its .json, with the error, so the studio lists
+// it with what it cost.
 // It costs money each run: run it only when the user presses Make in the studio's music card or asks.
 //
 // The rest costs nothing: --use picks the take that plays under the film, or none; --level sets how
@@ -172,7 +173,8 @@ async function makeTakes() {
         }
         writeFileSync(join(musicDir, `take-${number}.json`), `${JSON.stringify(record, null, 2)}\n`)
         made.push(record)
-        say('result', { result: record, attempt: musicAttempt(record) })
+        const chosen = readMusic(videoDir).use === null ? { music: writeMusicUse(videoDir, { use: number }) } : {}
+        say('result', { result: record, attempt: musicAttempt(record), ...chosen })
       }
     }
     catch (error) {
@@ -191,7 +193,8 @@ async function makeTakes() {
   if (!options.json) {
     for (const record of made) console.log(`${relative(process.cwd(), join(musicDir, record.file))}  ${record.seconds.toFixed(1)} s`)
     for (const failure of failures) console.log(`A take did not work: ${failure}`)
-    if (!readMusic(videoDir).use) console.log('No take plays under the film yet: pick one in the studio, or run music.mjs with --use <n>.')
+    const { use } = readMusic(videoDir)
+    if (made.some(record => record.n === use)) console.log(`Take ${use} plays under the film, as the first take made. Pick another in the studio, or run music.mjs with --use <n>.`)
   }
   say('done', { files: made.map(record => record.file) })
 }
