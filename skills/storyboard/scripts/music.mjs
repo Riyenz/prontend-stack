@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { MUSIC_LEVELS } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
@@ -121,10 +121,10 @@ async function makeTakes() {
   const count = Number(options.count ?? 1)
   if (![1, 2, 3].includes(count)) fail('--count is 1, 2 or 3.')
   needFfmpeg()
-  const key = readApiKey()
-  if (!key) fail(NO_KEY)
-  job.hideKey(key)
-  const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 10 })
+  let atlas
+  try { atlas = atlasClient({ lab: videoDir, kind: 'music', signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 10 }) }
+  catch (error) { fail(error.message) }
+  job.hideKey(atlas.key)
   const workDir = join(videoDir, '.build', 'music')
   mkdirSync(musicDir, { recursive: true })
   mkdirSync(workDir, { recursive: true })
@@ -139,7 +139,7 @@ async function makeTakes() {
     const started = Date.now()
     let prediction = null
     try {
-      prediction = await atlas.run('generateAudio', body, model.name)
+      prediction = await atlas.run('generateAudio', body, model.name, estimate)
       const outputs = outputsOf(prediction)
       if (!outputs.length) throw new Error(`${model.name} finished with no music.`)
       const reported = reportedCost(prediction)

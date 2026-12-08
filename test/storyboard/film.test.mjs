@@ -49,7 +49,7 @@ const level = async (file, from, to) => Number(/mean_volume: (-?[\d.]+) dB/.exec
 const quiet = { PRONTEND_CACHE: process.env.PRONTEND_CACHE, WHISPER_CLI: 'none' }
 async function run(script, args) {
   try {
-    const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...quiet }, encoding: 'utf8', maxBuffer: 1 << 26 })
+    const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env: { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', ...quiet }, encoding: 'utf8', maxBuffer: 1 << 26 })
     return { code: 0, out: stdout + stderr }
   }
   catch (error) {
@@ -265,8 +265,8 @@ ok('subtitles in the animatic: the display font, the word being said in the bran
 
 // ---- The Export view, through the studio server: Render draft runs HyperFrames on this Mac. A helper
 // waits for notes.
-const studio = await startStudio({ ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })
-const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
+const studio = await startStudio({ PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })
+const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 inbox.stderr.on('data', (chunk) => { inboxOut += chunk })

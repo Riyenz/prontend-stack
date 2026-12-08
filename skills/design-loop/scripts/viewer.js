@@ -310,13 +310,22 @@ let typed = { text: '', at: 0 };
 // Remove asks; atlasBusy is 'checking' or 'removing' while the studio works; atlasMessage is the line
 // under the key field.
 let atlasKey = null;
+// When the studio last said the week: a job that started before then is in its total already. Jobs
+// that ran since, until it says the week again, as { price, started }.
+let weekRead = 0;
+const ranSince = [];
+// The Make button under the pointer or the focus, whose price the step bar's line says.
+let spendTarget = null;
 let atlasChanging = false;
 let atlasConfirm = false;
 let atlasBusy = '';
+let atlasLimitOpen = false;
+let atlasLimitMessage = '';
 let atlasMessage = '';
 const atlasBox = document.getElementById('atlas');
 const atlasMore = document.getElementById('atlas-more');
 const atlasMenu = document.getElementById('atlas-menu');
+const atlasLimitField = document.getElementById('atlas-limit-field');
 const countTrigger = document.getElementById('count-trigger');
 const countMenu = document.getElementById('count-menu');
 const atlasField = document.getElementById('atlas-key');
@@ -1698,6 +1707,125 @@ function knownBalance() {
   return balance?.currency?.toLowerCase() === 'usd' ? balance.amount : undefined;
 }
 
+// ---- The Atlas key's week. The studio server keeps what this Mac's paid jobs cost in a ledger and
+// says this week's total with every key status: atlasKey.week, { spent, limit, resets }, limit the
+// key's weekly limit the user set, or null, and resets when Atlas Cloud's week starts again, Monday
+// 00:00 UTC. Near each Make, one quiet line says the week so far, the limit and what the Make costs;
+// a Make that would go past the limit says so before it starts, and its button reads Make anyway.
+
+// What this week has cost so far: the studio's total and what is being made since, or undefined when
+// the studio hasn't said.
+function weekSpent() {
+  const week = atlasKey?.week;
+  if (!week || typeof week.spent !== 'number') return undefined;
+  const since = [...(typeof jobs === 'undefined' ? [] : jobs.values()), ...ranSince].filter(function unread(job) { return !job.started || job.started > weekRead; });
+  return week.spent + since.reduce(function add(total, job) { return total + (Number(job.price) || 0); }, 0);
+}
+
+// $10, or $12.50 for a limit with cents.
+function limitText(limit) {
+  return '$' + (Number.isInteger(limit) ? String(limit) : limit.toFixed(2));
+}
+
+// Whether a Make that costs price would take the week past the limit.
+function overLimit(price) {
+  const limit = atlasKey?.week?.limit;
+  const spent = weekSpent();
+  return Boolean(limit) && spent !== undefined && price > 0 && spent + price > limit + 1e-9;
+}
+
+// "This week $6.40 of $10 · this costs $0.36", or past the limit, what that means; '' when the studio
+// hasn't said the week. Without a price, the week alone.
+function spendWords(price) {
+  const spent = weekSpent();
+  if (spent === undefined) return '';
+  const limit = atlasKey.week.limit;
+  if (overLimit(price)) return 'This would go past your ' + limitText(limit) + ' weekly Atlas limit (' + cents(spent) + ' used). Atlas will likely refuse it.';
+  return 'This week ' + cents(spent) + (limit ? ' of ' + limitText(limit) : '') + (price > 0 ? ' · this costs ' + money(price) : '');
+}
+
+// The line for a row of Make buttons that cost prices, filled the index of the filled one or -1: past
+// the limit when any of them would go past it, else the week with the price of the filled one, or of
+// the first. Hidden until the studio says the week; refreshSpend writes it again when the week moves.
+function spendLine(prices, filled = -1) {
+  const line = document.createElement('p');
+  line.className = 'spend-line';
+  line.dataset.prices = prices.join(' ');
+  line.dataset.filled = String(filled);
+  sayWeek(line);
+  return line;
+}
+
+function spendLineFor(buttons) {
+  return spendLine(buttons.map(function priceOf(button) { return Number(button.dataset.price) || 0; }), buttons.findIndex(function isFilled(button) { return button.classList.contains('primary'); }));
+}
+
+function sayWeek(line) {
+  const prices = line.dataset.prices.split(' ').filter(Boolean).map(Number);
+  const price = prices.find(overLimit) ?? prices[Math.max(0, Number(line.dataset.filled))] ?? 0;
+  const text = spendWords(price);
+  line.hidden = !text;
+  if (line.textContent !== text) line.textContent = text;
+  line.dataset.over = String(overLimit(price));
+}
+
+// A Make button's label: Make anyway when it would go past the limit, except Try again, which stays.
+// Its price goes in data-price, so the step bar can say what it costs while the pointer or the focus is
+// on it.
+function priced(button, price) {
+  button.dataset.price = String(price);
+  const words = button.querySelector('.label');
+  if (words) button.dataset.label = words.textContent;
+  sayAnyway(button);
+  return button;
+}
+
+function sayAnyway(button) {
+  const words = button.querySelector('.label');
+  if (!words || button.dataset.label === undefined) return;
+  const text = overLimit(Number(button.dataset.price)) && button.dataset.label !== 'Try again' ? 'Make anyway' : button.dataset.label;
+  if (words.textContent !== text) words.textContent = text;
+}
+
+// The week moved, or the limit: every Make button's label and every line near one, where they are.
+function refreshSpend() {
+  document.querySelectorAll('[data-price]').forEach(sayAnyway);
+  document.querySelectorAll('.spend-line[data-prices]').forEach(sayWeek);
+  renderStepSpend();
+}
+
+// The step bar's sentence ends with the week while a storyboard's Make buttons are on screen: what the
+// Make under the pointer or the focus costs, else what the Makes on screen cost, as spendLine says.
+function renderStepSpend() {
+  const line = document.getElementById('step-spend');
+  if (!line) return;
+  const shown = spendTarget?.isConnected ? [spendTarget] : [...document.querySelectorAll('#image-scroll [data-price], #make-view [data-price]')].filter(function visible(button) { return button.checkVisibility(); });
+  line.dataset.prices = shown.map(function priceOf(button) { return Number(button.dataset.price) || 0; }).join(' ');
+  line.dataset.filled = String(shown.findIndex(function isFilled(button) { return button.classList.contains('primary'); }));
+  sayWeek(line);
+  if (!BOARD || !shown.length) line.hidden = true;
+}
+for (const [type, on] of [['pointerover', true], ['focusin', true], ['pointerout', false], ['focusout', false]]) {
+  document.addEventListener(type, function onSpendTarget(event) {
+    const button = event.target.closest?.('[data-price]');
+    if (!button) return;
+    spendTarget = on ? button : null;
+    renderStepSpend();
+  });
+}
+
+// When the week starts again, in this Mac's time: "Monday 8:00 AM".
+function resetsWords() {
+  const resets = atlasKey?.week?.resets ? new Date(atlasKey.week.resets) : nextAtlasWeek();
+  return resets.toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+}
+
+function nextAtlasWeek() {
+  const now = new Date();
+  const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  return new Date(monday + 7 * 24 * 3600 * 1000);
+}
+
 // What the Generate row shows. The Connect Atlas Cloud card takes its place when there is no key.
 function generateState() {
   if (generating) return 'running';
@@ -1775,6 +1903,8 @@ function renderGenerate() {
 const FAILURES = [
   [/^the studio answered (?:404|400)\b/i, 'The studio on {place} is older than this page, so it can\'t make the {thing}. Ask your agent to restart it: serve.mjs start.'],
   [/^the studio answered/i, 'The studio on {place} stopped with an error.'],
+  [/temporary folder/i, 'This lab is in a temporary folder, so the studio won\'t spend Atlas money on it. Make it in a lab inside a project folder.'],
+  [/weekly quota|quota reached|weekly limit is used up/i, 'Your Atlas key\'s weekly limit is used up. It resets {resets}.'],
   [/\b402\b|insufficient balance|not enough balance/i, 'Out of Atlas credit. Top up on Atlas Cloud, then try again.'],
   [/\b401\b|invalid token|check the api key/i, 'Atlas Cloud didn\'t accept the key.'],
   [/\b429\b|too many requests/i, 'Atlas Cloud is busy. Try again in a minute.'],
@@ -1787,7 +1917,7 @@ const FAILURES = [
 
 function failureWords(text, model, { thing = 'image', otherwise = 'Generate stopped with an error.' } = {}) {
   const found = FAILURES.find(function matches(failure) { return failure[0].test(text); });
-  return (found ? found[1] : otherwise).replace('{model}', model.name).replace('{thing}', thing).replace('{place}', studioPlace());
+  return (found ? found[1] : otherwise).replace('{model}', model.name).replace('{thing}', thing).replace('{place}', studioPlace()).replace('{resets}', resetsWords());
 }
 
 // Plain words for how a job in the studio ended without what it was for, as runInStudio says: the
@@ -1938,7 +2068,9 @@ function atlasCardShown() {
 
 function setAtlasKey(answer) {
   atlasKey = answer;
+  if (answer?.week) weekRead = Date.now();
   atlasChanging = false;
+  atlasLimitOpen = false;
   atlasConfirm = false;
   atlasMessage = '';
   renderAtlas();
@@ -1950,13 +2082,17 @@ function balanceText(balance) {
 }
 
 function renderAtlas() {
+  refreshSpend();
   if (!GENERATED) return;
   renderGenerate();
   const connected = atlasConnected();
   const card = atlasCardShown();
   const confirm = connected && atlasConfirm;
-  const connectedLine = Boolean(BOARD) && connected && !atlasChanging && !atlasConfirm;
-  atlasBox.hidden = !card && !confirm && !connectedLine;
+  // A storyboard's weekly limit, for the line near each Make, is set on the Mac, as the key is.
+  const limitHere = Boolean(BOARD) && connected && keyFromHere() && studioKnown();
+  const limit = limitHere && atlasLimitOpen && !confirm;
+  const connectedLine = Boolean(BOARD) && connected && !atlasChanging && !atlasConfirm && !limit;
+  atlasBox.hidden = !card && !confirm && !connectedLine && !limit;
   document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
   document.getElementById('atlas-card').hidden = !card;
   // Served to a phone, the key is saved on the Mac alone.
@@ -1973,12 +2109,19 @@ function renderAtlas() {
   atlasField.setAttribute('aria-invalid', String(Boolean(atlasMessage) && !atlasBusy));
   document.getElementById('atlas-line').hidden = !connectedLine;
   document.getElementById('atlas-confirm').hidden = !confirm;
+  document.getElementById('atlas-limit').hidden = !limit;
+  document.getElementById('atlas-limit-about').textContent = 'Before a Make that would take this week past it, the studio says so. Atlas Cloud\'s week starts again ' + resetsWords() + '.';
+  const limitLine = document.getElementById('atlas-limit-message');
+  limitLine.hidden = !atlasLimitMessage;
+  limitLine.textContent = atlasLimitMessage;
+  atlasLimitField.setAttribute('aria-invalid', String(Boolean(atlasLimitMessage)));
+  document.getElementById('atlas-limit-save').disabled = atlasBusy === 'limit';
   const fromEnv = atlasKey?.key === 'env';
   // Served to a phone, the key is changed or removed on the Mac alone. A storyboard's line shows the
   // balance itself.
   const manage = !fromEnv && keyFromHere();
   const balanceRow = Boolean(atlasKey?.balance) && !BOARD;
-  atlasMore.hidden = !connected || !(balanceRow || fromEnv || manage);
+  atlasMore.hidden = !connected || !(balanceRow || fromEnv || manage || limitHere);
   if (atlasMore.hidden) setGenerateMenu(atlasMenu, false, false);
   if (!connected) return;
   const where = 'Key …' + atlasKey.ending + (fromEnv ? ', from the ATLASCLOUD_API_KEY environment variable' : ', in your Mac\'s Keychain');
@@ -1986,6 +2129,8 @@ function renderAtlas() {
   document.getElementById('atlas-balance').hidden = !balanceRow;
   document.getElementById('atlas-balance').textContent = atlasKey.balance ? 'Balance ' + balanceText(atlasKey.balance) : '';
   document.getElementById('atlas-menu-env').hidden = !fromEnv;
+  document.getElementById('atlas-menu-limit').hidden = !limitHere;
+  document.getElementById('atlas-menu-limit-value').textContent = atlasKey.week?.limit ? limitText(atlasKey.week.limit) : 'None';
   document.getElementById('atlas-menu-change').hidden = !manage;
   document.getElementById('atlas-menu-remove').hidden = !manage;
   document.getElementById('atlas-menu-remove').disabled = Boolean(atlasBusy);
@@ -2160,6 +2305,7 @@ async function checkAtlas() {
   if (!answer?.key) renderAtlas();
   else if (answer.key === atlasKey?.key && answer.ending === atlasKey?.ending) {
     atlasKey = answer;
+    if (answer.week) weekRead = Date.now();
     renderAtlas();
   }
   else setAtlasKey(answer);
@@ -2224,6 +2370,43 @@ function setAtlasConfirm(open) {
   atlasConfirm = open;
   renderAtlas();
   (open ? document.getElementById('atlas-confirm-cancel') : atlasMore).focus();
+}
+
+// The weekly limit, in the panel as Remove asks: the amount in US dollars, or No limit.
+function setAtlasLimitOpen(open) {
+  atlasLimitOpen = open;
+  atlasLimitMessage = '';
+  if (open) atlasLimitField.value = atlasKey?.week?.limit ? String(atlasKey.week.limit) : '';
+  renderAtlas();
+  (open ? atlasLimitField : atlasMore).focus();
+}
+
+async function saveAtlasLimit(limit) {
+  if (atlasBusy || !keyFromHere()) return;
+  if (limit !== null && !(limit > 0 && limit <= 100000)) {
+    atlasLimitMessage = 'Type an amount in US dollars, such as 10.';
+    renderAtlas();
+    atlasLimitField.focus();
+    return;
+  }
+  atlasBusy = 'limit';
+  renderAtlas();
+  const answer = await askStudioJson('/atlas/limit', { limit });
+  atlasBusy = '';
+  if (answer?.key) {
+    setAtlasKey(answer);
+    showToast(answer.week?.limit ? 'Weekly limit set to ' + limitText(answer.week.limit) + '.' : 'No weekly limit. The studio still shows what this week has cost.');
+    atlasMore.focus();
+    return;
+  }
+  atlasLimitMessage = answer?.error ?? 'Couldn\'t reach the studio on this Mac, so the limit stays. Ask your agent to start it: serve.mjs start.';
+  renderAtlas();
+  atlasLimitField.focus();
+}
+
+function typedLimit() {
+  const typed = atlasLimitField.value.replace(/[$,\s]/g, '');
+  return typed ? Number(typed) : null;
 }
 
 async function removeAtlasKey() {
@@ -3157,6 +3340,7 @@ function renderStep() {
   const now = document.getElementById('step-now');
   if (now.textContent !== text) now.textContent = text;
   now.dataset.done = String(done);
+  renderStepSpend();
   document.getElementById('step-strip').dataset.live = live?.state ?? '';
   document.getElementById('step-toggle-label').textContent = live?.short ?? 'Step ' + (current + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step;
   const action = primaryAction();
@@ -4124,6 +4308,24 @@ atlasMore.addEventListener('click', function onAtlasMore() { setGenerateMenu(atl
 document.getElementById('atlas-menu-change').addEventListener('click', function onMenuChange() {
   setGenerateMenu(atlasMenu, false, false);
   changeAtlasKey();
+});
+document.getElementById('atlas-menu-limit').addEventListener('click', function onMenuLimit() {
+  setGenerateMenu(atlasMenu, false, false);
+  setAtlasLimitOpen(true);
+});
+document.getElementById('atlas-limit-save').addEventListener('click', function onLimitSave() { saveAtlasLimit(typedLimit()); });
+document.getElementById('atlas-limit-clear').addEventListener('click', function onLimitClear() { saveAtlasLimit(null); });
+document.getElementById('atlas-limit-cancel').addEventListener('click', function onLimitCancel() { setAtlasLimitOpen(false); });
+atlasLimitField.addEventListener('keydown', function onLimitKey(event) {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    saveAtlasLimit(typedLimit());
+  }
+  else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    setAtlasLimitOpen(false);
+  }
 });
 document.getElementById('atlas-menu-remove').addEventListener('click', function onMenuRemove() {
   setGenerateMenu(atlasMenu, false, false);

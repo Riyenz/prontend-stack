@@ -45,7 +45,7 @@ const folder = name => mkdirSync(join(videoDir, name), { recursive: true })
 await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=1200:d=0.4', join(repo, 'videos/demo/tick.wav')])
 const png = (file, colour) => ffmpeg(['-f', 'lavfi', '-i', `color=c=${colour}:size=270x480`, '-frames:v', '1', join(videoDir, file)])
 // PRONTEND_SIPS=false: no thumbnail of the cast look, so the studio shows it from cast/.
-const env = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none', PRONTEND_SIPS: '/usr/bin/false' }
+const env = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none', PRONTEND_SIPS: '/usr/bin/false' }
 async function run(script, args) {
   try {
     const { stdout, stderr } = await exec(process.execPath, [join(skills, 'storyboard/scripts', script), ...args], { cwd: repo, env, encoding: 'utf8', maxBuffer: 1 << 26 })

@@ -162,7 +162,7 @@ const hookSvg = join(videoDir, 'round-2/A-water--hook.svg')
 writeFileSync(hookSvg, readFileSync(hookSvg, 'utf8').replace('<rect x="340" y="1600"', '<rect x="340" y="1420"').replace('y="1670">Caption', 'y="1490">Caption'))
 assert.deepEqual(readBoards(join(videoDir, 'round-2'))[0].shots.map(shot => shot.subtitles), [true, true, true, true, false])
 
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const build = round => execFileSync(process.execPath, [join(scripts, 'round.mjs'), `.storyboard/subs/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 const built2 = build('round-2')

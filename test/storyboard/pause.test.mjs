@@ -47,7 +47,7 @@ writeFileSync(panelFile, readFileSync(panelFile, 'utf8').replace('<h2>Monday</h2
   tl.set({}, {}, 2.5)`))
 const ffmpeg = args => exec('ffmpeg', ['-y', '-loglevel', 'error', ...args])
 async function build(round) {
-  await exec(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/mix/${round}`], { cwd: repo, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, maxBuffer: 1 << 26 })
+  await exec(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/mix/${round}`], { cwd: repo, env: { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, maxBuffer: 1 << 26 })
   return JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 }
 const L = id => `A-reel--${id}`

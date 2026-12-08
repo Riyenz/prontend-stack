@@ -154,12 +154,19 @@ export function readToken({ create = false } = {}) {
   return token
 }
 
-// config.json, all optional: { "port": 4807, "orcaTo": "bot:Pxel" }. PRONTEND_PORT and PRONTEND_ORCA_TO
-// win over it.
+// config.json, all optional: { "port": 4807, "orcaTo": "bot:Pxel", "atlasLimit": 10 }. PRONTEND_PORT
+// and PRONTEND_ORCA_TO win over it. atlasLimit is the Atlas key's weekly limit in US dollars, as the
+// user set it in the studio, or null: not a secret, set on the Mac alone, as the key is.
 export function readConfig() {
   const config = readJson('config.json', {})
   return {
     port: Number(process.env.PRONTEND_PORT || config.port) || 4807,
     orcaTo: String(process.env.PRONTEND_ORCA_TO || config.orcaTo || 'bot:Pxel'),
+    atlasLimit: Number(config.atlasLimit) > 0 ? Number(config.atlasLimit) : null,
   }
+}
+
+// Sets some of config.json's settings and keeps the rest.
+export function writeConfig(changes) {
+  writeCacheFile('config.json', `${JSON.stringify({ ...readJson('config.json', {}), ...changes }, null, 2)}\n`)
 }

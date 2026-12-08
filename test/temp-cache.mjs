@@ -1,6 +1,7 @@
 // Imported first by every test that builds a round: a round build registers its lab in
 // ~/.cache/prontend/labs.json, for the studio server's phone links, so the tests point that cache at a
-// temp folder, for themselves and the scripts they run.
+// temp folder, for themselves and the scripts they run. It turns the fake Atlas on first.
+import './fake-env.mjs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

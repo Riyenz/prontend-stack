@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
@@ -57,10 +57,10 @@ async function useTake(wanted) {
 async function makeTake() {
   try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) }
   catch { fail('voice.mjs trims, evens and cuts the take with ffmpeg, which is not installed: brew install ffmpeg') }
-  const key = readApiKey()
-  if (!key) fail(NO_KEY)
-  job.hideKey(key)
-  const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 6 })
+  let atlas
+  try { atlas = atlasClient({ lab: videoDir, kind: 'voice', signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 6 }) }
+  catch (error) { fail(error.message) }
+  job.hideKey(atlas.key)
   const workDir = join(videoDir, '.build', 'voice')
   mkdirSync(takesDir, { recursive: true })
   mkdirSync(join(videoDir, VOICE_DIR), { recursive: true })
@@ -76,7 +76,7 @@ async function makeTake() {
   let heard
   let record
   try {
-    prediction = await atlas.run('generateAudio', { model: board.voice.model, voice: board.voice.name, text }, `${VOICE_MODEL.name}, the voice-over`)
+    prediction = await atlas.run('generateAudio', { model: board.voice.model, voice: board.voice.name, text }, `${VOICE_MODEL.name}, the voice-over`, about.estimate)
     const [output] = outputsOf(prediction)
     if (!output) throw new Error(`${VOICE_MODEL.name} finished with no audio.`)
     const raw = join(workDir, `take-${prediction.id}.wav`)
@@ -172,7 +172,7 @@ async function askAtlas(atlas, takeFile) {
   say('status', { text: `No speech-to-text on this Mac: ${SPEECH_MODEL.name} on Atlas Cloud times the words, about ${estimate < 0.01 ? 'under a cent' : `$${estimate.toFixed(2)}`}` })
   try {
     const url = await atlas.upload(readFileSync(takeFile), takeFile.split('/').pop(), 'audio/mpeg')
-    const prediction = await atlas.run('generateAudio', { model: SPEECH_MODEL.id, audio_url: url, format: 'mp3', show_utterances: true, enable_punc: true }, `${SPEECH_MODEL.name}, the word times`)
+    const prediction = await atlas.run('generateAudio', { model: SPEECH_MODEL.id, audio_url: url, format: 'mp3', show_utterances: true, enable_punc: true }, `${SPEECH_MODEL.name}, the word times`, estimate)
     const words = wordsOfAtlas(prediction, seconds)
     const cost = reportedCost(prediction)
     if (!words?.length) return { by: SPEECH_MODEL.id, error: `${SPEECH_MODEL.name} sent back no words.`, estimate, ...(cost === undefined ? {} : { cost }) }

@@ -3,7 +3,7 @@
 // or load -w, reads the plist with plutil and, with RunAtLoad, starts its program as launchd would:
 // detached, in /, its output appended to the plist's log paths, with the user's HOME and the plist's
 // EnvironmentVariables and nothing else of the caller's but the tests' hooks (MOCK_*, NODE_OPTIONS, the
-// Atlas Cloud mock's settings and the Tailscale retry time). It never starts the program again:
+// fake Atlas and its settings, the canary's log and the Tailscale retry time). It never starts the program again:
 // KeepAlive is checked in the plist. bootout, or unload -w, stops it with SIGTERM and waits; print says
 // whether it runs, and its pid, as launchctl does.
 import { execFileSync, spawn } from 'node:child_process'
@@ -17,7 +17,7 @@ const domain = `gui/${process.getuid()}`
 const args = process.argv.slice(2)
 appendFileSync(join(dir, 'runs.jsonl'), `${JSON.stringify(args)}\n`)
 const job = existsSync(jobFile) ? JSON.parse(readFileSync(jobFile, 'utf8')) : null
-const HOOKS = /^(MOCK_\w+|NODE_OPTIONS|ATLASCLOUD_API_BASE|ATLASCLOUD_POLL_MS|ATLASCLOUD_KEYCHAIN|PRONTEND_TAILSCALE_RETRY_MS)$/
+const HOOKS = /^(MOCK_\w+|NODE_OPTIONS|ATLASCLOUD_API_BASE|ATLASCLOUD_POLL_MS|ATLASCLOUD_KEYCHAIN|PRONTEND_ATLAS|PRONTEND_ATLAS_FAKE_KEYCHAIN|PRONTEND_CANARY_LOG|PRONTEND_TAILSCALE_RETRY_MS)$/
 
 function fail(code, message) {
   console.error(message)

@@ -47,7 +47,7 @@ setLive('"audio": "Ambient noise: a quiet office, a keyboard."')
 const boardShots = JSON.parse(readFileSync(boardFile, 'utf8'))
 delete boardShots.shots.find(shot => shot.id === 'tap-in').realUI
 writeFileSync(boardFile, JSON.stringify(boardShots, null, 2))
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 for (const round of ['concepts', 'round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/video/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 // verify draws each shot's clean start frame, which a clip starts from.
 execFileSync(process.execPath, [join(skills, 'storyboard/scripts/verify.mjs'), '.storyboard/video/round-2.html'], { cwd: repo, env: quiet, encoding: 'utf8' })
@@ -70,9 +70,9 @@ const setJob = (target, job) => target.evaluate((job) => {
   jobs.set(jobKey(job.label, job.kind), { key: jobKey(job.label, job.kind), model, doing: 'Drawing the picture with ' + model.name, what: 'picture of shot ' + BOARD.shots[job.label].n, expected: pictureSeconds(model), controller: new AbortController(), landed: 0, ...job })
   renderInspector()
 }, job)
-const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
 // The studio server runs every job; the helper only waits for notes.
-const studio = await startStudio({ ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' })
+const studio = await startStudio({ ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/video'], { cwd: repo, env })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
@@ -103,7 +103,7 @@ const mainButton = (page, title) => card(page, title).locator('.board-main, .boa
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
 const current = page => page.evaluate(() => document.querySelector('.board-block[aria-pressed="true"]')?.dataset.shot)
 // The parts of a card in order, by what they are: result, settings, button, progress, fold, prompt.
-const order = locator => locator.evaluate(item => [...item.children].slice(1).map((part) => {
+const order = locator => locator.evaluate(item => [...item.children].slice(1).filter(part => part.checkVisibility()).map((part) => {
   if (part.matches('.results, .board-take, .board-poster, .board-clip-list, .board-picture-old')) return 'result'
   if (part.matches('.board-settings')) return 'settings'
   if (part.matches('.board-actions, .board-choice')) return 'button'
@@ -131,8 +131,8 @@ assert.match(await words(page.locator('#board-picture-button')), /^Make the pict
 assert.doesNotMatch(await page.locator('#board-picture-button').getAttribute('class'), /\bprimary\b|\bquiet\b/, 'the others are outlined')
 assert.equal(await card(page, 'Moving clip').locator('button.board-clip-button, .board-main').count(), 0, 'a step that needs another first has no button')
 assert.equal(await words(card(page, 'Moving clip').locator(':scope > .board-step-note')), 'Needs the picture first, from step 2.')
-const pricesOutside = await page.locator('#image-scroll').evaluate(panel => [...panel.querySelectorAll('.board-step *')].filter(node => node.children.length === 0 && /\$\d/.test(node.textContent) && !node.closest('button, select, [role="listbox"], details, .board-step-hint, .board-picture-caption')).map(node => node.textContent))
-assert.deepEqual(pricesOutside, [], 'prices only inside buttons, the clip\'s line on what a preview and the final cost, and the caption of the picture picked')
+const pricesOutside = await page.locator('#image-scroll').evaluate(panel => [...panel.querySelectorAll('.board-step *')].filter(node => node.children.length === 0 && /\$\d/.test(node.textContent) && !node.closest('button, select, [role="listbox"], details, .board-step-hint, .board-picture-caption, .spend-line')).map(node => node.textContent))
+assert.deepEqual(pricesOutside, [], 'prices only inside buttons, the clip\'s line on what a preview and the final cost, the caption of the picture picked and the week\'s line under Make')
 assert.equal(await page.locator('.board-more').evaluateAll(folds => folds.map(fold => getComputedStyle(fold).borderTopStyle).filter(style => style === 'dashed').length), 0, 'no dashed rules inside the cards')
 const studioText = await page.locator('#image-panel').innerText()
 assert.doesNotMatch(studioText, /\bVO\b/, 'the studio says voice, never VO')
@@ -146,7 +146,7 @@ assert.match(await atlasLine.innerText(), /^Atlas Cloud · (connected|\$\d+\.\d\
 assert.equal(await page.locator('#atlas-card').isVisible(), false)
 assert.equal(await page.locator('#image-scroll').getByText(/^(Change key|Remove|Remove key)$/).filter({ visible: true }).count(), 0, 'no key buttons in sight')
 await page.click('#atlas-more')
-assert.deepEqual(await page.locator('#atlas-menu > :visible').allInnerTexts(), ['Key from ATLASCLOUD_API_KEY'])
+assert.deepEqual(await page.locator('#atlas-menu > :visible').allInnerTexts(), ['Key from ATLASCLOUD_API_KEY', 'Weekly limit\nNone'])
 await page.keyboard.press('Escape')
 ok('the key: one quiet line, Atlas Cloud and what is left, with ⋮; a key from the environment says so and offers no Change or Remove')
 
@@ -571,7 +571,7 @@ for (const scheme of ['light', 'dark']) {
   assert.equal(await themed.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await shoot(themed, `make-1440-${scheme}.png`)
   await themed.click('#atlas-more')
-  assert.deepEqual(await themed.locator('#atlas-menu > :visible').allInnerTexts(), ['Change key', 'Remove key'], 'the menu holds Change key and Remove key, and no balance: the line has it')
+  assert.deepEqual(await themed.locator('#atlas-menu > :visible').allInnerTexts(), ['Weekly limit\nNone', 'Change key', 'Remove key'], 'the menu holds the weekly limit, Change key and Remove key, and no balance: the line has it')
   await shoot(themed, `atlas-menu-${scheme}.png`)
   await themed.keyboard.press('Escape')
   await themed.evaluate(() => setAtlasKey({ key: 'none' }))
@@ -637,7 +637,7 @@ await sender.context().close()
 
 // ---- Over HTTP, as the phone link serves it: the same jobs route as serve.mjs, the voice made on the
 // Mac and landing in its card in place, with no reload; ⋮ has no Change key or Remove key.
-Object.assign(process.env, { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' })
+Object.assign(process.env, { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.json': 'application/json', '.svg': 'image/svg+xml' }
 const server = createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://studio').pathname).replace(/^\/lab\//, '')

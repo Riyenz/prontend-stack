@@ -38,7 +38,7 @@ const repo = mkdtempSync(join(tmpdir(), 'storyboard-voice-'))
 const videoDir = join(repo, '.storyboard/video')
 cpSync(join(here, 'video'), videoDir, { recursive: true })
 // WHISPER_CLI=none: the word times come from the mock's speech-to-text, as on a Mac with no whisper.
-const quiet = { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
+const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
 const take = number => JSON.parse(readFileSync(join(videoDir, 'voice-takes', `take-${number}.json`), 'utf8'))
 async function run(script, args, env = {}) {
@@ -137,7 +137,7 @@ mkdirSync(media)
 // line is longer than the break before it.
 const breath = sayLines(join(media, 'breath.wav'), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Clock Tap free, [[slnc 600]] today.'], [600, 550, 120])
 const mock = await startMediaMock({ audio: breath.wav, words: breath.words })
-const env = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
+const env = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
 const first = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
 assert.equal(first.code, 0, first.out)
 const sent = () => mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body))

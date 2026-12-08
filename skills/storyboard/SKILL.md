@@ -846,6 +846,14 @@ pasted key through the studio server. Never ask the user for the
 key, never print it and never write it to a file. Without a key, the script says where it goes and
 sends nothing: pass that on.
 
+Every paid job, from the studio or a script, goes in this Mac's spend ledger,
+`~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
+each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
+costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
+Mac; a Make past it says so and reads Make anyway. When Atlas Cloud refuses a job because the key's
+weekly limit is used up, the card says when it resets: don't run the script again before then. A lab
+in a temporary folder is never paid for: make the lab in the project folder.
+
 ## Music
 
 **The music card**, first in the Make view, above the shots (on a phone the first card), makes the

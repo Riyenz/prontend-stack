@@ -211,6 +211,18 @@ was running when it stopped tells its page so, with Try again, and nothing runs 
 is saved and removed from the Mac only, from a round file or a round the server shows at 127.0.0.1,
 never over Tailscale. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
 
+Every call to Atlas Cloud, from the studio and from the command line, goes through one gate,
+`skills/blockout/scripts/atlas.mjs`. It picks the address and the key, refuses a paid call for a lab
+in a temporary folder (the system's temp folders or a Claude scratchpad), and writes each paid job to
+`~/.cache/prontend/atlas-spend.jsonl`: what Atlas Cloud billed, else the estimate. Atlas Cloud gives a
+key no usage it can read, so this ledger is the studio's count; the first time, it is filled from the
+job records in the labs the server knows. The week is Atlas Cloud's, from Monday 00:00 UTC, which is
+8:00 AM in Manila. Before each Make the step bar's sentence, and on a phone the line under each Make,
+says the week so far, the weekly limit and what the Make costs: « This week $6.40 of $10 · this costs
+$0.36 ». A Make that would go past the limit says so and reads Make anyway; a 429 for the key's weekly
+quota says when it resets. The limit is `atlasLimit` in `config.json`, set under ⋮ beside the key, on
+the Mac only.
+
 ## Stacks
 
 | Stack | Status |
@@ -226,6 +238,14 @@ Node 20 or later, and Playwright with Chromium in the repo for the check step
 (`npm i -D playwright && npx playwright install chromium`).
 
 ## Tests
+
+`node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by
+side with a canary: macOS's `security` and any atlascloud.ai address are made to fail and logged, so
+the run fails when a test reaches for the Keychain or the real Atlas Cloud, even if it swallowed the
+error. Every test imports `test/fake-env.mjs` first, which sets `PRONTEND_ATLAS=fake` for it and each
+process it starts: the gate then reads no key from `ATLASCLOUD_API_KEY` or the Keychain and sends
+nothing past this Mac, where `test/atlas-fake.mjs` answers as Atlas Cloud does, with small generic
+files from `test/atlas-fake/`. `node test/atlas-fake.mjs` runs the fake on its own, for screenshots.
 
 `node test/design-loop/studio.test.mjs [folder for screenshots]` builds 2 rounds with a small
 fixture lab and drives the studio in Chromium: the variant tabs, keys, annotate mode, the step's
@@ -295,8 +315,11 @@ their message; the round list; and Export's `.with-text.png`. Then
 `test/blockout/atlas-key.test.mjs`, which can also run on its own, drives the Connect Atlas Cloud
 card against the same mock and a mock `security`: the helper's token and Origin checks, a refused
 key, a saved key and its balance under ⋯, Change key, Remove key, no helper, both themes, and that
-the key is in no file, page, storage, log, reply or command line. Last it saves and removes a
-test-only item in the real Keychain. Then `test/blockout/steps.test.mjs`, which can also run on its
+the key is in no file, page, storage, log, reply or command line. With
+`PRONTEND_TEST_REAL_KEYCHAIN=1` it last saves and removes a test-only item in the real Keychain. Then
+`test/blockout/gate.test.mjs`: the gate with the fake on, reading no key and refusing every address
+but this Mac's, and off, refusing a lab in a temporary folder; the ledger, Atlas Cloud's week, the
+first fill from the labs, and a 429 for the weekly quota, sent once. Then `test/blockout/steps.test.mjs`, which can also run on its
 own: the step bar's one primary (Make the picture with its price, Use this picture, Use this picture
 and export for a brief with no Text or Logo line) and no Final or F before Text and logo; Use
 picture's confirm and message; the hint on a note about the words on a picture; after a send through
@@ -342,7 +365,12 @@ take of every line; the
 confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
-the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Last
+the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
+`spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
+sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
+limit, the line and Make anyway, which still makes; a 429 for the weekly quota with when it resets
+and Try again; the limit under ⋮; and, with the fake off, a lab in a temporary folder refused on its
+card with nothing sent; at 1440 x 900 and 390 x 844, light and dark. Last
 `voice.test.mjs`, which can also run on its own: the voice-over as one take, against the mock with real
 speech made on the Mac with `say`, line by line, so each word's time is known and the mock's
 speech-to-text sends it back; it spends nothing. One request with every line in order and one for its

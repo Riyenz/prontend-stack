@@ -528,7 +528,7 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
   const lab = readLabs().find(item => item.id === labPart)
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
   if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
-  if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove'].includes(extra)) return atlasRoute(request, extra, reply)
+  if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove', 'limit'].includes(extra)) return atlasRoute(request, extra, reply)
   if (extra !== undefined) return reply(404, 'not found')
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)

@@ -38,7 +38,7 @@ assert.deepEqual(built.prompts[LABEL].references, [{ kind: 'note', file: NOTE }]
 ok('round.mjs packs the brief\'s References image with each size\'s prompt, and nothing that is not a note image')
 
 const mock = await startAtlasMock({ output: PNG })
-const env = { ...process.env, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'blockout-test-no-such-item' }
+const env = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'blockout-test-no-such-item' }
 function generate() {
   const child = spawn(process.execPath, [join(scripts, 'blockout/scripts/generate.mjs'), '.blockout/refs', '--round', '1', '--variant', 'B-split', '--screen', '1080x1350'], { cwd: repo, env })
   let out = ''
@@ -89,7 +89,7 @@ cpSync(resolve(here, '../storyboard/cast'), videoDir, { recursive: true })
 const boardFile = join(videoDir, 'round-1/A-ride.board.json')
 const original = JSON.parse(readFileSync(boardFile, 'utf8'))
 const withImages = images => ({ ...original, shots: original.shots.map(shot => (shot.id === 'handoff' ? { ...shot, referenceImages: images } : shot)) })
-const roundStory = () => spawnSync(process.execPath, [join(scripts, 'storyboard/scripts/round.mjs'), '.storyboard/bikes/round-1'], { cwd: story, env: { ...process.env, ATLASCLOUD_API_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, encoding: 'utf8' })
+const roundStory = () => spawnSync(process.execPath, [join(scripts, 'storyboard/scripts/round.mjs'), '.storyboard/bikes/round-1'], { cwd: story, env: { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }, encoding: 'utf8' })
 writeFileSync(boardFile, JSON.stringify(withImages([NOTE])))
 const good = roundStory()
 assert.equal(good.status, 0, good.stdout + good.stderr)

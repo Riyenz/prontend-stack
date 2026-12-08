@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, NO_KEY, outputsOf, readApiKey, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
@@ -50,10 +50,10 @@ const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null
 const next = board.shots[labels[labels.indexOf(label) + 1]] ?? null
 const start = startImage()
 const end = endImage()
-const key = readApiKey()
-if (!key) fail(NO_KEY)
-job.hideKey(key)
-const atlas = atlasClient({ key, signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 15 })
+let atlas
+try { atlas = atlasClient({ lab: videoDir, kind: 'clip', signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 15 }) }
+catch (error) { fail(error.message) }
+job.hideKey(atlas.key)
 
 const dir = join(videoDir, CLIPS_DIR)
 mkdirSync(dir, { recursive: true })
@@ -72,7 +72,7 @@ try {
   const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true, endImage })
   say('status', { text: `Waiting for ${model.name}: a ${seconds} s ${pass} clip` })
   asked = true
-  const prediction = await atlas.run('generateVideo', body, model.name)
+  const prediction = await atlas.run('generateVideo', body, model.name, Math.round(clipRate(model, sound) * seconds * 10000) / 10000)
   const [video, ...rest] = outputsOf(prediction)
   if (!video) throw new Error(`${model.name} finished with no video.`)
   const mp4 = await atlas.download(video, 'the clip')
