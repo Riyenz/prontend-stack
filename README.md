@@ -432,7 +432,9 @@ word being said, and the white ones, at 3:1 or more against their edge on a brig
 Last `music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the
 board's music line, its row under the beat table, Suno v6's request, with the Avoid part as
 its negative tags and a note on it in the message; the Make view's
-music card in each state, two takes made at once against the mock and landing in place, the first
+music card in each state, Suno v6 picked first and priced in Make and the Make sentence, another
+model picked and kept for the video, and a video whose takes were made with another model opening on
+it, two takes made at once against the mock and landing in place, the first
 playing by itself, No music and the step bar's Pick the music, one that fails, Use this on another,
 the level, a file of your own, and the brief's Music: file when no take is chosen;
 every take kept, with its loudness; the Make sentence and the export confirm with no music; the

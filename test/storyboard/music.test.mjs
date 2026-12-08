@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, readBoard } from '../../skills/storyboard/scripts/board.mjs'
 import { evenGain } from '../../skills/storyboard/scripts/media.mjs'
-import { findMusicModel, MUSIC_MODELS, musicCost, musicRequest, musicSeconds } from '../../skills/storyboard/scripts/video-models.mjs'
+import { findMusicModel, MUSIC_MODELS, musicCost, musicRequest, musicSeconds, videoMusicModel } from '../../skills/storyboard/scripts/video-models.mjs'
 import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 
@@ -56,10 +56,10 @@ writeFileSync(join(scratch, 'C.board.json'), JSON.stringify(shots))
 assert.equal(readBoard(join(scratch, 'C.board.json')).music, null)
 ok('the music line: mood, tempo, instruments, lifts and avoid from the board file, a problem for a part it does not have or one not in words, none in a board written as a list')
 
-// ---- The models: each priced for the film's length and a second more, ElevenLabs the default.
+// ---- The models: each priced for the film's length and a second more, Suno v6 the default.
 assert.equal(musicSeconds(15), 16)
-assert.deepEqual(MUSIC_MODELS.map(model => [model.name, Math.round(musicCost(model, 16) * 10000) / 10000]), [['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048], ['Suno v6', 0.132]])
-ok('the models: ElevenLabs Music v2.5 by the minute, MiniMax Music 3.0 and Suno v6 by the take, Sonilo v1.1 by the second')
+assert.deepEqual(MUSIC_MODELS.map(model => [model.name, Math.round(musicCost(model, 16) * 10000) / 10000]), [['Suno v6', 0.132], ['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048]])
+ok('the models: Suno v6 first, the default, and MiniMax Music 3.0 by the take, ElevenLabs Music v2.5 by the minute, Sonilo v1.1 by the second')
 // Suno v6 in custom mode: the line but Avoid as its style, Avoid as negative_tags, and variety off with
 // style_weight 0.9, so both tracks stay close to the style, a steady bed.
 assert.deepEqual(musicRequest(findMusicModel('suno/chirp-v6'), { line: LINE, seconds: 16 }), {
@@ -74,6 +74,15 @@ assert.deepEqual(musicRequest(findMusicModel('suno/chirp-v6'), { line: LINE, sec
   style_weight: 0.9,
 })
 ok('Suno v6 asks in custom mode for an instrumental of the style, Avoid as its negative tags, variety off and style weight 0.9')
+// A video keeps the model its music was made with: the playing take's, else the newest made take's; a
+// file of your own was made with none; Suno v6 for a video with no music.
+const madeWith = (model, n) => ({ n, model })
+assert.equal(videoMusicModel({ takes: [], use: null }), 'suno/chirp-v6')
+assert.equal(videoMusicModel({ takes: [madeWith('elevenlabs/music-v2.5/text-to-music', 1), madeWith('own', 2)], use: 2 }), 'elevenlabs/music-v2.5/text-to-music')
+assert.equal(videoMusicModel({ takes: [madeWith('sonilo/v1.1/text-to-music', 1), madeWith('minimax/music-3.0', 2)], use: 1 }), 'sonilo/v1.1/text-to-music')
+assert.equal(videoMusicModel({ takes: [madeWith('sonilo/v1.1/text-to-music', 1), madeWith('minimax/music-3.0', 2)], use: null }), 'minimax/music-3.0')
+assert.equal(videoMusicModel({ takes: [madeWith('own', 1)], use: 1 }), 'suno/chirp-v6')
+ok('a video keeps the model its music was made with: the playing take\'s, else the newest; Suno v6 with none, or only a file of your own')
 
 // ---- The rounds: round 2 has no music line, and says so; round 3 is round 2 with every shot approved
 // and a take of the voice-over with its word times, first with no line, then with one.
@@ -119,6 +128,11 @@ async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=make'
   if (agent) await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
   return page
 }
+async function reopen(page) {
+  await page.reload()
+  await page.waitForSelector('body[data-ready="true"]')
+  await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+}
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
 const card = page => page.locator('#make-music')
@@ -151,8 +165,8 @@ assert.deepEqual({ ...board.music, models: board.music.models.map(model => [mode
   hold: MUSIC_HOLD,
   fade: MUSIC_FADE,
   parts: { mood: 'Mood', tempo: 'Tempo', instruments: 'Instruments', lifts: 'Lifts and hits', avoid: 'Avoid' },
-  model: 'elevenlabs/music-v2.5/text-to-music',
-  models: [['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048], ['Suno v6', 0.132]],
+  model: 'suno/chirp-v6',
+  models: [['Suno v6', 0.132], ['ElevenLabs Music v2.5', 0.0475], ['MiniMax Music 3.0', 0.15], ['Sonilo v1.1', 0.048]],
 })
 ok('the round carries the board\'s music line and the music: no takes, none chosen, Normal, from 0 s, the levels board.mjs keeps, each model priced for 16 s')
 
@@ -195,19 +209,32 @@ inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
 
 const page = await open()
-// The card comes first, above the shots, ready: every model with its price, How many, Make priced.
+// The card comes first, above the shots, ready: every model with its price, Suno v6 picked, How many,
+// Make priced. A model picked before for every video, as the studio once kept it, does not hold.
+await page.evaluate(() => localStorage.setItem('prontend-studio:music-model', 'elevenlabs/music-v2.5/text-to-music'))
+await reopen(page)
 assert.deepEqual(await page.locator('#make-view > *').evaluateAll(parts => parts.map(part => part.className)), ['make-top', 'music-card', 'make-scroll', 'make-foot'])
 assert.equal(await card(page).getAttribute('data-state'), 'todo')
-assert.deepEqual(await card(page).locator('.make-model option').allTextContents(), ['ElevenLabs Music v2.5 · $0.048', 'MiniMax Music 3.0 · $0.15', 'Sonilo v1.1 · $0.048', 'Suno v6 · $0.13 for 2 tracks'])
-assert.equal(await words(card(page).locator('#music-make')), 'Make · $0.048')
+assert.deepEqual(await card(page).locator('.make-model option').allTextContents(), ['Suno v6 · $0.13 for 2 tracks', 'ElevenLabs Music v2.5 · $0.048', 'MiniMax Music 3.0 · $0.15', 'Sonilo v1.1 · $0.048'])
+assert.equal(await card(page).locator('.make-model').inputValue(), 'suno/chirp-v6')
+assert.equal(await words(card(page).locator('#music-make')), 'Make · $0.13')
 await card(page).locator('.make-count button', { hasText: '2' }).click()
+assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.26')
+const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 final clips, about \$([\d.]+)\. Then export\.$/.exec(await page.locator('#step-now').textContent())?.[1])
+const withSuno = await leftToMake()
+// ElevenLabs and the others stay in the select: picking one prices Make, the Make sentence and the
+// totals by it, and the video keeps it.
+await card(page).locator('.make-model').selectOption('elevenlabs/music-v2.5/text-to-music')
 assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.095')
-assert.match(await page.locator('#step-now').textContent(), /Left to make: the music, 5 pictures and 5 final clips, about \$[\d.]+\. Then export\.$/)
+const withElevenLabs = await leftToMake()
+assert.ok(Math.abs(withSuno - withElevenLabs - 2 * (0.132 - 0.0475)) < 0.02, `the Make sentence prices the music by the model: $${withSuno} with Suno v6, $${withElevenLabs} with ElevenLabs`)
+await reopen(page)
+assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
 // The export confirm, with no music chosen.
 await page.keyboard.press('f')
 assert.match(await page.locator('#final-next').textContent(), / No music chosen: the film exports with the voice only\.$/)
 await page.keyboard.press('Escape')
-ok('the Make view opens on the music card, above the shots: each model with its price, How many 2 makes "Make 2 takes · $0.095"; the Make sentence counts the music, and the export confirm says no music is chosen')
+ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, "Make · $0.13", How many 2 "Make 2 takes · $0.26"; ElevenLabs picked "Make 2 takes · $0.095" and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}; the export confirm says no music is chosen`)
 
 // What use.json says, once it says what check wants.
 const useFile = join(musicDir, 'use.json')
@@ -258,7 +285,13 @@ assert.deepEqual(await page.evaluate(() => BOARD.music.takes.map(take => take.ga
 assert.deepEqual([take1.n, take1.file, take1.model, Math.round(take1.seconds), take1.price, take1.variant], [1, 'take-1.mp3', 'elevenlabs/music-v2.5/text-to-music', 16, 0.0475, 'A-water'])
 assert.deepEqual(take1.line, LINE)
 assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
-ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, lufs, at }')
+// Its takes made with ElevenLabs, the video opens on it in a browser that never picked a model.
+for (let tries = 0; builtBoard('round-3').music.model !== 'elevenlabs/music-v2.5/text-to-music' && tries < 100; tries++) await new Promise(done => setTimeout(done, 100))
+const fresh = await open()
+assert.equal(await card(fresh).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'a video made with another model keeps it')
+assert.equal(await words(card(fresh).locator('#music-make')), 'Make another · $0.048')
+await fresh.context().close()
+ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, lufs, at }; a browser that never picked a model opens the video on ElevenLabs, the model of its takes')
 
 // No music: none plays, kept in music/use.json, and with takes and none chosen the step bar asks to
 // pick one.

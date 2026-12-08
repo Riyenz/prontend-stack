@@ -9,7 +9,8 @@
 // Nothing here costs money without a press of Make.
 
 const MUSIC_ON_KEY = 'prontend-studio:storyboard-music';
-const MUSIC_MODEL_KEY = 'prontend-studio:music-model';
+// The model picked in the card, kept for this video alone: another video opens on its own.
+const MUSIC_MODEL_KEY = 'prontend-studio:music-model:' + FOLDER;
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
 const MUSIC_KIND = 'music-';
@@ -63,8 +64,11 @@ function playedBed() {
   return BOARD.music.brief ? { src: BOARD.music.brief, gain: BOARD.music.briefGain, level: 'normal', startAt: 0, name: BOARD.music.brief } : null;
 }
 
+// The model the card makes with: the one picked for this video, else the one its music was made with,
+// as BOARD.music.model says, which is Suno v6 for a video with none.
 function musicModel() {
-  return BOARD.music.models.find(function isPicked(model) { return model.id === musicModelId; }) ?? BOARD.music.models[0];
+  const find = function find(id) { return BOARD.music.models.find(function isIt(model) { return model.id === id; }); };
+  return find(musicModelId) ?? find(BOARD.music.model) ?? BOARD.music.models[0];
 }
 
 // What Make costs for the board: the model's price for its length, How many times.
@@ -388,7 +392,9 @@ function musicMakePart(board, step) {
     musicModelId = models.value;
     try { localStorage.setItem(MUSIC_MODEL_KEY, musicModelId); }
     catch {}
+    // Make's price is in the step bar's Make sentence too.
     renderMakeView();
+    renderStep();
   });
   const count = element('div', 'segmented make-count');
   count.setAttribute('role', 'group');
@@ -404,6 +410,7 @@ function musicMakePart(board, step) {
       try { localStorage.setItem(MUSIC_COUNT_KEY, String(number)); }
       catch {}
       renderMakeView();
+      renderStep();
     });
     count.append(button);
   }
