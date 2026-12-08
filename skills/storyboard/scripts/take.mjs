@@ -195,8 +195,158 @@ export function planCuts(file, lines, words) {
   return { cuts: cutsAt(longest, speech, seconds), by: 'pauses', note: `Cut at the take's ${lines.length - 1} longest pauses, since ${words ? 'the words heard did not match the lines' : 'no word times came back'}. Listen to each line.` }
 }
 
-// The whole take as a speech-to-text model on this Mac hears it: { by, words }, words [{ word, start,
-// end }] in seconds of the take; null when this Mac has none, or it heard nothing.
+// ---- Word times fitted to the sound. Speech-to-text times a word to a tenth of a second or worse,
+// and lets a word run on through the pause after it, so a subtitle stayed up after its words were
+// said and the next came late. fitWords moves each word onto the take's sound. Each pause goes to the
+// gap between two words nearest where it was heard, by an alignment that keeps both in order: the word
+// before it ends where the sound stops, the word after starts where it comes back. The words between
+// two pauses share that stretch of speech by their letters, and the same alignment puts each place
+// two of them meet on a dip in the sound near it; where none is near, they meet at the quietest point
+// within NEAR. Letters drift over a long stretch, so a take cut into lines is fitted a cut at a time
+// (fitCuts): each line's words start and stop inside its cut. A take's words carry fitted: FITTED once
+// fitted, and one without it is fitted on its next build (subtitles.mjs's refitTakes).
+export const FITTED = 1
+// A dip in the sound at least this long can be where one word stops and the next starts; one of
+// BETWEEN_SECONDS or more is a pause between two words, longer than the hold before a t or k inside a
+// word, which can last 0.15 s. A pause after a word heard with a comma or full stop costs PUNCTUATED
+// less.
+const DIP_SECONDS = 0.04
+const BETWEEN_SECONDS = 0.18
+const PUNCTUATED = 0.1
+// What the alignment pays for a pause between no two words, as one inside a long word, in seconds
+// away from its gap; and for a dip inside a stretch of speech that is no word's end, as the hold before
+// a p.
+const UNPLACED = 0.5
+const INSIDE = 0.12
+// A pause sharing its gap with the pause before costs this much more: a breath inside one pause.
+const SHARED = 0.05
+const NEAR = 0.05
+const SHORTEST_WORD = 0.04
+// What every word adds to its letters, at a steady pace.
+const LETTERS = 2
+
+// words fitted to the whole take in file: [{ word, start, end }] in seconds, the same words in order.
+export function fitWords(file, words) {
+  if (!words?.length) return words
+  const seconds = audioSeconds(file)
+  return fitTimes(words, dipsOf(pausesIn(file, seconds, JOIN_SECONDS)), { from: 0, to: seconds }, quietPoint(file))
+}
+
+// The words of each cut of the take in file fitted inside it: cuts [{ from, to, words }] in seconds of
+// the take, words [{ word, start, end }] timed from the cut's start, as they come back.
+export function fitCuts(file, cuts) {
+  const dips = dipsOf(pausesIn(file, audioSeconds(file), JOIN_SECONDS))
+  const quiet = quietPoint(file)
+  return cuts.map(({ from, to, words }) => {
+    if (!words?.length) return words
+    const inside = dips.filter(dip => dip.end > from && dip.start < to).map(dip => ({ start: Math.max(from, dip.start), end: Math.min(to, dip.end) }))
+    const fitted = fitTimes(words.map(item => ({ ...item, start: from + item.start, end: from + item.end })), inside, { from, to }, quiet)
+    return fitted.map(item => ({ ...item, start: roundTime(Math.max(0, item.start - from)), end: roundTime(Math.max(0, item.end - from)) }))
+  })
+}
+
+// Silences closer than JOIN_SECONDS as one, DIP_SECONDS or longer.
+function dipsOf(silences) {
+  const out = []
+  for (const silence of silences) {
+    const last = out.at(-1)
+    if (last && silence.start - last.end < JOIN_SECONDS) last.end = silence.end
+    else out.push({ ...silence })
+  }
+  return out.filter(dip => dip.end - dip.start >= DIP_SECONDS)
+}
+
+// Words fitted to the sound from one second of a take to another, { from, to }, by its dips there,
+// { start, end } in seconds as dipsOf gives them, and quietPoint's search over its sound. Too little
+// sound for the words keeps their times.
+function fitTimes(words, dips, { from, to }, quiet) {
+  const lead = dips.find(dip => dip.start <= from + 0.01)
+  const tail = dips.find(dip => dip.end >= to - 0.01 && dip !== lead)
+  if ((tail ? tail.start : to) - (lead ? lead.end : from) < SHORTEST_WORD * words.length) return words.map(item => ({ ...item }))
+  const inner = dips.filter(dip => dip !== lead && dip !== tail)
+  const gaps = placePauses(words, inner.filter(dip => dip.end - dip.start >= BETWEEN_SECONDS))
+  const fitted = words.map(item => ({ ...item }))
+  let first = 0
+  for (let at = 0; at < words.length; at++) {
+    if (at < words.length - 1 && !gaps[at]) continue
+    const start = first ? gaps[first - 1].end : lead ? lead.end : from
+    const end = at < words.length - 1 ? gaps[at].start : tail ? tail.start : to
+    fitStretch(fitted, first, at, start, end, inner, quiet)
+    first = at + 1
+  }
+  return fitted.map(item => ({ ...item, start: roundTime(item.start), end: roundTime(Math.max(item.start, item.end)) }))
+}
+
+// Which gap between two words each pause is in, by an alignment of the pauses to the gaps as heard
+// that keeps both in order: for gap i, between word i and the next, { start, end }, from the first
+// pause in it to the last, or null. A pause far from every gap, as one inside a long word, is in none.
+function placePauses(words, pauses, unplaced = UNPLACED, shared = SHARED) {
+  const gaps = words.slice(0, -1).map((item, index) => [Math.min(item.end, words[index + 1].start), Math.max(item.end, words[index + 1].start)])
+  const stops = words.map(item => /[,.;:?!…]["”’)]*$/.test(item.word))
+  const away = (pause, [low, high], gap) => Math.max(0, low - pause.end, pause.start - high) - (stops[gap] ? PUNCTUATED : 0)
+  // cost[last + 1]: the best cost so far with the last pause placed in gap last, or none placed (-1).
+  let cost = [0, ...gaps.map(() => Infinity)]
+  const back = []
+  for (const pause of pauses) {
+    const next = cost.map(value => value + unplaced)
+    const from = cost.map((_, index) => index - 1)
+    const into = cost.map(() => null)
+    cost.forEach((value, index) => {
+      if (value === Infinity) return
+      for (let gap = Math.max(0, index - 1); gap < gaps.length; gap++) {
+        const total = value + away(pause, gaps[gap], gap) + (gap === index - 1 ? shared : 0)
+        if (total < next[gap + 1]) [next[gap + 1], from[gap + 1], into[gap + 1]] = [total, index - 1, gap]
+      }
+    })
+    back.push({ from, into })
+    cost = next
+  }
+  const placed = gaps.map(() => null)
+  let last = cost.indexOf(Math.min(...cost)) - 1
+  for (let index = pauses.length - 1; index >= 0; index--) {
+    const { from, into } = back[index]
+    const gap = into[last + 1]
+    if (gap !== null) placed[gap] = { start: pauses[index].start, end: placed[gap]?.end ?? pauses[index].end }
+    last = from[last + 1]
+  }
+  return placed
+}
+
+// Words first to last of fitted onto the speech from one second to another: where each would start
+// at a steady pace, by its letters, and where two meet moved onto the dip the alignment puts there,
+// else to the quietest point within NEAR. Speech-to-text's own times inside a stretch put fewer of a
+// take's dips where words meet than its letters did, on the takes measured.
+function fitStretch(fitted, first, last, from, to, dips, quiet) {
+  const lengths = fitted.slice(first, last + 1).map(item => spokenLength(item.word))
+  const total = lengths.reduce((sum, value) => sum + value, 0)
+  let before = 0
+  const paced = lengths.map((value) => {
+    const at = from + (to - from) * before / total
+    before += value
+    return at
+  })
+  const own = paced.map((start, index) => ({ word: fitted[first + index].word, start, end: paced[index + 1] ?? to }))
+  const placed = placePauses(own, dips.filter(dip => dip.start > from + SHORTEST_WORD && dip.end < to - SHORTEST_WORD), INSIDE, Infinity)
+  fitted[first].start = from
+  fitted[last].end = to
+  for (let at = first; at < last; at++) {
+    const dip = placed[at - first]
+    const low = fitted[at].start + SHORTEST_WORD
+    const high = to - SHORTEST_WORD * (last - at)
+    const meet = paced[at - first + 1]
+    const point = dip ? null : Math.min(high, Math.max(low, quiet(Math.max(low, meet - NEAR), Math.min(high, meet + NEAR), meet)))
+    fitted[at].end = dip ? Math.max(low, dip.start) : point
+    fitted[at + 1].start = dip ? Math.max(low, dip.end) : point
+  }
+}
+
+// How long a word takes to say, in letters, and a little for every word: a digit says about three,
+// as "349" is "three forty-nine".
+const spokenLength = word => bare(word).replace(/\p{N}/gu, 'nnn').length + LETTERS
+
+// The whole take as a speech-to-text model on this Mac hears it: { by, words, fitted }, words [{ word,
+// start, end }] in seconds of the take, fitted to its sound; null when this Mac has none, or it heard
+// nothing.
 export function hearTake(file) {
   const speech = localSpeech()
   if (!speech) return null
@@ -205,7 +355,7 @@ export function hearTake(file) {
     const wav = join(work, 'take.wav')
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-ar', '16000', '-ac', '1', wav])
     const words = speech.words(wav, join(work, 'take'))
-    return words?.length ? { by: speech.by, words } : null
+    return words?.length ? { by: speech.by, words: fitWords(wav, words), fitted: FITTED } : null
   }
   finally {
     rmSync(work, { recursive: true, force: true })
@@ -306,13 +456,59 @@ export function strayWords(words, lines, cuts) {
   }))
 }
 
-// The words of a whole take shared out to its cuts, each word to the cut it starts in, its times from
-// the cut's start: [{ text, words }] in the order of cuts, each { from, to } in the take.
-export function wordsToCuts(words, cuts) {
-  return cuts.map(({ from, to }, index) => {
-    const own = words.filter(item => item.start >= from - 0.05 && (index === cuts.length - 1 || item.start < to)).map(item => ({ word: item.word, start: roundTime(Math.max(0, item.start - from)), end: roundTime(Math.max(0, item.end - from)) }))
-    return own.length ? { text: own.map(item => item.word).join(' '), words: own } : null
+// Where a cut of a take starts in it, in seconds: the cut's sound laid along the take's from up to a
+// second after where the cut's record says it starts, at the offset where the two match best, first by
+// their loudness a millisecond at a time, then sample by sample. A cut made by hand was trimmed of its
+// silence after it was cut, so its sound starts some tenths of a second after its record says. null
+// when the best match is under MATCHED, 1 being the cut's loudness exactly as in the take: cuts of
+// their own take matched 0.94 or more, cuts from other takes 0.72 or less.
+const MATCHED = 0.85
+export function cutStart(takeFile, cutFile, hint) {
+  const rate = 8000
+  const take = samplesOf(takeFile, rate)
+  const cut = samplesOf(cutFile, rate)
+  const step = rate / 1000
+  const loudness = samples => Float32Array.from({ length: Math.floor(samples.length / step) }, (_, at) => {
+    let sum = 0
+    for (let index = at * step; index < (at + 1) * step; index++) sum += Math.abs(samples[index])
+    return sum / step
   })
+  const [heard, own] = [loudness(take), loudness(cut)]
+  const ownPower = own.reduce((sum, value) => sum + value * value, 0)
+  const match = (lag) => {
+    let sum = 0
+    let power = 0
+    for (let index = 0; index < own.length && lag + index < heard.length; index++) {
+      sum += own[index] * heard[lag + index]
+      power += heard[lag + index] * heard[lag + index]
+    }
+    return power ? sum / Math.sqrt(power * ownPower) : 0
+  }
+  let best = null
+  for (let lag = Math.max(0, Math.round((hint.from - 0.1) * 1000)); lag <= Math.round((hint.from + 1) * 1000) && lag < heard.length; lag++) {
+    const score = match(lag)
+    if (!best || score > best.score) best = { lag, score }
+  }
+  if (!best || best.score < MATCHED) return null
+  let fine = null
+  for (let lag = best.lag * step - 2 * step; lag <= best.lag * step + 2 * step; lag++) {
+    let sum = 0
+    for (let index = 0; index < cut.length && lag + index < take.length; index++) if (lag + index >= 0) sum += cut[index] * take[lag + index]
+    if (!fine || sum > fine.sum) fine = { lag, sum }
+  }
+  return round(Math.max(0, fine.lag) / rate)
+}
+
+function samplesOf(file, rate) {
+  const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 28 })
+  return new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + Math.floor(pcm.length / 4) * 4))
+}
+
+// The words of a whole take that one cut of it, { from, to }, holds, timed from the cut's start. A
+// word is in the cut that holds its middle: a cut through a word gives it to the side with more of
+// it, and no word is in two cuts.
+export function wordsInCut(words, { from, to }) {
+  return words.filter(item => (item.start + item.end) / 2 >= from && (item.start + item.end) / 2 < to).map(item => ({ word: item.word, start: roundTime(Math.max(0, item.start - from)), end: roundTime(Math.max(0, item.end - from)) }))
 }
 
 // The letter pairs of a text, its words run together: "On a clock" gives on, na, ac, cl, lo, oc, ck.

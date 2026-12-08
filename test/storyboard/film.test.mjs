@@ -260,6 +260,17 @@ const words = await page.evaluate(async (times) => {
 const drawn = { colour: 'rgb(232, 89, 12)', middle: 74, font: '"Board Display"', loaded: true }
 assert.deepEqual(words, [...middles.map(item => ({ ...drawn, text: item.chunk.words.map(word => word.text).join(''), said: saidAt(item), over: item.chunk.over, size: item.chunk.over === 'motion' ? 0.059 : 0.07 })), null])
 await shoot(page, 'film-subtitles.png')
+// Paused at times either side of each edge, in a phrase's lead, just before and after each word starts
+// and before the phrase leaves: the phrase shown and its word marked, -1 for none, to hold against the
+// film's page at the same times once it is written.
+const edgeTimes = track.chunks.flatMap(chunk => [chunk.start + 0.01, ...chunk.words.flatMap(word => [word.start - 0.01, word.start + 0.01]), chunk.end - 0.01, chunk.end + 0.01]).filter(time => time >= 0)
+const pausedFrames = await page.evaluate(times => times.map((time) => {
+  seek(currentBoard(), time)
+  const layer = document.querySelector('.board-subs')
+  const shown = [...layer.querySelectorAll('.board-sub-word')]
+  return [playhead, layer.hidden ? '' : `${shown.map(word => word.textContent).join(' ')} [${shown.findIndex(word => word.dataset.said === 'true')}]`]
+}), edgeTimes)
+assert.ok(pausedFrames.some(([, shown]) => shown.endsWith('[-1]')), 'paused in a phrase\'s lead, none of its words marked yet')
 await page.context().close()
 ok('subtitles in the animatic: the display font, the word being said in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
 
@@ -356,6 +367,20 @@ assert.deepEqual(record.stills.map(still => cuts.some(chunk => still.at > chunk.
 for (const still of record.stills.slice(0, 2)) assert.ok((await band(still.at)).coral > 15, `shot ${still.n}'s still shows its subtitle`)
 // The sound: the take laid whole from its first line on the first shot, the bed, the tick.
 const project = join(videoDir, 'final/film')
+// The film's page, the frames the render draws, at the times the animatic was paused: the same phrase
+// and the same word marked at each.
+const filmPage = await browser.newPage()
+await filmPage.goto(pathToFileURL(join(project, 'index.html')).href)
+await filmPage.waitForFunction(() => window.__timelines?.film)
+const filmFrames = await filmPage.evaluate(times => times.map((time) => {
+  window.__timelines.film.seek(time)
+  const layer = document.querySelector('.board-subs')
+  const shown = [...layer.querySelectorAll('.board-sub-word')]
+  return layer.hidden ? '' : `${shown.map(word => word.textContent).join(' ')} [${shown.findIndex(word => word.dataset.said === 'true')}]`
+}), pausedFrames.map(([time]) => time))
+await filmPage.close()
+assert.deepEqual(filmFrames, pausedFrames.map(([, shown]) => shown), 'the film\'s frame shows what the paused animatic does')
+ok(`the film's frames and the paused animatic agree at ${pausedFrames.length} times around each phrase's and word's start and end: ${[...new Set(filmFrames.filter(Boolean))].join(' | ')}`)
 assert.deepEqual(readdirSync(join(project, 'media')).sort(), ['01-open.mp4', '02-grow.mp4', '03-pop.mp4', 'display.ttf', 'music.wav', 'sounds.wav', 'voice.wav'])
 // The music take from its second second, evened by the gain kept with it and at the normal level; the
 // voice carves it in HyperFrames, so the file itself does not dip.

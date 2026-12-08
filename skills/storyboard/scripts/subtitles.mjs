@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TAKES_DIR } from './media.mjs'
-import { alike, bare, hearTake } from './take.mjs'
+import { alike, bare, cutStart, FITTED, fitCuts, fitWords, hearTake, wordsInCut } from './take.mjs'
 
 // Subtitles that follow the voice: the narrator's words on the film's timeline, a phrase of up to 3
 // words at a time in the picture, the word being said marked, for reels watched with the sound off at
@@ -20,8 +20,15 @@ import { alike, bare, hearTake } from './take.mjs'
 export const MAX_WORDS = 3
 // A gap between two words this long is a pause to break at.
 const PAUSE = 0.15
-// A phrase stays up this long after its last word, unless the next one comes sooner.
-const TAIL = 0.45
+// The track's lead, the one place the animatic and the film take it from: a phrase shows PHRASE_LEAD
+// before its first word sounds, so the eye is on it as the word is said, and the word being said is
+// marked WORD_LEAD before it starts, as it starts.
+export const PHRASE_LEAD = 0.1
+export const WORD_LEAD = 0
+// A phrase leaves TAIL after its last word, or when the next one comes, if sooner; when the next
+// comes within BLANK of that, it stays until then, rather than blink off and on.
+const TAIL = 0.3
+const BLANK = 0.2
 // English and Tagalog words that lean on the word after them, so a phrase never ends on one.
 const LEANING = new Set(['a', 'an', 'the', 'this', 'that', 'these', 'those', 'which', 'what', 'each', 'every', 'no', 'of', 'to', 'in', 'on', 'at', 'for', 'and', 'or', 'but', 'with', 'from', 'by', 'your', 'my', 'our', 'their', 'its', 'his', 'her', 'ang', 'ng', 'sa', 'mga', 'si', 'ni', 'kay', 'o'])
 
@@ -177,21 +184,24 @@ export function linePhrases(shot) {
 // The board's subtitle track. shots are its timed shots in play order, each with in, kind, part, vo,
 // super, subtitles and voice, the line's cut with its words heard, timed from the cut's start: each
 // word goes onto the film's timeline at its shot's start plus its time in the cut, as the studio plays
-// a cut with its shot. A phrase starts on its first word and stays TAIL after its last, and ends where
-// the next starts, even inside its last word, as a line that runs on into the next shot's.
+// a cut with its shot. A phrase starts PHRASE_LEAD before its first word and leaves TAIL after its
+// last, and ends where the next starts, even inside its last word, as a line that runs on into the
+// next shot's. A word's start is when it is marked as said, WORD_LEAD before it sounds.
 export function subtitleTrack(shots, { on = false, total = Infinity } = {}) {
   const cards = cardsOf(shots)
   const phrases = []
   for (const shot of shots) {
     if (subtitleState(shot, { card: cards.has(shot) }) !== 'shown') continue
     const over = shot.kind === 'motion' ? 'motion' : 'footage'
-    for (const phrase of linePhrases(shot)) phrases.push({ over, words: phrase.map(word => ({ text: word.text, start: round(shot.in + word.start), end: round(shot.in + word.end) })) })
+    for (const phrase of linePhrases(shot)) phrases.push({ over, words: phrase.map(word => ({ text: word.text, start: round(Math.max(0, shot.in + word.start - WORD_LEAD)), end: round(shot.in + word.end) })) })
   }
   phrases.sort((a, b) => a.words[0].start - b.words[0].start)
+  const starts = phrases.map(({ words }) => round(Math.max(0, words[0].start + WORD_LEAD - PHRASE_LEAD)))
   const chunks = phrases.map(({ over, words }, index) => {
-    const next = phrases[index + 1]?.words[0].start ?? Infinity
+    const next = starts[index + 1] ?? Infinity
     const last = words[words.length - 1].end
-    return { start: words[0].start, end: round(Math.min(next, Math.max(last, Math.min(last + TAIL, total)))), over, words }
+    const leave = Math.max(last, Math.min(last + TAIL, total))
+    return { start: starts[index], end: round(next - leave < BLANK ? next : leave), over, words }
   })
   return { on, chunks }
 }
@@ -217,22 +227,80 @@ export function subtitleBoxShown(size) {
 
 // A take cut by hand has no word times of its own. Its words are heard once from the whole take, on
 // this Mac with whisper-cli, which costs nothing, and kept in voice-takes/words/<take>.json; each line
-// then has the words inside its cut, timed from the cut's start. The take as it was when every line
-// has its words or nothing can hear it. hear is take.mjs's hearTake.
-export function handCutWords(videoDir, take, hear = hearTake) {
+// then has the words inside its cut, timed from the cut's start. A cut's record says where it was
+// cut, but the cut was trimmed of its silence after, so where it starts is found by its sound
+// (take.mjs's cutStart) once, and kept there too, by the cut's file. The take as it was when every
+// line has its words or nothing can hear it. hear is take.mjs's hearTake, place its cutStart.
+export function handCutWords(videoDir, take, hear = hearTake, place = cutStart) {
   if (!take?.lines.some(line => line.cut && !line.words.length)) return take
   const kept = join(videoDir, TAKES_DIR, 'words', take.file.replace(/\.mp3$/, '.json'))
-  let words = null
-  try { words = JSON.parse(readFileSync(kept, 'utf8')).words }
+  let record = null
+  try { record = JSON.parse(readFileSync(kept, 'utf8')) }
   catch {}
-  if (!Array.isArray(words)) {
+  let changed = false
+  if (!Array.isArray(record?.words)) {
     const heard = hear(join(videoDir, take.src))
     if (!heard) return take
-    words = heard.words
-    mkdirSync(dirname(kept), { recursive: true })
-    writeFileSync(`${kept}.tmp`, `${JSON.stringify({ take: take.file, by: heard.by, words }, null, 2)}\n`)
-    renameSync(`${kept}.tmp`, kept)
+    record = { take: take.file, by: heard.by, ...(heard.fitted ? { fitted: heard.fitted } : {}), words: heard.words }
+    changed = true
   }
-  const within = ({ from, to }) => words.filter(item => item.start >= from - 0.05 && item.start < to).map(item => ({ word: item.word, start: round(Math.max(0, item.start - from)), end: round(Math.max(0, item.end - from)) }))
-  return { ...take, lines: take.lines.map(line => line.cut && !line.words.length ? { ...line, words: within(line.cut) } : line) }
+  const starts = { ...record.starts }
+  const lines = take.lines.map((line) => {
+    if (!line.cut || line.words.length) return line
+    const file = line.src.split('/').pop()
+    if (typeof starts[file] !== 'number') {
+      let found = null
+      try { found = place(join(videoDir, take.src), join(videoDir, line.src), line.cut) }
+      catch {}
+      if (typeof found === 'number') [starts[file], changed] = [found, true]
+    }
+    const from = starts[file] ?? line.cut.from
+    return { ...line, words: wordsInCut(record.words, { from, to: from + (line.seconds ?? line.cut.to - line.cut.from) }) }
+  })
+  if (changed) {
+    mkdirSync(dirname(kept), { recursive: true })
+    writeJson(kept, { ...record, starts })
+  }
+  return { ...take, lines }
+}
+
+// The word times of takes heard before they were fitted to the sound (take.mjs), fitted once on the
+// next build, for nothing: a take voice.mjs made keeps them in its .json, each line's words timed from
+// its cut's start and fitted inside that cut; a take cut by hand keeps them in voice-takes/words/,
+// fitted over the whole take. The words stay as they were heard and in their lines; only their times
+// change. Returns a line for each take it could not fit, which keeps its words as they were.
+export function refitTakes(videoDir) {
+  const dir = join(videoDir, TAKES_DIR)
+  const problems = []
+  const each = (folder, refit) => {
+    if (!existsSync(folder)) return
+    for (const name of readdirSync(folder).filter(file => file.endsWith('.json'))) {
+      let record = null
+      try { record = JSON.parse(readFileSync(join(folder, name), 'utf8')) }
+      catch { continue }
+      try {
+        const fitted = refit(record)
+        if (fitted) writeJson(join(folder, name), fitted)
+      }
+      catch (error) { problems.push(`voice: ${record.file ?? record.take}'s word times could not be fitted to its sound, so they stay as heard: ${error.message}`) }
+    }
+  }
+  each(dir, (record) => {
+    const lines = record?.lines
+    if (!record?.words?.by || record.words.fitted === FITTED || !Array.isArray(lines) || !existsSync(join(dir, String(record.file)))) return null
+    if (!lines.some(line => line.words?.length) || lines.some(line => line.words?.length && (typeof line.from !== 'number' || typeof line.to !== 'number'))) return null
+    const fitted = fitCuts(join(dir, record.file), lines)
+    const timed = (line, index) => line.words?.length ? { ...line, words: line.words.map((item, at) => ({ ...item, start: fitted[index][at].start, end: fitted[index][at].end })) } : line
+    return { ...record, words: { ...record.words, fitted: FITTED }, lines: lines.map(timed) }
+  })
+  each(join(dir, 'words'), (record) => {
+    if (record?.fitted === FITTED || !Array.isArray(record?.words) || !record.words.length || !existsSync(join(dir, String(record.take)))) return null
+    return { ...record, fitted: FITTED, words: fitWords(join(dir, record.take), record.words).map((item, index) => ({ ...record.words[index], start: item.start, end: item.end })) }
+  })
+  return problems
+}
+
+function writeJson(file, value) {
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`)
+  renameSync(`${file}.tmp`, file)
 }

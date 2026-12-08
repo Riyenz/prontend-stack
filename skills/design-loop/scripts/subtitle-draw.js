@@ -27,8 +27,8 @@ function subtitleAt(chunks, t) {
 // The phrase each layer shows.
 const subtitleDrawn = new WeakMap();
 
-// Draws chunk in layer at time t, the last word started by then marked as said; null hides the layer.
-// True when the phrase changed.
+// Draws chunk in layer at time t, the last word started by then marked as said, none before the
+// first starts; null hides the layer. True when the phrase changed.
 function drawSubtitle(layer, chunk, t) {
   const line = layer.querySelector('.board-subs-line');
   const changed = subtitleDrawn.get(layer) !== chunk;
@@ -44,7 +44,7 @@ function drawSubtitle(layer, chunk, t) {
     layer.dataset.over = chunk ? chunk.over : '';
   }
   if (!chunk) return changed;
-  let said = 0;
+  let said = -1;
   chunk.words.forEach(function find(word, index) { if (word.start <= t) said = index; });
   [...line.children].forEach(function mark(span, index) { span.dataset.said = String(index === said); });
   return changed;

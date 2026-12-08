@@ -16,7 +16,7 @@ import { builtCompositions, compositionOf, motionFolders, onSketch, renderCompos
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.mjs'
 import { plainShot } from './plain.mjs'
-import { cardsOf, handCutWords, linePhrases, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
+import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
 import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, videoMusicModel, VOICE_MODEL } from './video-models.mjs'
 
@@ -65,7 +65,9 @@ export async function analyseRound(roundDir, browser) {
   // in place of the estimate.
   const clips = readClips(videoDir)
   // A take cut by hand gets its words from the whole take, heard on this Mac for free when the brief
-  // asks for subtitles, else only if they were heard before.
+  // asks for subtitles, else only if they were heard before. Words heard before they were fitted to
+  // the take's sound are fitted first, once.
+  warnings.push(...refitTakes(videoDir))
   const hear = brief.subtitles ? hearTake : () => null
   const takes = readTakes(videoDir).map(take => handCutWords(videoDir, take, hear))
   const use = readUse(videoDir)
