@@ -399,6 +399,12 @@ range, within a frame, and its sound effect in step; the Export view's Render dr
 helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
 music level and loudness of about -15 LUFS read back; and a board of a shot for each fallback, with
 what it says is missing.
+Then `verify-media.test.mjs`, which can also run on its own, on the same film with a file in every
+folder a round loads from beside it (clips, voice, voice-takes, music, cast, generated, final,
+notes-media and motion): `verify.mjs` passes with a music take chosen, nothing blocked; each of those
+folders loads from the round's file and through the studio server, a folder that holds no media
+does not; every file the built board names is allowed; and the page plays the music take under the
+animatic, from its file and served.
 Then `cast.test.mjs`, which can also run on its own, on a 4-shot board of a bike repair shop with two
 people in more than one shot: the cast and the Cast strip's states, making options and approving a
 look, the images each picture sends (each person's look and the picture of the shot it continues

@@ -8,7 +8,7 @@ import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
 import { readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
-import { motionUrls } from './motion.mjs'
+import { studioFiles } from './studio-files.mjs'
 
 // Checks a built storyboard round before the user sees it. The boards, frames and prompts keep the
 // rules board.mjs and blockout hold them to; each frame is saved as a PNG with its marks and a clean
@@ -69,16 +69,8 @@ if (from) {
 // The studio.
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const fileUrl = pathToFileURL(htmlFile).href
-// The round file, and the clips, takes of the voice-over and their cuts, old stills, and a cast look
-// with no thumbnail packed in, it shows from beside it: they are too big to pack in. Motion graphics
-// load their kit, GSAP and fonts from motion/.
-const built = readBuiltBoard(htmlFile)
-const media = [
-  ...Object.values(built?.shots ?? {}).flatMap(shot => [...(shot.clips ?? []).map(clip => clip.src), shot.voice?.src, shot.oldPicture?.src]),
-  ...(built?.boards ?? []).flatMap(board => (board.takes ?? []).flatMap(take => [take.src, ...Object.values(take.lines).map(line => line.src)])),
-  ...(built?.cast ?? []).flatMap(person => person.options.filter(option => !option.thumb).map(option => option.src)),
-].filter(Boolean)
-const studioRequests = await blockNetwork(context, [fileUrl, ...media.map(src => pathToFileURL(join(videoDir, src)).href), ...motionUrls(result.folders)])
+// The round file, and what it loads from beside it, too big to pack in, as studioFiles lists it.
+const studioRequests = await blockNetwork(context, studioFiles(htmlFile, readBuiltBoard(htmlFile), result.folders))
 const page = await context.newPage()
 // A GL driver's performance note is the headless browser reading the live 3D canvas back to show
 // it, not a fault in the studio.

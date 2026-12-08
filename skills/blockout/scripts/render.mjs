@@ -2,9 +2,11 @@ import { pathToFileURL } from 'node:url'
 
 // Every request that is not the file itself, data:, blob: or about: is a network request. It is
 // recorded and stopped, so a blockout that would load something fails fast instead of waiting.
+// allowed holds URLs, and folders as URLs ending in /, any file in which may load.
 export async function blockNetwork(context, allowed) {
   const requests = []
-  await context.route(url => !/^(data|blob|about):/.test(url.href) && !allowed.includes(url.href.split('#')[0]), (route) => {
+  const allows = href => allowed.some(entry => entry.endsWith('/') ? href.startsWith(entry) : href === entry)
+  await context.route(url => !/^(data|blob|about):/.test(url.href) && !allows(url.href.split('#')[0]), (route) => {
     requests.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()
   })

@@ -951,7 +951,11 @@ node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # in the background,
 line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
-and stops, each 3D set draws live, and each composition loads with its timeline. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
+and stops, each 3D set draws live, and each composition loads with its timeline. The studio may load
+files from beside the round only from the video folder's media folders (`clips/`, `voice/`,
+`voice-takes/`, `music/`, `cast/`, `generated/`, `final/`, `notes-media/` and `motion/`, as
+`scripts/studio-files.mjs` lists them) and the brief's Music: file; anything else is a `network:`
+problem. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:`, `layout:` and `check:` line, before the user sees the round, or keep a check in the
 shot's `allow` with why. The inbox works as in design-loop
 ([Build, check, open](../design-loop/SKILL.md#build-check-open)).
