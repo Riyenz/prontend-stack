@@ -112,7 +112,7 @@ the size as that model's own setting, and shows what comes back as results under
 the blockout's place; Blockout | Result in the top bar (key B) switches between the two, Download
 saves it as it came back, and pins and notes work on it as on the blockout. Results are kept in
 `generated/` and packed into the round file. Generate needs an Atlas Cloud key: paste it into the
-Connect Atlas Cloud card, which shows in its place until there is one, and the studio's helper checks it
+Connect Atlas Cloud card, which shows in its place until there is one, and the studio server checks it
 and saves it in the macOS Keychain item `atlascloud`; the `ATLASCLOUD_API_KEY` environment variable
 also works. The brief's `Medium` line picks how each variant is drawn. A photo or render of people or
 things in a real space, such as a room, a table or a product on a surface, is a 3D scene drawn with
@@ -159,8 +159,9 @@ each cell with its state and its own Make button; each column's Make all makes w
 only for the rows ticked, asking first when it costs over $1, and the line under it says what was
 spent and about what is left. On a phone it is a list of cards, with Make all in a sheet. Its first
 card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
-avoid), a model with its price, up to 3 takes at once that land as small players, one chosen to play
-under the film, how loud it sits under the voice, and a file of your own. The animatic plays it from
+avoid), a model with its price, up to 3 takes at once that land as small players, the first made
+playing under the film at once and Use this on another, how loud it sits under the voice, and a file
+of your own. The animatic plays it from
 0:00, lower while the narrator speaks, as the exported film does.
 Each round lists what changed since the last. At any round the studio can read the VO with Gemini
 TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
@@ -204,7 +205,9 @@ pauses, and under it a row of play, the time and ⋯, then one strip of the boar
 another default in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
 `PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Yvann` on a build names the bot outright), else it shows the
 notes to copy. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
-`serve.mjs open <lab folder>` opens the latest round from it. Generate runs on the Mac; the Atlas Cloud key
+`serve.mjs open <lab folder>` opens the latest round from it. Every Make and Generate runs in this server,
+from a round file and from the phone, whether or not an agent's `inbox.mjs` waits for notes; a job it
+was running when it stopped tells its page so, with Try again, and nothing runs twice. The Atlas Cloud key
 is saved and removed from the Mac only, from a round file or a round the server shows at 127.0.0.1,
 never over Tailscale. The port is 4807, or `port` in the same file, or `PRONTEND_PORT`.
 
@@ -322,11 +325,16 @@ and the sketch, each told by its colour on screen, the slate over the frame sayi
 the time; the picked picture in place
 of the newest; on Blockout every sketch; the timeline's cards as they play; and the switch never
 turning through the board, at 1440 x 900 and 390 x 844, light and dark. Last `make.test.mjs`, which
-can also run on its own: the Make tab against the mock with `inbox.mjs`, each step's states (Not
-made, Making…, Waiting in line, Made ✓, Didn't work) and what comes back landing in its card with no
+can also run on its own: the Make tab against the mock, run by the studio server, each step's states (Not
+made, Starting…, Making…, Waiting in line, Made ✓, Didn't work) and what comes back landing in its card with no
 reload, the voice-over and pictures side by side and a fifth waiting in line, silent clips and `clipSound`, the key's
 one line and ⋮, notes on each prompt and their lines in the message, the phone at 390 x 844, both
-themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt. Last
+themes, the same over HTTP as the phone link serves it, and a note on a blockout round's prompt. Then
+`studio-make.test.mjs`, which can also run on its own: Make from a round file run by the studio
+server with no helper, the picture in place; with a helper, made once, and a page built before, whose
+job the helper passes on, made once; a restart mid-job, stopped with Try again and nothing sent again;
+each failure in plain words (the studio down, no answer in 6 s, no Atlas key, no Atlas credit, no studio
+set up); Make while annotating; and the phone from the Tailscale link. Last
 `makeview.test.mjs`, which can also run on its own: the Make view against the same mock, with fixture
 pictures and clips. It opens by itself in the Make step and by M or its tab; each cell's states and
 price; Make all per column for what is missing only, and for the rows selected; the Voice head's one
@@ -409,8 +417,9 @@ over motion graphics; a phrase on two lines with a clear gap between them at 108
 word being said, and the white ones, at 3:1 or more against their edge on a bright and a dark frame.
 Last `music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the
 board's music line, its row under the beat table and a note on it in the message; the Make view's
-music card in each state, two takes made at once against the mock and landing in place, one that
-fails, one chosen, the level, a file of your own, and the brief's Music: file when no take is chosen;
+music card in each state, two takes made at once against the mock and landing in place, the first
+playing by itself, No music and the step bar's Pick the music, one that fails, Use this on another,
+the level, a file of your own, and the brief's Music: file when no take is chosen;
 every take kept; the Make sentence and the export confirm with no music; the animatic's music
 dipping while the narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light
 and dark.

@@ -1,4 +1,4 @@
-// The storyboard's Make view (key M), with inbox.mjs and a mock of Atlas Cloud, so no key is needed and
+// The storyboard's Make view (key M), with serve.mjs and a mock of Atlas Cloud, so no key is needed and
 // nothing is spent. A Make-step board of 4 shots with no voice-over yet: shot 1 with two pictures, shot 2
 // a picture and a preview, shot 3 the real app screen and a final, shot 4 nothing. It opens on the Make
 // view by itself, and by key and by its tab from the others; each cell's states, its Make button and
@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { startStudio } from '../studio.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -90,7 +91,10 @@ const cleanFrame = readFileSync(join(videoDir, 'round-3-shots/A-tour--end.clean.
 // The voice model's take: every line read on this Mac with say.
 const takeAudio = sayTake(join(mockMedia, 'take.wav'), Object.values(board.shots).map(shot => shot.spoken))
 const mock = await startMediaMock({ video: readFileSync(join(mockMedia, 'clip.mp4')), audio: takeAudio, image: cleanFrame, lastFrame: cleanFrame })
-const env = { ...process.env, ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const atlas = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_API_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' }
+const env = { ...process.env, ...atlas }
+// The studio server makes everything; a helper waits for notes.
+const studio = await startStudio(atlas)
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/video'], { cwd: repo, env })
 // A check that fails ends the test early: the inbox goes with it.
 process.on('exit', () => inbox.kill())
@@ -445,4 +449,5 @@ assert.ok(!/key|mock-key/i.test(inboxOut.replace(/Atlas Cloud API key|no key/gi,
 inbox.kill()
 await mock.close()
 await browser.close()
+await studio.stop()
 console.log('make view checks passed')

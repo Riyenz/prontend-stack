@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 // The cast: everyone who appears in more than one shot, so they look the same in each. The agent writes
 // them in cast.json in the round folder, copied forward with the round:
@@ -18,6 +19,11 @@ import { join } from 'node:path'
 export const CAST_FILE = 'cast.json'
 export const CAST_DIR = 'cast'
 const APPROVED_FILE = 'approved.json'
+// A look's picture is 6 MB or more: the studio's card shows a JPEG this many pixels across at most,
+// packed into the round, and the full PNG stays in cast/ for the picture model. PRONTEND_SIPS names
+// sips in tests.
+const THUMB_PIXELS = 640
+const SIPS = process.env.PRONTEND_SIPS || '/usr/bin/sips'
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 // The cast of a round folder: { people, problems }, each person { id, name, look, noun, pronoun }.
@@ -105,16 +111,34 @@ export function approvedFile(looks, id) {
 // The cast as the studio shows it: each person with their look and pronoun, the shots they are in by
 // label, the options made, newest first, and the approved one. An option made from an older description of the
 // person is stale: it shows, marked, and can still be approved.
-export function castShown(people, looks, shotsOf) {
+export function castShown(people, looks, shotsOf, videoDir) {
   return people.map((person) => {
-    const options = (looks[person.id]?.options ?? []).map(option => lookShown(option, person))
+    const options = (looks[person.id]?.options ?? []).map(option => lookShown(option, person, videoDir))
     return { id: person.id, name: person.name, look: person.look, pronoun: person.pronoun, shots: shotsOf(person.id), options, approved: looks[person.id]?.approved ?? null }
   })
 }
 
-// One option as the studio has it; cast.mjs sends the same with its result.
-export function lookShown(record, person) {
-  return { file: record.file, src: `${CAST_DIR}/${record.file}`, name: record.name, model: record.model, cost: record.cost ?? record.estimate ?? null, took: record.seconds ?? null, created: record.created, stale: record.look !== person.look }
+// One option as the studio has it; cast.mjs sends the same with its result. thumb is what the card
+// shows, the file in src only when no thumb could be made.
+export function lookShown(record, person, videoDir) {
+  return { file: record.file, src: `${CAST_DIR}/${record.file}`, thumb: castThumb(videoDir, record.file), name: record.name, model: record.model, cost: record.cost ?? record.estimate ?? null, took: record.seconds ?? null, created: record.created, stale: record.look !== person.look }
+}
+
+// A small JPEG of a look as a data: URL, kept in the video folder's .build/cast-thumbs and made again
+// when its PNG changes; null when sips cannot make one.
+export function castThumb(videoDir, file) {
+  const png = join(videoDir, CAST_DIR, file)
+  const thumb = join(videoDir, '.build', 'cast-thumbs', file.replace(/\.png$/, '.jpg'))
+  try {
+    if (!existsSync(thumb) || statSync(thumb).mtimeMs < statSync(png).mtimeMs) {
+      mkdirSync(dirname(thumb), { recursive: true })
+      execFileSync(SIPS, ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', String(THUMB_PIXELS), png, '--out', thumb], { stdio: 'ignore', timeout: 30000 })
+    }
+    return `data:image/jpeg;base64,${readFileSync(thumb).toString('base64')}`
+  }
+  catch {
+    return null
+  }
 }
 
 // The layout a look is drawn over: a plain backdrop with a head-and-shoulders shape on the left and a

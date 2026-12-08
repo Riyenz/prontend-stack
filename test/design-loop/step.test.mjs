@@ -295,15 +295,11 @@ for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
 // round list then tags the round Approved.
 rmSync(join(repo, '.storyboard/script/notes'), { recursive: true, force: true })
 const live = await open('.storyboard/script/round-2.html', { live: true, hash: '#b=script' })
-// Once an agent waits, the Make tab asks it whether there is an Atlas Cloud key; the send waits for that
-// answer, as inbox.mjs ends on the send.
-const atlasAsked = live.waitForResponse(response => response.url().includes('/atlas/status'))
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/script'], { cwd: repo })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 const inboxExit = new Promise(done => inbox.on('exit', done))
 await live.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 5000 })
-await atlasAsked
 await live.click('#general-button')
 await live.locator('#note-text').fill('Cut the second line of the narrator in shot 3.')
 await live.keyboard.press('Enter')

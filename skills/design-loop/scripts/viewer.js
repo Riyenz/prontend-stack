@@ -303,11 +303,11 @@ let generateCount = 1;
 let pickedModel = null;
 let activeModel = null;
 let typed = { text: '', at: 0 };
-// The Atlas Cloud key, as the helper last told it: null until a helper tells, and so with no helper;
+// The Atlas Cloud key, as the studio server last told it: null until it tells, and so with no studio;
 // else { key: 'none' }, { key: 'saved' or 'env', ending, balance } or { key: 'refused', ending }, as
-// inbox.mjs's atlasRoute answers. The key itself never comes back: ending is its last 4 characters.
+// jobs.mjs's atlasRoute answers. The key itself never comes back: ending is its last 4 characters.
 // atlasChanging is true while Change key holds the card open over a saved key, atlasConfirm while
-// Remove asks; atlasBusy is 'checking' or 'removing' while the helper works; atlasMessage is the line
+// Remove asks; atlasBusy is 'checking' or 'removing' while the studio works; atlasMessage is the line
 // under the key field.
 let atlasKey = null;
 let atlasChanging = false;
@@ -1012,9 +1012,10 @@ async function copyPrompt() {
 }
 
 // Generate, in a blockout round: the clean PNG of the image on screen and its prompt go to the image
-// model picked under Prompt, through the helper inbox.mjs runs, which runs generate.mjs and streams its
-// steps back. With no helper, Generate copies a message asking the agent to run generate.mjs. The
-// images that come back show under the prompt, newest first, and on the canvas in the blockout's place.
+// model picked under Prompt, through the studio server on this Mac, which runs generate.mjs and streams
+// its steps back. A page that knows no studio server copies a message asking the agent to run
+// generate.mjs. The images that come back show under the prompt, newest first, and on the canvas in the
+// blockout's place.
 
 function setupGenerate() {
   if (!GENERATED) return;
@@ -1691,7 +1692,7 @@ function generateTotal() {
   return each === undefined ? undefined : each * imageCount();
 }
 
-// The Atlas Cloud balance in US dollars, when the helper has said it; prices are in US dollars.
+// The Atlas Cloud balance in US dollars, when the studio has said it; prices are in US dollars.
 function knownBalance() {
   const balance = atlasConnected() ? atlasKey.balance : null;
   return balance?.currency?.toLowerCase() === 'usd' ? balance.amount : undefined;
@@ -1744,7 +1745,7 @@ function renderGenerate() {
   button.title = state === 'running' ? generating.text + '. Cancel or Esc stops it'
     : state === 'low' ? 'Your Atlas Cloud balance is ' + balanceText(atlasKey.balance) + ', and ' + images + ' with ' + model.name + ' cost about ' + exactCost(total)
       : state === 'done' ? ''
-        : images + ' with ' + model.name + (total === undefined ? '' : ', about ' + exactCost(total) + ' on Atlas Cloud') + '. ' + (inbox ? 'Sends the clean PNG and the prompt through your agent\'s helper' : 'No helper is running, so Generate copies a message for your agent') + ', key I';
+        : images + ' with ' + model.name + (total === undefined ? '' : ', about ' + exactCost(total) + ' on Atlas Cloud') + '. ' + (studioKnown() ? 'Sends the clean PNG and the prompt through the studio on ' + studioPlace() : 'The studio isn\'t set up on this Mac, so Generate copies a message for your agent') + ', key I';
   document.getElementById('generate-fill').style.width = state === 'running' ? (100 * runProgress(generating)).toFixed(1) + '%' : '0';
   document.getElementById('generate-cancel').hidden = state !== 'running';
   document.getElementById('generate-topup').hidden = state !== 'low';
@@ -1772,10 +1773,9 @@ function renderGenerate() {
 // Plain words for what failed, by what the message says; {model} is the model's name and {thing} what
 // it makes. Details shows the message itself.
 const FAILURES = [
-  [/^the helper answered 404\b/i, 'Your agent\'s helper is older than this page, so it can\'t make the {thing}. Ask your agent to restart its helper, then try again.'],
-  [/^the helper answered 400\b/i, 'Your agent\'s helper didn\'t take the request: it may be older than this page. Ask your agent to restart its helper, then try again.'],
-  [/^the helper answered/i, 'Your agent\'s helper stopped with an error.'],
-  [/\b402\b|insufficient balance/i, 'Not enough balance on Atlas Cloud.'],
+  [/^the studio answered (?:404|400)\b/i, 'The studio on {place} is older than this page, so it can\'t make the {thing}. Ask your agent to restart it: serve.mjs start.'],
+  [/^the studio answered/i, 'The studio on {place} stopped with an error.'],
+  [/\b402\b|insufficient balance|not enough balance/i, 'Out of Atlas credit. Top up on Atlas Cloud, then try again.'],
   [/\b401\b|invalid token|check the api key/i, 'Atlas Cloud didn\'t accept the key.'],
   [/\b429\b|too many requests/i, 'Atlas Cloud is busy. Try again in a minute.'],
   [/disallowed|sensitive|safety|moderation|policy/i, '{model} refused the prompt.'],
@@ -1787,7 +1787,17 @@ const FAILURES = [
 
 function failureWords(text, model, { thing = 'image', otherwise = 'Generate stopped with an error.' } = {}) {
   const found = FAILURES.find(function matches(failure) { return failure[0].test(text); });
-  return (found ? found[1] : otherwise).replace('{model}', model.name).replace('{thing}', thing);
+  return (found ? found[1] : otherwise).replace('{model}', model.name).replace('{thing}', thing).replace('{place}', studioPlace());
+}
+
+// Plain words for how a job in the studio ended without what it was for, as runInStudio says: the
+// studio out of reach, older than the page or stopped mid-job, no key, or the script's own error.
+function troubleWords(ended, model, { thing, otherwise }) {
+  if (ended.trouble === 'none') return 'The studio isn\'t set up on this Mac, so the message for your agent is copied. Ask it to start the studio: serve.mjs start.';
+  if (ended.trouble === 'unreachable') return 'Couldn\'t reach the studio on ' + studioPlace() + '. ' + (studioPlace() === 'this Mac' ? 'Ask your agent to start it: serve.mjs start.' : 'Check that your Mac is on and awake.');
+  if (ended.trouble === 'stopped') return 'Stopped: the studio on ' + studioPlace() + ' restarted before this finished.';
+  if (ended.trouble === 'noKey') return 'The Atlas key isn\'t set. Connect Atlas Cloud, then try again.';
+  return failureWords(ended.text ?? '', model, { thing, otherwise });
 }
 
 // A message as Details shows it, without anything shaped like a key, as atlas.mjs's scrubKeys has it:
@@ -1801,7 +1811,7 @@ function generateShown() {
   return document.getElementById('generate').checkVisibility({ visibilityProperty: true });
 }
 
-// What Generate copies when no helper runs: what to generate, then how the agent does it.
+// What Generate copies when no studio is set up: what to generate, then how the agent does it.
 function generateMessage(label, model, count) {
   const { name, screen } = splitLabel(label);
   const sized = screen === 'Default' ? '' : ' --screen ' + screen;
@@ -1817,9 +1827,8 @@ function generateMessage(label, model, count) {
   ].join('\n') + '\n';
 }
 
-async function copyGenerate(label, model, count, helperGone) {
-  const why = helperGone ? 'Couldn\'t reach your agent, so Generate can\'t run here. ' : 'Your agent isn\'t waiting, so Generate can\'t run here. ';
-  await copyOut(generateMessage(label, model, count), why + 'The message to generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + ' is copied: paste it in its chat.');
+async function copyGenerate(label, model, count) {
+  await copyOut(generateMessage(label, model, count), 'The studio isn\'t set up on this Mac, so Generate can\'t run here. The message to generate ' + variantName(splitLabel(label).name) + ' with ' + model.name + ' is copied: paste it in your agent\'s chat.');
 }
 
 // Key I, the button or Retry: sends the image on screen to the picked model, count times, and shows
@@ -1845,11 +1854,10 @@ async function generateImage() {
     showToast('Not enough balance: Atlas Cloud has ' + balanceText(atlasKey.balance) + ', and this costs about ' + exactCost(generateTotal()) + '.');
     return;
   }
-  if (!inbox) {
-    await copyGenerate(label, model, count, false);
+  if (!studioKnown()) {
+    await copyGenerate(label, model, count);
     return;
   }
-  const helper = inbox;
   const controller = new AbortController();
   setModelMenu(false, false);
   setGenerateMenu(countMenu, false, false);
@@ -1859,61 +1867,35 @@ async function generateImage() {
   generateEnd = null;
   renderGenerate();
   const added = [];
-  let failure = null;
-  let reached = false;
-  let noKey = false;
-  const onEvent = function onGenerateEvent(event) {
-    if (event.type === 'status') generating.text = event.text;
-    if (event.type === 'error') failure = event.text;
-    if (event.noKey) noKey = true;
-    if (event.type !== 'result') return;
-    results.unshift(event.result);
-    added.push(event.result);
-    freshResults.add(event.result.file);
-    if (currentLabel() === event.result.label && !editor && !promptEditor) setResultOnCanvas(event.result);
-    else renderResults();
-    syncView();
-  };
-  try {
-    const response = await helperFetch('/generate', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, label, model: model.id, count }), signal: controller.signal });
-    reached = true;
-    if (!response.ok || !response.body) throw new Error('the helper answered ' + response.status + ' ' + (await response.text()));
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines.filter(Boolean)) onEvent(JSON.parse(line));
-    }
-  }
-  catch (error) {
-    if (controller.signal.aborted) failure = 'Cancelled.' + (added.length ? ' Kept ' + added.length + ' that came back first.' : '');
-    else if (!reached) failure = 'unreachable';
-    else failure ??= error?.message || String(error);
-  }
+  const ended = await runInStudio('/generate', { round: ROUND, label, model: model.id, count }, {
+    signal: controller.signal,
+    onEvent: function onGenerateEvent(event) {
+      if (event.type === 'status') generating.text = event.text;
+      if (event.type !== 'result') return;
+      results.unshift(event.result);
+      added.push(event.result);
+      freshResults.add(event.result.file);
+      if (currentLabel() === event.result.label && !editor && !promptEditor) setResultOnCanvas(event.result);
+      else renderResults();
+      syncView();
+    },
+  });
   clearInterval(generating.timer);
   generating = null;
-  if (noKey) {
+  if (ended?.trouble === 'noKey') {
     renderGenerate();
     setAtlasKey({ key: 'none' });
     focusAtlasCard();
   }
-  else if (failure === 'unreachable') {
-    dropHelper(helper);
-    await copyGenerate(label, model, count, true);
-  }
   else {
-    failure ??= added.length ? null : 'The helper ended with no image.';
-    generateEnd = controller.signal.aborted ? { kind: 'cancelled', text: failure }
-      : failure ? { kind: 'error', label, text: keyFree(failure), summary: failureWords(failure, model), open: false }
+    const failed = ended && ended.trouble !== 'cancelled' ? ended : !added.length && !ended ? { trouble: 'error', text: 'The studio ended with no image.' } : null;
+    generateEnd = ended?.trouble === 'cancelled' ? { kind: 'cancelled', text: 'Cancelled.' + (added.length ? ' Kept ' + added.length + ' that came back first.' : '') }
+      : failed ? { kind: 'error', label, text: keyFree(failed.text ?? troubleWords(failed, model, {})), summary: troubleWords(failed, model, {}), open: false }
         : { kind: 'done', text: 'Generated ' + added.length + (added.length === 1 ? ' image' : ' images') + ' with ' + model.name + ' in ' + added[added.length - 1].seconds + ' s.', at: Date.now() };
     if (generateEnd.kind === 'done') showAdded(added[added.length - 1]);
     else freshResults.clear();
     renderGenerate();
-    if (generateEnd.kind === 'cancelled') showToast(failure);
+    if (generateEnd.kind === 'cancelled') showToast(generateEnd.text);
     else if (generateEnd.kind === 'error' && !generateShown()) showToast('Generate: ' + generateEnd.summary);
     // What it cost comes off the balance, and a refusal may say the balance is low.
     checkAtlas();
@@ -1932,16 +1914,16 @@ function showAdded(newest) {
   }, DONE_MS);
 }
 
-// Connect Atlas Cloud, in a blockout round's Generate and a storyboard's Make tab. When a helper
-// appears, the studio asks it whether there is a key: with none, or one Atlas Cloud refuses, the card
+// Connect Atlas Cloud, in a blockout round's Generate and a storyboard's Make tab. Once the page knows
+// the studio server, it asks whether there is a key: with none, or one Atlas Cloud refuses, the card
 // stands in for the Generate row; with one, Generate's ⋯ menu has the balance, Change key and Remove
 // key, and in a storyboard a quiet line above its steps reads « Atlas Cloud · $22.83 left », with the
-// same menu behind ⋮ and no balance in it. A key pasted into the card goes to the
-// helper alone, in a POST body, which checks it with Atlas Cloud and saves it in the Keychain; then the
-// field is emptied. With no helper the card says how to start one.
+// same menu behind ⋮ and no balance in it. A key pasted into the card goes to the studio server alone,
+// in a POST body, which checks it with Atlas Cloud and saves it in the Keychain; then the field is
+// emptied. With no studio set up the card says how to start it.
 
-// Whether this page may save, change and remove the key: from its file, through inbox.mjs, or served
-// on the Mac at 127.0.0.1, as the server's inbox.js says. Served to a phone, never.
+// Whether this page may save, change and remove the key: from its file, through the studio server's
+// file route, or served on the Mac at 127.0.0.1, as the server's inbox.js says. Served to a phone, never.
 function keyFromHere() {
   return !SERVED || inbox?.mac === true;
 }
@@ -1978,8 +1960,8 @@ function renderAtlas() {
   document.getElementById('generate').dataset.atlas = card ? 'connect' : 'ready';
   document.getElementById('atlas-card').hidden = !card;
   // Served to a phone, the key is saved on the Mac alone.
-  document.getElementById('atlas-form').hidden = !inbox || !keyFromHere();
-  document.getElementById('atlas-offline').hidden = Boolean(inbox) && keyFromHere();
+  document.getElementById('atlas-form').hidden = !studioKnown() || !keyFromHere();
+  document.getElementById('atlas-offline').hidden = studioKnown() && keyFromHere();
   document.getElementById('atlas-cancel').hidden = !atlasChanging;
   document.getElementById('atlas-save').disabled = Boolean(atlasBusy);
   const refused = atlasKey?.key === 'refused' && !atlasChanging ? 'Atlas Cloud didn\'t accept the saved key …' + atlasKey.ending + '. Paste a new one.' : '';
@@ -2013,16 +1995,81 @@ function renderAtlas() {
   document.getElementById('atlas-confirm-remove').disabled = Boolean(atlasBusy);
 }
 
-// Key I, or a Generate that found no key: the card, with focus in its field when a helper can save.
+// Key I, or a Generate that found no key: the card, with focus in its field when the studio can save.
 function focusAtlasCard() {
   if (!imagePanelShown()) setImagePanel(true, true);
-  if (inbox && keyFromHere()) atlasField.focus();
-  showToast(!keyFromHere() ? 'Connect Atlas Cloud first: save the key on your Mac.' : inbox ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. No helper is running: ask your agent to wait for studio notes.');
+  if (studioKnown() && keyFromHere()) atlasField.focus();
+  showToast(!keyFromHere() ? 'Connect Atlas Cloud first: save the key on your Mac.' : studioKnown() ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. The studio isn\'t set up on this Mac: ask your agent to start it.');
 }
 
-// A call to the helper: inbox.mjs on this Mac's loopback with its token, or the server that served the page.
-function helperFetch(path, init) {
-  return fetch(SERVED ? 'api' + path : 'http://127.0.0.1:' + inbox.port + path + '?token=' + encodeURIComponent(inbox.token), init);
+// ---- The studio on this Mac. Every Make, Generate and Atlas Cloud key goes to the studio server,
+// serve.mjs, never to an agent's helper, so a press works whether or not an agent waits for notes.
+// Served, it is the server of the page; from a file, the server's file route, with this lab's key from
+// studio.js. A press shows Starting at once, and says why in plain words when the studio does not
+// answer within STUDIO_ANSWER_MS, or stops before the job ends.
+const STUDIO_ANSWER_MS = 6000;
+
+// Whether this page knows where the studio is: served, always; from a file, once studio.js names it.
+function studioKnown() {
+  return SERVED || Boolean(studioServer);
+}
+
+function studioUrl(path) {
+  return SERVED ? 'api' + path : 'http://127.0.0.1:' + studioServer.port + '/file/' + encodeURIComponent(studioServer.lab) + path + '?key=' + encodeURIComponent(studioServer.key);
+}
+
+function studioFetch(path, init) {
+  return studioKnown() ? fetch(studioUrl(path), init) : Promise.reject(new Error('The studio isn\'t set up on this Mac.'));
+}
+
+// Where the studio runs, as a sentence says it: this Mac, or from a phone, your Mac.
+function studioPlace() {
+  return SERVED && inbox?.mac === false ? 'your Mac' : 'this Mac';
+}
+
+// Runs a job in the studio: posts body to path, calls onStarted once the studio took it and onEvent
+// with each line the script sends, as it comes. Resolves to null when the script ran to its end, else
+// to { trouble, text }: cancelled, the signal's; none, no studio this page knows of; unreachable, no
+// answer within STUDIO_ANSWER_MS; stopped, the studio went away mid-job; noKey; or error, with what the
+// studio or the script said. Nothing here tries again by itself, so a job is never paid for twice.
+async function runInStudio(path, body, { signal, onStarted, onEvent }) {
+  if (!studioKnown()) return { trouble: 'none' };
+  const asking = new AbortController();
+  const timer = setTimeout(function noAnswer() { asking.abort(); }, STUDIO_ANSWER_MS);
+  const cancel = function cancel() { asking.abort(); };
+  signal.addEventListener('abort', cancel);
+  let started = false;
+  let ended = null;
+  try {
+    const response = await fetch(studioUrl(path), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: asking.signal });
+    clearTimeout(timer);
+    started = true;
+    if (!response.ok || !response.body) return { trouble: 'error', text: 'The studio answered ' + response.status + ' ' + (await response.text().catch(function noText() { return ''; })) };
+    onStarted?.();
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line);
+        if (event.type === 'error') ended = { trouble: event.noKey ? 'noKey' : event.stopped ? 'stopped' : 'error', text: event.text };
+        onEvent(event);
+      }
+    }
+    return ended;
+  }
+  catch (error) {
+    if (signal.aborted) return { trouble: 'cancelled' };
+    return ended ?? { trouble: started ? 'stopped' : 'unreachable', text: String(error?.message || error) };
+  }
+  finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+  }
 }
 
 // A call to the helper failed. Served, the server is always there, and the next poll says how it is.
@@ -2080,7 +2127,7 @@ function setHelper(helper) {
   renderSendButtons();
   renderGenerate();
   renderAtlas();
-  if (inbox && GENERATED) checkAtlas();
+  if (SERVED && inbox && GENERATED) checkAtlas();
   fit();
 }
 
@@ -2092,27 +2139,24 @@ async function askLostHelper(info) {
   setHelper(info);
 }
 
-// A POST to the helper with a JSON body; its JSON answer, or null when no helper answers, which also
-// lets the helper go, as Generate does. A key goes in the body, never in the URL.
-async function askHelper(path, body) {
-  if (!inbox) return null;
-  const helper = inbox;
+// A POST to the studio with a JSON body; its JSON answer, or null when the studio does not answer. A key
+// goes in the body, never in the URL.
+async function askStudioJson(path, body) {
   let response;
   try {
-    response = await helperFetch(path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body ?? {}) });
+    response = await studioFetch(path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body ?? {}) });
   }
   catch {
-    dropHelper(helper);
     return null;
   }
   const text = await response.text().catch(function noText() { return ''; });
   try { return JSON.parse(text); }
-  catch { return { error: 'The helper answered ' + response.status + ' ' + text }; }
+  catch { return { error: 'The studio answered ' + response.status + ' ' + text }; }
 }
 
 // The same key again, as after a Generate, keeps what the panel shows and takes the new balance.
 async function checkAtlas() {
-  const answer = await askHelper('/atlas/status');
+  const answer = await askStudioJson('/atlas/status');
   if (!answer?.key) renderAtlas();
   else if (answer.key === atlasKey?.key && answer.ending === atlasKey?.ending) {
     atlasKey = answer;
@@ -2134,10 +2178,10 @@ function setKeyShown(shown) {
   atlasEye.title = shown ? 'Hide the key' : 'Show the key';
 }
 
-// Save key or Enter: the helper checks the key with Atlas Cloud and saves it in the Keychain. A key
+// Save key or Enter: the studio checks the key with Atlas Cloud and saves it in the Keychain. A key
 // Atlas Cloud refuses stays in the field to fix, and nothing is saved.
 async function saveAtlasKey() {
-  if (atlasBusy || !inbox || !keyFromHere()) return;
+  if (atlasBusy || !studioKnown() || !keyFromHere()) return;
   if (!atlasField.value.trim()) {
     atlasMessage = 'Paste your Atlas Cloud API key first.';
     renderAtlas();
@@ -2147,7 +2191,7 @@ async function saveAtlasKey() {
   atlasBusy = 'checking';
   atlasMessage = '';
   renderAtlas();
-  const answer = await askHelper('/atlas/key', { key: atlasField.value });
+  const answer = await askStudioJson('/atlas/key', { key: atlasField.value });
   atlasBusy = '';
   if (answer?.key) {
     forgetTypedKey();
@@ -2157,7 +2201,7 @@ async function saveAtlasKey() {
   }
   atlasMessage = !answer ? '' : answer.refused ? 'Atlas Cloud didn\'t accept this key. Check it and try again.' : answer.error;
   renderAtlas();
-  if (inbox) atlasField.focus();
+  if (studioKnown()) atlasField.focus();
 }
 
 function changeAtlasKey() {
@@ -2186,17 +2230,17 @@ async function removeAtlasKey() {
   if (atlasBusy || !keyFromHere()) return;
   atlasBusy = 'removing';
   renderAtlas();
-  const answer = await askHelper('/atlas/remove');
+  const answer = await askStudioJson('/atlas/remove');
   atlasBusy = '';
   if (answer?.key) {
     setAtlasKey(answer);
     showToast(atlasKey.key === 'none' ? 'Removed the Atlas Cloud key from your Keychain.' : 'Removed the Keychain item. ATLASCLOUD_API_KEY still holds a key.');
-    if (atlasCardShown() && inbox) atlasField.focus();
+    if (atlasCardShown() && studioKnown()) atlasField.focus();
     return;
   }
   atlasConfirm = false;
   renderAtlas();
-  showToast(answer ? 'Could not remove the key: ' + answer.error : 'No helper is running, so the key stays. Ask your agent to wait for studio notes.');
+  showToast(answer ? 'Could not remove the key: ' + answer.error : 'Couldn\'t reach the studio on this Mac, so the key stays. Ask your agent to start it: serve.mjs start.');
 }
 
 function loadNotes(key) {
@@ -3472,7 +3516,7 @@ async function deliverFromFile(text) {
 // Served: the server hands the message to the waiting agent, or to Orca, and says which.
 async function deliverServed(text) {
   try {
-    const response = await helperFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
+    const response = await studioFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
     const answer = response.ok ? await response.json() : null;
     if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
   }
@@ -3484,9 +3528,8 @@ async function deliverServed(text) {
 // answer, or null when it did not answer.
 async function askStudio(path, body) {
   if (SERVED || !studioServer) return null;
-  const url = 'http://127.0.0.1:' + studioServer.port + '/file/' + encodeURIComponent(studioServer.lab) + '/' + path + '?key=' + encodeURIComponent(studioServer.key);
   try {
-    const response = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) } : {});
+    const response = await fetch(studioUrl('/' + path), body ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) } : {});
     return response.ok ? await response.json() : null;
   }
   catch {
@@ -3893,6 +3936,10 @@ window.designLabInbox = function onInbox(info) {
 window.designLabStudio = function onStudio(info) {
   if (SERVED || JSON.stringify(info ?? null) === JSON.stringify(studioServer)) return;
   studioServer = info ?? null;
+  renderGenerate();
+  renderAtlas();
+  document.dispatchEvent(new CustomEvent('studio:server'));
+  if (studioServer && GENERATED) checkAtlas();
   if (studioServer || !studioAnswer) return;
   studioAnswer = null;
   renderSendButtons();

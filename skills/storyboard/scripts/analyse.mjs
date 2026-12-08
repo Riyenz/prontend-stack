@@ -353,7 +353,7 @@ export async function analyseRound(roundDir, browser) {
       hyperframes: brief.hyperframes,
       clipMargin: CLIP_MARGIN,
       hookClip: HOOK_CLIP,
-      cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label)),
+      cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label), videoDir),
       // The film's music bed: its takes, the one that plays, how loud and from where, the brief's Music:
       // file that plays while no take is chosen, every try made, and what the Make view's music card
       // offers, each model priced for each board's length.

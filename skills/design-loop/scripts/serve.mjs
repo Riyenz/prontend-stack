@@ -6,7 +6,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME } from './jobs.mjs'
+import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
 
@@ -16,13 +16,14 @@ import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, render
 // so an open tab follows new rounds, and the images and clips are files; inbox.js says whether an
 // agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
 // bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
-// to the page to copy; and Generate runs here with the Keychain key. api/media takes an image pasted
+// to the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
+// agent's helper waits: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
 // the network off. The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
-// takes the same Send from the lab's file pages when no inbox.mjs answers them, with the key in the
-// lab's studio.js.
+// takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
+// and Atlas Cloud key from them, with the key in the lab's studio.js.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
@@ -63,6 +64,8 @@ const MOTION_DEPTH = 8
 // a motion kit's own folder may start with a dot; motion.mjs's servedFolders says which files.
 const PROJECT_PART = /^(?!\.{1,2}$)[\w.-]+$/
 const PROJECT_DEPTH = 16
+// The jobs running now, for stopJobs when the server stops.
+const runningJobs = new Set()
 
 // reason says what is wrong, the message also how to fix it.
 class Refusal extends Error {
@@ -399,10 +402,12 @@ async function serveForever() {
   const code = codeHash()
   const servers = []
   // A stop says so in the log, so a server that went away shows how.
-  const quit = (signal) => {
-    console.log(`${new Date().toISOString()} stopped on ${signal}`)
+  // A job running then tells its page it stopped, so the page offers Try again and nothing runs twice.
+  const quit = async (signal) => {
+    console.log(`${new Date().toISOString()} stopped on ${signal}${runningJobs.size ? `, with ${runningJobs.size} ${runningJobs.size === 1 ? 'job' : 'jobs'} running` : ''}`)
     for (const server of servers) server.close()
     if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
+    await stopJobs(runningJobs)
     process.exit(0)
   }
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit)
@@ -504,26 +509,35 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   return reply(404, 'not found')
 }
 
-// A lab's file page on this Mac, when no inbox.mjs answers it: GET file/<lab>/status, what labStatus
-// says, and POST file/<lab>/notes, Send as from a served page. Only on 127.0.0.1, only from a page opened
-// from a file, whose Origin is null, and only with the lab's key from its studio.js. The answer is for
-// that page alone: it allows Origin null, never *.
+// A lab's file page on this Mac: GET file/<lab>/status, what labStatus says; POST file/<lab>/notes, Send
+// as from a served page, when no inbox.mjs answers it; POST file/<lab>/<job>, a Make or Generate; and
+// POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
+// them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
+// lab's key from its studio.js. The answer is for that page alone: it allows Origin null, never *.
 async function fileRoute(request, response, parts, { token, orcaTo }) {
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' }
   const reply = (status, text, type = 'text/plain') => {
     response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` })
     response.end(text)
   }
+  reply.response = response
+  reply.headers = headers
   const json = value => reply(200, JSON.stringify(value), 'application/json')
   if (!onMac(request) || request.headers.host !== `127.0.0.1:${request.socket.localPort}` || request.headers.origin !== 'null') return reply(403, 'forbidden')
-  const [labPart, action, extra] = parts
+  const [labPart, action, extra, more] = parts
   const lab = readLabs().find(item => item.id === labPart)
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
-  if (!lab || extra !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
+  if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
+  if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove'].includes(extra)) return atlasRoute(request, extra, reply)
+  if (extra !== undefined) return reply(404, 'not found')
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)
   if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
   if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
+  if (request.method === 'POST') {
+    const jobs = await jobsNow()
+    if (jobs.JOBS.includes(action)) return jobs.runJob(action, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
+  }
   return reply(404, 'not found')
 }
 
@@ -594,7 +608,7 @@ async function api(request, reply, json, lab, path, orcaTo) {
   if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
-    if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo })
+    if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
   }
   if (path.length === 2 && first === 'atlas' && second === 'status') return atlasRoute(request, 'status', reply)
   // The key goes into this Mac's Keychain from a page on the Mac alone, never over Tailscale: in the
