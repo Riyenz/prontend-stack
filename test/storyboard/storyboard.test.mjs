@@ -11,6 +11,7 @@
 // voice.test.mjs: the voice-over as one take, cut per shot; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
 // graphics and transitions; film.test.mjs: the whole film, rendered from the Export view;
+// verify-media.test.mjs: verify and the files a round loads from beside it, folder by folder;
 // cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check;
 // subtitles.test.mjs: subtitles that follow the voice; and music.test.mjs: the film's music bed.
 // Run: node test/storyboard/storyboard.test.mjs [folder for screenshots]
@@ -462,6 +463,7 @@ await import('./beats.test.mjs')
 await import('./motion.test.mjs')
 await import('./motion-notes.test.mjs')
 await import('./film.test.mjs')
+await import('./verify-media.test.mjs')
 await import('./cast.test.mjs')
 await import('./subtitles.test.mjs')
 await import('./music.test.mjs')
