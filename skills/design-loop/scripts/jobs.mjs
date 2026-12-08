@@ -215,7 +215,8 @@ export function stopJobs(running) {
 // key by its last 4 characters at most: { key: 'none' }; { key: 'saved' or 'env', ending, balance },
 // balance { amount, currency } or null when Atlas Cloud cannot say; { key: 'refused', ending }, a saved
 // key Atlas Cloud no longer takes. Each also has week, what this Mac's paid jobs cost this week as
-// atlasWeek counts it: { spent, limit, resets }. key answers { refused: true } for a key Atlas Cloud
+// atlasWeek counts it: { spent, limit, resets }. limit saves the weekly limit and answers { week } alone,
+// asking Atlas Cloud nothing. key answers { refused: true } for a key Atlas Cloud
 // does not take, and saves nothing; any failure is { error }, with no key in it. Both come with 200, as
 // the studio's answers, so the browser logs no failed request.
 export async function atlasRoute(request, action, reply) {
@@ -241,6 +242,7 @@ export async function atlasRoute(request, action, reply) {
       catch {}
       if (!(limit === null || (typeof limit === 'number' && limit > 0 && limit <= 100000))) return answer(200, { error: 'The weekly limit is an amount in US dollars, such as 10.' })
       labs.writeConfig({ atlasLimit: limit === null ? null : Math.round(limit * 100) / 100 })
+      return answer(200, { week: weekOf(atlas, labs) })
     }
     if (action !== 'key') return answer(200, await atlasStatus(atlas, labs))
     try { pasted = String(JSON.parse(body).key ?? '').trim() }

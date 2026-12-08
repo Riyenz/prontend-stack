@@ -10,7 +10,7 @@
 // speaks, in step within a frame, with its own Music switch. Then the card on a phone at 390 x 844, and
 // both themes at 1440 x 900. storyboard.test.mjs runs it last.
 // Run: node test/storyboard/music.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJob } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -282,7 +282,8 @@ for (const field of ['n', 'file', 'model', 'prompt', 'seconds', 'price', 'lufs',
 const loud = Number(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', join(musicDir, 'take-1.mp3'), '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1])
 assert.equal(take1.lufs, loud, 'how loud the take is, measured as it landed')
 assert.deepEqual(await page.evaluate(() => BOARD.music.takes.map(take => take.gain)), [evenGain(loud), evenGain(readJson(join(musicDir, 'take-2.json')).lufs)], 'the studio evens each take by it')
-assert.deepEqual([take1.n, take1.file, take1.model, Math.round(take1.seconds), take1.price, take1.variant], [1, 'take-1.mp3', 'elevenlabs/music-v2.5/text-to-music', 16, 0.0475, 'A-water'])
+assert.deepEqual([take1.n, take1.file, take1.model, Math.round(take1.seconds), take1.price, take1.fake, take1.variant], [1, 'take-1.mp3', 'elevenlabs/music-v2.5/text-to-music', 16, 0, true, 'A-water'])
+assert.equal(ledgerJob(take1.prediction).billed ?? ledgerJob(take1.prediction).estimate, 0.0475, 'the ledger keeps what the take cost')
 assert.deepEqual(take1.line, LINE)
 assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
 // Its takes made with ElevenLabs, the video opens on it in a browser that never picked a model.
@@ -360,7 +361,7 @@ await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
 await dark.reload()
 await dark.waitForSelector('body[data-ready="true"]')
-assert.equal(await words(card(page).locator('.takes-open')), '4 takes · $0.095')
+assert.equal(await words(card(page).locator('.takes-open')), '4 takes', 'the takes the fake made cost nothing')
 await card(page).locator('.takes-open').click()
 assert.deepEqual(await page.locator('#takes-panel .takes-name').allTextContents(), ['Take 3 · mine.wav', 'Failed take', 'Take 2', 'Take 1'])
 await page.keyboard.press('Escape')

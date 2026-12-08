@@ -850,7 +850,7 @@ Every paid job, from the studio or a script, goes in this Mac's spend ledger,
 `~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
 each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
 costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
-Mac; a Make past it says so and reads Make anyway. When Atlas Cloud refuses a job because the key's
+Mac; a Make past it reads Make anyway and says so in a line right under it. When Atlas Cloud refuses a job because the key's
 weekly limit is used up, the card says when it resets: don't run the script again before then. A lab
 in a temporary folder is never paid for: make the lab in the project folder.
 

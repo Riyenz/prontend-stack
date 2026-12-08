@@ -1734,17 +1734,22 @@ function overLimit(price) {
   return Boolean(limit) && spent !== undefined && price > 0 && spent + price > limit + 1e-9;
 }
 
-// "This week $6.40 of $10 · this costs $0.36", or past the limit, what that means; '' when the studio
-// hasn't said the week. Without a price, the week alone.
-function spendWords(price) {
+// "This week $6.40 of $10 · this costs $0.36"; '' when the studio hasn't said the week. Without a price,
+// the week alone.
+function weekWords(price) {
   const spent = weekSpent();
   if (spent === undefined) return '';
   const limit = atlasKey.week.limit;
-  if (overLimit(price)) return 'This would go past your ' + limitText(limit) + ' weekly Atlas limit (' + cents(spent) + ' used). Atlas will likely refuse it.';
   return 'This week ' + cents(spent) + (limit ? ' of ' + limitText(limit) : '') + (price > 0 ? ' · this costs ' + money(price) : '');
 }
 
-// The line for a row of Make buttons that cost prices, filled the index of the filled one or -1: past
+// The week, or past the limit, what that means.
+function spendWords(price) {
+  if (!overLimit(price)) return weekWords(price);
+  return 'This would go past your ' + limitText(atlasKey.week.limit) + ' weekly Atlas limit (' + cents(weekSpent()) + ' used). Atlas will likely refuse it.';
+}
+
+// The line under a row of Make buttons that cost prices, filled the index of the filled one or -1: past
 // the limit when any of them would go past it, else the week with the price of the filled one, or of
 // the first. Hidden until the studio says the week; refreshSpend writes it again when the week moves.
 function spendLine(prices, filled = -1) {
@@ -1771,7 +1776,7 @@ function sayWeek(line) {
 
 // A Make button's label: Make anyway when it would go past the limit, except Try again, which stays.
 // Its price goes in data-price, so the step bar can say what it costs while the pointer or the focus is
-// on it.
+// on it, and the line under it can say when it would go past the limit.
 function priced(button, price) {
   button.dataset.price = String(price);
   const words = button.querySelector('.label');
@@ -1794,16 +1799,17 @@ function refreshSpend() {
   renderStepSpend();
 }
 
-// The step bar's sentence ends with the week while a storyboard's Make buttons are on screen: what the
-// Make under the pointer or the focus costs, else what the Makes on screen cost, as spendLine says.
+// The step bar's sentence ends with the week, quietly, while a storyboard's Make buttons are on screen:
+// with what the Make under the pointer or the focus costs, else the filled one on screen, or the first.
+// Past the limit it says the same; the line under the Make says what that means.
 function renderStepSpend() {
   const line = document.getElementById('step-spend');
   if (!line) return;
   const shown = spendTarget?.isConnected ? [spendTarget] : [...document.querySelectorAll('#image-scroll [data-price], #make-view [data-price]')].filter(function visible(button) { return button.checkVisibility(); });
-  line.dataset.prices = shown.map(function priceOf(button) { return Number(button.dataset.price) || 0; }).join(' ');
-  line.dataset.filled = String(shown.findIndex(function isFilled(button) { return button.classList.contains('primary'); }));
-  sayWeek(line);
-  if (!BOARD || !shown.length) line.hidden = true;
+  const target = shown.find(function isFilled(button) { return button.classList.contains('primary'); }) ?? shown[0];
+  const text = BOARD && target ? weekWords(Number(target.dataset.price) || 0) : '';
+  line.hidden = !text;
+  if (line.textContent !== text) line.textContent = text;
 }
 for (const [type, on] of [['pointerover', true], ['focusin', true], ['pointerout', false], ['focusout', false]]) {
   document.addEventListener(type, function onSpendTarget(event) {
@@ -2393,8 +2399,8 @@ async function saveAtlasLimit(limit) {
   renderAtlas();
   const answer = await askStudioJson('/atlas/limit', { limit });
   atlasBusy = '';
-  if (answer?.key) {
-    setAtlasKey(answer);
+  if (answer?.week) {
+    setAtlasKey({ ...atlasKey, week: answer.week });
     showToast(answer.week?.limit ? 'Weekly limit set to ' + limitText(answer.week.limit) + '.' : 'No weekly limit. The studio still shows what this week has cost.');
     atlasMore.focus();
     return;

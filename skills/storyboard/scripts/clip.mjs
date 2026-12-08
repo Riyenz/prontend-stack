@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { atlasClient, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
@@ -83,7 +83,7 @@ try {
   writeFileSync(join(dir, file), mp4, { flag: 'wx' })
   const lastFrame = await saveLastFrame(file, rest[0])
   const cost = reportedCost(prediction)
-  record = {
+  record = jobRecord({
     file,
     shot: shot.id,
     label,
@@ -103,7 +103,7 @@ try {
     prediction: prediction.id,
     created: new Date().toISOString(),
     took: Math.round((Date.now() - started) / 100) / 10,
-  }
+  })
   writeFileSync(join(dir, file.replace(/\.mp4$/, '.json')), `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' })
   say('result', { result: record, shown: clipShown(record, shot.prompts.motion) })
   say('status', { text: 'Building the round again with the clip' })

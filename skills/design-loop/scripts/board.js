@@ -998,10 +998,12 @@ function mainButton(label, price, look) {
   return priced(button, price);
 }
 
-// On a phone the step bar folds away, so the week's line sits under the card's Make buttons instead.
-function phoneSpend(...buttons) {
+// The line under a card's Make buttons, or a Make all. On a desktop it shows only to say a Make would go
+// past the weekly limit, since the step bar says the week; on a phone, where the step bar folds away, it
+// says the week and the price as well.
+function spendNote(...buttons) {
   const line = spendLineFor(buttons);
-  line.classList.add('phone-only');
+  line.classList.add('spend-note');
   return line;
 }
 
@@ -1162,7 +1164,7 @@ function voiceCard(shot, step) {
     button.classList.add('board-voice-button');
     button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
     button.addEventListener('click', function onVoice() { makeTake(board.variant); });
-    item.append(actions(button), phoneSpend(button));
+    item.append(actions(button), spendNote(button));
   }
   const line = promptBox(shot.label, 'vo', shot.vo, 'The narrator\'s line');
   if (shot.spoken && shot.spoken !== shot.vo) line.append(element('p', 'board-step-note', 'Read as: ' + shot.spoken));
@@ -1320,7 +1322,7 @@ function pictureCard(shot, step) {
     button.id = 'board-picture-button';
     pictureButton(button, shot);
     button.addEventListener('click', function onPicture() { makePicture(shot.label); });
-    item.append(settings, actions(button), phoneSpend(button));
+    item.append(settings, actions(button), spendNote(button));
     if (missingLooks(shot).length) item.append(looksLine(missingLooks(shot), 'board-step-note board-looks-line'));
   }
   item.append(...[promptChecks(shot), promptPartsBox(shot)].filter(Boolean));
@@ -1513,7 +1515,7 @@ function clipChoice(shot, step, start) {
     button.addEventListener('click', function onClip() { makeClip(shot.label, pass, start.still); });
     choice.append(priced(button, seconds ? clipRate(model, shot) * seconds : 0));
   }
-  return [choice, phoneSpend(...choice.querySelectorAll('[data-price]'))];
+  return [choice, spendNote(...choice.querySelectorAll('[data-price]'))];
 }
 
 // The clip the animatic plays, as a small poster with its pass, length and model; a click plays it on

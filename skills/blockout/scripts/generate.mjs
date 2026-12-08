@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { IMAGE_TYPES, MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { repackGenerated, withRoundLock } from '../../design-loop/scripts/studio.mjs'
-import { atlasClient, outputsOf, reportedCost } from './atlas.mjs'
+import { atlasClient, jobRecord, outputsOf, reportedCost } from './atlas.mjs'
 import { checkPicture } from './check.mjs'
 import { briefModel, GENERATED_DIR, generatedFor, nextResultNumber, readBuiltRound, readRecords, resultPrefix } from './generated.mjs'
 import { estimatePrice, findModel, MODELS, requestBody } from './models.mjs'
@@ -165,7 +165,7 @@ async function generateOne(body, number) {
       const created = new Date().toISOString()
       const name = `${resultPrefix(round, label)}failed-${created.replace(/[:.]/g, '-')}-${number}`
       mkdirSync(dir, { recursive: true })
-      const failed = { file: `${name}.png`, round, label, model: model.id, name: model.name, prompt, size, estimate: estimatePrice(model, size, prompt), cost: 0, error: String(error?.message ?? error), created, seconds: Math.round((Date.now() - started) / 100) / 10 }
+      const failed = jobRecord({ file: `${name}.png`, round, label, model: model.id, name: model.name, prompt, size, estimate: estimatePrice(model, size, prompt), cost: 0, error: String(error?.message ?? error), created, seconds: Math.round((Date.now() - started) / 100) / 10 })
       writeFileSync(join(dir, `${name}.json`), `${JSON.stringify(failed, null, 2)}\n`, { flag: 'wx' })
     }
     throw error
@@ -186,7 +186,7 @@ async function drawOne(body, number) {
   const cost = reportedCost(prediction)
   if (entry.check) say('status', { text: 'Checking the picture' })
   const check = entry.check ? await checkPicture(atlas, png, entry.check.band) : null
-  const result = {
+  const result = jobRecord({
     file,
     round,
     label,
@@ -203,7 +203,7 @@ async function drawOne(body, number) {
     prediction: id,
     created: new Date().toISOString(),
     seconds: Math.round((Date.now() - started) / 100) / 10,
-  }
+  })
   writeFileSync(join(dir, file.replace(/\.png$/, '.json')), `${JSON.stringify(result, null, 2)}\n`, { flag: 'wx' })
   saved.push(file)
   say('status', { text: `Saved ${saved.length} of ${count}` })

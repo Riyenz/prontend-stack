@@ -10,7 +10,7 @@
 // the Voice card, the Make view's Voice column, the timeline and the animatic; and export's
 // voice-over.mp3. storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/voice.test.mjs [folder for screenshots]
-import '../temp-cache.mjs'
+import { ledgerJob, ledgerJobs } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -153,7 +153,11 @@ const take1 = take(1)
 assert.equal(take1.cut, 'words', take1.note)
 assert.equal(take1.note, null)
 assert.equal(take1.words.by, 'bytedance/seed-asr-2.0')
-assert.ok(take1.words.estimate > 0 && take1.estimate > take1.words.estimate, 'the word times are priced in the take')
+// Made on the mock, the take costs nothing in its record; the ledger keeps the voice's estimate and its
+// word times'.
+const take1Estimate = Math.round((ledgerJob(take1.prediction).estimate + ledgerJobs().find(job => job.model === 'bytedance/seed-asr-2.0').estimate) * 10000) / 10000
+assert.deepEqual([take1.fake, take1.estimate, take1.words.estimate], [true, 0, 0])
+assert.ok(take1Estimate > ledgerJob(take1.prediction).estimate, 'the word times are priced in the take')
 // Each line's words, timed from the start of its cut, as the timeline draws them.
 assert.deepEqual(take1.lines.map(line => line.words.map(word => word.word).join(' ')), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Clock Tap free, today.'])
 assert.ok(take1.lines.every(line => line.words.every(word => word.start >= 0 && word.end <= line.seconds + 0.2)), 'word times from the cut\'s start')
@@ -303,7 +307,7 @@ assert.equal(await card.locator('.board-step-state').textContent(), 'Made ✓')
 assert.match(await words(card.locator('.board-take')), /^▶ 0\.\d s · Leda Play the whole take$/)
 assert.deepEqual(await card.locator('.board-take-menu option').allTextContents(), [`Take 2 · ${Math.round(take2.seconds * 10) / 10} s`, `Take 1 · ${Math.round(take1.seconds * 10) / 10} s`])
 assert.equal(await card.locator('.board-take-menu').inputValue(), 'voice-takes/take-1.mp3')
-const price = await page.evaluate(estimate => money(estimate), take1.estimate)
+const price = await page.evaluate(estimate => money(estimate), take1Estimate)
 assert.equal(await words(card.locator('.board-main')), `New take of the whole voice-over · ${price}`)
 assert.equal(await page.evaluate(() => money(takeCost(currentBoard()))), price, 'the button\'s price is what the take is estimated at')
 await card.locator('.board-take .board-round').click()

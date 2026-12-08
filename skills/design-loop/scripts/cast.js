@@ -160,7 +160,7 @@ function castCard(person) {
   if (state.job) body.append(progressRow(state.job));
   else if (GENERATED) {
     const make = castMake(person, state);
-    body.append(make, phoneSpend(make));
+    body.append(make, spendNote(make));
   }
   const made = madePictures(person);
   if (made.length && GENERATED) body.append(castPickMade(person));

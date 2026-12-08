@@ -216,12 +216,14 @@ Every call to Atlas Cloud, from the studio and from the command line, goes throu
 in a temporary folder (the system's temp folders or a Claude scratchpad), and writes each paid job to
 `~/.cache/prontend/atlas-spend.jsonl`: what Atlas Cloud billed, else the estimate. Atlas Cloud gives a
 key no usage it can read, so this ledger is the studio's count; the first time, it is filled from the
-job records in the labs the server knows. The week is Atlas Cloud's, from Monday 00:00 UTC, which is
-8:00 AM in Manila. Before each Make the step bar's sentence, and on a phone the line under each Make,
-says the week so far, the weekly limit and what the Make costs: « This week $6.40 of $10 · this costs
-$0.36 ». A Make that would go past the limit says so and reads Make anyway; a 429 for the key's weekly
-quota says when it resets. The limit is `atlasLimit` in `config.json`, set under ⋮ beside the key, on
-the Mac only.
+job records in the labs the server knows, leaving out labs in temporary folders and records the fake
+wrote. With the fake on, every job record says `fake: true` and costs 0, and the fake's ledger is its
+own. The week is Atlas Cloud's, from Monday 00:00 UTC, which is 8:00 AM in Manila. Before each Make the
+step bar's sentence, and on a phone the line under each Make, says the week so far, the weekly limit and
+what the Make costs: « This week $6.40 of $10 · this costs $0.36 ». A Make that would go past the limit
+reads Make anyway and says so in a line right under it, on its card or under its Make all; a 429 for
+the key's weekly quota says when it resets. The limit is `atlasLimit` in `config.json`, set under ⋮
+beside the key, on the Mac only; saving it asks Atlas Cloud nothing.
 
 ## Stacks
 
@@ -319,7 +321,8 @@ the key is in no file, page, storage, log, reply or command line. With
 `PRONTEND_TEST_REAL_KEYCHAIN=1` it last saves and removes a test-only item in the real Keychain. Then
 `test/blockout/gate.test.mjs`: the gate with the fake on, reading no key and refusing every address
 but this Mac's, and off, refusing a lab in a temporary folder; the ledger, Atlas Cloud's week, the
-first fill from the labs, and a 429 for the weekly quota, sent once. Then `test/blockout/steps.test.mjs`, which can also run on its
+first fill from the labs, never a temporary lab's or a record the fake wrote, a record the fake
+wrote marked so at no price, and a 429 for the weekly quota, sent once. Then `test/blockout/steps.test.mjs`, which can also run on its
 own: the step bar's one primary (Make the picture with its price, Use this picture, Use this picture
 and export for a brief with no Text or Logo line) and no Final or F before Text and logo; Use
 picture's confirm and message; the hint on a note about the words on a picture; after a send through
@@ -368,8 +371,9 @@ the one the clip starts from; clips that need a chosen picture; the totals, the 
 the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
 sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
-limit, the line and Make anyway, which still makes; a 429 for the weekly quota with when it resets
-and Try again; the limit under ⋮; and, with the fake off, a lab in a temporary folder refused on its
+limit, Make anyway with the warning right under it, on the card and under each Make all, while the step
+bar stays quiet, and it still makes; a 429 for the weekly quota with when it resets and Try again; the
+limit under ⋮, saved without asking Atlas Cloud; and, with the fake off, a lab in a temporary folder refused on its
 card with nothing sent; at 1440 x 900 and 390 x 844, light and dark. Last
 `voice.test.mjs`, which can also run on its own: the voice-over as one take, against the mock with real
 speech made on the Mac with `say`, line by line, so each word's time is known and the mock's
