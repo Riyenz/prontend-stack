@@ -68,15 +68,18 @@ export const hasMotion = shot => shot.kind !== 'footage'
 // How loud the music bed plays, by the level picked for it. A bed is first evened to MUSIC_LUFS by the
 // gain measured when it landed, so each level sounds the same with every take; gain is then the
 // level's dB on it. The film carves the bed under the voice at MUSIC_CARVE, HyperFrames' voiceover
-// carve: cuts in the voice's bands and a gain that holds the bed about 14 dB down while the narrator
-// speaks and lets it back up over seconds. dip is that drop as the animatic plays it: down over
-// MUSIC_RAMP, back up by MUSIC_RELEASE, the carve's own time, so a pause shorter than MUSIC_HOLD stays
-// down; a film that cannot load the carve dips so too. Normal puts the voice about 11 dB over the
-// music-only parts of the film; Quiet sits 3 dB under Normal, and Loud 5 dB over it. The bed fades in over MUSIC_FADE.in and out over
-// MUSIC_FADE.out, a quarter of a short film at most.
-export const MUSIC_LEVELS = { quiet: { gain: -11, dip: 13 }, normal: { gain: -8, dip: 14 }, loud: { gain: -3, dip: 15 } }
+// carve: cuts in the voice's bands and a gain that holds the bed under the voice while the narrator
+// speaks and lets it back up over seconds. dip is how far that takes the bed down, as the animatic
+// plays it: down over MUSIC_RAMP, back up by MUSIC_RELEASE, the carve's own time, so a pause shorter
+// than MUSIC_HOLD stays down; a film that cannot load the carve dips so too. Measured on two labs'
+// real voice and music, the carve at 0.4 takes the bed 9 dB down at Quiet and Normal and 10 dB at
+// Loud, and Normal then sits about 16 dB under the voice while the narrator speaks, where it is still
+// heard. At 0.7 it sat 22 dB under, and under a narrator who never pauses for long it went unheard
+// for the whole film. Quiet sits 3 dB under Normal, and Loud 5 dB over it. The bed fades in over
+// MUSIC_FADE.in and out over MUSIC_FADE.out, a quarter of a short film at most.
+export const MUSIC_LEVELS = { quiet: { gain: -11, dip: 9 }, normal: { gain: -8, dip: 9 }, loud: { gain: -3, dip: 10 } }
 export const MUSIC_LUFS = -14
-export const MUSIC_CARVE = 0.7
+export const MUSIC_CARVE = 0.4
 export const MUSIC_RAMP = 0.25
 export const MUSIC_RELEASE = 2.4
 export const MUSIC_HOLD = 0.5

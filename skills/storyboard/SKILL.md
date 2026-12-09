@@ -895,12 +895,13 @@ this » on another chooses it: ringed, marked « Playing in the film », and the
 « No music » takes it away. Use my own file keeps an MP3, WAV, M4A, AAC, OGG or FLAC file as the next
 take and plays it. Music under the voice is Quiet, Normal or Loud: how loud it sits, `MUSIC_LEVELS`
 in `scripts/board.mjs`, the same for the animatic and the exported film. At Normal the voice sits
-about 11 dB above the music where nobody speaks; Quiet is 3 dB lower, Loud 5 dB higher. Each take's
-loudness is measured once, when it lands, and kept in its `.json` as `lufs`; the animatic and the
-export both play it evened to -14 LUFS (`MUSIC_LUFS`) by that, so a level sounds the same whatever
-made it. The step bar's Make
-sentence and the totals count the music until a take is chosen: « Left to make: the music, … » with
-no take yet, or « Pick the music. » with takes and none chosen.
+about 13 dB above the music where nobody speaks, and the music about 16 dB under the voice while
+the narrator speaks, low enough to leave the words clear and still heard; Quiet is 3 dB lower, Loud
+5 dB higher. Each take's loudness is measured once, when it lands, and kept in its `.json` as
+`lufs`; the animatic and the export both play it evened to -14 LUFS (`MUSIC_LUFS`) by that, so a
+level sounds the same whatever made it. The step bar's Make sentence and the totals count the
+music until a take is chosen: « Left to make: the music, … » with no take yet, or « Pick the
+music. » with takes and none chosen.
 
 Choosing, the level and your own file cost nothing; the studio runs them, or with no studio server the
 agent:
