@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { finishMaking, startMaking } from './agent-status.mjs'
 import { inlineSite } from './inline.mjs'
 import { writeStudioRound } from './studio.mjs'
 
@@ -51,7 +52,10 @@ const command = lab.build
   .replaceAll('{dist}', JSON.stringify(distDir))
   .replaceAll('{build}', JSON.stringify(buildDir))
 
+// The studio's status bar says the round is being made until the build ends, built or not.
 const started = Date.now()
+startMaking(designDir, round)
+process.on('exit', code => code && finishMaking(designDir, round, { built: false }))
 try {
   const output = execSync(`${command} 2>&1`, { cwd: repoDir, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   writeFileSync(logFile, output)
@@ -80,6 +84,7 @@ if (leftovers.length) {
 const folder = relative(repoDir, designDir).split(sep).join('/')
 // A round with one variant left is at Final, which the studio sees from the variants the lab sends.
 const { htmlFile, bytes, warnings } = writeStudioRound({ designDir, repo: repoDir, round, folder, screen, step: round === 'concepts' ? 'concepts' : 'rounds' })
+finishMaking(designDir, round, { built: true })
 
 const megabytes = (bytes / 1024 / 1024).toFixed(2)
 const images = inlinedAssets.length ? `, ${inlinedAssets.length} files inlined` : ''

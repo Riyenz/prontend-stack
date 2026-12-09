@@ -139,6 +139,7 @@ ok('the scripts refuse before anything is sent: a shot whose shot before has no 
 const jobsCopy = join(repo, 'jobs-copy/jobs.mjs')
 mkdirSync(join(repo, 'jobs-copy'))
 cpSync(join(skills, 'design-loop/scripts/jobs.mjs'), jobsCopy)
+cpSync(join(skills, 'design-loop/scripts/agent-status.mjs'), join(repo, 'jobs-copy/agent-status.mjs'))
 const startedJobs = await import(pathToFileURL(jobsCopy).href)
 assert.ok((await startedJobs.jobsNow()).JOBS.includes('cast'))
 writeFileSync(jobsCopy, readFileSync(jobsCopy, 'utf8').replace('  cast: script(', "  look: script('../../storyboard/scripts/cast.mjs'),\n  cast: script("))

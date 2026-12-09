@@ -149,7 +149,6 @@ applyTheme();
         <div class="send-area">
           <p class="pick-line" id="pick-line" hidden><span id="pick-text"></span><button type="button" class="text-button" id="pick-this"></button><button type="button" class="text-button" id="pick-clear" title="Clear the pick, so Send carries no pick">Clear</button></p>
           <button type="button" class="send" id="send-button" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 7.6 13.75 2.25 10.4 13.75 7.9 8.1z"/></svg><span class="label">Send notes</span><kbd class="send-key">⌘↵</kbd></button>
-          <p class="send-status" id="send-status"></p>
         </div>
       </section>
     </div>
@@ -294,6 +293,20 @@ applyTheme();
     </div>
   </aside>
 </div>
+<footer class="agent-bar" id="agent-bar" data-state="" aria-label="Your agent">
+  <button type="button" class="agent-line" id="agent-line" aria-expanded="false" aria-controls="agent-queue" title="What your agent is doing, and what is queued"><span class="agent-mark" aria-hidden="true"></span><span class="agent-text" id="agent-text" aria-live="polite"></span><span class="agent-more" id="agent-more"></span><span class="agent-stale" id="agent-stale" hidden>· not live</span><svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg></button>
+  <button type="button" class="agent-action" id="agent-action" hidden></button>
+  <div class="agent-queue" id="agent-queue" role="region" aria-labelledby="queue-title" hidden>
+    <div class="queue-head"><h2 class="queue-title" id="queue-title">Your agent</h2><span class="queue-listening" id="queue-listening"></span><button type="button" class="icon-button queue-close" id="queue-close" aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+    <div class="queue-scroll">
+      <section class="queue-section"><h3 class="queue-section-title">Now</h3><ol class="queue-list" id="queue-now"></ol></section>
+      <section class="queue-section"><h3 class="queue-section-title">Queued</h3><ol class="queue-list" id="queue-waiting"></ol><p class="queue-empty" id="queue-waiting-empty">Nothing waiting.</p></section>
+      <section class="queue-section"><h3 class="queue-section-title">Done recently</h3><ol class="queue-list" id="queue-done"></ol><p class="queue-empty" id="queue-done-empty">Nothing yet.</p></section>
+      <p class="queue-foot" id="queue-foot" hidden></p>
+    </div>
+  </div>
+</footer>
+<div class="queue-scrim" id="queue-scrim"></div>
 <div class="sheet-scrim phone-only" id="sheet-scrim"></div>
 <nav class="phone-bar phone-only" id="phone-bar" aria-label="Review">
   <button type="button" class="bar-button" id="bar-notes" aria-expanded="false" aria-controls="review-panel"><span class="bar-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg><span class="count" id="bar-count"></span></span><span class="label">Notes</span></button>

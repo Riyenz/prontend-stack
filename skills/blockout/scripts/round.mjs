@@ -1,5 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { finishMaking, makingProgress, startMaking } from '../../design-loop/scripts/agent-status.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
@@ -19,7 +20,10 @@ if (!existsSync(roundDir)) {
   process.exit(1)
 }
 
+// The studio's status bar says the round is being made, image by image, until the build ends.
 const started = Date.now()
+startMaking(dirname(roundDir), basename(roundDir), { unit: 'images' })
+process.on('exit', code => code && finishMaking(dirname(roundDir), basename(roundDir), { built: false }))
 const screens = await readRound(roundDir)
 if (!screens.length) {
   console.error(`No .svg or .scene.json files in ${relative(process.cwd(), roundDir)}. Each variant is one SVG or .scene.json file, as the Medium line of brief.md says.`)
@@ -50,7 +54,8 @@ const canvas = Object.fromEntries(screens.map(screen => [screen.label, screen.si
 // brief.md's References line sends after the clean PNG.
 const browser = await launchChromium()
 const prompts = {}
-for (const screen of screens) {
+for (const [index, screen] of screens.entries()) {
+  makingProgress(imageDir, index, screens.length)
   const { regions } = await renderSvg(browser, screen)
   const references = readReferences(imageDir, variantOf(screen.label)).map(file => ({ kind: 'note', file }))
   prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size), ...(references.length ? { references } : {}) }
@@ -64,6 +69,7 @@ const generated = generatedFor(imageDir, round, { canvas, prompts })
 const variants = new Set(screens.map(screen => variantOf(screen.label))).size
 const step = round === 'concepts' ? 'concepts' : Object.keys(generated.texts).length ? 'text' : generated.results.length ? 'picture' : variants > 1 ? 'rounds' : 'alone'
 const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), step, canvas, prompts, generated })
+finishMaking(imageDir, round, { built: true })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)

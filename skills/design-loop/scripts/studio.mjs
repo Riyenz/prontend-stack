@@ -1,5 +1,6 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { ensureStatus } from './agent-status.mjs'
 import { readChanges } from './changes.mjs'
 import { registerLab } from './labs.mjs'
 
@@ -7,9 +8,10 @@ const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), '
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
 const plain = text => text.replace(/[<>&"]/g, '')
 
-// Packs one round into Prontend Studio: viewer.html with viewer.css, images.css and phone.css, and
-// images.js, prompts.js, viewer.js and phone.js inlined, then the round's screen page. Writes <round>.html next to the round folder,
-// rounds.js for open tabs to follow new builds, and an empty inbox.js. canvas is null for app
+// Packs one round into Prontend Studio: viewer.html with viewer.css, images.css, agent-status.css and
+// phone.css, and images.js, prompts.js, agent-status.js, viewer.js and phone.js inlined, then the round's
+// screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow new
+// builds, and an empty inbox.js and status.js when there are none. canvas is null for app
 // screens shown at device sizes; for a blockout, the size of each image by label, as [width,
 // height]. prompts is null, or for a blockout, by label, { text, size }: the prompt for the image
 // model, and the size, such as "16:9, 1600 x 900", that the studio shows above it for the image
@@ -34,8 +36,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
-    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${studioFile('phone.css')}`)
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -57,6 +59,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   // Open tabs read inbox.js to see whether inbox.mjs waits for notes. An empty one keeps them from
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
+  ensureStatus(designDir)
   registerLab({ dir: designDir, repo, folder })
   return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: problems }
 }
