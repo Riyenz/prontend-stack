@@ -1,18 +1,20 @@
 // The storyboard's Make view (key M), added after board.js in a board round: music.js's card for the
 // film's music first, then cast.js's Cast, then a table of the board on screen, one row per shot and a
 // column each for its voice, its picture and its clip, so many can be made at once instead of shot by
-// shot. Each cell shows its step's state and what was made, and a picture or clip cell its own Make
-// button with its price; the Picture and Clip heads have Make all for what is missing, or for the rows
-// selected, and Cancel all for what it started. The Voice head makes one take of every line, the
-// voice-over, and each voice cell plays its shot's line of it. Every job is board.js's, side by side
+// shot. Each head has the Model its column makes with, picked for the whole video, each model with
+// its price. Each cell shows its step's state and what was made, and a picture or clip cell its takes,
+// the chosen one ringed, and its own Make button with its price; the Picture and Clip heads have Make
+// all for what is missing, or for the rows selected, and Cancel all for what it started. The Voice head
+// makes one take of every line, the voice-over, and each voice cell plays its shot's line of it. Every job is board.js's, side by side
 // as in the shot panel's Make tab, and lands in its cell as it comes back. Under the table, what was
 // spent and what is left; the step bar's Make sentence counts the same. A click on a row's head opens
 // that shot's Make tab in the shot panel. On a phone the rows are cards and Make all opens a sheet.
 // Nothing here runs without a press: a batch over $1 asks first.
 
-// The three ways to make a column of pictures or clips at once: { id, column, one, many, open(shot),
-// price(shot), command(shot), none(shots) }. open says whether the shot misses it and can start it now:
-// not made, not being made, and for a clip, with what it starts from.
+// The two ways to make a column of pictures or clips at once: { id, column, one, many, open(shot, model),
+// price(shot, model), command(shot), none(shots) }, model the column's, the one picked by default. open
+// says whether the shot misses it and can start it now: not made, not being made, and for a clip, with
+// what it starts from and a model whose clips are long enough.
 const MAKE_ALL = [
   {
     id: 'picture',
@@ -20,30 +22,31 @@ const MAKE_ALL = [
     one: 'picture',
     many: 'pictures',
     open: function pictureOpen(shot) { return ['todo', 'failed'].includes(pictureStep(shot).state); },
-    price: picturePrice,
+    price: function pictureCost(shot, model) { return model ? (GENERATED ? model.prices[shot.label] ?? 0 : 0) * imageCount() : picturePrice(shot); },
     command: function pictureCommand(shot) { return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount(); },
     none: function pictureNone(shots) {
       return shots.map(pictureStep).some(function waits(step) { return step.waits; }) ? 'The others wait for the shot they continue from.' : 'Every shot has its picture.';
     },
   },
-  ...['draft', 'final'].map(function clipAction(pass) {
-    return {
-      id: pass,
-      column: 'clip',
-      pass,
-      one: pass === 'draft' ? 'preview' : 'final',
-      many: pass === 'draft' ? 'previews' : 'finals',
-      open: function clipOpen(shot) { return shot.kind !== 'motion' && !jobOf(shot.label, 'clip') && Boolean(shot.clipSeconds[pass]) && startImageFor(shot).ready && !hasClip(shot, pass); },
-      price: function clipPrice(shot) { return clipCost(shot, pass); },
-      command: function clipCommand(shot) { const still = startImageFor(shot).still; return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --pass ' + pass + (still ? ' --still ' + still : ''); },
-      none: function clipNone(shots) { return filmed(shots).some(function waits(shot) { return !hasClip(shot, pass) && !startImageFor(shot).ready; }) ? 'The others need a picture chosen first.' : 'Every shot has its ' + (pass === 'draft' ? 'preview.' : 'final.'); },
-    };
-  }),
+  {
+    id: 'clip',
+    column: 'clip',
+    one: 'clip',
+    many: 'clips',
+    open: function clipOpen(shot, model = clipModel()) { return shot.kind !== 'motion' && !jobOf(shot.label, 'clip') && Boolean(shot.clipSeconds[model.id]) && startImageFor(shot).ready && !hasClip(shot); },
+    price: function clipCost(shot, model) { return clipPrice(shot, model); },
+    command: function clipCommand(shot) { const still = startImageFor(shot).still; return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --model ' + clipModel().id + (still ? ' --still ' + still : ''); },
+    none: function clipNone(shots) {
+      const missing = filmed(shots).filter(function needsClip(shot) { return !hasClip(shot); });
+      if (missing.some(function waits(shot) { return !startImageFor(shot).ready; })) return 'The others need a picture chosen first.';
+      return missing.some(function tooShort(shot) { return !shot.clipSeconds[clipModel().id]; }) ? clipModel().name + '\'s clips are too short for the others. Pick another model.' : 'Every shot has its clip.';
+    },
+  },
 ];
 const MAKE_COLUMNS = [
   { kind: 'voice', title: 'Voice', hint: 'The narrator reads every line in one take.' },
   { kind: 'picture', title: 'Picture', hint: 'The first frame. Each clip starts from it.' },
-  { kind: 'clip', title: 'Clip', hint: 'The shot moving: a quick preview, then the final.' },
+  { kind: 'clip', title: 'Clip', hint: 'The shot moving, made from its picture.' },
 ];
 const CONFIRM_OVER = 1;
 
@@ -56,14 +59,10 @@ const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
 
-// Whether the shot has a clip of the pass from its motion prompt and its chosen picture as they are. A
-// final is all a preview would be for, so it counts for both.
-function hasClip(shot, pass) {
-  return shot.clips.some(function isMade(clip) { return !clip.stale && !fromEarlierPicture(shot, clip) && (clip.pass === pass || clip.pass === 'final'); });
-}
-
-function clipCost(shot, pass) {
-  return shot.clipSeconds[pass] ? clipRate(passModel(shot, pass), shot) * shot.clipSeconds[pass] : 0;
+// Whether the take the shot plays is of its motion prompt and its chosen picture as they are.
+function hasClip(shot) {
+  const played = clipToPlay(shot);
+  return Boolean(played) && !fromEarlierPicture(shot, played);
 }
 
 // What a Picture button makes for a shot: the model picked, or one that takes every image the shot
@@ -92,21 +91,21 @@ function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every filmed shot has its final clip: { voiceOver, music, pictures, finals, cost,
-// made, total, motion }, voiceOver whether the board needs a take of its voice-over, music what the
-// music needs, as musicLeft says, the others lists of shots, including what is being made. Pictures
-// count only for shots with no final. made and total count filmed shots; motion says whether any shot
-// is motion graphics.
+// What is left before every filmed shot has its clip: { voiceOver, music, pictures, clips, cost, made,
+// total, motion }, voiceOver whether the board needs a take of its voice-over, music what the music
+// needs, as musicLeft says, the others lists of shots, including what is being made. Pictures count
+// only for shots with no clip. Each is priced on its step's model. made and total count filmed shots;
+// motion says whether any shot is motion graphics.
 function leftToMake() {
   const board = currentBoard();
   const shots = boardShots();
   const voiceOver = shots.some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
-  const clips = filmed(shots);
-  const finals = clips.filter(function needsFinal(shot) { return !hasClip(shot, 'final'); });
-  const pictures = finals.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
+  const filmedShots = filmed(shots);
+  const clips = filmedShots.filter(function needsClip(shot) { return !hasClip(shot); });
+  const pictures = clips.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
   const music = musicLeft(board);
-  const cost = (voiceOver ? takeCost(board) : 0) + (music === 'make' ? musicPrice(board) : 0) + sum(pictures, picturePrice) + sum(finals, function finalCost(shot) { return clipCost(shot, 'final'); });
-  return { voiceOver, music, pictures, finals, cost, made: clips.length - finals.length, total: clips.length, motion: clips.length < shots.length };
+  const cost = (voiceOver ? takeCost(board) : 0) + (music === 'make' ? musicPrice(board) : 0) + sum(pictures, picturePrice) + sum(clips, function clipCost(shot) { return clipPrice(shot); });
+  return { voiceOver, music, pictures, clips, cost, made: filmedShots.length - clips.length, total: filmedShots.length, motion: filmedShots.length < shots.length };
 }
 
 // "Spent $1.20 so far · about $2.40 left to make everything".
@@ -116,45 +115,44 @@ function totalsWords() {
   return (spent > 0 ? 'Spent ' + money(spent) + ' so far' : 'Nothing spent yet') + ' · ' + (left.cost > 0 ? 'about ' + money(left.cost) + ' left to make everything' : 'everything is made');
 }
 
-// The Make step's sentence in the step bar: how many shots have their final clip, then what is left,
-// as the totals under the Make view count it, and the music to pick when it has takes and none chosen.
+// The Make step's sentence in the step bar: how many shots have their clip, then what is left, as the
+// totals under the Make view count it, and the music to pick when it has takes and none chosen.
 function makeSentence() {
   const left = leftToMake();
-  const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + ' have a final clip.';
+  const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
   const pick = left.music === 'pick' ? ' Pick the music.' : '';
-  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.finals.length, 'final clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
+  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.clips.length, 'clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
   if (!parts.length) return head + pick + ' Export when you are ready.';
   return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then export.';
 }
 
-// What the export confirm adds about the shots with no final clip yet, by number, and the music when
-// none is chosen, or nothing.
+// What the export confirm adds about the shots with no clip yet, by number, and the music when none is
+// chosen, or nothing.
 function exportGaps() {
-  const missing = leftToMake().finals.map(function number(shot) { return shot.n; });
+  const missing = leftToMake().clips.map(function number(shot) { return shot.n; });
   const clips = !missing.length ? ''
-    : missing.length === 1 ? ' Shot ' + missing[0] + ' has no final clip yet: it exports with its start frame and prompts.'
-      : ' Shots ' + listWords(missing.map(String)) + ' have no final clip yet: they export with their start frame and prompts.';
+    : missing.length === 1 ? ' Shot ' + missing[0] + ' has no clip yet: it exports with its start frame and prompts.'
+      : ' Shots ' + listWords(missing.map(String)) + ' have no clip yet: they export with their start frame and prompts.';
   return clips + (playedBed() ? '' : ' No music chosen: the film exports with the voice only.');
 }
 
 // ---- Making at once.
 
 function openShots(action) {
-  return scopeShots().filter(action.open);
+  return scopeShots().filter(function isOpen(shot) { return action.open(shot); });
 }
 
 function batchJobs(action) {
   return [...jobs.values()].filter(function isBatch(job) { return job.batch === action.id; });
 }
 
-// "Make finals for 4 shots · $1.44", "Make all voices · $0.11", or with rows selected "Make finals
-// for 3 selected · $1.08".
+// "Make clips for 4 shots · $1.44", or with rows selected "Make clips for 3 selected · $1.08".
 function makeAllWords(action, shots) {
   const some = selectedRows.size > 0 ? shots.length + ' selected' : shots.length + (shots.length === 1 ? ' shot' : ' shots');
   return (action.all && !selectedRows.size ? action.all : 'Make ' + action.many + ' for ' + some);
 }
 
-// "Make 4 previews", "Make 10 pictures": what a batch makes, for its confirm.
+// "4 clips", "10 pictures": what a batch makes, for its confirm.
 function batchThings(action, shots) {
   const count = action.id === 'picture' ? shots.length * imageCount() : shots.length;
   return count + ' ' + (count === 1 ? action.one : action.many);
@@ -176,7 +174,7 @@ function runBatch(action, shots, total) {
   if (!atlasReady(total)) return;
   for (const shot of shots) {
     if (action.id === 'picture') makePicture(shot.label, action.id);
-    else makeClip(shot.label, action.pass, startImageFor(shot).still, action.id);
+    else makeClip(shot.label, startImageFor(shot).still, action.id);
   }
 }
 
@@ -205,7 +203,8 @@ function copyBatch(action, shots) {
   copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent');
 }
 
-// The confirm for a batch over $1: "Make 4 finals for $1.44?".
+// The confirm for a batch over $1: "Make 4 clips for $1.44?". Past the weekly limit its button says
+// what it makes, then anyway.
 const makeConfirm = element('div', 'overlay');
 makeConfirm.id = 'make-confirm';
 makeConfirm.hidden = true;
@@ -219,7 +218,7 @@ function openMakeConfirm(action, shots, total) {
   dialog.setAttribute('aria-labelledby', 'make-confirm-title');
   const title = element('h2', '', 'Make ' + batchThings(action, shots) + ' for ' + money(total) + '?');
   title.id = 'make-confirm-title';
-  const go = element('button', 'button primary', overLimit(total) ? 'Make anyway' : 'Make ' + batchThings(action, shots));
+  const go = element('button', 'button primary', 'Make ' + batchThings(action, shots) + (overLimit(total) ? ' anyway' : ''));
   go.type = 'button';
   go.id = 'make-confirm-go';
   go.addEventListener('click', function onGo() {
@@ -371,8 +370,10 @@ function pictureCheckLine(chosen) {
   return [line];
 }
 
-// The clip the animatic plays, as a small poster marked P or F; a click plays it in place, muted.
-function posterOf(shot, clip, earlier = false) {
+// A take of the clip as a small poster, a muted video kept across renders so it loads once. A click on
+// the chosen one plays it in place; on another, chooses it, so the animatic, the film and the export
+// play it, and plays it. Its model is in the takes list.
+function posterOf(shot, clip, chosen, earlier = false) {
   if (!makePosters.has(clip.src)) {
     const video = element('video');
     video.muted = true;
@@ -386,17 +387,18 @@ function posterOf(shot, clip, earlier = false) {
   const video = makePosters.get(clip.src);
   const poster = element('button', 'make-poster');
   poster.type = 'button';
-  poster.dataset.pass = clip.pass;
+  poster.dataset.file = clip.file;
   poster.dataset.earlier = String(earlier);
-  poster.dataset.focus = shot.label + ' poster';
-  poster.title = 'Play the ' + passName(clip.pass).toLowerCase() + ' here: ' + clip.name + ', ' + clip.seconds + ' s';
-  poster.setAttribute('aria-label', passName(clip.pass) + ' clip of shot ' + shot.n + ', ' + clip.seconds + ' seconds. Play it');
-  const mark = element('span', 'make-pass', clip.pass === 'final' ? 'F' : 'P');
-  mark.setAttribute('aria-hidden', 'true');
-  poster.append(video, mark);
+  poster.dataset.focus = shot.label + ' ' + clip.file;
+  poster.setAttribute('aria-pressed', String(chosen));
+  poster.title = takeName(clip) + ', ' + clip.name + ', ' + clip.seconds + ' s' + (chosen ? ': the chosen one, which the film plays. Click to play it here' : ': click to choose it and play it here');
+  poster.setAttribute('aria-label', takeName(clip) + ' of shot ' + shot.n + ', ' + clip.seconds + ' seconds' + (chosen ? ', chosen. Play it' : '. Choose it'));
+  poster.append(video);
   poster.addEventListener('click', function onPoster() {
-    if (video.paused) video.play().catch(function cannotPlay() {});
-    else video.pause();
+    if (!chosen) chooseClip(shot, clip);
+    const playing = makePosters.get(clip.src);
+    if (playing.paused) playing.play().catch(function cannotPlay() {});
+    else playing.pause();
   });
   return poster;
 }
@@ -406,7 +408,12 @@ function clipCell(shot) {
   const cell = makeCell(shot, 'clip', step);
   const played = clipToPlay(shot);
   const earlier = Boolean(played) && fromEarlierPicture(shot, played);
-  if (played) cell.append(posterOf(shot, played, earlier));
+  const takes = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
+  if (takes.length) {
+    const row = element('div', 'make-thumbs make-posters');
+    for (const clip of takes) row.append(posterOf(shot, clip, clip === played, fromEarlierPicture(shot, clip)));
+    cell.append(row);
+  }
   if (earlier) cell.append(earlierPictureNote(shot, played, 'make-line make-earlier'));
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
@@ -422,17 +429,14 @@ function clipCell(shot) {
     cell.append(element('p', 'make-line', shot.continues || builtJoin(shot).type === 'match' ? start.text.replace(/:.*$/, '') : 'Choose a picture first'));
     return cell;
   }
-  const choice = element('div', 'make-choice');
-  for (const pass of ['draft', 'final']) {
-    const seconds = shot.clipSeconds[pass];
-    const look = hasClip(shot, pass) ? 'quiet' : earlier && pass === 'draft' ? 'primary' : '';
-    const button = priceButton(step.state === 'failed' && step.pass === pass ? 'Try again' : passName(pass), clipCost(shot, pass), look, shot.label + ' ' + pass, function onClip() { makeClip(shot.label, pass, startImageFor(shot).still); });
-    button.dataset.pass = pass;
-    button.title = (pass === 'draft' ? 'A quick, cheap clip to judge the motion' : 'The clip the edit uses') + ': ' + passModel(shot, pass).name + (seconds ? ', a ' + seconds + ' s clip' : ', whose clips are too short for the shot');
-    button.disabled = !seconds;
-    choice.append(button);
-  }
-  cell.append(choice);
+  const model = clipModel();
+  const seconds = shot.clipSeconds[model.id];
+  const name = step.state === 'failed' ? 'Try again' : played ? 'Make another' : 'Make clip';
+  const button = priceButton(name, clipPrice(shot, model), played && !earlier ? 'quiet' : earlier ? 'primary' : '', shot.label + ' clip', function onClip() { makeClip(shot.label, startImageFor(shot).still); });
+  button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '');
+  button.disabled = !seconds;
+  cell.append(button);
+  if (!seconds) cell.append(element('p', 'make-line', model.name + '\'s clips are too short for this shot. Pick another model.'));
   return cell;
 }
 
@@ -536,9 +540,7 @@ function columnActions(kind) {
       line.append(element('span', '', 'Making ' + running.length + ' ' + (running.length === 1 ? action.one : action.many) + ' · '), cancel);
       box.append(line);
     }
-    // The preview and the final often say the same, such as "The others need a picture chosen first.": once.
-    const done = !shots.length && !running.length ? action.none(scopeShots()) : null;
-    if (done && ![...box.querySelectorAll('.make-done')].some(function same(line) { return line.textContent === done; })) box.append(element('p', 'make-done', done));
+    if (!shots.length && !running.length) box.append(element('p', 'make-done', action.none(scopeShots())));
   }
   // Who has no approved look yet, once for the column: their pictures are made all the same.
   if (kind === 'picture') {
@@ -548,33 +550,37 @@ function columnActions(kind) {
   return box;
 }
 
-// The picture model and How many, which the Picture column's buttons price.
-function pictureSettings() {
-  if (!GENERATED) return null;
+// What a column's Make costs on a model, for its option in the Model: the shots Make all would make
+// with it, else one of every shot in the column; for the voice, a take of the board.
+function columnPrice(kind, model) {
+  if (kind === 'voice') return takeCost(currentBoard(), model);
+  const action = MAKE_ALL.find(function isColumn(item) { return item.column === kind; });
+  const open = scopeShots().filter(function isOpen(shot) { return action.open(shot, model); });
+  const shots = open.length ? open : kind === 'clip' ? filmed(scopeShots()) : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues; });
+  return sum(shots, function price(shot) { return action.price(shot, model); });
+}
+
+// A column head's settings: the Model, each with what the column's Make costs on it, and for the
+// pictures How many, which the Picture column's buttons price.
+function columnSettings(kind) {
+  if (kind === 'picture' && !GENERATED) return null;
   const settings = element('div', 'make-settings');
-  const model = element('select', 'make-model');
-  model.dataset.focus = 'model';
-  model.setAttribute('aria-label', 'Picture model');
-  for (const item of GENERATED.models) {
-    const option = element('option', '', item.name);
-    option.value = item.id;
-    option.selected = item.id === modelChoice(pickedModel).id;
-    model.append(option);
+  settings.append(setting('Model', stepModelPicker(kind, function price(model) { return columnPrice(kind, model); })));
+  if (kind === 'picture') {
+    const count = element('div', 'segmented make-count');
+    count.setAttribute('role', 'group');
+    count.setAttribute('aria-label', 'How many pictures a shot');
+    for (const number of [1, 2, 3, 4]) {
+      const button = element('button', '', String(number));
+      button.type = 'button';
+      button.dataset.focus = 'count ' + number;
+      button.setAttribute('aria-pressed', String(imageCount() === number));
+      button.setAttribute('aria-label', number + (number === 1 ? ' picture' : ' pictures') + ' a shot');
+      button.addEventListener('click', function onCount() { setImageCount(number); });
+      count.append(button);
+    }
+    settings.append(setting('How many', count));
   }
-  model.addEventListener('change', function onModel() { pickModel(model.value); });
-  const count = element('div', 'segmented make-count');
-  count.setAttribute('role', 'group');
-  count.setAttribute('aria-label', 'How many pictures a shot');
-  for (const number of [1, 2, 3, 4]) {
-    const button = element('button', '', String(number));
-    button.type = 'button';
-    button.dataset.focus = 'count ' + number;
-    button.setAttribute('aria-pressed', String(imageCount() === number));
-    button.setAttribute('aria-label', number + (number === 1 ? ' picture' : ' pictures') + ' a shot');
-    button.addEventListener('click', function onCount() { setImageCount(number); });
-    count.append(button);
-  }
-  settings.append(setting('Model', model), setting('How many', count));
   return settings;
 }
 
@@ -582,9 +588,7 @@ function columnHead(column) {
   const head = element('th', 'make-head');
   head.scope = 'col';
   head.dataset.column = column.kind;
-  head.append(element('h3', '', column.title), element('p', 'make-hint', column.hint));
-  if (column.kind === 'picture') head.append(...[pictureSettings()].filter(Boolean));
-  head.append(columnActions(column.kind));
+  head.append(element('h3', '', column.title), element('p', 'make-hint', column.hint), ...[columnSettings(column.kind)].filter(Boolean), columnActions(column.kind));
   return head;
 }
 
@@ -657,7 +661,7 @@ function renderMakeSheet() {
     const group = element('section', 'make-sheet-group');
     group.dataset.column = column.kind;
     group.append(element('h3', '', column.title));
-    if (column.kind === 'picture') group.append(...[pictureSettings()].filter(Boolean));
+    group.append(...[columnSettings(column.kind)].filter(Boolean));
     const actions = columnActions(column.kind);
     group.append(actions);
     body.append(group);

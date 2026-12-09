@@ -26,11 +26,9 @@ export const VIDEO_MODELS = [
   { id: 'minimax/h3-max/image-to-video', name: 'MiniMax H3 Max', durations: range(5, 15), end: 'end_image', negative: null, audio: null, lastFrame: null, extra: { resolution: '768P' }, price: 0.38, typical: 150, promptMax: null, note: 'no sound' },
 ]
 
-// Every clip is a draft or a final. Drafts are cheap, to judge timing and motion in the animatic;
-// finals are the clips the edit uses. Both take the same motion prompt. brief.md's "Draft model:" and
-// "Final model:" lines change a pass's model for the video, and a shot's "model" its final model.
-export const PASSES = ['draft', 'final']
-export const PASS_MODELS = { draft: 'kwaivgi/kling-v3.0-std/image-to-video', final: 'bytedance/seedance-2.0/image-to-video' }
+// A shot's clips are takes, each made on the model picked in the studio's Make step when it was made,
+// with that model's own fields, lengths and price. A video with no pick makes them on Kling 3.0 Std.
+export const DEFAULT_VIDEO_MODEL = 'kwaivgi/kling-v3.0-std/image-to-video'
 
 export function findVideoModel(id) {
   return VIDEO_MODELS.find(model => model.id === id) ?? null
@@ -84,6 +82,12 @@ export function videoModelChoices() {
 // brief.md's "Voice name:" line picks another of its voices. typical is about how many seconds a take
 // of a whole voice-over takes: a guess from single lines, which took 6.5 to 6.9 s.
 export const VOICE_MODEL = { id: 'google/gemini-2.5-pro-tts', name: 'Gemini 2.5 Pro TTS', pricePerThousand: 0.08, typical: 15 }
+// The voice models the Make step offers, the default first.
+export const VOICE_MODELS = [VOICE_MODEL]
+
+export function findVoiceModel(id) {
+  return VOICE_MODELS.find(model => model.id === id) ?? null
+}
 export const VOICE_NAMES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']
 export const DEFAULT_VOICE = 'Leda'
 export const DEFAULT_DIRECTION = 'Say this warmly and clearly, at a calm, unhurried pace.'
@@ -108,8 +112,8 @@ export function speechCost(seconds) {
   return Math.round(seconds / 60 * SPEECH_MODEL.perMinute * 10000) / 10000
 }
 
-export function voiceCost(text) {
-  return Math.round(text.length / 1000 * VOICE_MODEL.pricePerThousand * 10000) / 10000
+export function voiceCost(text, model = VOICE_MODEL) {
+  return Math.round(text.length / 1000 * model.pricePerThousand * 10000) / 10000
 }
 
 // The music bed: one instrumental track under the whole film, made from the board's music line, its

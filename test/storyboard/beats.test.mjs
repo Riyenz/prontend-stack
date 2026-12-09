@@ -117,7 +117,7 @@ build('beats', 'round-3')
 const board3 = builtBoard('beats', 'round-3')
 assert.deepEqual(board3.boards[0].attempts.map(item => [item.name, item.error !== null, item.cost]), [['Failed take', true, 0.02], ['Take 1', false, 0.021]])
 assert.deepEqual(board3.shots['A-water--hook'].attempts.picture.map(item => [item.name, item.model, item.error]), [['Failed picture', 'Nano Banana 2.1', 'Nano Banana 2.1 failed: The image did not pass review'], ['Picture 1', 'Nano Banana 2.1', null]])
-assert.deepEqual(board3.shots['A-water--hook'].attempts.clip.map(item => [item.name, item.seconds, item.took, item.src]), [['Failed preview', 3, 900, null]])
+assert.deepEqual(board3.shots['A-water--hook'].attempts.clip.map(item => [item.name, item.seconds, item.took, item.src]), [['Failed clip', 3, 900, null]])
 assert.deepEqual(board3.shots['A-water--hook'].voice.words.slice(0, 2), takeLines[0].words.slice(0, 2), 'each line\'s word times reach the studio')
 assert.equal(board3.spent, 0.08)
 // A 4:5 copy, its frames and brief at 1080 x 1350.

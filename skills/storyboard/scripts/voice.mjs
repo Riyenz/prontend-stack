@@ -6,7 +6,7 @@ import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
 import { audioSeconds, FITTED, fitCuts, fitWords, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
-import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
+import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
 // has the same tone, pace and level: one request, with the brief's Voice paragraph once as the
@@ -23,15 +23,18 @@ import { SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './vi
 // It costs money each run: run it only when the user presses Make the voice-over or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 
-const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--variant <board>] [--use <take>] [--json]
-  Makes one take of every narrator line of the board: the round's only board, or the one --variant names.
+const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--variant <board>] [--model <id>] [--use <take>] [--json]
+  Makes one take of every narrator line of the board: the round's only board, or the one --variant names,
+  with the voice model --model names, else the one picked for the video in the studio.
   --use <n> plays take n of the board instead, an earlier take. It costs nothing.
-  e.g. node voice.mjs .storyboard/clocktap-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, use: { type: 'string' } })
+  e.g. node voice.mjs .storyboard/clocktap-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, model: { type: 'string' }, use: { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 
 const htmlFile = join(videoDir, `${round}.html`)
 const board = readBuiltBoard(htmlFile)
 if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFile)}. Build it with round.mjs first.`)
+const voiceModel = findVoiceModel(options.model ?? board.voice.model ?? VOICE_MODEL.id)
+if (!voiceModel) fail(`The storyboard does not know the voice model ${options.model}.`)
 const variants = board.boards.map(item => item.variant)
 const variant = options.variant ?? (variants.length === 1 ? variants[0] : null)
 if (!variants.includes(variant)) fail(options.variant ? `No board ${options.variant} in ${round}. Its boards: ${variants.join(', ')}` : `Name the board with --variant: ${variants.join(', ')}`)
@@ -70,15 +73,15 @@ async function makeTake() {
   const number = reserveTake()
   const file = `take-${number}.mp3`
   const recordFile = join(takesDir, `take-${number}.json`)
-  const about = { round, variant, voice: board.voice.name, model: board.voice.model, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text) }
+  const about = { round, variant, voice: board.voice.name, model: voiceModel.id, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text, voiceModel) }
   say('status', { text: `Reading ${lines.length} ${lines.length === 1 ? 'line' : 'lines'} in one take with ${board.voice.name}` })
   let prediction
   let heard
   let record
   try {
-    prediction = await atlas.run('generateAudio', { model: board.voice.model, voice: board.voice.name, text }, `${VOICE_MODEL.name}, the voice-over`, about.estimate)
+    prediction = await atlas.run('generateAudio', { model: voiceModel.id, voice: board.voice.name, text }, `${voiceModel.name}, the voice-over`, about.estimate)
     const [output] = outputsOf(prediction)
-    if (!output) throw new Error(`${VOICE_MODEL.name} finished with no audio.`)
+    if (!output) throw new Error(`${voiceModel.name} finished with no audio.`)
     const raw = join(workDir, `take-${prediction.id}.wav`)
     writeFileSync(raw, await atlas.download(output, 'the voice-over'))
     if (cancel.signal.aborted) throw new Error('Cancelled.')

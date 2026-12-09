@@ -29,9 +29,9 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { cameraClause, checkShot, clipCost, movesIn, passModels, readBrief, spokenLine, timeShots, voMeter } from '../../skills/storyboard/scripts/board.mjs'
+import { cameraClause, checkShot, movesIn, readBrief, spokenLine, timeShots, voMeter } from '../../skills/storyboard/scripts/board.mjs'
 import { reportedCost } from '../../skills/blockout/scripts/atlas.mjs'
-import { clipRate, clipSeconds, findVideoModel, takeText, VIDEO_MODELS, videoRequest } from '../../skills/storyboard/scripts/video-models.mjs'
+import { clipRate, clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, takeText, videoRequest } from '../../skills/storyboard/scripts/video-models.mjs'
 import { framingWords, moveWords, thenWords } from '../../skills/storyboard/scripts/plain.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayTake } from './say-take.mjs'
@@ -60,7 +60,6 @@ const boardOf = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(j
 // ---- board.mjs: timing, the spoken line, the camera clause, the rules a shot keeps.
 const brief = readBrief(videoDir)
 assert.equal(brief.length, 12)
-assert.equal(brief.draft, 'kwaivgi/kling-v3.0-pro/image-to-video')
 assert.match(brief.voice.direction, /^Say this warmly/)
 const [estimated] = timeShots([{ id: 'a', vo: 'Sixteen words that run on and on past the end of a five second shot today.', duration: 5 }])
 assert.equal(voMeter(estimated), '16 words · 6.4 s · shot is 5 s · 1.4 s over')
@@ -70,7 +69,7 @@ assert.equal(spokenLine({ vo: 'Try ClockTap free.' }, brief), 'Try Clock Tap fre
 assert.equal(spokenLine({ vo: 'Try ClockTap free.', say: 'Try it free.' }, brief), 'Try it free.')
 assert.deepEqual(movesIn(cameraClause('The camera pushes in slowly as Ana pans her phone left.')), ['push-in'])
 const shot = { id: 'x', duration: 3, action: 'Ana taps.', move: 'push-in, slow', still: 'generate', start: 'A cafe counter in 16:9', motion: 'The camera pushes in and pans left as Ana taps for 3 seconds.', super: 'One tap' }
-const checked = checkShot({ ...timeShots([shot])[0] }, { stage: 'round', drawn: true, regions: [{ id: 'super' }], brief, models: Object.values(passModels(shot, brief)) })
+const checked = checkShot({ ...timeShots([shot])[0] }, { stage: 'round', drawn: true, regions: [{ id: 'super' }], brief, model: findVideoModel(DEFAULT_VIDEO_MODEL) })
 assert.ok(checked.problems.some(line => /start prompt says "16:9"/.test(line)), checked.problems.join('\n'))
 assert.ok(checked.problems.some(line => /motion prompt names 2 camera moves/.test(line)), checked.problems.join('\n'))
 assert.ok(checked.problems.some(line => /motion prompt says "3 seconds"/.test(line)), checked.problems.join('\n'))
@@ -98,59 +97,34 @@ for (const [index, names] of boardNames.entries()) {
 }
 ok('plain words: framing, move and what comes next; board.js declares no name the other studio scripts have')
 
-// ---- Passes and models: Kling for drafts (the brief's here), Seedance for finals, each in its own fields.
-const passes = passModels({}, brief)
-assert.equal(passes.draft.id, 'kwaivgi/kling-v3.0-pro/image-to-video')
-assert.equal(passes.final.id, 'bytedance/seedance-2.0/image-to-video')
-assert.equal(passModels({}, { ...brief, draft: null }).draft.id, 'kwaivgi/kling-v3.0-std/image-to-video')
-assert.equal(passModels({ model: 'google/veo3.1/image-to-video' }, brief).final.name, 'Veo 3.1')
-assert.equal(clipSeconds(passes.final, 3), 4, 'Seedance makes 4 s at least')
+// ---- Models: a clip is made on the model picked for the video, Kling 3.0 Std unless another is, each
+// request in that model's own fields.
+const klingStd = findVideoModel(DEFAULT_VIDEO_MODEL)
+const seedance2 = findVideoModel('bytedance/seedance-2.0/image-to-video')
+const wan = findVideoModel('alibaba/wan-3.0-prime/image-to-video')
+assert.equal(klingStd.name, 'Kling 3.0 Std')
+assert.equal(clipSeconds(seedance2, 3), 4, 'Seedance makes 4 s at least')
 assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 7), 8)
 assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 9), null)
-const kling = videoRequest(passes.draft, { prompt: 'p', image: 'i', seconds: 3, sound: true, endImage: 'e', negative: 'n', lastFrame: true })
-assert.deepEqual(kling, { model: passes.draft.id, image: 'i', prompt: 'p', duration: 3, sound: true, end_image: 'e' })
-const seedance = videoRequest(passes.final, { prompt: 'p', image: 'i', seconds: 4, sound: false, endImage: 'e', lastFrame: true })
-assert.deepEqual(seedance, { model: passes.final.id, image: 'i', prompt: 'p', duration: 4, generate_audio: false, last_image: 'e', return_last_frame: true, resolution: '1080p', ratio: 'adaptive' })
-// Kling with sound on bills 1.5 times its listed rate: a real 3 s draft came to $0.3213.
-assert.equal(Math.round(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), true) * 3 * 10000) / 10000, 0.3213)
-assert.equal(clipRate(findVideoModel('kwaivgi/kling-v3.0-std/image-to-video'), false), 0.0714)
-assert.equal(clipRate(findVideoModel('bytedance/seedance-2.0/image-to-video'), true), 0.09)
+const kling = videoRequest(klingStd, { prompt: 'p', image: 'i', seconds: 3, sound: true, endImage: 'e', negative: 'n', lastFrame: true })
+assert.deepEqual(kling, { model: klingStd.id, image: 'i', prompt: 'p', duration: 3, sound: true, end_image: 'e' })
+const seedance = videoRequest(seedance2, { prompt: 'p', image: 'i', seconds: 4, sound: false, endImage: 'e', lastFrame: true })
+assert.deepEqual(seedance, { model: seedance2.id, image: 'i', prompt: 'p', duration: 4, generate_audio: false, last_image: 'e', return_last_frame: true, resolution: '1080p', ratio: 'adaptive' })
+// Kling with sound on bills 1.5 times its listed rate: a real 3 s clip came to $0.3213.
+assert.equal(Math.round(clipRate(klingStd, true) * 3 * 10000) / 10000, 0.3213)
+assert.equal(clipRate(klingStd, false), 0.0714)
+assert.equal(clipRate(seedance2, true), 0.09)
 assert.equal(reportedCost({ cost: '0.3213' }), 0.3213, 'Atlas sends the cost as text')
 assert.equal(reportedCost({ cost: null }), undefined)
 // A clip is the shot's length and a little room to cut, rounded up to a length the model makes; a hook
 // asks 4 to 5 s.
-const seedance2 = findVideoModel('bytedance/seedance-2.0/image-to-video')
-const klingStd = findVideoModel('kwaivgi/kling-v3.0-std/image-to-video')
-const wan = findVideoModel('alibaba/wan-3.0-prime/image-to-video')
 assert.equal(clipSeconds(seedance2, 4), 5, 'a 4 s shot gets 5 s: 4 s leaves no room to cut')
 assert.equal(clipSeconds(klingStd, 3), 4)
 assert.equal(clipSeconds(klingStd, 2.5), 3)
 assert.equal(clipSeconds(wan, 2), 3)
 assert.equal(clipSeconds(wan, 2, { hook: true }), 4, 'a hook is made 4 s at least')
 assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 8), null, 'too long with room to cut')
-// A preview never costs more than the final of the same shot. The brief's Kling 3.0 Pro costs more than
-// Seedance's final on a 4 s shot, so that shot's preview moves to the skill's own Kling 3.0 Std.
-const fourSeconds = { duration: 4, beat: 'Demo' }
-const moved = passModels(fourSeconds, brief)
-assert.equal(moved.draft.id, 'kwaivgi/kling-v3.0-std/image-to-video')
-assert.ok(clipCost(moved.draft, fourSeconds) < clipCost(moved.final, fourSeconds))
-for (const duration of [1, 2, 2.5, 3, 4, 5, 6, 7.5, 10, 14]) {
-  for (const beat of ['Hook', 'Demo']) {
-    for (const clipSound of [true, false]) {
-      for (const draft of VIDEO_MODELS) {
-        for (const final of VIDEO_MODELS) {
-          const shot = { duration, beat, clipSound }
-          const pair = passModels(shot, { draft: draft.id, final: final.id })
-          // A shot with clipSound can be made either way; a silent one only silent.
-          for (const sound of clipSound ? [true, false] : [false]) {
-            if (pair.draft && Number.isFinite(clipCost(pair.final, shot, sound))) assert.ok(clipCost(pair.draft, shot, sound) < clipCost(pair.final, shot, sound), `${duration} s ${beat}, sound ${sound}: preview on ${pair.draft.name} costs ${clipCost(pair.draft, shot, sound)}, the final on ${pair.final.name} ${clipCost(pair.final, shot, sound)}`)
-          }
-        }
-      }
-    }
-  }
-}
-ok('passes: draft on the brief\'s Kling, final on Seedance 2.0 or the shot\'s model; each request in the model\'s own fields; Kling\'s price with sound; clips sized to the shot with room to cut and hooks 4 to 5 s; a preview never costs more than its final')
+ok('models: Kling 3.0 Std unless another is picked; each request in the model\'s own fields; Kling\'s price with sound; clips sized to the shot with room to cut and hooks 4 to 5 s')
 
 // ---- Build and check the fixture rounds.
 for (const round of ['concepts', 'round-1', 'round-2']) {
@@ -350,7 +324,7 @@ await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=
 const spoken3 = Object.values(boardOf('round-3').shots).filter(shot => shot.vo).map(shot => shot.spoken)
 const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: sayTake(join(media, 'take.wav'), spoken3), lastFrame: readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png')) })
 const env = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
-const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'draft'], { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: '' })
+const noKey = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live'], { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: '' })
 assert.equal(noKey.code, 1)
 assert.match(noKey.out, /No Atlas Cloud API key/)
 // A shot that starts from a real app screen is never sent to a picture model, whatever the round says.
@@ -359,9 +333,21 @@ const realScreen = await run('../../blockout/scripts/generate.mjs', ['.storyboar
 assert.equal(realScreen.code, 1, realScreen.out)
 assert.match(realScreen.out, /A-tour--tap-in starts from a real app screen\. A picture model would redraw it and bend it, so it is never sent to one: make the shot motion graphics/)
 assert.equal(mock.requests.length, sentBefore, 'nothing goes to Atlas for a real screen')
-const noStill = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--hook', '--pass', 'draft'], env)
+const noStill = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--hook'], env)
 assert.match(noStill.out, /has no still yet. Make one with Make the picture/)
-const final = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--pass', 'final', '--json'], env)
+// The Clip column's model, picked for the video and kept in models.json, is the one Make uses. Picking
+// sends nothing and costs nothing.
+assert.equal(boardOf('round-3').picks.clip, DEFAULT_VIDEO_MODEL, 'Kling 3.0 Std until another is picked')
+const unknown = await run('pick-model.mjs', ['.storyboard/video', '--round', '3', '--step', 'clip', '--model', 'acme/nothing'])
+assert.equal(unknown.code, 1)
+assert.match(unknown.out, /not a clip model/)
+const sentBeforePick = mock.requests.length
+const picked = await run('pick-model.mjs', ['.storyboard/video', '--round', '3', '--step', 'clip', '--model', 'bytedance/seedance-2.0/image-to-video'], env)
+assert.equal(picked.code, 0, picked.out)
+assert.equal(mock.requests.length, sentBeforePick, 'a pick sends nothing to Atlas')
+assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')), { clip: 'bytedance/seedance-2.0/image-to-video' })
+assert.equal(boardOf('round-3').picks.clip, 'bytedance/seedance-2.0/image-to-video', 'the round is built again with the pick')
+const final = await run('clip.mjs', ['.storyboard/video', '--round', '3', '--shot', 'A-tour--live', '--json'], env)
 assert.equal(final.code, 0, final.out)
 const generateVideo = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body))
 assert.equal(generateVideo.length, 1)
@@ -376,7 +362,7 @@ assert.equal(audio.length, 1, 'one take for every line')
 assert.ok(audio[0].model === 'google/gemini-2.5-pro-tts' && audio[0].voice === 'Leda')
 assert.equal(audio[0].text, takeText(brief.voice.direction, spoken3))
 assert.equal(audio[0].text.split('\n').at(-1), 'Try Clock Tap free.', 'the spoken URL')
-const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-final-1.json'), 'utf8'))
+const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-clip-1.json'), 'utf8'))
 assert.deepEqual([record.fake, record.estimate], [true, 0], 'a job the fake made costs nothing in its record')
 assert.equal(ledgerJob(record.prediction).estimate, 0.45, 'the ledger keeps its estimate')
 assert.equal(record.start.kind, 'frame')
@@ -386,38 +372,41 @@ for (const dir of ['clips', 'voice', 'voice-takes']) {
 }
 assert.ok(mock.requests.filter(request => request.path.startsWith('/outputs/')).every(request => !request.headers.authorization), 'downloads go without the key')
 const board3 = boardOf('round-3')
-assert.equal(board3.shots['A-tour--live'].clips[0].pass, 'final')
+assert.deepEqual([board3.shots['A-tour--live'].clips[0].take, board3.shots['A-tour--live'].clips[0].name, board3.shots['A-tour--live'].clipChosen], [1, 'Seedance 2.0', 'live-clip-1.mp4'], 'take 1, on the picked model, chosen as it lands')
 assert.ok(board3.shots['A-tour--end'].voice.seconds > 0.8 && board3.shots['A-tour--end'].voice.seconds < 2.5, board3.shots['A-tour--end'].voice.seconds)
 assert.match(board3.shots['A-tour--end'].meter, /read in \d\.\d s/)
 const verified3 = await run('verify.mjs', ['.storyboard/video/round-3.html'])
 assert.equal(verified3.code, 0, verified3.out)
-ok('clips and VO: the final clip on Seedance from the real screen with its last frame, one take of every line with the brief\'s voice and the spoken URL, cut per shot, measured lengths in the timing, no key in any file, and verify lets the studio load them')
+ok('clips and VO: the clip on the model picked for the video, Seedance, from the real screen with its last frame, one take of every line with the brief\'s voice and the spoken URL, cut per shot, measured lengths in the timing, no key in any file, and verify lets the studio load them')
 
-// The rebuilt round plays the clip in the animatic and marks its pass. The tab is on the same URL,
-// so it leaves first to load the file again. A Frames round with anything made opens on Result.
+// The rebuilt round plays the clip in the animatic, with no mark for a draft or a final. The tab is on
+// the same URL, so it leaves first to load the file again. A Frames round with anything made opens on
+// Result.
 await page.goto('about:blank')
 await page.goto(`${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`)
 await page.waitForSelector('body[data-ready="true"]')
 assert.equal(await page.evaluate(() => resultMode), true, 'Frames opens on Result once a clip is made')
-assert.equal(await page.locator('.board-block[data-shot="A-tour--live"] .board-pass-mark').textContent(), 'F')
+assert.deepEqual(await page.locator('.board-block[data-shot="A-tour--live"] span').evaluateAll(spans => spans.map(span => span.textContent.trim()).filter(text => text === 'F' || text === 'P')), [], 'no F or P mark on the timeline\'s card')
 await page.click('.board-block[data-shot="A-tour--live"]')
 await page.click('#board-tab-make')
 const clipCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Moving clip' }) })
-assert.equal(await clipCard.locator('.board-step-state').textContent(), 'Made ✓')
-assert.match(await clipCard.locator('.board-poster').textContent(), /^Final · 5 sSeedance 2\.0 · plays in the animatic$/)
-assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-final-1\.mp4, ≈ \$0\.000$/, 'the price stays out of the card: the estimate, which the fake\'s record keeps at 0')
+assert.equal(await clipCard.locator('.board-step-state').textContent(), 'Chosen ✓')
+assert.match(await clipCard.locator('.board-poster').textContent(), /^Clip 1 · 5 sSeedance 2\.0 · plays in the animatic$/)
+assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-clip-1\.mp4, ≈ \$0\.000$/, 'the price stays out of the card: the estimate, which the fake\'s record keeps at 0')
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
 await page.keyboard.press('Space')
 await page.waitForTimeout(800)
 const playingClip = await page.evaluate(() => ({ hidden: document.querySelector('.board-clip').hidden, src: document.querySelector('.board-clip').getAttribute('src'), slate: document.querySelector('.board-slate').textContent }))
-assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-final-1.mp4'])
+assert.deepEqual([playingClip.hidden, playingClip.src], [false, 'clips/live-clip-1.mp4'])
 assert.match(playingClip.slate, /^Shot \d · 0:\d\d(\.\d)?$/)
 if (shotsDir) await page.screenshot({ path: join(shotsDir, 'storyboard-animatic-clip.png') })
 await page.keyboard.press('Escape')
-assert.deepEqual(await page.evaluate(() => [Boolean(playing), document.querySelector('.board-clip:not([hidden])')?.getAttribute('src')]), [false, 'clips/live-final-1.mp4'], 'Esc stops the animatic on the clip\'s frame')
-ok('studio: the shot\'s final clip plays in its place in the animatic, marked F on the timeline and CLIP on the slate, and Esc stops it on its frame')
+assert.deepEqual(await page.evaluate(() => [Boolean(playing), document.querySelector('.board-clip:not([hidden])')?.getAttribute('src')]), [false, 'clips/live-clip-1.mp4'], 'Esc stops the animatic on the clip\'s frame')
+ok('studio: the shot\'s chosen clip plays in its place in the animatic, with no draft or final mark, and Esc stops it on its frame')
 
-// ---- Export: each shot's clean start frame and board PNG, the prompts and the script.
+// ---- Export: each shot's clean start frame and board PNG, the prompts and the script. Kling is picked
+// again first: shots.md names the model of the take each shot plays, else the one picked.
+assert.equal((await run('pick-model.mjs', ['.storyboard/video', '--round', '3', '--step', 'clip', '--model', DEFAULT_VIDEO_MODEL])).code, 0)
 const exported = await run('export.mjs', ['.storyboard/video/round-3'])
 assert.equal(exported.code, 0, exported.out)
 const finalDir = join(videoDir, 'final')
@@ -429,7 +418,17 @@ assert.ok(burnIn.chunks.length && burnIn.chunks.every(chunk => chunk.words.lengt
 const shotsMd = readFileSync(join(finalDir, 'shots.md'), 'utf8')
 assert.match(shotsMd, /> Set in your image tool: 16:9, 1920 x 1080/)
 assert.ok(!/\b16:9\b/.test(shotsMd.split('> Set in your image tool')[0].split('## 1.')[1] ?? ''), 'no ratio in the prompt text')
-ok('export: start and board PNGs per shot, the voice-over and each shot\'s cut of it, shots.md with each tool\'s settings outside the prompts, script.md')
+// One line of video settings a shot: the model of the take it plays, else the one picked; no draft or
+// final.
+const sections = shotsMd.split(/\n(?=## \d)/).slice(1)
+const videoLines = sections.map(section => section.match(/^> Set in the video tool: .+$/gm) ?? [])
+assert.ok(videoLines.every(found => found.length <= 1), 'one line a shot')
+const liveSection = sections.find(section => section.includes('clips/live-clip-1.mp4'))
+assert.match(liveSection, /^> Set in the video tool: Seedance 2\.0 \(bytedance\/seedance-2\.0\/image-to-video\): 5 s clip, trimmed to 4 s, sound off, no end frame$/m, 'the model of the take the film plays')
+assert.match(liveSection, /^Clips made: clips\/live-clip-1\.mp4 \(Clip 1, Seedance 2\.0, the one the film plays\)$/m)
+assert.ok(videoLines.filter((found, index) => found.length && sections[index] !== liveSection).every(([line]) => line.startsWith('> Set in the video tool: Kling 3.0 Std (kwaivgi/kling-v3.0-std/image-to-video): ')), 'a shot with no take names the model picked')
+assert.doesNotMatch(shotsMd, /^> (Draft|Final|Preview)\b/m)
+ok('export: start and board PNGs per shot, the voice-over and each shot\'s cut of it, shots.md with each tool\'s settings outside the prompts and one video line a shot naming the model of the take it plays, else the one picked, script.md')
 
 // ---- Concepts: Use idea, the step's primary, follows the concept on screen and copies the pick with
 // the script round as the next step. The tabs carry no Pick checks.

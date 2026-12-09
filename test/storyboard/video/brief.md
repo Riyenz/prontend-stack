@@ -6,7 +6,6 @@ Length: 12 s
 Message: Staff clock in with one tap; the owner sees it live.
 CTA: Try ClockTap free
 Voiceover: yes
-Draft model: kwaivgi/kling-v3.0-pro/image-to-video
 
 Look: A bright, natural photo of a small Manila cafe in the morning: warm window light from the left, muted greens and cream, 35 mm lens, shallow depth of field, unposed and real.
 

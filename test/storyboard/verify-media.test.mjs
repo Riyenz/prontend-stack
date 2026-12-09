@@ -57,7 +57,7 @@ async function run(script, args) {
 }
 
 // ---- A file in every folder that holds media.
-// clips/: the filmed shot's final clip.
+// clips/: the filmed shot's clip, saved as a final, as clips were before every clip was a take.
 folder('clips')
 await ffmpeg(['-f', 'lavfi', '-i', 'color=c=0x4f6d8a:size=270x480:rate=30', '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(videoDir, 'clips/open-final-1.mp4')])
 writeFileSync(join(videoDir, 'clips/open-final-1.json'), JSON.stringify({ file: 'open-final-1.mp4', round: 'round-1', shot: 'open', label: 'A-cut--open', pass: 'final', model: 'bytedance/seedance-2.0/image-to-video', name: 'Seedance 2.0', seconds: 3, start: { kind: 'still' }, estimate: 0, created: '2026-12-01T10:00:00.000Z' }))

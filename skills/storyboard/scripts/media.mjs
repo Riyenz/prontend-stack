@@ -3,14 +3,19 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path'
 import { jobRecord } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
+import { withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { MUSIC_LEVELS, MUSIC_LUFS } from './board.mjs'
 import { CAST_DIR } from './people.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
 // to round while it stays the same:
 //
-//   <video folder>/clips/<shot id>-<pass>-<n>.mp4    a clip from clip.mjs, with .json beside it and
-//                                                    -last.png, its last frame, for a continuous shot
+//   <video folder>/clips/<shot id>-clip-<n>.mp4      a take of a shot's clip from clip.mjs, with .json
+//                                                    beside it, the model it was made on, and -last.png,
+//                                                    its last frame, for a continuous shot. Takes from
+//                                                    before, <shot id>-draft-<n> and -final-<n>, are
+//                                                    takes like the rest.
+//   <video folder>/clips/use.json                    the take each shot plays, by shot id
 //   <video folder>/voice-takes/take-<n>.mp3          one take of a board's whole voice-over from
 //                                                    voice.mjs, with .json beside it: the text, model,
 //                                                    voice, cost and where each line was cut
@@ -68,6 +73,42 @@ function readRecords(videoDir, dir, media) {
 }
 
 export const readClips = videoDir => readRecords(videoDir, CLIPS_DIR, '.mp4')
+
+// The take each shot plays, by shot id: the one picked, else the newest. clip.mjs picks each new take.
+export function readClipUse(videoDir) {
+  try { return JSON.parse(readFileSync(join(videoDir, CLIPS_DIR, USE_FILE), 'utf8')) ?? {} }
+  catch { return {} }
+}
+
+// Picks the take a shot plays. Clips made side by side finish together, so each reads and writes the
+// picks while it holds their lock, and none is lost.
+export function writeClipUse(videoDir, id, file) {
+  const dir = join(videoDir, CLIPS_DIR)
+  return withRoundLock(dir, USE_FILE, () => {
+    const path = join(dir, USE_FILE)
+    writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readClipUse(videoDir), [id]: file }, null, 2)}\n`)
+    renameSync(`${path}.tmp`, path)
+  })
+}
+
+// The file of the take a shot plays, in the studio, the film and the export alike: of its takes from
+// the motion prompt as it is, the one picked; else the newest final an older studio made, as it played
+// before takes; else the newest. null when it has none from that prompt.
+export function chosenClip(id, motion, clips, use) {
+  const fresh = (clips.get(id) ?? []).filter(record => record.prompt === motion)
+  return (fresh.find(record => record.file === use[id]) ?? fresh.find(record => record.pass === 'final') ?? fresh[0])?.file ?? null
+}
+
+// A shot's takes are numbered in the order they were made, older drafts and finals included: Clip 1 is
+// the first. records are the shot's, newest first.
+function takeNumbers(records) {
+  return new Map(records.map((record, index) => [record.file, records.length - index]))
+}
+
+// The n of a shot's next take: after every take it has, and after every file of the shot named so.
+export function nextClipNumber(videoDir, id) {
+  return Math.max(nextNumber(join(videoDir, CLIPS_DIR), `${id}-clip-`), (readClips(videoDir).get(id)?.length ?? 0) + 1)
+}
 
 // A take as the storyboard reads it: { file, src, number, variant, voice, seconds, created, took, cost,
 // by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at, words, cut },
@@ -317,8 +358,9 @@ export function attemptsOf(videoDir) {
     const id = String(record.label ?? '').split('--')[1]
     if (id) add(out.pictures, id, { ...base(record), kind: 'picture', name: named(record, 'Picture'), prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
   }
+  const clipNumbers = new Map([...readClips(videoDir).values()].flatMap(records => [...takeNumbers(records)]))
   for (const record of tries(CLIPS_DIR, '.mp4')) {
-    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', name: named(record, record.pass === 'final' ? 'Final' : 'Preview'), prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', file: record.error ? null : record.file, name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? number(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
     if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? number(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
@@ -328,18 +370,21 @@ export function attemptsOf(videoDir) {
   return out
 }
 
-// A shot's clips as the studio lists them, newest first. A clip made from another motion prompt is
-// stale: it shows, marked, but the animatic plays it only when the shot has no other.
+// A shot's takes as the studio lists them, newest first. A take made from another motion prompt is
+// stale: it shows, marked, but never plays.
 export function clipsFor(id, motion, clips) {
-  return (clips.get(id) ?? []).map(record => clipShown(record, motion))
+  const records = clips.get(id) ?? []
+  const numbers = takeNumbers(records)
+  return records.map(record => clipShown(record, motion, numbers.get(record.file)))
 }
 
-// A clip's record as the studio lists it; clip.mjs sends the same with its result.
-export function clipShown(record, motion) {
+// A take's record as the studio lists it, take its number; clip.mjs sends the same with its result.
+// name is the model's it was made on.
+export function clipShown(record, motion, take) {
   return {
     src: `${CLIPS_DIR}/${record.file}`,
     file: record.file,
-    pass: record.pass,
+    take,
     model: record.model,
     name: record.name,
     seconds: record.seconds,
