@@ -361,29 +361,22 @@ function musicLevelPart() {
   return part;
 }
 
-// The model with its price, How many, Make with the total, a file of your own, and every take made;
-// while takes are made, the job's progress in Make's place.
-function musicMakePart(board, step) {
-  const part = element('div', 'music-make');
-  // With no line, the card's other side says so.
-  const line = step.state === 'blocked' ? null : stepLine(step);
-  if (line) part.append(line);
-  if (step.job) {
-    part.append(progressRow(step.job));
-    return part;
-  }
+// The music's Model, each with its price, and How many takes, which Make's words and price follow:
+// on the card, and in the phone's Make all sheet, where focus is the start of each control's focus key,
+// so the sheet's keep their own while the card is behind it.
+function musicSettings(board, focus) {
   const settings = element('div', 'make-settings');
   const models = stepModelPicker('music', function price(model) {
     const each = model.prices[board.variant];
     return each ? money(each) + (model.tracks > 1 ? ' for ' + model.tracks + ' tracks' : '') : null;
-  });
+  }, focus + ' model');
   const count = element('div', 'segmented make-count');
   count.setAttribute('role', 'group');
   count.setAttribute('aria-label', 'How many takes');
   for (const number of [1, 2, 3]) {
     const button = element('button', '', String(number));
     button.type = 'button';
-    button.dataset.focus = 'music count ' + number;
+    button.dataset.focus = focus + ' count ' + number;
     button.setAttribute('aria-pressed', String(musicCount === number));
     button.setAttribute('aria-label', number + (number === 1 ? ' take' : ' takes'));
     button.addEventListener('click', function onCount() {
@@ -396,6 +389,20 @@ function musicMakePart(board, step) {
     count.append(button);
   }
   settings.append(setting('Model', models), setting('How many', count));
+  return settings;
+}
+
+// The model with its price, How many, Make with the total, a file of your own, and every take made;
+// while takes are made, the job's progress in Make's place.
+function musicMakePart(board, step) {
+  const part = element('div', 'music-make');
+  // With no line, the card's other side says so.
+  const line = step.state === 'blocked' ? null : stepLine(step);
+  if (line) part.append(line);
+  if (step.job) {
+    part.append(progressRow(step.job));
+    return part;
+  }
   const buttons = element('div', 'music-buttons');
   let spend = null;
   if (board.music) {
@@ -414,7 +421,7 @@ function musicMakePart(board, step) {
   buttons.append(own);
   const tries = takesButton(null, 'music');
   if (tries) buttons.append(tries);
-  if (board.music) part.append(settings);
+  if (board.music) part.append(musicSettings(board, 'music'));
   part.append(...[buttons, spend].filter(Boolean));
   return part;
 }
@@ -430,7 +437,7 @@ function musicSheetGroup() {
   else if (board.music) {
     const make = priceButton(musicCount === 1 ? 'Make the music' : 'Make ' + musicCount + ' takes of the music', musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'sheet music', function onMake() { makeMusic(board); });
     make.classList.add('make-all');
-    group.append(make, spendNote(make));
+    group.append(musicSettings(board, 'sheet music'), make, spendNote(make));
   }
   else group.append(element('p', 'make-done', 'The script has no music line yet.'));
   return group;
