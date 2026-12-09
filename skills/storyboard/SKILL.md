@@ -609,7 +609,8 @@ The animatic plays both shots for that time.
 frame: Make the clip sends that frame as the model's end image (Kling's `end_image`, Seedance's
 `last_image`), and the shot's Clip step says « Ends on shot 4's first frame ». Such a clip is trimmed
 from its start, not its end, so its last frame lands on the cut; the animatic plays it so. Out of a motion shot
-into a filmed one, the clip starts from the composition's last frame and needs no picture. Between
+into a filmed one, the clip starts from the composition's last frame and needs no picture and no
+`start` prompt; such a clip is trimmed from its end, so it opens on that frame. Between
 filmed shots it is `continues`. Between motion shots, draw the last and first frames alike. Draw
 the motion shot's first frame as a place the footage can end on: the logo's ring on the owner's
 phone, a panel the size of the screen in the shot.
@@ -966,8 +967,11 @@ beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot'
 still. A filmed shot that matches into motion graphics gets `<nn>-<shot id>.end.png`, their first
 frame, the end image Make the clip sends (`matchEnd` in `board.mjs` is the one rule for both):
 `shots.md` names it on the video tool's line and says the clip, trimmed from its start, must end on
-it, and `script.md` says so in the shot's row. It warns when the take is older than the
-words. It stops when verify would fail, or when such a first frame is not drawn, and says which
+it, and `script.md` says so in the shot's row. A filmed shot that matches out of motion graphics gets
+their last frame as its `<nn>-<shot id>.start.png`, the start image Make the clip sends
+(`matchStart`, the same way), sent to the video model as it is: `shots.md` names it on the video
+tool's line and asks for no picture prompt. It warns when the take is older than the words. It stops
+when verify would fail, or when such a first or last frame is not drawn, and says which
 composition to fix.
 
 **The whole film.** The studio's Export view (key X, and where the Export step opens) renders the
