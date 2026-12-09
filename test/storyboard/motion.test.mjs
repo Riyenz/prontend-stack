@@ -9,7 +9,9 @@
 // composition in step with the playhead, within a frame, and two shots overlapping through a
 // transition; a match's clip ending on the next shot's first frame, sent as Kling's end_image and
 // Seedance's last_image to a mock of Atlas Cloud, and a match out of motion graphics starting from
-// their last frame; the phone at 390 x 844 and both themes. storyboard.test.mjs runs it after
+// their last frame; the export's end frame for that match, the file the clip was sent, named in
+// shots.md and script.md, a shot's own end frame, and a composition that does not draw; the phone at
+// 390 x 844 and both themes. storyboard.test.mjs runs it after
 // makeview.test.mjs. Nothing is spent.
 // Run: node test/storyboard/motion.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -21,7 +23,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { parseTransition, readBoard, TRANSITIONS, transitionName } from '../../skills/storyboard/scripts/board.mjs'
+import { matchEnd, parseTransition, readBoard, TRANSITIONS, transitionName } from '../../skills/storyboard/scripts/board.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { gsapFile } from './gsap.mjs'
 
@@ -463,6 +465,50 @@ const ownerRecord = JSON.parse(readFileSync(join(videoDir, 'clips/owner-clip-1.j
 assert.deepEqual(ownerRecord.start, { kind: 'last frame', file: shot('panel').composition.frames.last })
 assert.ok(readdirSync(join(videoDir, 'clips')).every(file => !file.endsWith('.json') || !readFileSync(join(videoDir, 'clips', file), 'utf8').includes(MOCK_KEY)), 'no key in any record')
 ok('a match out of motion graphics: the owner shot\'s clip starts from the panel\'s last frame, with no picture')
+
+// ---- The end frame, by matchEnd, the one rule clip.mjs and the export follow: only a filmed shot whose
+// next shot is motion graphics matched into it gets one, those graphics' first frame.
+assert.deepEqual(matchEnd(board, L('hook'), videoDir), { next: shot('logo'), file: shot('logo').composition.frames.first, drawn: true })
+assert.equal(secondRecord.end.file, matchEnd(board, L('hook'), videoDir).file, 'clip.mjs sent that file')
+assert.deepEqual([L('logo'), L('panel'), L('owner'), L('end')].map(label => matchEnd(board, label, videoDir)), [null, null, null, null], 'motion shots, and a filmed shot pushed into motion graphics')
+const sketch = { boards: [{ labels: ['A--a', 'A--b', 'A--c'] }], shots: { 'A--a': { kind: 'footage', transitionIn: { type: 'cut' } }, 'A--b': { kind: 'footage', transitionIn: { type: 'match' } }, 'A--c': { kind: 'motion', id: 'c', transitionIn: { type: 'match' }, composition: null } } }
+assert.equal(matchEnd(sketch, 'A--a', videoDir), null, 'a match into a filmed shot: that shot starts from this clip\'s last frame, and this clip ends where the model takes it')
+assert.deepEqual(matchEnd(sketch, 'A--b', videoDir), { next: sketch.shots['A--c'], file: null, drawn: false }, 'motion graphics not drawn yet')
+ok('matchEnd: the first frame of the motion graphics a filmed shot matches into, the file clip.mjs sends; none for a motion shot, a push, or a match into a filmed shot; not drawn while the composition is not')
+
+// ---- The export: the hook ends on the logo's first frame, kept as 01-hook.end.png and named on the
+// video tool's line, in the field of the model of the take it plays; the owner shot's own end frame
+// comes from its end prompt and has no file.
+shots.shots.find(item => item.id === 'owner').end = 'Medium shot at eye level of Mia looking up from her phone and smiling behind the shop counter'
+writeFileSync(boardFile, JSON.stringify(shots, null, 2))
+const exported = await run('export.mjs', ['.storyboard/mix/round-2'], quiet)
+assert.equal(exported.code, 0, exported.out)
+const finalDir = join(videoDir, 'final')
+assert.deepEqual(readdirSync(finalDir).filter(file => file.endsWith('.end.png')), ['01-hook.end.png'])
+assert.deepEqual(readFileSync(join(finalDir, '01-hook.end.png')), readFileSync(join(videoDir, secondRecord.end.file)), 'the frame clip.mjs sent as the end image')
+const shotsMd = readFileSync(join(finalDir, 'shots.md'), 'utf8')
+const section = n => shotsMd.split(/^## /m).find(part => part.startsWith(`${n}. `))
+const videoTool = n => section(n).split('\n').filter(line => line.startsWith('> Set in the video tool: '))
+assert.match(section(1), /^Board: 01-hook\.board\.png · Start frame: 01-hook\.start\.png · End frame: 01-hook\.end\.png$/m)
+assert.match(section(1), /^The clip must end on 01-hook\.end\.png, shot 2's first frame, so the match cuts to shot 2 on the same picture\. Send it to the video model as the end image, and trim the clip from its start, keeping its last frame\.$/m)
+assert.deepEqual(videoTool(1).map(line => /\d s clip, trimmed to its last 3 s, sound off, end frame 01-hook\.end\.png in (\w+)$/.exec(line)?.[1]), ['last_image'], 'Seedance 2.0, the take the hook plays')
+assert.deepEqual(videoTool(4).map(line => /, end frame in (\w+), the still made from the end-frame prompt$/.exec(line)?.[1]), ['end_image'], 'Kling 3.0 Std, as the owner shot has no take and no model is picked')
+assert.match(section(4), /### End frame, image model/)
+assert.ok(!/\.end\.png/.test(section(4)) && !shotsMd.includes('no end frame'))
+assert.match(shotsMd, /with <shot>\.end\.png as the end image where a shot has one: its clip must end on that frame\./)
+const scriptRows = readFileSync(join(finalDir, 'script.md'), 'utf8').split('\n').filter(line => line.includes('.end.png'))
+assert.deepEqual(scriptRows.map(line => [line.split(' | ')[0], /Ends on shot 2's first frame: 01-hook\.end\.png/.test(line)]), [['| 1', true]])
+
+// Graphics that do not draw: the export stops and says what to do, and writes no "no end frame".
+const logoFile = join(videoDir, 'motion/logo.html')
+const logoHtml = readFileSync(logoFile, 'utf8')
+writeFileSync(logoFile, logoHtml.replace('data-composition-id', 'data-no-composition'))
+const stopped = await run('export.mjs', ['.storyboard/mix/round-2'], quiet)
+writeFileSync(logoFile, logoHtml)
+assert.equal(stopped.code, 1, stopped.out)
+assert.match(stopped.out, /A-reel--hook: its clip must end on shot 2's first frame, which is not drawn yet\. Fix motion\/logo\.html so the build draws it, then export again/)
+assert.ok(!readFileSync(join(finalDir, 'shots.md'), 'utf8').includes('no end frame'))
+ok('export: the hook\'s end frame copied as 01-hook.end.png, the file clip.mjs sent, named with the field of the take it plays and trimmed from its start; script.md says it; an end prompt\'s frame named with no file; graphics that do not draw stop the export with what to do')
 
 await browser.close()
 await mock.close()

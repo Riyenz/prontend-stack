@@ -103,6 +103,21 @@ export const TRANSITIONS = {
   match: { name: 'Match', seconds: 0 },
 }
 export const TRANSITION_EASE = 'power2.inOut'
+
+// The frame a filmed shot's clip must end on: when the next shot is motion graphics that matches into
+// it, that composition's first frame, which the build draws in motion/frames/. clip.mjs sends it as the
+// model's end image and export.mjs copies it as <shot>.end.png, both by this rule. board is a built
+// board, { boards, shots }. Returns { next, file, drawn }, file null while the composition is not drawn;
+// null for every other shot, whose clip ends wherever the model takes it, or on its own end prompt's frame.
+export function matchEnd(board, label, videoDir) {
+  const shot = board.shots[label]
+  const labels = board.boards.find(item => item.labels.includes(label))?.labels ?? []
+  const next = board.shots[labels[labels.indexOf(label) + 1]]
+  if (!shot || !next || shot.kind === 'motion' || next.kind !== 'motion' || next.transitionIn?.type !== 'match') return null
+  const file = next.composition?.frames?.first ?? null
+  return { next, file, drawn: Boolean(file) && existsSync(join(videoDir, file)) }
+}
+
 // A push moves the picture this way: left, the default, brings the next shot in from the right.
 export const PUSH_DIRECTIONS = ['left', 'right', 'up', 'down']
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
