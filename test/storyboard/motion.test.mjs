@@ -23,7 +23,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { matchEnd, parseTransition, readBoard, TRANSITIONS, transitionName } from '../../skills/storyboard/scripts/board.mjs'
+import { matchEnd, matchStart, parseTransition, readBoard, TRANSITIONS, transitionName } from '../../skills/storyboard/scripts/board.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { gsapFile } from './gsap.mjs'
 
@@ -453,6 +453,8 @@ shots.shots.find(item => item.id === 'owner').transitionIn = { type: 'match' }
 writeFileSync(boardFile, JSON.stringify(shots, null, 2))
 const rebuilt = await run('round.mjs', ['.storyboard/mix/round-2'], quiet)
 assert.equal(rebuilt.code, 0, rebuilt.out)
+const unusedStart = await run('verify.mjs', ['.storyboard/mix/round-2.html'], quiet)
+assert.match(unusedStart.out, /A-reel--owner matches out of shot 3's motion graphics, so its clip starts from motion\/panel\.html's last frame and its start prompt is not used\. Take out start/, unusedStart.out)
 board = builtBoard()
 const lastFrame = readFileSync(join(videoDir, shot('panel').composition.frames.last))
 const from = mock.requests.length
@@ -475,9 +477,23 @@ assert.equal(matchEnd(sketch, 'A--a', videoDir), null, 'a match into a filmed sh
 assert.deepEqual(matchEnd(sketch, 'A--b', videoDir), { next: sketch.shots['A--c'], file: null, drawn: false }, 'motion graphics not drawn yet')
 ok('matchEnd: the first frame of the motion graphics a filmed shot matches into, the file clip.mjs sends; none for a motion shot, a push, or a match into a filmed shot; not drawn while the composition is not')
 
+// ---- The start frame, by matchStart, the same way: only a filmed shot that matches out of motion
+// graphics gets one, those graphics' last frame.
+assert.deepEqual(matchStart(board, L('owner'), videoDir), { before: shot('panel'), file: shot('panel').composition.frames.last, drawn: true })
+assert.equal(ownerRecord.start.file, matchStart(board, L('owner'), videoDir).file, 'clip.mjs sent that file')
+assert.deepEqual([L('hook'), L('logo'), L('panel'), L('end')].map(label => matchStart(board, label, videoDir)), [null, null, null, null], 'the first shot and motion shots')
+const graphicsFirst = { boards: [{ labels: ['A--m', 'A--f', 'A--n', 'A--g'] }], shots: { 'A--m': { kind: 'motion', id: 'm', transitionIn: { type: 'cut' }, composition: null }, 'A--f': { kind: 'footage', transitionIn: { type: 'match' } }, 'A--n': { kind: 'motion', id: 'n', transitionIn: { type: 'cut' }, composition: null }, 'A--g': { kind: 'footage', transitionIn: { type: 'push' } } } }
+assert.deepEqual(matchStart(graphicsFirst, 'A--f', videoDir), { before: graphicsFirst.shots['A--m'], file: null, drawn: false }, 'motion graphics not drawn yet')
+assert.equal(matchStart(graphicsFirst, 'A--g', videoDir), null, 'a filmed shot pushed out of motion graphics starts from its own picture')
+assert.equal(matchStart(sketch, 'A--b', videoDir), null, 'a match out of a filmed shot: its clip starts from that clip\'s last frame')
+ok('matchStart: the last frame of the motion graphics a filmed shot matches out of, the file clip.mjs sends; none for a motion shot, a push, or a match out of a filmed shot; not drawn while the composition is not')
+
 // ---- The export: the hook ends on the logo's first frame, kept as 01-hook.end.png and named for the
 // draft and the final; the owner shot's own end frame comes from its end prompt and has no file.
+// The owner shot starts from the panel's last frame, kept as 04-owner.start.png, so it needs no start
+// prompt and the export asks for none.
 shots.shots.find(item => item.id === 'owner').end = 'Medium shot at eye level of Mia looking up from her phone and smiling behind the shop counter'
+delete shots.shots.find(item => item.id === 'owner').start
 writeFileSync(boardFile, JSON.stringify(shots, null, 2))
 const exported = await run('export.mjs', ['.storyboard/mix/round-2'], quiet)
 assert.equal(exported.code, 0, exported.out)
@@ -494,19 +510,34 @@ assert.deepEqual(videoTool(4).map(line => /, end frame in (\w+), the still made 
 assert.match(section(4), /### End frame, image model/)
 assert.ok(!/\.end\.png/.test(section(4)) && !shotsMd.includes('no end frame'))
 assert.match(shotsMd, /with <shot>\.end\.png as the end image where a shot has one: its clip must end on that frame\./)
+assert.deepEqual(readFileSync(join(finalDir, '04-owner.start.png')), readFileSync(join(videoDir, ownerRecord.start.file)), 'the frame clip.mjs sent as the start image')
+assert.match(section(4), /^Board: 04-owner\.board\.png · Start frame: 04-owner\.start\.png$/m)
+assert.match(section(4), /^The clip must start from 04-owner\.start\.png, shot 3's last frame, so the match cuts from shot 3 on the same picture\. Trim the clip from its end, keeping its first frame\.$/m)
+assert.match(section(4), /^### Start frame\n\n04-owner\.start\.png is the start image as it is: shot 3's last frame, with no image model\.$/m)
+assert.ok(!section(4).includes('Start frame, image model'), 'no picture prompt for a frame the clip never uses')
+assert.deepEqual(videoTool(4).map(line => /: start frame 04-owner\.start\.png, \d+ s clip, trimmed to its first 2\.5 s, sound off, end frame in (\w+), the still/.exec(line)?.[1]), ['end_image', 'last_image'], videoTool(4).join('\n'))
+assert.ok(videoTool(1).every(line => !line.includes('start frame')), 'a shot with a picture of its own names no start frame on the line')
+assert.match(shotsMd, / Where a shot starts from the last frame of the graphics before it, send its <shot>\.start\.png to the video model as it is, with no image model\./)
+const startRows = readFileSync(join(finalDir, 'script.md'), 'utf8').split('\n').filter(line => line.includes('.start.png'))
+assert.deepEqual(startRows.map(line => [line.split(' | ')[0], /Starts from shot 3's last frame: 04-owner\.start\.png/.test(line)]), [['| 4', true]])
 const scriptRows = readFileSync(join(finalDir, 'script.md'), 'utf8').split('\n').filter(line => line.includes('.end.png'))
 assert.deepEqual(scriptRows.map(line => [line.split(' | ')[0], /Ends on shot 2's first frame: 01-hook\.end\.png/.test(line)]), [['| 1', true]])
 
 // Graphics that do not draw: the export stops and says what to do, and writes no "no end frame".
 const logoFile = join(videoDir, 'motion/logo.html')
 const logoHtml = readFileSync(logoFile, 'utf8')
+const panelFile = join(videoDir, 'motion/panel.html')
+const panelHtml = readFileSync(panelFile, 'utf8')
 writeFileSync(logoFile, logoHtml.replace('data-composition-id', 'data-no-composition'))
+writeFileSync(panelFile, panelHtml.replace('data-composition-id', 'data-no-composition'))
 const stopped = await run('export.mjs', ['.storyboard/mix/round-2'], quiet)
 writeFileSync(logoFile, logoHtml)
+writeFileSync(panelFile, panelHtml)
 assert.equal(stopped.code, 1, stopped.out)
 assert.match(stopped.out, /A-reel--hook: its clip must end on shot 2's first frame, which is not drawn yet\. Fix motion\/logo\.html so the build draws it, then export again/)
+assert.match(stopped.out, /A-reel--owner: its clip must start from shot 3's last frame, which is not drawn yet\. Fix motion\/panel\.html so the build draws it, then export again/)
 assert.ok(!readFileSync(join(finalDir, 'shots.md'), 'utf8').includes('no end frame'))
-ok('export: the hook\'s end frame copied as 01-hook.end.png, the file clip.mjs sent, named with the field for the draft and the final and trimmed from its start; script.md says it; an end prompt\'s frame named with no file; graphics that do not draw stop the export with what to do')
+ok('export: the hook\'s end frame copied as 01-hook.end.png and the owner\'s start frame as 04-owner.start.png, the files clip.mjs sent, each named for the draft and the final and trimmed to keep it; no picture prompt for the start frame; script.md says both; an end prompt\'s frame named with no file; graphics that do not draw stop the export with what to do')
 
 await browser.close()
 await mock.close()
