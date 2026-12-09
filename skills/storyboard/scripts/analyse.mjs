@@ -11,7 +11,7 @@ import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionP
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { attemptsOf, chosenClip, clipsFor, cutFor, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
+import { attemptsOf, chosenClip, clipsFor, cutFor, pictureKey, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { readPicks } from './picks.mjs'
@@ -238,7 +238,8 @@ export async function analyseRound(roundDir, browser) {
             negative: model?.negative ? shot.negative || null : null,
           }
       const changes = oldTimed ? shotChanges(oldShot, shot, frameChanged) : []
-      const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips)
+      // Each take with the key of the picture it started from, as build.mjs keys the round's pictures.
+      const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips).map(clip => (clip.still ? { ...clip, stillKey: pictureKey(videoDir, clip.still) } : clip))
       const avoid = scene ? [] : regions.flatMap(region => region.texts ?? []).map(box => [box.x, box.y, box.x + box.w, box.y + box.h])
       const lens = frame?.camera?.lens ?? lensOf(frame?.camera, size)
       const marks = shotMarks(shot.kind === 'motion' ? { ...shot, move: '' } : shot, index + 1, size, { lens, avoid })
@@ -321,9 +322,9 @@ export async function analyseRound(roundDir, browser) {
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
-  // missing, with the start picture each shot has now. A render is stale when the board now plans a
-  // film with another stamp, with the start pictures it was rendered with; one from before stamps,
-  // when it is from another round.
+  // missing, with the start picture each shot has now; the studio adds the shots with no clip, which
+  // it counts live. A render is stale when the board now plans a film with another stamp, with the
+  // start pictures it was rendered with; one from before stamps, when it is from another round.
   const films = readFilms(videoDir)
   const music = readMusic(videoDir)
   const briefBed = musicBed({ takes: [], use: null }, brief, videoDir)

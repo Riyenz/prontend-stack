@@ -32,7 +32,7 @@ function filmPictures(board) {
   const pictures = {};
   for (const label of board.labels) {
     const shot = BOARD.shots[label];
-    if (shot.kind === 'motion' || clipToPlay(shot)) continue;
+    if (shot.kind === 'motion' || hasClip(shot)) continue;
     const result = chosenResult(label);
     if (result) pictures[label] = result.file;
   }
@@ -357,6 +357,18 @@ function filmEmpty(job) {
   return empty;
 }
 
+// What the film shows for now in place of what is missing: a line for each filmed shot with no clip,
+// by the count the step bar keeps (hasClip), so a clip that lands here counts at once; then the build's
+// lines on the graphics and the voice.
+function filmMissing(board) {
+  const held = board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function noClip(shot) { return shot.kind !== 'motion' && !hasClip(shot); }).map(function heldLine(shot) {
+    if (chosenPicture(shot)) return 'Shot ' + shot.n + ' has no clip yet, so it shows its start picture';
+    if (shot.still === 'frame') return 'Shot ' + shot.n + ' has no clip yet, so it shows its start frame';
+    return 'Shot ' + shot.n + ' has no clip or picture yet, so it shows its sketch';
+  });
+  return [...held, ...(board.film?.missing ?? [])];
+}
+
 function renderFilmView() {
   const board = currentBoard();
   const renders = board.film?.renders ?? {};
@@ -392,7 +404,7 @@ function renderFilmView() {
     parts.push(filmCard(board, record));
   }
   else parts.push(filmEmpty(job));
-  const missing = board.film?.missing ?? [];
+  const missing = filmMissing(board);
   const list = element('section', 'film-missing');
   list.append(element('h3', '', missing.length ? 'What the film shows for now' : 'Nothing missing'));
   if (missing.length) {

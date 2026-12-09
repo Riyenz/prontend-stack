@@ -7,6 +7,7 @@ import { screenPage } from '../../blockout/scripts/screens.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { withRoundLock, writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
+import { pictureKey } from './media.mjs'
 import { CAST_SIZE } from './people.mjs'
 import { castPrompt } from './picture.mjs'
 
@@ -48,6 +49,9 @@ async function build(roundDir, { browser, quiet }) {
   // starts from a real screen is never sent.
   const prompts = Object.fromEntries(result.screens.map(({ label }) => [label, promptFor(result.shots[label], result.board.size)]))
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
+  // Each picture with its key, so a take made from the same picture in an earlier round counts as
+  // made from it (board.js's fromEarlierPicture).
+  for (const picture of generated?.results ?? []) picture.key = pictureKey(videoDir, picture.file)
   // The picture model picked in the studio, else the brief's or the default, as blockout reads it.
   if (generated) {
     if (result.board.picks.picture) generated.model = result.board.picks.picture

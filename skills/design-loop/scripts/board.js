@@ -109,6 +109,13 @@ function clipToPlay(shot) {
   return (shot.clips ?? []).find(function isChosen(clip) { return clip.file === shot.clipChosen && !clip.stale; }) ?? null;
 }
 
+// Whether a shot has its clip: a take chosen, of its motion prompt as it is, from any model or round,
+// even one made from an earlier picture. The one count of clips: the step bar, the Make cards, Make
+// all, the Export view and the phone all go by it.
+function hasClip(shot) {
+  return Boolean(clipToPlay(shot));
+}
+
 // "Clip 2", a take's name.
 function takeName(clip) {
   return 'Clip ' + (clip.take ?? '');
@@ -136,11 +143,12 @@ function chooseClip(shot, clip) {
 }
 
 // Whether a clip started from another picture than the one now chosen for its shot: the user picked or
-// made a new picture since, so a new clip is due.
+// made a new picture since. A picture carried into a later round is a copy under that round's name,
+// with the same key, the hash of its bytes: the same picture.
 function fromEarlierPicture(shot, clip) {
   if (!clip?.still) return false;
   const picture = chosenPicture(shot);
-  return Boolean(picture) && picture.file !== clip.still;
+  return Boolean(picture) && picture.file !== clip.still && !(picture.key && picture.key === clip.stillKey);
 }
 
 // The picture a clip started from, as a small image's src: from this round's pictures, else from the
@@ -166,13 +174,13 @@ function earlierPictureNote(shot, clip, className) {
   return note;
 }
 
-// A shot's chosen picture, { src, file, title }: the one picked, on the canvas or in the Make view, or
+// A shot's chosen picture, { src, file, key, title }: the one picked, on the canvas or in the Make view, or
 // last made, else the newest made, else the still an earlier round's clip started from, while the
 // sketch is the same. It plays when the shot has no clip, and a clip starts from it. title says which
 // picture it is.
 function chosenPicture(shot) {
   const result = chosenResult(shot.label);
-  if (result) return { src: result.src, file: result.file, title: resultName(result.file).toLowerCase() };
+  if (result) return { src: result.src, file: result.file, key: result.key ?? null, title: resultName(result.file).toLowerCase() };
   const old = shot.oldPicture;
   return old && (old.sameSketch || lastResult[shot.label] === oldPictureFile(shot)) ? { src: old.src, file: oldPictureFile(shot), title: 'the picture ' + roundLabel(old.round + '.html') + ' made' } : null;
 }
@@ -948,15 +956,15 @@ function pictureStep(shot) {
   return stepOf('todo');
 }
 
-// Done with a take chosen that starts from the shot's chosen picture; one from an earlier picture
-// plays, marked, until a new take is made.
+// Done with a take chosen (hasClip). One made from an earlier picture than the one chosen now is
+// marked so, and a new take can be made from the new picture.
 function clipStep(shot) {
   if (shot.kind === 'motion') return stepOf('none');
   const played = clipToPlay(shot);
-  const done = Boolean(played) && !fromEarlierPicture(shot, played);
+  const done = hasClip(shot);
   const job = jobStep(shot, 'clip', done);
   if (job) return job;
-  if (played && !done) return stepOf('earlier');
+  if (played && fromEarlierPicture(shot, played)) return stepOf('earlier', { done });
   if (played) return stepOf('made', { done, pill: 'Chosen ✓' });
   const start = startImageFor(shot);
   if (!start.ready) return stepOf('blocked', { line: start.text });
@@ -966,7 +974,7 @@ function clipStep(shot) {
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
 function makeSteps(shot) {
   const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
-  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale', 'earlier'].includes(step.state); });
+  const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale'].includes(step.state); });
   return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
 

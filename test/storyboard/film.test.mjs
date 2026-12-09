@@ -420,7 +420,7 @@ ok(`the draft: ${length.toFixed(2)} s, ${lufs} LUFS read back, each half of the 
 const result = await analyseRound(join(videoDir, 'round-1'), browser)
 const plan = planFilm(result, 'B-falls', { videoDir, round: 'round-1' })
 assert.deepEqual(plan.shots.map(shot => [shot.id, shot.source.type, shot.source.file ?? null]), [['final', 'clip', 'clips/final-final-1.mp4'], ['preview', 'clip', 'clips/preview-draft-1.mp4'], ['picture', 'picture', 'generated/round-1-B-falls--picture-1.png'], ['sketch', 'sketch', null], ['dots', 'motion', null]], 'each shot its chosen take, whatever model made it: an old final over a newer take, the take chosen over the newest')
-assert.deepEqual(plan.missing, ['Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'])
+assert.deepEqual([plan.held, plan.missing], [['Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'], []], 'the shots with no clip apart, as the studio writes those lines from its own count')
 assert.deepEqual(plan.shots.map(shot => shot.super?.text ?? null), ['Hot cup', null, null, 'Chalk menu', null], 'each shot\'s super, burnt in over it')
 const other = join(repo, 'other-film')
 await writeProject(plan, { result, browser, videoDir, dir: other, quality: 'draft', version: '0.8.231', say: () => {} })
