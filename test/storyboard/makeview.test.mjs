@@ -422,8 +422,9 @@ assert.equal(loads, 0)
 ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}"`)
 
 // ---- Another picture chosen after the clip: the clip is from an earlier picture. It is marked, with
-// that picture small and its poster dimmed; Make another is the button to press; the animatic plays the
-// old clip, marked on the timeline, until a new one exists; the old take stays, with Use.
+// that picture small and its poster dimmed, and still counts: the shot has its clip, so Make all and the
+// step bar leave it out and Make another is not the button to press. The animatic plays the old clip,
+// marked on the timeline, until a new one exists; the old take stays, with Use.
 await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-2.png"]').click()
 const hookClipCell = cell(page, 'hook', 'clip')
 const hookPrice = await page.evaluate(() => money(clipPrice(BOARD.shots['A-tour--hook'])))
@@ -431,9 +432,9 @@ assert.equal(await pill(page, 'hook', 'clip'), 'Earlier picture')
 assert.equal(await hookClipCell.locator('.make-poster').getAttribute('data-earlier'), 'true')
 assert.equal(await words(hookClipCell.locator('.make-earlier')), 'Made from an earlier picture')
 assert.ok(await hookClipCell.locator('.make-earlier img').evaluate(image => image.getAttribute('src') === resultByFile('round-3-A-tour--hook-1.png').src), 'the earlier picture, small')
-assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make another · ${hookPrice}`, true]], 'Make another is the button to press')
-assert.equal(await words(allButton(page, 'clip')), `Make clips for 1 shot · ${hookPrice}`, 'Make all makes it')
-assert.match(await page.locator('#step-now').textContent(), /^3 of 4 shots have a clip\./)
+assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make another · ${hookPrice}`, false]], 'Make another, but not the button to press')
+assert.equal(await allButton(page, 'clip').count(), 0, 'Make all has no clip to make')
+assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Export when you are ready.', 'a take from an earlier picture is the shot\'s clip')
 assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-clip-1.mp4', 'the animatic plays the old clip until a new one exists')
 await shoot(page, 'make-view-earlier-picture-1440.png')
 await page.keyboard.press('m')
@@ -442,7 +443,7 @@ const hookBlock = page.locator('.board-block[data-shot="A-tour--hook"]')
 assert.equal(await hookBlock.locator('.board-earlier-mark').textContent(), 'Earlier picture')
 assert.equal(await page.locator('.board-poster').getAttribute('data-earlier'), 'true')
 assert.equal(await words(page.locator('.board-earlier')), 'Made from an earlier picture')
-assert.deepEqual(await page.locator('.board-clip-button').evaluateAll(buttons => buttons.map(button => [button.querySelector('.label').textContent, button.classList.contains('primary')])), [['Make another', true]])
+assert.deepEqual(await page.locator('.board-clip-button').evaluateAll(buttons => buttons.map(button => [button.querySelector('.label').textContent, button.classList.contains('primary')])), [['Make another', false]])
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--hook'].in + 0.5; renderTimeline() })
 await page.click('#board-play')
 await page.waitForFunction(() => playing?.label === 'A-tour--hook')
@@ -479,7 +480,7 @@ for (const end = Date.now() + 15000; !existsSync(join(videoDir, 'clips/use.json'
   if (Date.now() > end) throw new Error('the take was not kept in use.json')
   await new Promise(done => setTimeout(done, 50))
 }
-ok('another picture chosen after the clip: "Made from an earlier picture" with it small and the poster dimmed, Make another the button to press and in Make all; the animatic plays the old clip, marked on the timeline, until the clip from the new picture lands, chosen; the old take stays in the list, marked, with Use; back on its picture, a click on its poster chooses it again')
+ok('another picture chosen after the clip: "Made from an earlier picture" with it small and the poster dimmed, and the shot still has its clip: 4 of 4 in the step bar, nothing in Make all, Make another not the button to press; the animatic plays the old clip, marked on the timeline, until the clip from the new picture lands, chosen; the old take stays in the list, marked, with Use; back on its picture, a click on its poster chooses it again')
 await page.context().close()
 
 assert.deepEqual(errors, [], 'no page errors')

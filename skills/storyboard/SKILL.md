@@ -624,7 +624,9 @@ These cost money. Run nothing that costs money unless the user presses its butto
 asks you in words: never make a picture, a voice-over, a clip or the music on your own, to try a
 prompt, to fill a gap before export or to check your work. They work in any board round. In the Make step the studio
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a clip
-and says what is left and about what it costs.
+and says what is left and about what it costs. A shot has its clip when a take is chosen, of its
+motion prompt as it is, from any model or round: the step bar, the Make view's cells and Make all,
+the Export view and the phone all count by that one rule.
 
 **The Make view** (key M, or Make next to Board and Script) opens with the [music card](#music), then
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
@@ -646,9 +648,11 @@ state, « Chosen ✓ » with a take that plays, the takes as small posters, the 
 button, « Make clip · $0.36 », or « Make another · $0.36 » once there is a take, priced on the picked
 model; a click on a poster chooses that take and plays it. A shot with no picture yet says « Choose a
 picture first ». A clip made from another picture than the one chosen now is marked « Made from an
-earlier picture », with that picture small and its poster dimmed: Make another is the button to
-press, and the animatic plays the old clip, marked « Earlier picture » on the timeline's card, until
-the new one lands. A click on a row's head opens that shot's Make tab in the
+earlier picture », with that picture small and its poster dimmed, and still counts as the shot's
+clip: Make another makes one from the new picture, and the animatic plays the old clip, marked «
+Earlier picture » on the timeline's card, until the new one lands. A picture a round carries over
+from the round before, copied under the new round's name, is the same picture: a take made from it
+there is not marked. A click on a row's head opens that shot's Make tab in the
 shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
 voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
 pictures for 5 shots » with How many beside the model, and « Make clips for 4 shots », counting

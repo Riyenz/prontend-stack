@@ -82,15 +82,18 @@ export async function hyperframesVersion(videoDir, brief, compositionDirs) {
 
 // What the film of a board is made of, from the analysed round: each shot with what it shows, its
 // camera move over a start picture and its super; the voice, the music, the sound effects, the
-// subtitles, the display font when the film has words, and what is missing in plain words. pictures
-// holds, by label, the start picture the studio shows for a shot, a file in generated/. A shot with
-// graphics has no super, as in the animatic: they carry their own words.
+// subtitles, the display font when the film has words, and what is missing in plain words: held, the
+// line of each filmed shot with no clip, and missing, the others. The studio writes its own held lines
+// from the one count it keeps live (board.js's hasClip). pictures holds, by label, the start picture
+// the studio shows for a shot, a file in generated/. A shot with graphics has no super, as in the
+// animatic: they carry their own words.
 export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   const board = result.board.boards.find(item => item.variant === variant)
   const shots = board.labels.map(label => result.shots[label])
   const root = projectRoot(videoDir)
   const records = readRecords(videoDir, round)
   const missing = []
+  const held = []
   const planned = shots.map((shot, index) => {
     const next = shots[index + 1]
     const composition = shot.composition && { ...shot.composition, path: join(root, shot.composition.project) }
@@ -102,7 +105,7 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
     }
     if (shot.kind === 'footage+motion' && !composition) missing.push(`Shot ${shot.n} has no graphics yet, so it shows its footage alone`)
     const { source, line } = footageSource(shot, { videoDir, records, picture: pictures[shot.label] })
-    if (line) missing.push(line)
+    if (line) held.push(line)
     return { ...base, composition, source, sound: source.type === 'clip' && shot.clipSound, move: source.type === 'picture' ? shot.moveKind ?? null : null }
   })
   const voice = voiceTrack(board, shots, missing)
@@ -111,7 +114,7 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   const subtitles = board.subtitles?.on && board.subtitles.chunks.length ? { chunks: board.subtitles.chunks, box: subtitleBoxShown(result.size), said: result.brief.brand[0]?.hex ?? null } : null
   const display = result.brief.displayFont
   const font = display && (subtitles || planned.some(shot => shot.super)) ? { file: fontPath(videoDir, display.src), family: display.family ?? null } : null
-  return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, font, missing }
+  return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, font, held, missing }
 }
 
 // A filmed shot's footage: the take it plays (clipChosen), else its start picture, else its sketch, with
@@ -572,12 +575,13 @@ export async function mediaSeconds(file) {
 
 // What a film is made of, as a short hash of its plan: every shot's source, the voice, music, effects,
 // subtitles and font, each composition's page and the files of its folder, but not the round it was
-// planned in or the lines on what is missing; paths from the video folder, and no name of a
-// composition's frames, which hashes where the lab sits, so a lab seen by another path keeps its stamps.
+// planned in or the lines on what is missing, held and missing; paths from the video folder, and no
+// name of a composition's frames, which hashes where the lab sits, so a lab seen by another path keeps
+// its stamps.
 // A render keeps the stamp of the plan it rendered; a build that plans the board to another stamp shows
 // that render as made before the change.
 export function filmStamp(plan, videoDir) {
-  const { round, missing, ...made } = plan
+  const { round, held, missing, ...made } = plan
   const shots = made.shots.map(shot => (shot.composition ? { ...shot, composition: { ...shot.composition, frames: null, folder: folderStamp(dirname(shot.composition.path)) } } : shot))
   const text = JSON.stringify({ ...made, shots }, (key, value) => (typeof value === 'string' && isAbsolute(value) ? posix(relative(videoDir, value)) : value))
   return createHash('sha1').update(text).digest('hex').slice(0, 16)
