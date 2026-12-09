@@ -57,7 +57,7 @@ try {
     hyperframesFrom: found.from,
     music: plan.music.file,
     musicLine: plan.music.line,
-    missing: plan.missing,
+    missing: [...plan.held, ...plan.missing],
     stills: await filmStills(join(finalDir, file), plan, cancel.signal),
     stamp,
     pictures,

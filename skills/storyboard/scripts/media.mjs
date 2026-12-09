@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { jobRecord } from '../../blockout/scripts/atlas.mjs'
@@ -89,6 +90,14 @@ export function writeClipUse(videoDir, id, file) {
     writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readClipUse(videoDir), [id]: file }, null, 2)}\n`)
     renameSync(`${path}.tmp`, path)
   })
+}
+
+// A picture in generated/ by what it shows: a short hash of its bytes, the same for the copy a later
+// round carries under its own name, so the studio knows a take started from that picture. null when
+// the file is gone.
+export function pictureKey(videoDir, file) {
+  const path = join(videoDir, GENERATED_DIR, file)
+  return existsSync(path) ? createHash('sha1').update(readFileSync(path)).digest('hex').slice(0, 16) : null
 }
 
 // The file of the take a shot plays, in the studio, the film and the export alike: of its takes from

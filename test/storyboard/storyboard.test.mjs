@@ -7,7 +7,7 @@
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; studio-make.test.mjs: Make in the studio server,
 // with or without a helper, across a restart, each failure in plain words, annotating and on a phone;
-// makeview.test.mjs: the Make view;
+// makeview.test.mjs: the Make view; count.test.mjs: one count of the clips made, for every place;
 // voice.test.mjs: the voice-over as one take, cut per shot; word-times.test.mjs: word times fitted to
 // the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
@@ -463,6 +463,7 @@ await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./studio-make.test.mjs')
 await import('./makeview.test.mjs')
+await import('./count.test.mjs')
 await import('./spend.test.mjs')
 await import('./voice.test.mjs')
 await import('./word-times.test.mjs')

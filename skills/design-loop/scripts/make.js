@@ -59,12 +59,6 @@ const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
 
-// Whether the take the shot plays is of its motion prompt and its chosen picture as they are.
-function hasClip(shot) {
-  const played = clipToPlay(shot);
-  return Boolean(played) && !fromEarlierPicture(shot, played);
-}
-
 // What a Picture button makes for a shot: the model picked, or one that takes every image the shot
 // sends, How many times.
 function picturePrice(shot) {
@@ -91,11 +85,11 @@ function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every filmed shot has its clip: { voiceOver, music, pictures, clips, cost, made,
-// total, motion }, voiceOver whether the board needs a take of its voice-over, music what the music
-// needs, as musicLeft says, the others lists of shots, including what is being made. Pictures count
-// only for shots with no clip. Each is priced on its step's model. made and total count filmed shots;
-// motion says whether any shot is motion graphics.
+// What is left before every filmed shot has its clip, by hasClip: { voiceOver, music, pictures, clips,
+// cost, made, total, motion }, voiceOver whether the board needs a take of its voice-over, music what
+// the music needs, as musicLeft says, the others lists of shots, including what is being made.
+// Pictures count only for shots with no clip. Each is priced on its step's model. made and total count
+// filmed shots; motion says whether any shot is motion graphics.
 function leftToMake() {
   const board = currentBoard();
   const shots = boardShots();
@@ -432,7 +426,7 @@ function clipCell(shot) {
   const model = clipModel();
   const seconds = shot.clipSeconds[model.id];
   const name = step.state === 'failed' ? 'Try again' : played ? 'Make another' : 'Make clip';
-  const button = priceButton(name, clipPrice(shot, model), played && !earlier ? 'quiet' : earlier ? 'primary' : '', shot.label + ' clip', function onClip() { makeClip(shot.label, startImageFor(shot).still); });
+  const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { makeClip(shot.label, startImageFor(shot).still); });
   button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '');
   button.disabled = !seconds;
   cell.append(button);
