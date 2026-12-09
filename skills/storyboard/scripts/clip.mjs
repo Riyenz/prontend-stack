@@ -4,7 +4,7 @@ import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { matchEnd } from './board.mjs'
+import { matchEnd, matchStart } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
@@ -122,10 +122,10 @@ say('done', { files: [record.file] })
 // The image the clip starts from: { kind, file, png }, png left out when the clean frame is drawn later.
 function startImage() {
   const match = shot.transitionIn?.type === 'match' && before
-  if (match && before.kind === 'motion') {
-    const file = before.composition?.frames.last
-    if (!file || !existsSync(join(videoDir, file))) fail(`Shot ${shot.n} matches out of shot ${before.n}'s motion graphics, but its last frame is not drawn. Build ${round} again with round.mjs.`)
-    return { kind: 'last frame', file, png: readFileSync(join(videoDir, file)) }
+  const graphics = matchStart(board, label, videoDir)
+  if (graphics) {
+    if (!graphics.drawn) fail(`Shot ${shot.n} matches out of shot ${graphics.before.n}'s motion graphics, but its last frame is not drawn: write ${graphics.before.composition?.file ?? `motion/${graphics.before.id}.html`}, then build ${round} again with round.mjs.`)
+    return { kind: 'last frame', file: graphics.file, png: readFileSync(join(videoDir, graphics.file)) }
   }
   if (shot.continues || match) {
     if (!before) fail(`Shot ${shot.n} continues the shot before, but it is the first shot.`)

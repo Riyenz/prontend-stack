@@ -118,6 +118,19 @@ export function matchEnd(board, label, videoDir) {
   return { next, file, drawn: Boolean(file) && existsSync(join(videoDir, file)) }
 }
 
+// The frame a filmed shot's clip must start from when it matches out of the motion graphics before it:
+// that composition's last frame. clip.mjs sends it as the model's start image and export.mjs copies it
+// as <shot>.start.png, both by this rule, as matchEnd above. Returns { before, file, drawn }, file null
+// while the composition is not drawn; null for every other shot.
+export function matchStart(board, label, videoDir) {
+  const shot = board.shots[label]
+  const labels = board.boards.find(item => item.labels.includes(label))?.labels ?? []
+  const before = board.shots[labels[labels.indexOf(label) - 1]]
+  if (!shot || !before || shot.kind === 'motion' || before.kind !== 'motion' || shot.transitionIn?.type !== 'match') return null
+  const file = before.composition?.frames?.last ?? null
+  return { before, file, drawn: Boolean(file) && existsSync(join(videoDir, file)) }
+}
+
 // A push moves the picture this way: left, the default, brings the next shot in from the right.
 export const PUSH_DIRECTIONS = ['left', 'right', 'up', 'down']
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
@@ -501,8 +514,9 @@ const DURATION = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b|\b\d+-second\b/i
 
 // What breaks the rules in one timed shot, as { problems, warnings }. stage is "concepts" or "round";
 // drawn says the shot has a frame of its own; regions are its frame's regions, by id.
-// models are the shot's draft and final models; the motion prompt is the same for both.
-export function checkShot(shot, { stage, drawn, regions = [], brief, models = [] }) {
+// models are the shot's draft and final models; the motion prompt is the same for both. startsOnGraphics
+// says the shot matches out of motion graphics, so its clip starts from their last frame, not a still.
+export function checkShot(shot, { stage, drawn, regions = [], brief, models = [], startsOnGraphics = false }) {
   const model = models[models.length - 1]
   const problems = []
   const warnings = []
@@ -532,7 +546,7 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, models = []
 
   // A drawn shot is ready to generate: it carries every prompt, and they keep to the rules.
   if (!shot.move) problems.push('no move: name the one camera move, such as "push-in, slow" or "static"')
-  if (shot.still === 'generate' && !shot.start) problems.push('no start prompt: write what the start frame shows, for the image model')
+  if (shot.still === 'generate' && !shot.start && !startsOnGraphics) problems.push('no start prompt: write what the start frame shows, for the image model')
   if (!shot.motion) problems.push('no motion prompt: write "The camera [one move, speed] as [subject] [one action]."')
   if (shot.realUI && !regionIds.has('screen')) problems.push(`realUI is set, but the frame has no #screen region for ${shot.realUI} to fill`)
   if (shot.super && !regionIds.has('super')) problems.push('the shot has a super, but its frame has no #super region: draw the clear band where the text goes')
