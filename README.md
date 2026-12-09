@@ -445,7 +445,13 @@ the dip the animatic plays and no more than 18 dB under the voice; and the dip t
 the carve cannot load. Then `heard.test.mjs`, which can also run on its own: the animatic listened
 to through the tab's own sound, captured in Chromium, as a file and from the studio server, at 1440 x
 900 and 390 x 844, on Result and on Blockout: the music alone where its level and dip put it and
-heard under the voice, Music off leaving the voice alone, Sound off silent.
+heard under the voice, Music off leaving the voice alone, Sound off silent. Then `silence.test.mjs`,
+which can also run on its own: no sound without a press. Opening a board, a build of it under the open
+tab, a newer round landing and the tab hidden and shown start nothing; a switch of view or of shot,
+Pause and a build under it stop the animatic, a line, the whole take and the music played from their
+cards; played to its end, the last line plays out and nothing starts again; and a play from outside
+the page, as Chrome sends one from the Mac's media keys, starts nothing, while a pause from outside
+stops the board.
 Then `verify-media.test.mjs`, which can also run on its own, on the same film with a file in every
 folder a round loads from beside it (clips, voice, voice-takes, music, cast, generated, final,
 notes-media and motion): `verify.mjs` passes with a music take chosen, nothing blocked; each of those
