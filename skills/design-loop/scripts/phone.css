@@ -33,6 +33,7 @@
   .more-menu { left: auto; width: min(300px, calc(100vw - 16px)); }
   .more-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-weight: 600; text-align: left; cursor: pointer; }
   .more-row[aria-pressed="true"] { background: var(--chrome-3); }
+  .more-row[hidden] { display: none; }
   body[data-canvas="true"] .more-row.device-only, body:not([data-canvas="true"]) .more-row.canvas-only { display: none; }
   /* The step bar folds to one line, "Step 3 of 5 · Frames", which opens the steps and what to do now
      under it, over a scrim. The primary moves to the bar at the foot. */
