@@ -356,8 +356,8 @@ the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
 ### Status
 
 One status bar sits at the foot of every studio view, on the Mac and on the phone. It says what the
-agent is doing now and what is queued, and a click opens the queue: Now, Queued (the notes in order,
-and Make jobs with their progress) and Done recently. Each sent note carries a chip in place of
+agent is doing now and what is queued, and a click opens the queue: Now (your line and the notes you
+have), Queued (notes not taken yet, and Make jobs with their progress) and Done recently. Each sent note carries a chip in place of
 "sent": Sent, Yvann has it, Working on it, In round 4 (a click opens it), Answered (the reply shows
 under the note) or Not done (with the reason). It reads the lab's `status.js` and follows it live,
 from the file or the studio server, with no reload.

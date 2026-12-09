@@ -1,7 +1,8 @@
 // The status bar at the foot of Prontend Studio, the same on every view and on a phone: one live line
-// for the agent, and a count of what is queued. A click opens the queue: Now, what the agent is doing
-// and since when; Queued, the notes it has not finished and the jobs still running; Done recently, notes
-// in a round, answered or not done, and jobs that ended. Each sent note shows where it stands as a chip.
+// for the agent, and a count of what is queued. A click opens the queue: Now, what the agent is doing,
+// since when, and the notes it has; Queued, the notes it has not taken yet and the jobs still running;
+// Done recently, notes in a round, answered or not done, and jobs that ended. Each sent note shows where
+// it stands as a chip.
 // It reads the lab's status.js, which inbox.mjs, the studio server, the round builds and the agent's
 // status.mjs write, polled with rounds.js; inbox.js says whether the agent listens. Loaded before
 // viewer.js, so viewer.js may call it as it starts: it reads viewer.js's names only inside its functions.
@@ -129,6 +130,11 @@ function openNotes() {
   });
 }
 
+// An open note the agent has: it took it, and may work on it. The queue lists it under Now.
+function isHeld(item) {
+  return item.standing.state === 'has' || item.standing.state === 'working';
+}
+
 // The jobs running now, with a word in the last JOB_LOST_MS.
 function runningJobs(now) {
   return (agentStatus?.jobs ?? []).filter(function isRunning(job) { return job.state === 'running' && now - job.at < JOB_LOST_MS; });
@@ -189,16 +195,17 @@ function barState(now) {
   const jobs = runningJobs(now).length;
   const making = agentStatus?.making && now - agentStatus.making.at < MAKING_STALE_MS ? agentStatus.making : null;
   const them = open.length === 1 ? 'note' : 'notes';
-  if (making) return { state: 'making', text: name + ' is making ' + placeName(making.round + '.html') + makingWords(making), moving: true, more: open.length + jobs };
+  const taken = open.filter(isHeld);
+  const untaken = open.length - taken.length;
+  if (making) return { state: 'making', text: name + ' is making ' + placeName(making.round + '.html') + makingWords(making), moving: true, more: untaken + jobs };
   const ready = readyRound(now);
-  if (ready) return { state: 'ready', text: placeName(ready, true) + ' is ready', action: { label: 'Open ' + placeName(ready), run: function openReady() { goToRound(ready); } }, more: open.length + jobs };
+  if (ready) return { state: 'ready', text: placeName(ready, true) + ' is ready', action: { label: 'Open ' + placeName(ready), run: function openReady() { goToRound(ready); } }, more: untaken + jobs };
   if (open.length) {
     const lastWord = Math.max(line?.at ?? 0, ...open.map(function wordOf(item) { return Math.max(item.send.at, item.send.took ?? 0, item.send.working ?? 0); }));
     const working = open.filter(function isWorking(item) { return item.standing.state === 'working'; });
-    const taken = open.filter(function isTaken(item) { return item.standing.state === 'has' || item.standing.state === 'working'; });
-    if (now - lastWord > QUIET_MS) return { state: 'quiet', text: 'No word from ' + name + ' for ' + agoWords(now - lastWord), more: jobs };
-    if (line && working.length) return { state: 'working', text: name + ' has your ' + (working.length === 1 ? 'note' : 'notes') + ' and is working on it: ' + line.text + ' · ' + agoWords(now - line.since), moving: true, more: open.length - working.length + jobs, covers: true };
-    if (taken.length) return { state: 'has', text: name + ' has your ' + (taken.length === 1 ? 'note' : 'notes') + ' · ' + agoWords(now - Math.min(...taken.map(function tookOf(item) { return item.send.took; }))), moving: true, more: open.length - taken.length + jobs, covers: true };
+    if (now - lastWord > QUIET_MS) return { state: 'quiet', text: 'No word from ' + name + ' for ' + agoWords(now - lastWord), more: untaken + jobs };
+    if (line && working.length) return { state: 'working', text: name + ' has your ' + (working.length === 1 ? 'note' : 'notes') + ' and is working on it: ' + line.text + ' · ' + agoWords(now - line.since), moving: true, more: untaken + jobs, covers: true };
+    if (taken.length) return { state: 'has', text: name + ' has your ' + (taken.length === 1 ? 'note' : 'notes') + ' · ' + agoWords(now - Math.min(...taken.map(function tookOf(item) { return item.send.took; }))), moving: true, more: untaken + jobs, covers: true };
     return { state: 'sent', text: 'Your ' + them + ' ' + (open.length === 1 ? 'is' : 'are') + ' waiting for ' + name + (open[0].send.via === 'orca' ? ' in Orca' : ''), more: jobs, covers: true };
   }
   const answer = unseenAnswer(now);
@@ -309,13 +316,16 @@ function renderQueue(now, state) {
   const name = capitalize(agentName());
   const line = agentStatus?.now;
   const making = state.state === 'making' ? agentStatus.making : null;
+  const open = openNotes();
+  const noteRow = function noteRow(item) {
+    return { what: noteWhat(item.send, item.ref), about: 'Sent ' + clockTime(item.send.at) + (item.send.via === 'orca' ? ' to ' + (item.send.to || name) + ' in Orca' : ''), state: item.standing.state, chip: chipWords(item.standing) };
+  };
   const nowRows = [];
   if (making) nowRows.push({ what: 'Making ' + placeName(making.round + '.html') + makingWords(making), about: 'Since ' + clockTime(making.started) + ' · ' + agoWords(now - making.started), state: 'making' });
-  else if (line && (state.state === 'working' || state.state === 'quiet')) nowRows.push({ what: capitalize(line.text), about: 'Since ' + clockTime(line.since) + ' · last word ' + agoWords(now - line.at) + ' ago', state: state.state });
+  else if (line && (state.state === 'working' || state.state === 'quiet')) nowRows.push({ what: capitalize(line.text), about: 'Since ' + clockTime(line.since) + ' · updated ' + agoWords(now - line.at) + ' ago', state: state.state });
   else nowRows.push({ what: state.text.replace(/\.$/, ''), state: state.state });
-  const waiting = openNotes().map(function waitingRow(item) {
-    return { what: noteWhat(item.send, item.ref), about: 'Sent ' + clockTime(item.send.at) + (item.send.via === 'orca' ? ' to ' + (item.send.to || name) + ' in Orca' : ''), state: item.standing.state, chip: chipWords(item.standing) };
-  });
+  nowRows.push(...open.filter(isHeld).map(noteRow));
+  const waiting = open.filter(function isWaiting(item) { return !isHeld(item); }).map(noteRow);
   const jobs = runningJobs(now).map(function jobRow(job) {
     return { what: jobName(job), about: job.text + ' · ' + agoWords(now - job.started), state: 'running', chip: 'Running' };
   });
@@ -339,12 +349,10 @@ function renderQueue(now, state) {
   done.sort(function newestFirst(a, b) { return b.at - a.at; });
   const recent = done.slice(0, RECENT_ROWS);
   const foot = !statusReadAt ? 'This page can\'t read what your agent is doing. Open it from the studio server to see it live.' : followsLive(now) ? '' : 'Not live: this page last heard at ' + clockTime(statusReadAt) + '. Reload it to see the latest.';
-  const listening = agentWaiting() ? name + ' is listening for notes.' : name + ' isn\'t listening for notes.';
-  const signature = JSON.stringify([nowRows, waiting, jobs, recent.map(function plainRow(row) { return [row.what, row.about, row.chip, row.action?.label]; }), foot, listening]);
+  const signature = JSON.stringify([nowRows, waiting, jobs, recent.map(function plainRow(row) { return [row.what, row.about, row.chip, row.action?.label]; }), foot]);
   if (signature === shownQueue) return;
   shownQueue = signature;
   document.getElementById('queue-now').replaceChildren(...nowRows.map(queueRow));
-  document.getElementById('queue-listening').textContent = listening;
   const queued = [...waiting, ...jobs];
   document.getElementById('queue-waiting').replaceChildren(...queued.map(queueRow));
   document.getElementById('queue-waiting-empty').hidden = queued.length > 0;
