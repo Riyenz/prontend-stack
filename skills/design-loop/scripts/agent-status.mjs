@@ -15,7 +15,7 @@ import { join } from 'node:path'
 //   now     { text, at, since }: the agent's own line, when it last said it, and since when it says it.
 //   agent   the agent's name, as the last send or status.mjs gave it, for a tab that has no other.
 //   making  { round, started, at, done, total, unit }: a round being built, as far as its build can tell.
-//   jobs    [{ id, kind, label, round, pass, variant, person, text, started, at, state, ended }]: the
+//   jobs    [{ id, kind, label, round, variant, person, text, started, at, state, ended }]: the
 //           studio's Make and Generate jobs, state 'running', 'done' or 'failed'.
 export const STATUS_FILE = 'status.js'
 const LOCK = '.status.lock'

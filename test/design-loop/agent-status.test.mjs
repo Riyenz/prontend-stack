@@ -273,7 +273,7 @@ const image = join(repo, '.blockout/post')
 cpSync(join(here, '../blockout/round-1'), join(image, 'round-1'), { recursive: true })
 writeFileSync(join(image, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A bright, natural photo for a feed post.\n')
 run(join(skills, 'blockout/scripts/round.mjs'), ['.blockout/post/round-1'])
-jobStarted(video, { id: 'left', kind: 'clip', round: 'round-2', label: 'A-tour--hook', pass: 'final' })
+jobStarted(video, { id: 'left', kind: 'clip', round: 'round-2', label: 'A-tour--hook' })
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 assert.deepEqual([readStatus(video).jobs[0].state, readStatus(video).jobs[0].text], ['failed', 'The studio on this Mac stopped before this finished.'], 'the server ends a job a stopped server left running')
@@ -355,7 +355,7 @@ if (shotsDir) {
         const at = Date.now() - 3 * MINUTE
         info.sends = [{ id: send, round: 'round-2', at, via: 'agent', to: 'Yvann', notes: ['general'], took: at, working: at, built: null, answers: {} }]
         info.now = { text: 'retiming the subtitles to the voice', at, since: at }
-        info.jobs = [{ id: 'j1', kind: 'clip', round: 'round-2', label: 'A-tour--hook', pass: 'final', text: 'Waiting for the video model: a 5 s final clip', started: at, at: Date.now(), state: 'running' }]
+        info.jobs = [{ id: 'j1', kind: 'clip', round: 'round-2', label: 'A-tour--hook', text: 'Waiting for the video model: a 5 s clip', started: at, at: Date.now(), state: 'running' }]
       })
     },
     making() {

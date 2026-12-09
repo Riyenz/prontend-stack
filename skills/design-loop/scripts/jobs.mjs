@@ -168,11 +168,11 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
 }
 
 // A job the status bar's queue shows while it runs, with its shot and how it goes, and once it ended:
-// { kind, label, round, pass, variant, person }, or null for one that takes no time, such as picking
+// { kind, label, round, variant, person }, or null for one that takes no time, such as picking
 // the take that plays.
 function shownJob(kind, job) {
-  if ((kind === 'music' && ['use', 'level', 'own'].some(field => field in job)) || (kind === 'voice' && job.use) || (kind === 'cast' && (job.approve != null || job.fromPicture != null))) return null
-  const fields = { kind, round: job.round, label: job.label, pass: job.pass, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
+  if (keyless(kind, job) && kind !== 'render') return null
+  const fields = { kind, round: job.round, label: job.label, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' && value))
 }
 

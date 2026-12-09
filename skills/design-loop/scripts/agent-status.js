@@ -134,10 +134,10 @@ function runningJobs(now) {
   return (agentStatus?.jobs ?? []).filter(function isRunning(job) { return job.state === 'running' && now - job.at < JOB_LOST_MS; });
 }
 
-// "Shot 3 · final clip", "Voice-over", "Look for Mara": what a job makes.
+// "Shot 3 · clip", "Voice-over", "Look for Mara": what a job makes.
 function jobName(job) {
   const shot = BOARD?.shots?.[job.label];
-  const thing = job.kind === 'clip' ? (job.pass === 'final' ? 'Final clip' : 'Preview clip') : job.kind === 'generate' && !BOARD ? 'Image' : job.kind === 'cast' && job.person ? 'Look for ' + capitalize(job.person.replace(/-/g, ' ')) : JOB_WORDS[job.kind] ?? capitalize(job.kind);
+  const thing = job.kind === 'generate' && !BOARD ? 'Image' : job.kind === 'cast' && job.person ? 'Look for ' + capitalize(job.person.replace(/-/g, ' ')) : JOB_WORDS[job.kind] ?? capitalize(job.kind);
   if (shot) return 'Shot ' + shot.n + ' · ' + thing.toLowerCase();
   if (job.label && !shot) return variantName(splitLabel(job.label).name) + ' · ' + thing.toLowerCase();
   return thing;
