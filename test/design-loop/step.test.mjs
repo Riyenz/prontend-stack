@@ -236,9 +236,9 @@ for (const expected of STORYBOARD) {
       else assert.equal(message, expected.message, where)
       const after = expected.sentStep ?? expected.step
       assert.deepEqual(await stepper(page), states(after, true), `${where}: the step is done`)
-      // While the copied message is out, the bar says so and what it waits for; once it is not, what comes.
+      // While the copied message is out, the status bar says so and what it waits for; the step bar says what comes.
       const waits = expected.sentStep ? '.' : `: this tab moves on when round ${expected.path.includes('concepts') ? 1 : 3} is built.`
-      assert.match(await sentence(page), new RegExp(`^Copied at \\d\\d:\\d\\d\\. Paste it in your agent's chat${waits.replace(/\./g, '\\.')}$`), `${where}: the bar says the message was copied`)
+      assert.match(await page.locator('#agent-text').textContent(), new RegExp(`^Copied at \\d\\d:\\d\\d\\. Paste it in your agent's chat${waits.replace(/\./g, '\\.')}$`), `${where}: the status bar says the message was copied`)
       await page.evaluate(() => setOutbox(null))
       assert.equal(await sentence(page), expected.sent, `${where}: the sentence says what comes`)
       assert.equal(await primary(page), 'Sent', `${where}: the primary goes quiet`)
@@ -303,7 +303,8 @@ await live.waitForFunction(() => document.body.dataset.agent === 'waiting', null
 await live.click('#general-button')
 await live.locator('#note-text').fill('Cut the second line of the narrator in shot 3.')
 await live.keyboard.press('Enter')
-assert.equal(await live.locator('#send-status').textContent(), 'Your agent is waiting for notes.', 'the line under Send says the agent waits')
+assert.equal(await live.locator('#send-button').getAttribute('title'), 'Sends to your agent, who is waiting for notes.', 'Send says the agent waits')
+assert.equal(await live.locator('#agent-text').textContent(), 'Your agent is waiting for notes.', 'and so does the status bar')
 await live.keyboard.press('f')
 assert.equal(await live.locator('#final-confirm').textContent(), 'Approve and send')
 await live.click('#final-confirm')
@@ -424,7 +425,7 @@ const oneLeft = await open('.design-lab/billing/round-2.html', { device: PHONE }
 const finalMessage = await confirmPrimary(oneLeft, { confirm: ['Mark A Card final?', 'Your agent builds it in the repo, following the brief.', null, 'Mark final and copy'] })
 assert.ok(finalMessage.startsWith('Design final from the design-loop studio.\n'), finalMessage)
 assert.deepEqual([await stepper(oneLeft), await primary(oneLeft)], [designSteps(2, true), 'Sent'])
-assert.match(await sentence(oneLeft), /^Copied at \d\d:\d\d\. Paste it in your agent's chat\.$/)
+assert.match(await oneLeft.locator('#agent-text').textContent(), /^Copied at \d\d:\d\d\. Paste it in your agent's chat\.$/)
 await oneLeft.evaluate(() => setOutbox(null))
 assert.equal(await sentence(oneLeft), 'Sent · your agent builds A Card in the repo.')
 await oneLeft.context().close()

@@ -82,7 +82,7 @@ there that ignores it all):
   final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
   final/film/       the whole film as a HyperFrames project: index.html, media/ and package.json
   final/film-draft.mp4, film-final.mp4   each render, with film-<draft|final>.json, its record
-  rounds.js, inbox.js, notes/, notes-media/   as in design-loop
+  rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
 ```
 
 A board is one variant: `A-shift.board.json` shows as « A Shift ». Its shots are in play order.
@@ -341,6 +341,10 @@ an arc for an orbit. Labels keep off the marks and the real screen. The clean PN
 them.
 
 Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
+Right after notes come, and at each new step, say what you are doing with
+`node <design-loop>/scripts/status.mjs .storyboard/<video> '<what you are doing>'`, and answer a
+note that needs no new round with `--answered`, as design-loop's [Status](../design-loop/SKILL.md#status)
+says: the user watches the studio's status bar, not your chat.
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. On a
 motion shot it also says `Composition: .storyboard/<video>/motion/logo.html, at 1.2 s into it.`:
 edit that file at that moment of its timeline, not a frame. Each round, add a line to `brief.md`

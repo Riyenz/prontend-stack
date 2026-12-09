@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { join, relative, resolve } from 'node:path'
+import { recordSend } from './agent-status.mjs'
 import { atlasRoute } from './jobs.mjs'
 import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.mjs'
 
@@ -15,7 +16,11 @@ import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.m
 // before that still sends its jobs here: they go on to the studio server, and its answer streams back.
 // Such a page's Connect Atlas Cloud card also asks here whether there is an Atlas Cloud key, and saves
 // or removes the one in the Keychain, through the blockout skill's atlas.mjs, as jobs.mjs has it.
+// The notes it takes go into the lab's status.js as the agent's, so the studio shows them picked up.
 const WAIT_MINUTES = 110
+// While it waits it writes the time into inbox.js this often, so a tab knows it still listens: one
+// whose beat is older than the studio's limit, 35 s, was stopped or its Mac slept.
+const BEAT_MS = 10000
 
 const folderArg = process.argv[2]
 if (!folderArg) {
@@ -40,6 +45,12 @@ function writeInbox(info) {
   const temp = join(screenDir, '.inbox.js.tmp')
   writeFileSync(temp, `designLabInbox(${JSON.stringify(info)})\n`)
   renameSync(temp, inboxFile)
+}
+
+// What inbox.js says while this helper listens, and again with a fresh beat, while it is still its own.
+let listening = null
+function beat() {
+  if (existsSync(inboxFile) && readFileSync(inboxFile, 'utf8').includes(token)) writeInbox({ ...listening, beat: Date.now() })
 }
 
 function finish(message) {
@@ -78,6 +89,8 @@ const server = createServer(async (request, response) => {
     mkdirSync(notesDir, { recursive: true })
     const file = join(notesDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.md`)
     writeFileSync(file, body)
+    // The studio shows the notes as the agent's now: this helper hands them over as it ends.
+    recordSend(screenDir, body, { via: 'agent', to: agent?.name, took: true })
     response.on('finish', () => finish(`${body}\nSaved to ${relative(process.cwd(), file)}`))
     reply(200, 'sent')
   })
@@ -104,7 +117,9 @@ function passJob(job, request, reply) {
 }
 
 server.listen(0, '127.0.0.1', () => {
-  writeInbox({ port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) })
+  listening = { port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) }
+  writeInbox({ ...listening, beat: Date.now() })
+  setInterval(beat, BEAT_MS).unref()
   console.log(`Waiting up to ${WAIT_MINUTES} minutes for studio notes for ${relative(process.cwd(), screenDir) || '.'}`)
 })
 setTimeout(() => finish(`No studio notes in ${WAIT_MINUTES} minutes. Run inbox.mjs again to keep waiting.`), WAIT_MINUTES * 60 * 1000)

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { jobEnded, jobSays, jobStarted } from './agent-status.mjs'
 
 // What the studio runs on this Mac: Generate in a blockout round, and in a storyboard round Make a
 // preview, Make the final, Make the voice, the music card, Cast and Render the film, through the
@@ -151,11 +152,23 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
     if (problem === 'tempLab') return response.end(`${JSON.stringify({ type: 'error', tempLab: true, text: atlas.TEMP_LAB })}\n`)
     if (problem === 'noKey') return response.end(`${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`)
     if (response.destroyed) return
-    run(args, response, { screenDir, cwd, running })
+    run(args, response, { screenDir, cwd, running, shown: shownJob(kind, job) })
   })
 }
 
-function run(args, response, { screenDir, cwd, running }) {
+// A job the status bar's queue shows while it runs, with its shot and how it goes, and once it ended:
+// { kind, label, round, pass, variant, person }, or null for one that takes no time, such as picking
+// the take that plays.
+function shownJob(kind, job) {
+  if ((kind === 'music' && ['use', 'level', 'own'].some(field => field in job)) || (kind === 'voice' && job.use) || (kind === 'cast' && (job.approve != null || job.fromPicture != null))) return null
+  const fields = { kind, round: job.round, label: job.label, pass: job.pass, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' && value))
+}
+
+// How often a running job's word goes into status.js at most.
+const SAY_MS = 2000
+
+function run(args, response, { screenDir, cwd, running, shown }) {
   const child = spawn(process.execPath, [...args, '--json'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
   const name = args[0].split('/').pop()
   const live = { child, response }
@@ -163,6 +176,10 @@ function run(args, response, { screenDir, cwd, running }) {
   const send = (line) => {
     if (!response.writableEnded) response.write(`${line}\n`)
   }
+  const id = randomUUID()
+  if (shown) jobStarted(screenDir, { id, ...shown })
+  let said = 0
+  let lastWord = ''
   let lines = ''
   let errors = ''
   let failed = false
@@ -175,7 +192,17 @@ function run(args, response, { screenDir, cwd, running }) {
       let event = null
       try { event = JSON.parse(line) }
       catch {}
-      if (event?.type === 'error') failed = true
+      if (event?.type === 'error') {
+        failed = true
+        lastWord = String(event.text ?? '')
+      }
+      if (shown && event?.type === 'status' && event.text) {
+        lastWord = String(event.text)
+        if (Date.now() - said >= SAY_MS) {
+          said = Date.now()
+          jobSays(screenDir, id, lastWord)
+        }
+      }
       if (event?.type === 'result') console.log(`${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}`)
       send(line)
     }
@@ -184,9 +211,11 @@ function run(args, response, { screenDir, cwd, running }) {
   child.stderr.on('data', (chunk) => {
     errors = (errors + chunk).slice(-2000)
   })
-  child.on('close', (code) => {
+  child.on('close', (code, signal) => {
     running?.delete(live)
-    if (code && !failed) send(JSON.stringify({ type: 'error', text: errors.trim().split('\n').slice(-3).join(' ') || `${name} stopped with code ${code}` }))
+    const crashed = code && !failed ? errors.trim().split('\n').slice(-3).join(' ') || `${name} stopped with code ${code}` : null
+    if (crashed) send(JSON.stringify({ type: 'error', text: crashed }))
+    if (shown) jobEnded(screenDir, id, { failed: failed || Boolean(code) || Boolean(signal), text: signal ? 'Stopped' : crashed ?? (failed ? lastWord : null) })
     response.end()
   })
   response.on('close', () => {

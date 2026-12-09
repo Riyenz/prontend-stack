@@ -244,7 +244,7 @@ await toastSays(concepts, 'Couldn\'t reach your agent. The message is copied: pa
 const conceptOnly = await clipboard(concepts)
 assert.equal(conceptOnly, 'Design notes from the design-loop studio.\n\nScreen folder: .design-lab/fresh\nRound: concepts (.design-lab/fresh/concepts.html)\nPick: concept 2 (B List)\n\nNext: build round-1 as 3 variants of the picked concept, applying any notes above. Use the design-loop skill: log the pick in .design-lab/fresh/brief.md, then build and check round-1.\n')
 assert.equal(await concepts.locator('#step-primary').textContent(), 'Sent', 'the primary goes quiet')
-assert.match(await concepts.locator('#step-now').textContent(), /^Copied at \d\d:\d\d\. Paste it in your agent's chat: this tab moves on when round 1 is built\.$/, 'the bar says the message was copied, and what it waits for')
+assert.match(await concepts.locator('#agent-text').textContent(), /^Copied at \d\d:\d\d\. Paste it in your agent's chat: this tab moves on when round 1 is built\.$/, 'the status bar says the message was copied, and what it waits for')
 await concepts.evaluate(() => setOutbox(null))
 assert.equal(await concepts.locator('#step-now').textContent(), 'Sent · your agent builds 3 variants of B List. This tab moves to them.', 'then the sentence says what comes')
 await concepts.context().close()
