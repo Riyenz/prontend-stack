@@ -1,8 +1,9 @@
-// Every test suite, with the canary armed: no test may reach Atlas Cloud or the Keychain. Each suite runs
-// against the fake Atlas (fake-env.mjs, atlas-fake.mjs). Under the canary, macOS's security is a stand-in
-// that fails and a request to any atlascloud.ai address throws (canary/), and both are written to one
-// log: the run fails when the log has a line, even if a test swallowed the error. First it proves the
-// canary trips, with a probe that tries both and reaches neither.
+// Every test suite, with the canary armed: no test may reach Atlas Cloud or the Keychain, or play sound
+// out loud on this Mac. Each suite runs against the fake Atlas (fake-env.mjs, atlas-fake.mjs). Under the
+// canary, macOS's security is a stand-in that fails, a request to any atlascloud.ai address throws, and
+// so do say without a file, an audio player and a browser started with its sound on (canary/), all
+// written to one log: the run fails when the log has a line, even if a test swallowed the error. First
+// it proves the canary trips, with probes that try each and reach none.
 // Run: node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -47,8 +48,26 @@ if (probe.status !== 0 || probe.stdout.trim() !== JSON.stringify({ key: true, re
   console.error(`The canary did not trip: ${probe.stdout}${probe.stderr}\n${caught.join('\n')}`)
   process.exit(1)
 }
+
+// The sound probe: say out loud and a player, from Node and from a shell, and a browser with its sound
+// on. The canary must stop each before it starts. None could sound if it did not: say has no words,
+// and the player's file and the browser are not there.
+const soundProbe = spawnSync(process.execPath, ['--input-type=module', '-e', `
+  if (!globalThis.prontendCanary) { console.error('The canary is not loaded.'); process.exit(2) }
+  const { execFileSync, spawnSync } = await import('node:child_process')
+  for (const [command, args] of [['say', ['']], ['afplay', ['/no/such/sound.wav']], ['/no/such/Chromium.app/Contents/MacOS/Chromium', ['--headless=new']]]) {
+    try { execFileSync(command, args, { stdio: 'ignore' }) } catch {}
+  }
+  spawnSync('sh', { input: 'say ""\\nffplay /no/such/sound.wav\\n', stdio: ['pipe', 'ignore', 'ignore'] })
+`], { env: canaryEnv, encoding: 'utf8' })
+const stopped = tripped().map(line => line.what)
+const wanted = ['to run say out loud: give it -o and a file', 'to play sound with afplay', 'to start a browser with its sound on', 'to run say out loud, from canary/bin', 'to play sound with ffplay, from canary/bin']
+if (soundProbe.status !== 0 || !wanted.every(what => stopped.some(line => line.startsWith(what)))) {
+  console.error(`The canary did not stop every sound: ${soundProbe.stdout}${soundProbe.stderr}\n${stopped.join('\n')}`)
+  process.exit(1)
+}
 writeFileSync(log, '')
-console.log('ok  the canary trips on a Keychain read and on the real Atlas address, before either happens')
+console.log('ok  the canary trips on a Keychain read, the real Atlas address, say out loud, a player and a browser with its sound on, before any happens')
 
 // The suites, side by side, each with its output in a log of its own.
 if (shots) mkdirSync(shots, { recursive: true })

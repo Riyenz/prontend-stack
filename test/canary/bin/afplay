@@ -1,0 +1,7 @@
+#!/bin/sh
+# The canary's audio player, first on PATH in a test run (test/run.mjs) as afplay, ffplay and play: a
+# test plays nothing out loud on this Mac. A run lands here, is written to the canary's log, and fails.
+name=$(basename "$0")
+if [ -n "$PRONTEND_CANARY_LOG" ]; then printf '{"what":"to play sound with %s, from canary/bin"}\n' "$name" >> "$PRONTEND_CANARY_LOG"; fi
+echo "Canary: a test tried to play sound with $name." >&2
+exit 1

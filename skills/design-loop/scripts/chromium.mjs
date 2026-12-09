@@ -33,8 +33,22 @@ async function loadChromium() {
   process.exit(1)
 }
 
-// options go to Playwright's launch, such as Chromium's args.
+// Every browser makes no sound on this Mac: it starts muted, as Playwright starts it, and with
+// --disable-audio-output, which keeps full Chromium from opening any output device; the headless shell
+// may still open one, muted. capture: true is for a page that captures its own tab's sound: its tabs
+// play unmuted, so the capture hears every sample, in full Chromium, which tab capture needs and where
+// no output device opens, so none of it reaches the speakers. Dropping --mute-audio any other way is
+// refused.
+function silent({ capture = false, ...options }) {
+  const dropped = options.ignoreDefaultArgs === true || (Array.isArray(options.ignoreDefaultArgs) && options.ignoreDefaultArgs.includes('--mute-audio'))
+  if (dropped) throw new Error('launchChromium starts every browser muted. To capture a tab\'s own sound, launch it with { capture: true }, which keeps it off the speakers.')
+  const args = [...options.args ?? [], '--disable-audio-output']
+  return capture ? { ...options, channel: 'chromium', args, ignoreDefaultArgs: [...options.ignoreDefaultArgs ?? [], '--mute-audio'] } : { ...options, args }
+}
+
+// options go to Playwright's launch, such as Chromium's args, and capture, above.
 export async function launchChromium(options = {}) {
+  options = silent(options)
   const chromium = await loadChromium()
   try {
     return await chromium.launch(options)
@@ -54,7 +68,7 @@ export async function launchInstalledChromium(fromDir = process.cwd()) {
   const chromium = await findChromium(fromDir) ?? await findChromium(TOOL_DIR)
   if (!chromium) return null
   try {
-    return await chromium.launch()
+    return await chromium.launch(silent({}))
   }
   catch {
     return null
