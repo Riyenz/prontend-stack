@@ -9,7 +9,7 @@ import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
-import { fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
+import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { attemptsOf, chosenClip, clipsFor, cutFor, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
@@ -321,13 +321,21 @@ export async function analyseRound(roundDir, browser) {
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
-  // missing, with the start picture each shot has now.
+  // missing, with the start picture each shot has now. A render is stale when the board now plans a
+  // film with another stamp, with the start pictures it was rendered with; one from before stamps,
+  // when it is from another round.
   const films = readFilms(videoDir)
   const music = readMusic(videoDir)
   const briefBed = musicBed({ takes: [], use: null }, brief, videoDir)
   for (const out of stage === 'concepts' ? [] : boardsOut) {
-    const plan = planFilm({ board: { boards: boardsOut, music }, shots: shotsOut, brief, size }, out.variant, { videoDir, round })
-    out.film = { renders: films[out.variant] ?? {}, missing: plan.missing, music: plan.music.line }
+    const planned = { board: { boards: boardsOut, music }, shots: shotsOut, brief, size }
+    const plan = planFilm(planned, out.variant, { videoDir, round })
+    const renders = films[out.variant] ?? {}
+    for (const render of Object.values(renders)) {
+      const now = Object.keys(render.pictures ?? {}).length ? planFilm(planned, out.variant, { videoDir, round, pictures: render.pictures }) : plan
+      render.stale = render.stamp ? filmStamp(now, videoDir) !== render.stamp : render.round !== round
+    }
+    out.film = { renders, missing: plan.missing, music: plan.music.line }
   }
   return {
     brief,

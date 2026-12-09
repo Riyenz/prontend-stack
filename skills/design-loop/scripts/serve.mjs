@@ -23,7 +23,8 @@ import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, render
 // the network off. The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
-// and Atlas Cloud key from them, with the key in the lab's studio.js.
+// and Atlas Cloud key from them, with the key in the lab's studio.js, and hands them the rendered film to
+// save. A media file asked for with ?download=<name> comes as an attachment, to save rather than play.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
@@ -56,6 +57,8 @@ const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
 const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'final', 'cast', 'music']
+// The renders of a storyboard's film, final/film-<quality>.mp4.
+const FILMS = ['draft', 'final']
 // What the server sends, by extension: the rounds, the media, and a storyboard's motion graphics, each
 // composition with the kit, GSAP, fonts, screens and pictures it loads, in motion/ at any depth.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', ...MEDIA }
@@ -501,7 +504,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   // mac tells the page whether it may save and remove the key.
   if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
-  if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
+  if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, { ...headers, ...saveAs(request, second) }, lab.dir, [first, second])
   // A note's images, as images alone: random names of the four kinds the upload takes.
   if (rest.length === 2 && first === MEDIA_DIR && MEDIA_FILE.test(second)) return sendFile(request, response, { ...headers, 'Content-Security-Policy': "default-src 'none'; sandbox" }, lab.dir, [first, second])
   if (first === 'motion' && rest.length >= 2 && rest.length <= MOTION_DEPTH && rest.slice(1).every(part => FILE.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendFile(request, response, headers, lab.dir, rest)
@@ -509,7 +512,17 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   return reply(404, 'not found')
 }
 
-// A lab's file page on this Mac: GET file/<lab>/status, what labStatus says; POST file/<lab>/notes, Send
+// A media file asked for with ?download=<name>, as the studio's Download film asks: sent to be saved as
+// that name, not played, so a phone's Safari keeps it in Files. The name is a plain file name of the
+// same kind, never anything that could break the header.
+function saveAs(request, file) {
+  const name = new URL(request.url, 'http://studio').searchParams.get('download')
+  return name && FILE.test(name) && extname(name).toLowerCase() === extname(file).toLowerCase() ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}
+}
+
+// A lab's file page on this Mac: GET file/<lab>/status, what labStatus says; GET file/<lab>/film/<draft or
+// final>, the rendered film, for Download film to save, as Chrome saves no file a page opened from a
+// file links to; POST file/<lab>/notes, Send
 // as from a served page, when no inbox.mjs answers it; POST file/<lab>/<job>, a Make or Generate; and
 // POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
 // them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
@@ -529,6 +542,7 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
   if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
   if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove', 'limit'].includes(extra)) return atlasRoute(request, extra, reply)
+  if (action === 'film' && (request.method === 'GET' || request.method === 'HEAD') && FILMS.includes(extra)) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="film-${extra}.mp4"` }, lab.dir, ['final', `film-${extra}.mp4`])
   if (extra !== undefined) return reply(404, 'not found')
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)

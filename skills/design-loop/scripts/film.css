@@ -1,31 +1,48 @@
-/* The storyboard's Export view, with film.js: the two render buttons, the progress of one, the film with
-   Download, its facts, loudness and a still a shot, and what it shows in place of what is missing. It
-   takes viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a
-   phone it is one column, the film as wide as the screen, every target 44 px or more. */
+/* The storyboard's Export view, with film.js: before any render, what the film needs and the two
+   render buttons; while one runs, its progress; done, the film beside Download film, the one primary
+   action, with Render again, its facts in one quiet line, a quiet note when it was made before the
+   board's last changes, the path of the film when a page opened as a file cannot save it, its loudness,
+   when it was rendered and a still a shot; then what it shows in place of what is missing. It takes
+   viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a phone it
+   is one column, Download film above the film, every target 44 px or more. */
 .film-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
 body[data-board-view="export"] .board-centre > .stage, body[data-board-view="export"] .board-timeline { display: none; }
 body[data-board-view="export"] .film-view { display: flex; }
 .film-view > * { flex: none; max-width: 760px; }
 .film-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.film-intro { margin: -8px 0 0; color: var(--text-2); font-size: 13px; }
 .film-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .film-render { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: auto; min-height: 44px; padding: 6px 14px; font-weight: 600; }
-.film-render.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
-.film-render:disabled { opacity: 0.5; cursor: default; }
+.film-render.primary, .film-download.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.film-render:disabled, .film-again:disabled { opacity: 0.5; cursor: default; }
 .film-render-hint { font-size: 11.5px; font-weight: 500; opacity: 0.85; }
 .film-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
 .film-progress .board-progress-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
 .film-progress-line { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .film-failed { margin: 0; color: var(--text); font-size: 13px; }
-.film-empty { margin: 0; padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--text-2); font-size: 13px; }
-.film-card { display: grid; gap: 10px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
-.film-video { display: block; width: auto; max-width: 100%; max-height: 62vh; border-radius: 6px; background: var(--canvas); justify-self: center; }
-.film-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.film-facts, .film-loudness, .film-older { margin: 0; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.film-loudness { color: var(--text); font-weight: 600; }
-.film-older { color: var(--text); }
-.film-download { min-height: 32px; text-decoration: none; }
-.film-stills { display: flex; gap: 6px; margin: 0; padding: 0 0 4px; overflow-x: auto; list-style: none; }
+.film-empty { display: grid; gap: 4px; padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius); font-size: 13px; }
+.film-empty-title { margin: 0; font-size: 14px; font-weight: 650; }
+.film-empty-text { margin: 0 0 10px; color: var(--text-2); }
+/* The film on the left and what to do with it on the right; a wide film takes the whole width. */
+.film-card { display: grid; grid-template-columns: auto minmax(240px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "video save" "video more"; gap: 16px 22px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
+.film-card[data-shape="wide"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "video" "save" "more"; }
+.film-video { grid-area: video; display: block; width: auto; height: min(62vh, 620px); max-width: 100%; border-radius: 6px; background: var(--canvas); }
+.film-card[data-shape="wide"] .film-video { width: 100%; height: auto; max-height: 62vh; }
+.film-save { grid-area: save; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.film-save-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.film-download { height: 40px; padding: 0 16px 0 14px; font-weight: 600; text-decoration: none; }
+.film-download[aria-busy="true"] { cursor: progress; font-variant-numeric: tabular-nums; }
+.film-again { height: 40px; padding: 0 14px; font-weight: 500; }
+.film-facts, .film-stale, .film-ready, .film-loudness, .film-made { margin: 0; font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.film-facts, .film-loudness, .film-made { color: var(--text-2); }
+.film-stale, .film-ready { color: var(--text); }
+.film-path { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--radius); background: var(--chrome-2); font-size: 12.5px; line-height: 1.45; }
+.film-path p { margin: 0; }
+.film-path-file { max-width: 100%; font: 12px/1.45 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.film-path-copy { height: 32px; }
+.film-more { grid-area: more; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.film-made .text-button { padding: 0; font-size: inherit; }
+.film-made .text-button:disabled { opacity: 0.5; cursor: default; }
+.film-stills { display: flex; gap: 6px; margin: 4px 0 0; padding: 0 0 4px; overflow-x: auto; list-style: none; }
 .film-still { position: relative; display: block; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--canvas); cursor: pointer; }
 .film-still img { display: block; width: auto; height: 84px; border-radius: inherit; }
 .film-still-n { position: absolute; top: 3px; left: 3px; min-width: 16px; padding: 1px 4px; border-radius: 4px; background: var(--board-caption); color: var(--board-caption-text); font: 600 11px/1.3 var(--font); text-align: center; }
@@ -40,9 +57,11 @@ body[data-board-view="export"] .film-view { display: flex; }
   .film-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
   .film-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .film-render { width: 100%; }
-  .film-card { padding: 10px; }
-  .film-video { max-height: 56vh; }
-  .film-download { min-height: 44px; }
+  .film-card, .film-card[data-shape="wide"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "save" "video" "more"; gap: 12px; padding: 10px; }
+  .film-video, .film-card[data-shape="wide"] .film-video { justify-self: center; width: auto; height: auto; max-width: 100%; max-height: 56vh; }
+  .film-save-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .film-download, .film-again, .film-path-copy { height: auto; min-height: 44px; justify-content: center; }
+  .film-made .text-button { min-height: 44px; }
   .film-pick button { min-height: 44px; }
   .film-still img { height: 96px; }
   .film-progress .text-button { min-height: 44px; }

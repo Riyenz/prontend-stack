@@ -13,9 +13,10 @@
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
 // graphics and transitions; motion-notes.test.mjs: notes on motion graphics; pause.test.mjs: Pause
 // holding the frame that played, and the Blockout | Result switch; film.test.mjs: the whole film,
-// rendered from the Export view; bed.test.mjs: the music bed carved under the voice in the film;
-// heard.test.mjs: the music heard under the voice in the animatic, by the tab's own sound;
-// verify-media.test.mjs: verify and the files a round loads from
+// rendered from the Export view; film-save.test.mjs: Download film, saved from a file, through the
+// server and on a phone, and the note when the board changed since; bed.test.mjs: the music bed
+// carved under the voice in the film; heard.test.mjs: the music heard under the voice in the
+// animatic, by the tab's own sound; verify-media.test.mjs: verify and the files a round loads from
 // beside it, folder by folder;
 // cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check;
 // subtitles.test.mjs: subtitles that follow the voice; and music.test.mjs: the film's music bed.
@@ -469,6 +470,7 @@ await import('./motion.test.mjs')
 await import('./motion-notes.test.mjs')
 await import('./pause.test.mjs')
 await import('./film.test.mjs')
+await import('./film-save.test.mjs')
 await import('./bed.test.mjs')
 await import('./heard.test.mjs')
 await import('./verify-media.test.mjs')
