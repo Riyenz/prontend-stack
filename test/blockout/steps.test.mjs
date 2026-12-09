@@ -304,7 +304,7 @@ await watch.waitForFunction(() => document.body.dataset.agent === 'away', null, 
 assert.match(await watch.locator('#send-button').getAttribute('title'), /^Couldn't reach anyone/)
 await watch.unroute(cut)
 await watch.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 15000 })
-assert.equal(await watch.locator('#send-button').getAttribute('title'), 'Sends to your agent, who is waiting for notes.')
+assert.equal(await watch.locator('#send-button').getAttribute('title'), 'Sends to Yvann, who is waiting for notes.', 'the lab still knows its agent by name')
 second.child.kill('SIGTERM')
 await second.exit
 await watch.context().close()
