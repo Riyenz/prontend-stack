@@ -316,27 +316,31 @@ export function hyperframes(version, args, { say, signal, cwd }) {
 // the take or the cuts; music.wav, the bed looped, evened, at its level and faded in and out, carved
 // under the voice by HyperFrames from the carve's attributes on its <audio>, or where the carve cannot
 // load, dipped as the animatic dips it; sounds.wav, the compositions' effects and the sound of clips
-// made with it. Returns the files written, each with the attributes its <audio> carries.
+// made with it. Every track is stereo, a mono sound in both channels at its full level, as the
+// browser plays it in the animatic and HyperFrames plays a mono file; ffmpeg's own upmix would set it
+// 3 dB lower, the voice under the music by that much more than in the animatic. Returns the files
+// written, each with the attributes its <audio> carries.
 async function writeSound(plan, { videoDir, media, version, signal }) {
   const total = fixed(plan.total)
   const tracks = {}
   const pad = `apad=whole_dur=${total},atrim=0:${total}`
+  const stereo = 'pan=stereo|FL=FL+FC|FR=FR+FC'
   const format = ['-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le']
   const delay = at => `adelay=${Math.round(Math.max(0, at) * 1000)}:all=1`
   if (plan.voice?.take) {
     const { file, at } = plan.voice.take
-    await ffmpeg(['-i', join(videoDir, file), '-af', `aresample=48000,atrim=start=${fixed(Math.max(0, -at))},asetpts=PTS-STARTPTS,${delay(at)},${pad}`, ...format, join(media, 'voice.wav')], signal)
+    await ffmpeg(['-i', join(videoDir, file), '-af', `aresample=48000,${stereo},atrim=start=${fixed(Math.max(0, -at))},asetpts=PTS-STARTPTS,${delay(at)},${pad}`, ...format, join(media, 'voice.wav')], signal)
     tracks['voice.wav'] = {}
   }
   else if (plan.voice?.cuts.length) {
     const cuts = plan.voice.cuts
-    await ffmpeg([...cuts.flatMap(cut => ['-i', join(videoDir, cut.file)]), '-filter_complex', `${cuts.map((cut, index) => `[${index}:a]aresample=48000,${delay(cut.at)}[v${index}]`).join(';')};${cuts.map((_, index) => `[v${index}]`).join('')}amix=inputs=${cuts.length}:normalize=0,${pad}[voice]`, '-map', '[voice]', ...format, join(media, 'voice.wav')], signal)
+    await ffmpeg([...cuts.flatMap(cut => ['-i', join(videoDir, cut.file)]), '-filter_complex', `${cuts.map((cut, index) => `[${index}:a]aresample=48000,${stereo},${delay(cut.at)}[v${index}]`).join(';')};${cuts.map((_, index) => `[v${index}]`).join('')}amix=inputs=${cuts.length}:normalize=0,${pad}[voice]`, '-map', '[voice]', ...format, join(media, 'voice.wav')], signal)
     tracks['voice.wav'] = {}
   }
   if (plan.music.file) {
     const { gain, dip } = MUSIC_LEVELS[plan.music.level]
     const fade = Math.min(MUSIC_FADE.out, plan.total / 4)
-    const bed = (dipping = '') => ffmpeg(['-ss', fixed(plan.music.startAt), '-stream_loop', '-1', '-i', join(videoDir, plan.music.file), '-af', `aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${fixed(plan.music.gain + gain)}dB${dipping},afade=t=in:d=${MUSIC_FADE.in},afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`, '-t', total, ...format, join(media, 'music.wav')], signal)
+    const bed = (dipping = '') => ffmpeg(['-ss', fixed(plan.music.startAt), '-stream_loop', '-1', '-i', join(videoDir, plan.music.file), '-af', `aresample=48000,${stereo},asetpts=PTS-STARTPTS,volume=${fixed(plan.music.gain + gain)}dB${dipping},afade=t=in:d=${MUSIC_FADE.in},afade=t=out:st=${fixed(plan.total - fade)}:d=${fixed(fade)},${pad}`, '-t', total, ...format, join(media, 'music.wav')], signal)
     await bed()
     let carve = null
     if (tracks['voice.wav']) {
@@ -353,7 +357,7 @@ async function writeSound(plan, { videoDir, media, version, signal }) {
     ...await clipSounds(plan, videoDir),
   ]
   if (sounds.length) {
-    await ffmpeg([...sounds.flatMap(sound => sound.input), '-filter_complex', `${sounds.map((sound, index) => `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${fixed(sound.volume)},${delay(sound.at)}[s${index}]`).join(';')};${sounds.map((_, index) => `[s${index}]`).join('')}amix=inputs=${sounds.length}:normalize=0,${pad}[sounds]`, '-map', '[sounds]', ...format, join(media, 'sounds.wav')], signal)
+    await ffmpeg([...sounds.flatMap(sound => sound.input), '-filter_complex', `${sounds.map((sound, index) => `[${index}:a]aresample=48000,${stereo},volume=${fixed(sound.volume)},${delay(sound.at)}[s${index}]`).join(';')};${sounds.map((_, index) => `[s${index}]`).join('')}amix=inputs=${sounds.length}:normalize=0,${pad}[sounds]`, '-map', '[sounds]', ...format, join(media, 'sounds.wav')], signal)
     tracks['sounds.wav'] = {}
   }
   return tracks
