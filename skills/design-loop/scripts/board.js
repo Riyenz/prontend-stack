@@ -2716,6 +2716,24 @@ function stopPlaying({ ended = false } = {}) {
   document.dispatchEvent(new CustomEvent('board:seek'));
 }
 
+// ---- Sound only on a press. The board sounds when the user presses Play or a ▶, and only while that
+// plays. hush() stops it all: the animatic, a line or take played from a card, the browser's voice,
+// the music and its preview, and every audio and video on the page. A switch of view or of shot hushes.
+function hush() {
+  stopPlaying();
+  stopVoice();
+  stopMusic();
+  for (const media of document.querySelectorAll('audio, video')) media.pause();
+}
+
+// Chrome keeps what a page paused for a play from outside it, from the Mac's media keys, headphones or
+// Control Center, and resumes it then, unless the page takes that play itself (MediaSessionImpl::Resume
+// in Chromium). The board takes it and starts nothing; a pause or stop from outside hushes it.
+for (const [action, handler] of [['play', function playFromOutside() {}], ['pause', hush], ['stop', hush]]) {
+  try { navigator.mediaSession.setActionHandler(action, handler); }
+  catch {}
+}
+
 function tick(now) {
   if (!playing) return;
   const board = boardOf(playing.variant);
@@ -2755,7 +2773,7 @@ function tick(now) {
 let panelBeforeMake = null;
 
 function setView(view) {
-  if (view !== 'board') stopPlaying();
+  if (view !== 'board' || view !== boardView) hush();
   if (view !== 'board' && panelBeforeMake === null && !phoneLayout()) {
     panelBeforeMake = imagePanelShown();
     setImagePanel(false, false);
@@ -2829,10 +2847,13 @@ function boardKey(event) {
   return false;
 }
 
+let shownLabel = null;
 document.addEventListener('studio:show', function onShow() {
   const shot = currentShot();
-  // Another board on screen, from its tab or a swipe, stops the one playing.
-  if (playing && shot && shot.variant !== playing.variant) stopPlaying();
+  // Another shot on screen, from a key, a button, a swipe or another board's tab, hushes the board; the
+  // animatic moving on to its next shot does not.
+  if (shot?.label !== shownLabel && shot?.label !== playing?.label) hush();
+  shownLabel = shot?.label;
   if (shot && !playing && (playhead < shot.in || playhead >= shot.out)) playhead = shot.in;
   if (looking && looking.label !== shot?.label) setLooking(null);
   if (shot && !playing) {
