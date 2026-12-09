@@ -307,6 +307,33 @@ export function strayWords(words, lines, cuts) {
   }))
 }
 
+// Where each cut of a take goes through speech, as words for each cut, as 'ends inside "forty-nine"'.
+// A cut holds the whole of its line and nothing of the lines either side: it starts after the line
+// before's last word ends and by its own first word's start, and ends after its last word's end and by
+// the next line's first word's start, NEAR either way, and neither edge falls inside a word, NEAR in
+// from its edges, outside a pause. lineWords are each line's words placed on the take's sound
+// (align.mjs's placeWords).
+const NEAR = 0.05
+export function cutsInSpeech(file, lineWords, cuts) {
+  const pauses = pausesIn(file, audioSeconds(file))
+  const words = lineWords.flat()
+  const inside = (time, edge) => {
+    const word = !pauses.some(pause => pause.start <= time && time <= pause.end) && words.find(item => item.start + NEAR < time && time < item.end - NEAR)
+    return word && `${edge} inside "${word.word}"`
+  }
+  return cuts.map(({ from, to }, index) => {
+    const own = lineWords[index]
+    if (!own?.length) return []
+    const [first, last] = [own[0], own.at(-1)]
+    const [before, after] = [lineWords[index - 1]?.at(-1), lineWords[index + 1]?.[0]]
+    const starts = from > first.start + NEAR ? `starts after its first word, "${first.word}", starts`
+      : inside(from, 'starts') || (before && from < before.end - NEAR && `starts before the line before's last word, "${before.word}", ends`)
+    const ends = to < last.end - NEAR ? `ends before its last word, "${last.word}", ends`
+      : inside(to, 'ends') || (after && to > after.start + NEAR && `ends after the next line's first word, "${after.word}", starts`)
+    return [starts, ends].filter(Boolean)
+  })
+}
+
 // Where a cut of a take starts in it, in seconds: the cut's sound laid along the take's from up to a
 // second after where the cut's record says it starts, at the offset where the two match best, first by
 // their loudness a millisecond at a time, then sample by sample. A cut made by hand was trimmed of its

@@ -55,7 +55,8 @@ export function sayLines(file, lines, pauses = [], rates = [], trim = -50) {
 // gaps.length] seconds of silence after word i of a line, none for running speech, and pauses[i]
 // seconds after line i. { wav, words: [{ word, start, end }] } in seconds, each word where its sound
 // starts and stops, the words as written. A word with a dot inside, as a domain, is said with it.
-export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], lead = 0.25, tail = 0.3, trim = -38, voices = [] } = {}) {
+// released are the indexes of words, counted over all lines, that end on a stop's closure and release.
+export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], lead = 0.25, tail = 0.3, trim = -38, voices = [], released = [] } = {}) {
   const rate = 24000
   const parts = [Buffer.alloc(Math.round(lead * rate) * 2)]
   const words = []
@@ -68,9 +69,13 @@ export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], l
       execFileSync('say', ['-v', voices[index] ?? 'Samantha', '-r', '190', '-o', aiff, word.replace(/[^\p{L}\p{N}'.-]|\.+$/gu, '')])
       const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', aiff, '-af', trimmed(trim), '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 })
       rmSync(aiff)
-      words.push({ word, start: round(at), end: round(at + pcm.length / 2 / rate) })
-      parts.push(pcm)
-      at += pcm.length / 2 / rate
+      const start = at
+      // A word in released ends on a stop's closure and release, as its own sound.
+      for (const part of released.includes(words.length) ? [pcm, releaseOf(rate)] : [pcm]) {
+        parts.push(part)
+        at += part.length / 2 / rate
+      }
+      words.push({ word, start: round(start), end: round(at) })
       const after = place < own.length - 1 ? gaps[words.length % gaps.length] : index < lines.length - 1 ? pauses[index] ?? 0.5 : tail
       parts.push(Buffer.alloc(Math.round(after * rate) * 2))
       at += Math.round(after * rate) / rate
@@ -81,6 +86,22 @@ export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], l
 }
 
 const round = value => Math.round(value * 1000) / 1000
+
+// A stop's closure and release, as a voice ends "shop." before a breath: CLOSURE of silence, then
+// RELEASE of falling noise as loud as speech, the word's own sound to its end.
+const CLOSURE = 0.06
+const RELEASE = 0.05
+function releaseOf(rate) {
+  const closure = Math.round(CLOSURE * rate)
+  const release = Math.round(RELEASE * rate)
+  const out = Buffer.alloc((closure + release) * 2)
+  let seed = 7
+  for (let at = 0; at < release; at++) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    out.writeInt16LE(Math.round((seed / 2147483648 - 0.5) * 2 * 6000 * (1 - at / release)), (closure + at) * 2)
+  }
+  return out
+}
 const trimmed = db => `silenceremove=start_periods=1:start_threshold=${db}dB,areverse,silenceremove=start_periods=1:start_threshold=${db}dB,areverse`
 
 // 16-bit mono PCM as a WAV file.
