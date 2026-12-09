@@ -12,12 +12,12 @@
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { CUT, MUSIC_CARVE, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_LUFS, MUSIC_RAMP, MUSIC_RELEASE } from '../../skills/storyboard/scripts/board.mjs'
-import { loudness, musicBed, renderFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
+import { hyperframes, loudness, musicBed, renderFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
 import { MUSIC_DIR, readMusic, writeMusicUse } from '../../skills/storyboard/scripts/media.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -32,11 +32,12 @@ const musicDir = join(videoDir, MUSIC_DIR)
 mkdirSync(musicDir, { recursive: true })
 
 // ---- The levels: Normal is what every new reel gets, Quiet 3 dB under it, Loud where Normal was
-// before the carve; every take is first evened to -14 LUFS, and the film carves the bed at 0.7.
-assert.deepEqual(MUSIC_LEVELS, { quiet: { gain: -11, dip: 13 }, normal: { gain: -8, dip: 14 }, loud: { gain: -3, dip: 15 } })
+// before the carve; every take is first evened to -14 LUFS, and the film carves the bed at 0.4, which
+// takes it 9 dB down under the voice, 10 dB at Loud, as the animatic dips it.
+assert.deepEqual(MUSIC_LEVELS, { quiet: { gain: -11, dip: 9 }, normal: { gain: -8, dip: 9 }, loud: { gain: -3, dip: 10 } })
 assert.equal(MUSIC_LEVELS.normal.gain - MUSIC_LEVELS.quiet.gain, 3)
-assert.deepEqual([MUSIC_LUFS, MUSIC_CARVE, MUSIC_RAMP, MUSIC_RELEASE, MUSIC_HOLD, MUSIC_FADE], [-14, 0.7, 0.25, 2.4, 0.5, { in: 0.3, out: 1.3 }])
-ok('the levels: Quiet -11 dB, Normal -8 dB, Loud -3 dB on a bed evened to -14 LUFS, carved at 0.7')
+assert.deepEqual([MUSIC_LUFS, MUSIC_CARVE, MUSIC_RAMP, MUSIC_RELEASE, MUSIC_HOLD, MUSIC_FADE], [-14, 0.4, 0.25, 2.4, 0.5, { in: 0.3, out: 1.3 }])
+ok('the levels: Quiet -11 dB, Normal -8 dB, Loud -3 dB on a bed evened to -14 LUFS, carved at 0.4, dipped 9, 9 and 10 dB')
 
 // ---- The take: a steady groove, a kick on each beat, a hat off it, a bass and a soft chord, made 6 dB
 // quieter than a mastered track, as a take of its own record that has no loudness yet.
@@ -89,7 +90,7 @@ await writeProject(plan, { result: { screens: [] }, browser: null, videoDir, dir
 const html = readFileSync(join(dir, 'index.html'), 'utf8')
 const tag = /<audio id="music"[^>]*>/.exec(html)?.[0] ?? ''
 const attribute = name => JSON.parse((new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? 'null').replace(/&quot;/g, '"').replace(/&amp;/g, '&'))
-assert.deepEqual(attribute('data-fx-carve'), { enabled: true, sources: ['voice'], strength: MUSIC_CARVE }, 'the bed carved against the voice at 0.7')
+assert.deepEqual(attribute('data-fx-carve'), { enabled: true, sources: ['voice'], strength: MUSIC_CARVE }, 'the bed carved against the voice at 0.4')
 assert.ok(attribute('data-fx-chain').nodes.some(node => node.type === 'peaking') && attribute('data-fx-chain').nodes.at(-1).type === 'gain', 'cuts in the voice\'s bands and a gain after them')
 assert.ok(attribute('data-automation').lanes.length >= 2, 'each following the voice')
 assert.match(html, /<audio id="voice" class="clip" src="media\/voice\.wav"/)
@@ -122,11 +123,38 @@ const speech = kept.filter(([at]) => spans.some(([a, b]) => at - 0.4 >= a && at 
 const music = kept.filter(([at]) => spans.every(([a, b]) => at <= a - 0.1 || at - 0.4 >= b + 0.1)).map(([, m]) => m)
 const gap = Math.round((power(speech) - power(music)) * 10) / 10
 assert.ok(music.length >= 20, `${music.length / 10} s of music on its own`)
-// The carve follows the sounds, so the gap does too: on a real voice-over take and music take from a
-// lab, Normal measures 11.4 dB; the reels made with the carve measure 12.0 to 15.4. On these sounds
-// it measures 12.3: say's voice and this made-up groove are not a voice model's take and a made bed.
-assert.ok(Math.abs(gap - 12.3) <= 1, `the voice ${gap} dB over the music-only parts, not about 12.3`)
+// The carve follows the sounds, so the gap does too. On these sounds it measures 12.7 dB, within the
+// 12.0 to 15.4 the reels made with the carve measure: say's voice and this made-up groove are not a
+// voice model's take and a made bed. The voice is in both channels at its full level, as HyperFrames
+// and the animatic play a mono voice.
+assert.ok(Math.abs(gap - 12.7) <= 1, `the voice ${gap} dB over the music-only parts, not about 12.7`)
 ok(`the film at Normal: the bed evened, carved under the voice and faded; the voice ${gap} dB over the music-only parts, ${lufs} LUFS, true peaks at ${truePeak} dBTP`)
+
+// The bed alone as the film carves it: the same project with its voice silenced after the carve is
+// written, rendered by HyperFrames with no evening of the loudness after. While the narrator speaks
+// it sits down by the level's dip from the bed as made, as the animatic plays it, and no more than
+// 18 dB under the voice, so it is heard.
+const bedOnly = join(repo, 'film-bed')
+cpSync(dir, bedOnly, { recursive: true })
+await ffmpeg(['-i', join(dir, 'media/voice.wav'), '-af', 'volume=0', join(bedOnly, 'media/voice.wav')])
+await hyperframes(VERSION, ['render', bedOnly, '-o', join(repo, 'film-bed.mp4'), '-q', 'draft', '--fps', '30'], { say: () => {} })
+const samples = async (file) => {
+  const { stdout } = await exec('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 1 << 28 })
+  return new Float32Array(stdout.buffer, stdout.byteOffset, stdout.length / 4)
+}
+const [said, asMade, carved] = await Promise.all([join(dir, 'media/voice.wav'), join(dir, 'media/music.wav'), join(repo, 'film-bed.mp4')].map(samples))
+const WINDOW = 4800
+const windowDb = (sound, at) => 10 * Math.log10(sound.slice(at, at + WINDOW).reduce((sum, value) => sum + value * value, 0) / WINDOW + 1e-12)
+const median = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]
+const voiced = []
+for (let at = 0; at + WINDOW <= Math.min(said.length, asMade.length, carved.length); at += WINDOW) if (spans.some(([a, b]) => at / 48000 >= a + 0.5 && (at + WINDOW) / 48000 <= b)) voiced.push(at)
+assert.ok(voiced.length >= 40, `${voiced.length / 10} s of speech to measure`)
+const carveDepth = median(voiced.map(at => windowDb(asMade, at) - windowDb(carved, at)))
+const underVoice = median(voiced.map(at => windowDb(said, at) - windowDb(carved, at)))
+assert.ok(Math.abs(carveDepth - MUSIC_LEVELS.normal.dip) <= 2, `the carve takes the bed ${carveDepth.toFixed(1)} dB down while the narrator speaks, not about the ${MUSIC_LEVELS.normal.dip} dB the animatic dips it`)
+// At 0.7 the bed sat 22 dB under a real voice, and went unheard.
+assert.ok(underVoice <= 18, `the bed ${underVoice.toFixed(1)} dB under the voice while the narrator speaks, too far to be heard`)
+ok(`the bed alone in the film at Normal: carved ${carveDepth.toFixed(1)} dB down while the narrator speaks, as the animatic dips it by ${MUSIC_LEVELS.normal.dip}, and ${underVoice.toFixed(1)} dB under the voice`)
 
 // ---- Where the carve cannot load, the film dips the bed as the animatic does: down by dip while the
 // narrator speaks, back up by MUSIC_RELEASE.

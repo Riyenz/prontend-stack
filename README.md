@@ -434,8 +434,13 @@ back; and a board of a shot for each fallback, with what it says is missing.
 Then `bed.test.mjs`, which can also run on its own: the Quiet, Normal and Loud values; a take's
 loudness measured once and kept beside it, and the gain both the animatic and the export play it by;
 a film of one still at Normal, with a `say` voice and a made-up groove, rendered with HyperFrames,
-its bed carved under the voice and faded in and out, the voice about 12 dB above the music on these
-sounds, -15 LUFS and peaks under -1.5 dBTP; and the dip the bed takes where the carve cannot load.
+its bed carved under the voice and faded in and out, the voice about 13 dB above the music on these
+sounds, -15 LUFS and peaks under -1.5 dBTP; the bed alone, rendered with the voice silenced, down by
+the dip the animatic plays and no more than 18 dB under the voice; and the dip the bed takes where
+the carve cannot load. Then `heard.test.mjs`, which can also run on its own: the animatic listened
+to through the tab's own sound, captured in Chromium, as a file and from the studio server, at 1440 x
+900 and 390 x 844, on Result and on Blockout: the music alone where its level and dip put it and
+heard under the voice, Music off leaving the voice alone, Sound off silent.
 Then `verify-media.test.mjs`, which can also run on its own, on the same film with a file in every
 folder a round loads from beside it (clips, voice, voice-takes, music, cast, generated, final,
 notes-media and motion): `verify.mjs` passes with a music take chosen, nothing blocked; each of those
