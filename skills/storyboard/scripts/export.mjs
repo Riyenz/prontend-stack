@@ -110,7 +110,10 @@ function cell(parts) {
 }
 
 function shotSection(shot, name) {
-  const model = findVideoModel(shot.model)
+  // The take the shot plays, and the model shots.md names: that take's, else the one picked for the
+  // video's clips.
+  const chosen = shot.clips.find(clip => clip.file === shot.clipChosen && !clip.stale) ?? null
+  const model = findVideoModel(chosen?.model) ?? findVideoModel(result.board.picks.clip)
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
@@ -130,17 +133,14 @@ function shotSection(shot, name) {
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')
   if (shot.prompts.end) lines.push('### End frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.end, '')
   if (shot.prompts.motion) {
-    // The same motion prompt goes to the draft model and the final one, each with its own settings.
-    const settings = (pass) => {
-      const each = findVideoModel(shot.models[pass])
-      if (!each) return `${pass}: none, as no model makes it for less than the final`
-      const clip = shot.clipSeconds[pass]
-      return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.clipSound === true && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
-    }
-    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings('draft')}`, `> ${settings('final')}`, '', shot.prompts.motion, '')
+    // One line of settings, for the model of the take the shot plays, or the one picked.
+    const clip = chosen?.seconds ?? shot.clipSeconds[model.id]
+    const length = !clip ? `its clips are too short for the ${seconds(shot.duration)} shot` : clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`
+    const settings = `${model.name} (${model.id}): ${length}, ${shot.clipSound === true && model.audio ? `sound on (${model.audio})` : 'sound off'}, ${shot.prompts.end && model.end ? `end frame in ${model.end}` : 'no end frame'}`
+    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings}`, '', shot.prompts.motion, '')
     const made = shot.clips.filter(clip => !clip.stale)
-    if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (${clip.pass}, ${clip.name})`).join(', ')}`, '')
+    if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (Clip ${clip.take}, ${clip.name}${clip === chosen ? ', the one the film plays' : ''})`).join(', ')}`, '')
   }
-  if (shot.prompts.negative) lines.push(`Negative prompt (${model.negative}): ${shot.prompts.negative}`, '')
+  if (shot.prompts.negative && model.negative) lines.push(`Negative prompt (${model.negative}): ${shot.prompts.negative}`, '')
   return lines.join('\n')
 }

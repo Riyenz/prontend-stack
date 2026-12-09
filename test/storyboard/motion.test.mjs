@@ -122,13 +122,13 @@ await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=
 const firstFrame = readFileSync(join(videoDir, shot('logo').composition.frames.first))
 const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: Buffer.alloc(0), lastFrame: firstFrame })
 const env = { ...quiet, ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
-const motionClip = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('logo'), '--pass', 'draft'], env)
+const motionClip = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('logo')], env)
 assert.equal(motionClip.code, 1)
 assert.match(motionClip.out, /is motion graphics, motion\/logo\.html: nothing to make/)
 const sent = []
-for (const pass of ['draft', 'final']) {
+for (const model of ['kwaivgi/kling-v3.0-std/image-to-video', 'bytedance/seedance-2.0/image-to-video']) {
   const from = mock.requests.length
-  const made = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('hook'), '--pass', pass], env)
+  const made = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('hook'), '--model', model], env)
   assert.equal(made.code, 0, made.out)
   const requests = mock.requests.slice(from)
   const uploads = requests.filter(request => request.path === '/api/v1/model/uploadMedia')
@@ -136,14 +136,15 @@ for (const pass of ['draft', 'final']) {
   sent.push({ model: body.model, uploads: uploads.length, endsOnFirstFrame: uploads[1]?.body.includes(firstFrame), end: body.end_image ?? body.last_image ?? null, key: body.end_image ? 'end_image' : body.last_image ? 'last_image' : null })
 }
 assert.deepEqual(sent.map(({ model, uploads, endsOnFirstFrame, key }) => ({ model, uploads, endsOnFirstFrame, key })), [
-  { model: board.models.find(model => model.id === shot('hook').models.draft).id, uploads: 2, endsOnFirstFrame: true, key: 'end_image' },
+  { model: 'kwaivgi/kling-v3.0-std/image-to-video', uploads: 2, endsOnFirstFrame: true, key: 'end_image' },
   { model: 'bytedance/seedance-2.0/image-to-video', uploads: 2, endsOnFirstFrame: true, key: 'last_image' },
 ])
 assert.ok(sent.every(item => item.end?.startsWith(mock.base)), 'the end image is the uploaded first frame')
-const finalRecord = JSON.parse(readFileSync(join(videoDir, 'clips/hook-final-1.json'), 'utf8'))
-assert.deepEqual(finalRecord.end, { kind: 'first frame', shot: 'logo', file: shot('logo').composition.frames.first })
+const secondRecord = JSON.parse(readFileSync(join(videoDir, 'clips/hook-clip-2.json'), 'utf8'))
+assert.deepEqual(secondRecord.end, { kind: 'first frame', shot: 'logo', file: shot('logo').composition.frames.first })
 board = builtBoard()
-assert.deepEqual(shot('hook').clips.map(clip => [clip.pass, clip.endsOn]), [['final', 'logo'], ['draft', 'logo']])
+assert.deepEqual(shot('hook').clips.map(clip => [clip.take, clip.name, clip.endsOn]), [[2, 'Seedance 2.0', 'logo'], [1, 'Kling 3.0 Std', 'logo']])
+assert.equal(shot('hook').clipChosen, 'hook-clip-2.mp4', 'the newest take plays')
 ok('a match: the hook\'s clip ends on the logo\'s first frame, uploaded and sent as Kling\'s end_image and Seedance\'s last_image; a motion shot has no clip to make')
 
 // ---- The studio.
@@ -205,7 +206,7 @@ assert.deepEqual(await page.locator('.make-row').evaluateAll(rows => rows.map(ro
 assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [1, 2])
 assert.equal(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="picture"], .make-row[data-shot="${L('panel')}"] .make-cell[data-kind="clip"]`).count(), 0)
 assert.match(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="motion"]`).innerText(), /Motion graphics · plays live here/)
-assert.match(await page.evaluate(() => makeSentence()), /^1 of 2 filmed shots have a final clip\./, 'Make counts the filmed shots')
+assert.match(await page.evaluate(() => makeSentence()), /^1 of 2 filmed shots has a clip\./, 'Make counts the filmed shots')
 assert.match(await page.locator(`.make-row[data-shot="${L('hook')}"] .make-cell[data-kind="clip"]`).innerText(), /Ends on shot 2's first frame/)
 await shoot(page, 'motion-make-view.png')
 await page.keyboard.press('m')
@@ -319,7 +320,7 @@ assert.deepEqual(after.shown.map(item => [item.label, item.opacity]), [[L('owner
 await page.evaluate(() => composeMotion(null))
 ok('transitions play with both shots overlapping: the fade half in at its middle, the panel holding its last frame under it; the push sliding both; a match cutting on the same picture')
 
-// The hook's final clip ends on the cut: it plays a second in, so its last frame lands on shot 2. Clips
+// The hook's clip ends on the cut: it plays a second in, so its last frame lands on shot 2. Clips
 // play on Result, and a Frames step with a clip made opens on Result.
 assert.equal(await page.evaluate(() => resultMode), true, 'the Frames step opens on Result once a clip is made')
 const clipAt = await page.evaluate(async () => {
@@ -454,11 +455,11 @@ assert.equal(rebuilt.code, 0, rebuilt.out)
 board = builtBoard()
 const lastFrame = readFileSync(join(videoDir, shot('panel').composition.frames.last))
 const from = mock.requests.length
-const fromMotion = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('owner'), '--pass', 'draft'], env)
+const fromMotion = await run('clip.mjs', ['.storyboard/mix', '--round', '2', '--shot', L('owner')], env)
 assert.equal(fromMotion.code, 0, fromMotion.out)
 const upload = mock.requests.slice(from).find(request => request.path === '/api/v1/model/uploadMedia')
 assert.ok(upload.body.includes(lastFrame), 'the clip starts from the panel\'s last frame')
-const ownerRecord = JSON.parse(readFileSync(join(videoDir, 'clips/owner-draft-1.json'), 'utf8'))
+const ownerRecord = JSON.parse(readFileSync(join(videoDir, 'clips/owner-clip-1.json'), 'utf8'))
 assert.deepEqual(ownerRecord.start, { kind: 'last frame', file: shot('panel').composition.frames.last })
 assert.ok(readdirSync(join(videoDir, 'clips')).every(file => !file.endsWith('.json') || !readFileSync(join(videoDir, 'clips', file), 'utf8').includes(MOCK_KEY)), 'no key in any record')
 ok('a match out of motion graphics: the owner shot\'s clip starts from the panel\'s last frame, with no picture')

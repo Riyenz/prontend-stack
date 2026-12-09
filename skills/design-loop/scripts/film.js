@@ -194,7 +194,7 @@ function renderFilmView() {
     for (const line of missing) items.append(element('li', '', line + '.'));
     list.append(items);
   }
-  else list.append(element('p', '', 'Every shot has its final clip or its motion graphics.'));
+  else list.append(element('p', '', 'Every shot has its clip or its motion graphics.'));
   if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
   list.append(element('p', 'film-subtitles', board.subtitles?.chunks.length ? 'Subtitles: burned in.' : 'Subtitles: none, since the board has no subtitles track yet.'));
   parts.push(list);

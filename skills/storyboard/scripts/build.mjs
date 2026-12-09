@@ -48,6 +48,11 @@ async function build(roundDir, { browser, quiet }) {
   // starts from a real screen is never sent.
   const prompts = Object.fromEntries(result.screens.map(({ label }) => [label, promptFor(result.shots[label], result.board.size)]))
   const generated = result.stage === 'concepts' ? null : generatedFor(videoDir, round, { canvas, prompts })
+  // The picture model picked in the studio, else the brief's or the default, as blockout reads it.
+  if (generated) {
+    if (result.board.picks.picture) generated.model = result.board.picks.picture
+    result.board.picks.picture = generated.model
+  }
   // A person's look is made with the same models: what one option costs on each.
   if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
