@@ -6,6 +6,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { endRunningJobs, recordSend, withoutSendId } from './agent-status.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
@@ -13,8 +14,8 @@ import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, render
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
 // address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
-// so an open tab follows new rounds, and the images and clips are files; inbox.js says whether an
-// agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
+// so an open tab follows new rounds, status.js, what the agent and the jobs are doing, and the images
+// and clips are files; inbox.js says whether an agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
 // bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
 // to the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
 // agent's helper waits: a job has this one owner. api/media takes an image pasted
@@ -445,6 +446,8 @@ async function serveForever() {
   }
   writeCacheFile(PID_FILE, `${process.pid}\n`)
   writeCacheFile(STATE_FILE, `${JSON.stringify(state)}\n`)
+  // A job still running in a lab's status.js stopped with the server before this one.
+  for (const lab of readLabs()) endRunningJobs(lab.dir, 'The studio on this Mac stopped before this finished.')
   console.log(`${state.started} serving on ${state.ip}:${port} and 127.0.0.1:${port}`)
 }
 
@@ -500,7 +503,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (!reading) return reply(404, 'not found')
   // mac tells the page whether it may save and remove the key.
   if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
-  if (rest.length === 1 && (first === 'rounds.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
+  if (rest.length === 1 && (first === 'rounds.js' || first === 'status.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, headers, lab.dir, [first, second])
   // A note's images, as images alone: random names of the four kinds the upload takes.
   if (rest.length === 2 && first === MEDIA_DIR && MEDIA_FILE.test(second)) return sendFile(request, response, { ...headers, 'Content-Security-Policy': "default-src 'none'; sandbox" }, lab.dir, [first, second])
@@ -678,18 +681,29 @@ async function deliverNotes(request, reply, json, lab, orcaTo) {
   if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
   const inbox = await waitingInbox(lab.dir)
   const named = inbox?.agent ?? lab.builder?.name
-  if (inbox && await postToInbox(inbox, note.text)) return json({ via: 'agent', ...(named ? { to: named } : {}) })
+  // Each send that reaches the agent goes into the lab's status.js, as the inbox records it too: the
+  // studio then shows where its notes stand, also with an inbox.mjs from before it recorded them.
+  if (inbox && await postToInbox(inbox, note.text)) {
+    recordSend(lab.dir, note.text, { via: 'agent', to: named, took: true })
+    return json({ via: 'agent', ...(named ? { to: named } : {}) })
+  }
   const to = recipient(lab, orcaTo)
-  if (await sendToOrca(lab, note.round, note.text, to)) return json({ via: 'orca', to: recipientName(to) })
+  if (await sendToOrca(lab, note.round, note.text, to)) {
+    recordSend(lab.dir, note.text, { via: 'orca', to: recipientName(to) })
+    return json({ via: 'orca', to: recipientName(to) })
+  }
   return json({ via: 'none' })
 }
 
-// inbox.js while an inbox.mjs waits and still listens: { port, token, agent }, else null.
+// inbox.js while an inbox.mjs waits and still listens: { port, token, agent }, else null. One that
+// writes a beat must have written it within BEAT_STALE_MS; one from before beats is asked alone.
+const BEAT_STALE_MS = 35000
 async function waitingInbox(dir) {
   let info = null
   try { info = JSON.parse(/designLabInbox\((.*)\)/s.exec(readFileSync(join(dir, 'inbox.js'), 'utf8'))[1]) }
   catch {}
   if (!Number.isInteger(info?.port) || typeof info.token !== 'string') return null
+  if (Number.isFinite(info.beat) && Date.now() - info.beat > BEAT_STALE_MS) return null
   const listens = await new Promise((done) => {
     const socket = createConnection({ host: '127.0.0.1', port: info.port, timeout: 500 })
     socket.on('connect', () => {
@@ -735,7 +749,7 @@ function recipientName(to) {
 async function sendToOrca(lab, round, text, to) {
   const cli = orcaCli()
   if (!cli) return false
-  const lines = text.replace(/\n$/, '').split('\n')
+  const lines = withoutSendId(text).replace(/\n$/, '').split('\n')
   const at = lines.findIndex(line => line.startsWith('Round: '))
   lines.splice(at < 0 ? lines.length : at + 1, 0, `Lab folder: ${lab.dir}`, `Repo: ${lab.repo}`)
   const dir = mkdtempSync(join(tmpdir(), 'prontend-notes-'))

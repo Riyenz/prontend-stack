@@ -262,7 +262,8 @@ for (const [width, height] of [[701, 900], [768, 1024], [1440, 900]]) {
   for (const lane of lanes) assert.ok(lane.scroll <= lane.width, 'a desktop lane fits its width')
   const stage = await box(page, '.stage')
   const timeline = await box(page, '#board-timeline')
-  assert.ok(stage.height > 300 && timeline.height > 380, 'the stage and the full timeline')
+  // At 900 px high, under the top bar and the step bar, and over the timeline and the status bar.
+  assert.ok(stage.height > 280 && timeline.height > 380, `the stage and the full timeline: ${stage.height} ${timeline.height}`)
   await page.keyboard.press('n')
   assert.ok(await shown(page, '#note-box'), 'N still notes at the playhead')
   await page.keyboard.press('Escape')

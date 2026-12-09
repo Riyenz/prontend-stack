@@ -23,11 +23,10 @@ what to do now, and at its right end the step's one primary, the only filled red
 Use concept B on the concepts page, and Mark B final in a round. Each opens a short confirm. On an
 older round the primary reads « Go to round 5 », and the step's own action sits beside it, outlined,
 behind a confirm that warns « You're on round 4. Round 5 is newer. Send from round 4 anyway? ».
-After a send the bar says who it went to and what is being built, « Sent to Yvann at 16:28 ·
-building round 4… », the tab moves when the round lands with « Round 4 is ready » (« Open round 4 »
-while a dialog or a Generate holds it), and after 3 minutes with no round it says « No new round
-yet. Your agent may have answered in its chat. » A tab moves forward only: an older round built
-again, such as round 3 while round 4 is open, leaves it where it is. On a phone the bar folds to « Step 2 of 3 · Rounds
+The tab moves when a new round lands, with « Round 4 is ready » (« Open round 4 » while a dialog or
+a Generate holds it). A tab moves forward only: an older round built again, such as round 3 while
+round 4 is open, leaves it where it is. The status bar at the foot says where the notes are; see
+[Status](#status). On a phone the bar folds to « Step 2 of 3 · Rounds
 », which opens it, and the primary is the last button of the bar at the foot; the Notes sheet has
 the Pick button there.
 
@@ -72,6 +71,7 @@ there that ignores it all):
   round-2-shots/      PNGs from verify.mjs
   rounds.js           list of built rounds; open tabs read it to follow new builds
   inbox.js            written by inbox.mjs while it waits; open tabs read it to send notes
+  status.js           what the agent is doing and where each sent note stands; the status bar reads it
   notes/              each message the user sent from the studio
   notes-media/        images the user pasted, dropped or added to notes, under random names
 ```
@@ -171,14 +171,17 @@ comes under the note's words as `Reference image 1: /abs/path/.design-lab/<scree
 Open every one with the Read tool before you act on its note: it shows what the note means (a
 layout to copy, a colour, a crop). Never edit or delete files in `notes-media/`.
 
-1. Copy the round folder the message names to the next round folder.
+1. Tell the studio you have the notes and what you do first, with `status.mjs`
+   ([Status](#status)). Copy the round folder the message names to the next round folder.
 2. Apply each note to the variant, screen and device it names. A note on phone changes the
    phone layout only. The general note applies to every variant in the round.
 3. Write one line per note in `brief.md`: the round, the pin number, the note, what changed. In
    the same step, write the same notes in the new round's `changes.json` ([below](#what-changed)).
 4. Build and check the new round. The open tab moves to it by itself.
 5. In the reply, give the pin number and the change for each note. Name each note you did not
-   apply, and say why.
+   apply, and say why, and record it with `status.mjs --not-done`. A note you answer with no new
+   round, such as a question, gets `status.mjs --answered` with your one-line reply: the user
+   reads it under the note.
 
 The user can open any older round from the round titles in the studio's top bar and go back to
 it. Then the message has a `Go back:` line, and the Next line names the round to copy: the older
@@ -336,8 +339,8 @@ it ends with no notes, start it again. Where nothing wakes you, skip it: the stu
 the notes when it runs, else the studio copies them and the user pastes them.
 
 The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
-as the lab's builder (`PRONTEND_AGENT=bot:Yvann` names it outright), so the line under the notes
-reads « Yvann is waiting for notes ». With no inbox waiting, a round file reaches the studio server
+as the lab's builder (`PRONTEND_AGENT=bot:Yvann` names it outright), so the status bar reads
+« Yvann is waiting for notes ». With no inbox waiting, a round file reaches the studio server
 at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server sends the
 notes to that bot in Orca (« Your agent isn't waiting, so notes go to Yvann in Orca »). Only when
 nothing answers does the studio copy the message, and say « Couldn't reach your agent. The message
@@ -349,6 +352,40 @@ skill's `generate.mjs` for the image on screen and streams its steps back, and t
 waiting for notes. A message that starts `Generate <variant> in <round> with <model>` comes from a
 studio with no inbox: run `generate.mjs` as its `Next:` line says, then build that round again, as
 the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
+
+### Status
+
+One status bar sits at the foot of every studio view, on the Mac and on the phone. It says what the
+agent is doing now and what is queued, and a click opens the queue: Now, Queued (the notes in order,
+and Make jobs with their progress) and Done recently. Each sent note carries a chip in place of
+"sent": Sent, Yvann has it, Working on it, In round 4 (a click opens it), Answered (the reply shows
+under the note) or Not done (with the reason). It reads the lab's `status.js` and follows it live,
+from the file or the studio server, with no reload.
+
+Most of it is automatic. Send saves the note (Sent). `inbox.mjs` records the notes it takes (Yvann
+has it) and, while it waits, writes a heartbeat into `inbox.js` every 10 s: the bar says « Yvann is
+waiting for notes » only while the beat is fresh and no note is open, else « Yvann isn't listening
+right now ». A round build records « Yvann is making round 4 » with its progress, and once built it
+marks every note taken before it as In round 4. Notes open for 15 minutes with no word read « No
+word from Yvann for 15 min ».
+
+What only you know, you say with `status.mjs`, from the repo root:
+
+```bash
+node <skill>/scripts/status.mjs .design-lab/<screen> 'moving the total under the rows'
+node <skill>/scripts/status.mjs .design-lab/<screen> --answered 3 'The total already sits under the rows on phone.'
+node <skill>/scripts/status.mjs .design-lab/<screen> --not-done general 'Needs the new icon set first.'
+node <skill>/scripts/status.mjs .design-lab/<screen> --done
+```
+
+- Right after notes come, say what you do first: the bar reads « Yvann has your note and is working
+  on it: moving the total under the rows · 3 min ».
+- At each new step, say the new one. Plain words for the user, a few words, no file names.
+- `--answered <note> '<one line>'` for a note you answer with no new round, such as a question or a
+  check. `--not-done <note> '<reason>'` for a note you did not apply. `<note>` is `general`, `pick`,
+  `final`, a pin's number such as `3`, or `all` for every note of the newest send. Answer in the
+  status, not only in your chat: the user watches the studio.
+- `--done` clears your line when you stop with nothing to build. A build clears it by itself.
 
 ### On the phone
 

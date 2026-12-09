@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { finishMaking, startMaking } from '../../design-loop/scripts/agent-status.mjs'
 import { buildRound } from './build.mjs'
 
 // Builds one storyboard round into Prontend Studio, in one HTML file next to the round folder.
@@ -14,14 +15,28 @@ if (!existsSync(roundDir)) {
   process.exit(1)
 }
 
+// The studio's status bar says the round is being made until the build ends, built or not.
 const started = Date.now()
+const videoDir = dirname(roundDir)
+const round = basename(roundDir)
+startMaking(videoDir, round, { total: countShots(roundDir), unit: 'shots' })
+process.on('exit', code => code && finishMaking(videoDir, round, { built: false }))
 const { blocking, result, htmlFile, bytes, studioWarnings } = await buildRound(roundDir)
 if (blocking.length) {
   console.error(`Not built:\n  ${blocking.join('\n  ')}`)
   process.exit(1)
 }
+finishMaking(videoDir, round, { built: true })
 const shots = result.screens.length
 const runtime = result.board.boards.map(board => `${board.variant} ${Math.round(board.total * 10) / 10} s`).join(', ')
 console.log(`${relative(process.cwd(), htmlFile)}  ${Math.round(bytes / 1024)} KB  ${shots} shots (${runtime})  ${result.board.stage}  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)
 for (const line of [...result.problems, ...result.warnings, ...studioWarnings]) console.log(`  ${line}`)
 if (result.problems.length) console.log(`  ${result.problems.length} problems: verify.mjs fails until they are fixed`)
+
+// The shots in the round's boards, for the status bar: "making round 4 · 6 shots".
+function countShots(dir) {
+  try {
+    return readdirSync(dir).filter(file => file.endsWith('.board.json')).reduce((count, file) => count + (JSON.parse(readFileSync(join(dir, file), 'utf8')).shots?.length ?? 0), 0) || null
+  }
+  catch { return null }
+}
