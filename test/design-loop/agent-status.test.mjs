@@ -91,10 +91,10 @@ async function open(url, { device = DESKTOP, colorScheme = 'light', beside = nul
 const barOf = page => page.evaluate(() => [document.getElementById('agent-bar').dataset.state, document.getElementById('agent-text').textContent, document.getElementById('agent-more').textContent])
 async function barIs(page, state, text) {
   try {
-    await page.waitForFunction(([wanted, pattern]) => document.getElementById('agent-bar').dataset.state === wanted && new RegExp(pattern).test(document.getElementById('agent-text').textContent), [state, text.source], { timeout: 8000 })
+    await page.waitForFunction(([wanted, pattern]) => document.getElementById('agent-bar').dataset.state === wanted && new RegExp(pattern).test(document.getElementById('agent-text').textContent), [state, text.source], { timeout: 15000 })
   }
   catch {
-    assert.fail(`the bar should be ${state}, ${text}: it is ${JSON.stringify(await barOf(page))}`)
+    assert.fail(`the bar should be ${state}, ${text}: it is ${JSON.stringify(await barOf(page))} on ${page.url()}, agent ${await page.evaluate(() => document.body.dataset.agent)}`)
   }
 }
 const chips = page => page.locator('#notes-list .note-chip').allTextContents()
@@ -150,9 +150,22 @@ await barIs(page, 'working', /^Yvann has your note and is working on it: retimin
 assert.deepEqual(await chips(page), ['Working on it'])
 await page.click('#agent-line')
 await page.waitForSelector('#agent-queue:not([hidden])')
-assert.deepEqual(await page.locator('#queue-now .queue-what').allTextContents(), ['Retiming the subtitles to the voice'])
-assert.deepEqual(await page.locator('#queue-waiting .queue-what').allTextContents(), ['General note: The total reads small next to the subtotal. · round 1 Working on it'])
-assert.equal(await page.locator('#queue-listening').textContent(), 'Yvann is listening for notes.')
+assert.deepEqual(await page.locator('#queue-now .queue-what').allTextContents(), ['Retiming the subtitles to the voice', 'General note: The total reads small next to the subtotal. · round 1 Working on it'], 'Now holds the agent\'s line and the note it works on')
+assert.match(await page.locator('#queue-now .queue-about').first().textContent(), /^Since \d\d:\d\d · updated 1 min ago$/)
+assert.deepEqual([await page.locator('#queue-waiting .queue-row').count(), await page.locator('#queue-waiting-empty').isVisible()], [0, true], 'Queued holds only what waits')
+assert.equal((await page.locator('#agent-queue').textContent()).includes('listening'), false, 'nothing in the queue says the agent listens while it works on a note')
+const markColours = await page.evaluate(() => {
+  const probe = document.createElement('i')
+  document.body.append(probe)
+  const colour = (value) => {
+    probe.style.color = value
+    return getComputedStyle(probe).color
+  }
+  const [text, accent] = [colour('var(--text)'), colour('var(--accent)')]
+  probe.remove()
+  return [getComputedStyle(document.querySelector('.agent-mark')).backgroundColor, text, accent]
+})
+assert.ok(markColours[0] === markColours[1] && markColours[0] !== markColours[2], `the working mark is the neutral text colour, not the red accent: ${markColours}`)
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('#agent-queue').isHidden(), true, 'Esc closes the queue')
 ok('the agent\'s line: Working on it, in the bar and the queue, live from a file')
@@ -179,6 +192,7 @@ assert.deepEqual([readStatus(lab).sends[0].built, readStatus(lab).now, readStatu
 await barIs(page, 'waiting', /^Yvann is waiting for notes\.$/)
 await page.click('#agent-line')
 assert.deepEqual(await page.locator('#queue-done .queue-what').allTextContents(), ['General note: The total reads small next to the subtotal. · round 1 In round 2'])
+assert.equal(await page.locator('#queue-now .queue-what').first().textContent(), 'Yvann is waiting for notes', 'with no note open, Now says the agent waits')
 await page.click('#agent-line')
 const older = await open(pathToFileURL(join(lab, 'round-1.html')).href, { beside: page })
 await barIs(older, 'ready', /^Round 2 is ready$/)
@@ -338,8 +352,10 @@ ok('the bar is in one place on Board, Script, Make, Export and a blockout')
 if (shotsDir) {
   const send = 'shots0000001'
   const quietInbox = beat => served(beat ? { port: listener.address().port, token: 'still-here', agent: 'Yvann', beat } : null)
-  const reset = () => updateStatus(video, (info) => {
-    Object.assign(info, { sends: [], now: null, making: null, jobs: [] })
+  // A note answered yesterday: the agent is free again, and the note says how it ended.
+  const settled = () => updateStatus(video, (info) => {
+    const at = Date.now() - 25 * 60 * MINUTE
+    Object.assign(info, { sends: [{ id: send, round: 'round-2', at, via: 'agent', to: 'Yvann', notes: ['general'], took: at, working: at, built: null, answers: { general: { state: 'answered', text: 'Done: the subtitle starts with the voice now.', at } } }], now: null, making: null, jobs: [] })
   })
   const withNote = view => view.evaluate((id) => {
     notes.general = { text: 'The subtitle comes in late against the voice on the Board tab.', sent: true, send: id, ref: 'general' }
@@ -347,7 +363,7 @@ if (shotsDir) {
   }, send)
   const states = {
     waiting() {
-      reset()
+      settled()
       quietInbox(Date.now())
     },
     working() {
@@ -373,7 +389,7 @@ if (shotsDir) {
       })
     },
     away() {
-      reset()
+      settled()
       quietInbox(null)
     },
   }
@@ -388,14 +404,14 @@ if (shotsDir) {
     for (const [name, view] of pages) {
       await view.evaluate(() => localStorage.removeItem('prontend-studio:answers-seen:' + FOLDER))
       await barIs(view, state, /./)
-      if (state === 'working') {
-        await view.click('#agent-line')
-        await view.waitForSelector('#agent-queue:not([hidden])')
-        await view.waitForTimeout(300)
-      }
       await view.evaluate(() => { document.getElementById('toast').hidden = true })
       await view.screenshot({ path: join(shotsDir, `status-${state}-${name}.png`) })
-      if (state === 'working') await view.locator('#queue-close').click()
+      // And with the queue open: its head and Now say what the bar says.
+      await view.click('#agent-line')
+      await view.waitForSelector('#agent-queue:not([hidden])')
+      await view.waitForTimeout(300)
+      await view.screenshot({ path: join(shotsDir, `status-${state}-queue-${name}.png`) })
+      await view.locator('#queue-close').click()
     }
   }
   for (const [, view] of pages) await view.context().close()

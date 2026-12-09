@@ -1,12 +1,12 @@
 /* The status bar at the foot of every studio view, with agent-status.js: one line for the agent, with a
-   small mark that breathes only while it works, and what is queued. A click opens the queue above it;
+   small neutral mark that breathes only while it works, and what is queued. A click opens the queue above it;
    on a phone it sits over the bar at the foot, and the queue opens as a sheet. Each sent note carries a
    quiet chip of where it stands, and the agent's reply under it. Colours come from viewer.css's two sets. */
 .agent-bar { position: relative; z-index: 7; display: flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--chrome); }
 .agent-line { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 36px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .agent-line:hover { background: var(--chrome-2); }
 .agent-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
-.agent-bar[data-moving="true"] .agent-mark { background: var(--accent); animation: agent-working 1.6s ease-in-out infinite; }
+.agent-bar[data-moving="true"] .agent-mark { background: var(--text); animation: agent-working 1.6s ease-in-out infinite; }
 .agent-bar[data-state="away"] .agent-mark, .agent-bar[data-state="quiet"] .agent-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .agent-bar[data-state="ready"] .agent-mark, .agent-bar[data-state="answered"] .agent-mark { background: var(--text); }
 .agent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -27,8 +27,7 @@
 .agent-queue[hidden] { display: none; }
 .queue-head { display: flex; flex: none; align-items: center; gap: 10px; padding: 10px 6px 6px 16px; }
 .queue-title { margin: 0; font-size: 14px; font-weight: 700; }
-.queue-listening { flex: 1; min-width: 0; color: var(--text-2); font-size: 12px; }
-.queue-close { flex: none; }
+.queue-close { flex: none; margin-left: auto; }
 .queue-scroll { min-height: 0; overflow-y: auto; padding: 4px 16px 16px; }
 .queue-section + .queue-section { margin-top: 18px; }
 .queue-section-title { margin: 0 0 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
