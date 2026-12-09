@@ -456,8 +456,24 @@ assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= inn
 await shoot(phone, 'music-phone.png')
 await phone.locator('.make-open-sheet').click()
 assert.equal(await phone.locator('#make-sheet .make-sheet-group').first().getAttribute('data-column'), 'music')
+// The sheet's music: the card's Model and How many above its Make, priced on them. A pick there is the
+// video's pick, on the card too and kept in models.json, and a press keeps the focus in the sheet.
+const sheetMusic = phone.locator('#make-sheet .make-sheet-group[data-column="music"]')
+assert.deepEqual(await sheetMusic.locator('.make-model option').allTextContents(), await card(phone).locator('.make-model option').allTextContents(), 'the same models and prices as the card')
+assert.equal(await sheetMusic.locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the video\'s pick')
+await sheetMusic.locator('.make-count button', { hasText: '2' }).click()
+assert.equal(await phone.evaluate(() => document.activeElement.closest('#make-sheet') && document.activeElement.dataset.focus), 'sheet music count 2')
+await sheetMusic.locator('.make-model').selectOption('minimax/music-3.0')
+assert.equal(await words(sheetMusic.locator('.make-all')), 'Make 2 takes of the music · $0.30')
+assert.equal(await card(phone).locator('.make-model').inputValue(), 'minimax/music-3.0', 'the card follows')
+for (let tries = 0; pickedMusic() !== 'minimax/music-3.0' && tries < 150; tries++) await new Promise(done => setTimeout(done, 100))
+assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'minimax/music-3.0')
+const sheetSmall = await sheetMusic.locator('button, select').evaluateAll(controls => controls.filter(control => control.checkVisibility()).map(control => [control.className || control.tagName, Math.round(control.getBoundingClientRect().height), Math.round(control.getBoundingClientRect().width)]).filter(([, height, width]) => height < 44 || width < 44))
+assert.deepEqual(sheetSmall, [], 'every target in the sheet\'s music is 44 px or more')
+assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll')
+await shoot(phone, 'music-sheet-phone.png')
 await phone.context().close()
-ok('phone, 390 x 844: the music card first, its takes and Make above the line, every target 44 px or more, no sideways scroll; Make all\'s sheet opens on the music')
+ok('phone, 390 x 844: the music card first, its takes and Make above the line, every target 44 px or more, no sideways scroll; Make all\'s sheet opens on the music, with the card\'s Model and How many: MiniMax Music 3.0 and 2 picked there "Make 2 takes of the music · $0.30", on the card too and kept for the video')
 
 // ---- No take chosen, with a Music: file in the brief: it plays in the take's place at Normal, as the
 // export plays it, and nothing asks for music or says the film is voice only.
