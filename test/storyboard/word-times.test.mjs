@@ -6,8 +6,10 @@
 // in pieces, a word missed and one heard that was never said keeping their neighbours' times;
 // whisper-cli's own words, when it is here; a cut found in its take by its sound, one trimmed of its
 // silence after its record was written and one that starts mid-word; the words shared out to cuts, a
-// word cut through in one cut only; and takes made before, one from voice.mjs and one cut by hand,
-// refitted on their next build, for nothing, their words kept, once, the subtitles then shown
+// word cut through in one cut only; two lines with a short pause after a stop's release, cut in the
+// pause, and a cut through a word or into the next line failing its check; takes made before, one from voice.mjs and one cut
+// by hand, refitted on their next build, for nothing, their words kept, once, one cut through a word
+// cut again from the take in the pause between its lines, the subtitles then shown
 // PHRASE_LEAD before each phrase sounds, and the export burning in the animatic's own track; with the
 // aligner off, the build saying how to set it up. Without the aligner on this Mac, the checks that need
 // it are skipped, and say so. storyboard.test.mjs runs it after voice.test.mjs.
@@ -19,9 +21,9 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { alignerMissing, INSTALL, placeWords, saidWords, timeHeard } from '../../skills/storyboard/scripts/align.mjs'
+import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHeard } from '../../skills/storyboard/scripts/align.mjs'
 import { PHRASE_LEAD } from '../../skills/storyboard/scripts/subtitles.mjs'
-import { bare, cutStart, hearTake, localSpeech, wordsInCut } from '../../skills/storyboard/scripts/take.mjs'
+import { audioSeconds, bare, cutsInSpeech, cutStart, hearTake, localSpeech, planCuts, wordsInCut } from '../../skills/storyboard/scripts/take.mjs'
 import { sayLines, sayWords } from './say-take.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -177,6 +179,29 @@ for (let at = 0.3; at < truth.at(-1).end; at += 0.05) {
 }
 ok('words shared out to cuts by their middle: a cut inside a word gives it to the side with more of it, and every word lands in one cut, wherever the cut falls')
 
+// ---- Two lines with a short pause between them, the first ending on a stop, "shop." closed and
+// released, the next starting with a price the aligner hears too faintly to be sure of: the price
+// starts where the pause ends, not in the stop's release, and the take is cut in the pause. A cut
+// through a word, or after its line's first word starts, fails its check.
+if (!missing) {
+  const STOPPED = ['Then close the shop.', '$3.49 a month.']
+  const stoppedWav = join(work, 'stopped.wav')
+  const { words: stopped } = sayWords(stoppedWav, STOPPED, { pauses: [0.25], gaps: [0], released: [3] })
+  const [placed] = placeWords(stoppedWav, [{ words: STOPPED.flatMap(saidWords) }])
+  const pause = { start: stopped[3].end, end: stopped[4].start }
+  for (const at of [3, 4]) assert.ok(Math.abs(placed[at].start - stopped[at].start) <= NEAR && Math.abs(placed[at].end - stopped[at].end) <= NEAR, `${placed[at].word}: placed ${placed[at].start} to ${placed[at].end} s, sounds ${stopped[at].start} to ${stopped[at].end} s`)
+  const { cuts } = planCuts(stoppedWav, STOPPED, placed)
+  assert.ok([cuts[0].to, cuts[1].from].every(at => at >= pause.start && at <= pause.end), `cut ${cuts[0].to} | ${cuts[1].from} s, the pause ${pause.start} to ${pause.end} s`)
+  assert.deepEqual(cutsInSpeech(stoppedWav, byLine(placed, STOPPED), cuts), [[], []])
+  const month = stopped[6]
+  const through = round((month.start + month.end) / 2)
+  assert.deepEqual(cutsInSpeech(stoppedWav, byLine(placed, STOPPED), [{ from: cuts[0].from, to: through }, { from: through, to: cuts[1].to }]), [['ends inside "month."'], ['starts after its first word, "$3.49", starts']])
+  // A cut between two words that holds the next line's first word whole, as after a break heard late.
+  const late = stopped[4].end
+  assert.deepEqual(cutsInSpeech(stoppedWav, byLine(placed, STOPPED), [{ from: cuts[0].from, to: late }, { from: late, to: cuts[1].to }]), [['ends after the next line\'s first word, "$3.49", starts'], ['starts after its first word, "$3.49", starts']])
+  ok(`two lines with a ${(pause.end - pause.start).toFixed(2)} s pause, the first ending on a released stop, the next on a price heard too faintly to be sure of: each word where it sounds, the cut in the pause, ${cuts[0].to} | ${cuts[1].from} s; a cut through "month.", or after "$3.49" whole, fails its check`)
+}
+
 // ---- Takes made before, refitted on their next build: the Leafy reel, its narrator lines said word by
 // word into one take with no pause between two words of a line and a pause after each line.
 const repo = mkdtempSync(join(tmpdir(), 'storyboard-refit-'))
@@ -247,7 +272,7 @@ ok('with the word aligner off, the build says the subtitles follow the words as 
 if (!missing) {
   build('leafy', 'round-2')
   const refitted = JSON.parse(readFileSync(takeFile, 'utf8'))
-  assert.equal(refitted.words.fitted, 2, 'marked fitted from the sound')
+  assert.equal(refitted.words.fitted, FITTED, 'marked fitted from the sound')
   assert.deepEqual(refitted.lines.map(line => line.words.map(item => item.word)), record.lines.map(line => line.words.map(item => item.word)), 'the words kept, each in its line')
   const refitOffs = soundOffs(refitted.lines)
   assert.deepEqual(far(refitOffs), [], 'every word\'s start and end within 50 ms of its sound, leafy.app and 3.99 from the start of their first word said to the end of their last')
@@ -281,6 +306,50 @@ if (!missing) {
   assert.deepEqual(JSON.parse(readFileSync(join(leafy, 'final/subtitles.json'), 'utf8')).chunks, chunks, 'the export\'s subtitles are the animatic\'s')
   ok(`a take voice.mjs made before, refitted on its next build: every word's start and end within ${worst(refitOffs)} ms of its sound, inside running speech too, and leafy.app and 3.99 from their first word said to their last, the words kept in their lines, once; on the film every word marked within ${worst(filmOffs)} ms of where it sounds, each phrase shown ${PHRASE_LEAD} s before, and the export burning in the same track`)
 
+  // A take voice.mjs cut through a word before, at a break heard late: the last line cut from the
+  // middle of its second word, the line before it to there, its words placed on the sound before its
+  // cuts were checked, fitted 2. On its next build each line cut through
+  // speech is cut again from the take, in the pause between the two, for free, and the build says so;
+  // the take, the other lines and their cuts as they were, and the words heard kept in order, each in
+  // the cut it sounds in.
+  const recut = join(repo, '.storyboard/recut')
+  cpSync(join(here, 'beats'), recut, { recursive: true })
+  mkdirSync(join(recut, 'voice-takes'))
+  mkdirSync(join(recut, 'voice'))
+  cpSync(join(leafy, 'voice-takes/take-1.mp3'), join(recut, 'voice-takes/take-1.mp3'))
+  const late = round((lineWords.at(-1)[1].start + lineWords.at(-1)[1].end) / 2)
+  const heardAll = heardByLine.flat()
+  const lateRecord = { ...record, words: { by: 'whisper-cli', fitted: 2 }, lines: record.lines.map((line, index) => {
+    if (index < shots.length - 2) {
+      cpSync(join(leafy, 'voice', line.file), join(recut, 'voice', line.file))
+      return line
+    }
+    const cut = index === shots.length - 2 ? { from: line.from, to: late } : { from: late, to: line.to }
+    ffmpeg(['-i', join(recut, 'voice-takes/take-1.mp3'), '-af', `atrim=${cut.from}:${cut.to},asetpts=N/SR/TB`, '-b:a', '160k', join(recut, 'voice', line.file)])
+    const own = wordsInCut(heardAll, cut)
+    return { ...line, ...cut, seconds: round(cut.to - cut.from), heard: own.map(item => item.word).join(' '), words: own }
+  }) }
+  const lateFile = join(recut, 'voice-takes/take-1.json')
+  writeFileSync(lateFile, `${JSON.stringify(lateRecord, null, 2)}\n`)
+  const bytes = file => readFileSync(join(recut, file))
+  const unchanged = ['voice-takes/take-1.mp3', ...lateRecord.lines.slice(0, -2).map(line => `voice/${line.file}`)].map(file => [file, bytes(file)])
+  const recutOut = build('recut', 'round-2')
+  const [water, end] = shots.slice(-2).map(shot => shot.id)
+  assert.ok(recutOut.includes(`voice: take-1.mp3 was cut through a word, so the lines of shots ${water} and ${end} were cut again at the pause between lines, from the take, for free. Listen to them.`), recutOut)
+  const cutAgain = JSON.parse(readFileSync(lateFile, 'utf8'))
+  const pause = { start: lineWords.at(-2).at(-1).end, end: lineWords.at(-1)[0].start }
+  assert.ok([cutAgain.lines.at(-2).to, cutAgain.lines.at(-1).from].every(at => at >= pause.start && at <= pause.end), `cut at ${cutAgain.lines.at(-2).to} | ${cutAgain.lines.at(-1).from} s, the pause ${pause.start} to ${pause.end} s`)
+  for (const [file, was] of unchanged) assert.ok(bytes(file).equals(was), `${file} as it was`)
+  assert.deepEqual(cutAgain.lines.slice(0, -2), JSON.parse(once).lines.slice(0, -2), 'the other lines as on a take cut well')
+  for (const line of cutAgain.lines.slice(-2)) assert.ok(Math.abs(audioSeconds(join(recut, 'voice', line.file)) - (line.to - line.from)) < 0.03 && line.seconds === round(audioSeconds(join(recut, 'voice', line.file))), `${line.file}: ${line.seconds} s, cut ${line.from} to ${line.to} s`)
+  assert.deepEqual(cutAgain.lines.flatMap(line => line.words.map(item => item.word)), heardAll.map(item => item.word), 'the words heard kept, in order')
+  const recutOffs = offsOf(cutAgain.lines.flatMap(line => line.words.map(item => ({ word: item.word, start: round(line.from + item.start), end: round(line.from + item.end) }))), heardAll.map(item => ({ word: item.word, ...item.sound })))
+  assert.deepEqual(far(recutOffs), [], 'each word in the cut it sounds in, within 50 ms of its sound')
+  const recutOnce = readFileSync(lateFile, 'utf8')
+  build('recut', 'round-2')
+  assert.equal(readFileSync(lateFile, 'utf8'), recutOnce, 'once: the next build leaves it as it is')
+  ok(`a take cut through a word before, cut again on its next build: shots ${water} and ${end} cut in the pause between them, at ${cutAgain.lines.at(-2).to} | ${cutAgain.lines.at(-1).from} s, from the take, the take and the other cuts as they were, every word heard in the cut it sounds in, within ${worst(recutOffs)} ms, once`)
+
   // A take cut by hand: its lines are voice/ records naming the whole take and where they were cut, and
   // each cut was trimmed of its silence after, to 35 ms before its first word. Its words were heard
   // before and kept in voice-takes/words/.
@@ -300,7 +369,7 @@ if (!missing) {
   writeFileSync(wordsFile, `${JSON.stringify({ take: 'whole-1.mp3', by: 'whisper-cli', fitted: 1, words: heardWhole }, null, 2)}\n`)
   build('hand', 'round-2')
   const kept = JSON.parse(readFileSync(wordsFile, 'utf8'))
-  assert.equal(kept.fitted, 2)
+  assert.equal(kept.fitted, FITTED)
   assert.deepEqual(kept.words.map(item => item.word), heardWhole.map(item => item.word), 'the words kept')
   const keptOffs = offsOf(kept.words, heardByLine.flat().map(item => ({ word: item.word, ...item.sound })))
   assert.deepEqual(far(keptOffs), [], 'every word\'s start and end within 50 ms of its sound')
