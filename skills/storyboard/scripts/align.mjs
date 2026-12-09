@@ -20,8 +20,9 @@ import { alike, bare, pausesIn } from './take.mjs'
 // Free and local: the model, 317 MB, is installed once into ~/.cache/storyboard/aligner by
 // `node align.mjs --install`, and align.py runs it with uv, which fetches its Python packages, about
 // 50 MB, on the first run. A take's words carry fitted: FITTED once placed this way, and one without
-// it is refitted on its next build (subtitles.mjs's refitTakes).
-export const FITTED = 2
+// it is refitted on its next build (subtitles.mjs's refitTakes). 3 since its cuts are checked too: a
+// take fitted 2 was placed before, and its cuts are checked on its next build.
+export const FITTED = 3
 
 const DIR = join(homedir(), '.cache/storyboard/aligner')
 const MODEL = {
@@ -198,6 +199,11 @@ function silencesOf(file, seconds) {
 // The words of a line as the voice was given them, as take.mjs's cuts count them: "Pro: three
 // forty-nine a month." gives Pro:, three, forty-nine, a, month.
 export const saidWords = line => String(line ?? '').split(/\s+/).filter(word => bare(word))
+// The words placed for lines said one after another, [[{ word, start, end }]], each line's own.
+export function byLine(words, lines) {
+  let at = 0
+  return lines.map(line => words.slice(at, at += saidWords(line).length))
+}
 
 // ---- The said words laid on the take's sound: for each span of the take, { words, from, to } in
 // seconds, each word { word, start, end, sure } in seconds of the take, in order, or null when under
@@ -286,6 +292,8 @@ const HISSING = /^(f|s|h|v|z|th|sh|c[eiy])/
 // least STOP; a word is at least SHORTEST long.
 const EARLIEST = 0.1
 const STOP = 0.04
+const RELEASE = 0.08
+const PAUSE = 0.15
 const SHORTEST = 0.02
 // An unsure run's breaks go on the dip nearest where its letters put them, within NEAR_DIP, or stay
 // there at a cost of UNSNAPPED, a deeper dip a little preferred.
@@ -328,10 +336,19 @@ function placeSpan(sound, { words, from = 0, to = sound.seconds }) {
     // Else where the spectrum changes most, up to EARLIEST before it.
     start[index] = (over ?? inside ?? quiet)?.end ?? sharpest(sound, Math.max(low + 0.01, heard - EARLIEST), heard)
   }
+  // A stop's release is still its word's: sound for under RELEASE after a quiet stretch, then a pause
+  // of PAUSE or more before limit, as "shop" before a breath, ends the word at that pause.
+  const released = (quiet, limit) => silences.find(item => item.start >= quiet.end && item.start <= quiet.end + RELEASE && item.end - item.start >= PAUSE && item.start < limit) ?? quiet
   // The first silence after a sure word's last letter, before limit.
-  const pauseAfter = (index, limit) => silences.find(item => item.end > heardTo(index) && item.start >= start[index] + SHORTEST && item.start < limit && item.end - item.start >= STOP)
+  const pauseAfter = (index, limit) => {
+    const pause = silences.find(item => item.end > heardTo(index) && item.start >= start[index] + SHORTEST && item.start < limit && item.end - item.start >= STOP)
+    return pause && released(pause, limit)
+  }
   // Where a sure word's sound stops after its last letter, before limit: a silence or a dip.
-  const stopsAt = (index, limit) => Math.min(pauseAfter(index, limit)?.start ?? limit, dips.find(item => item.start >= heardTo(index) - 0.03 && item.start < limit)?.start ?? limit)
+  const stopsAt = (index, limit) => {
+    const quiet = [pauseAfter(index, limit), dips.find(item => item.start >= heardTo(index) - 0.03 && item.start < limit)].filter(Boolean).sort((a, b) => a.start - b.start)[0]
+    return quiet ? released(quiet, limit).start : limit
+  }
   // A sure word before a sure word, or the last, ends where its sound stops for a silence, else where
   // the next starts.
   for (let index = 0; index < count; index++) {
