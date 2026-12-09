@@ -420,10 +420,9 @@ const round = value => Math.round(value * 1000) / 1000
 // SAID said words to one of up to HEARD heard words, as "na ang" heard "ng", "Clock Tap dot app"
 // heard "clocktop.app." or "ClockTap" heard "clock top", by how alike their letters are with numbers
 // spelled out, a word more on either side only while it makes them more alike; words between two
-// blocks that match nothing are a block of their own. A block's heard
-// words take the time of its said words, one each when they are as many, else shared by their letters.
-// A heard word with no said word takes no time, where the words before it end. The heard words, their
-// times changed only.
+// blocks that match nothing are a block of their own. A block's heard words take the time of its said
+// words, letter by letter (timeBlock). A heard word with no said word takes no time, where the words
+// before it end. The heard words, their times changed only.
 const SAID = 4
 const HEARD = 3
 const SKIP = -0.4
@@ -473,20 +472,46 @@ export function timeHeard(heard, said) {
       continue
     }
     edge = own.at(-1).end
-    if (own.length === heardTo - heardFrom) {
-      own.forEach((item, at) => Object.assign(timed[heardFrom + at], { start: item.start, end: item.end }))
-      continue
-    }
-    const lengths = heardLetters.slice(heardFrom, heardTo).map(letters => letters.length + 2)
-    const total = lengths.reduce((sum, value) => sum + value, 0)
-    let so = 0
-    lengths.forEach((length, at) => {
-      const start = own[0].start + (edge - own[0].start) * so / total
-      so += length
-      Object.assign(timed[heardFrom + at], { start: round(start), end: round(own[0].start + (edge - own[0].start) * so / total) })
-    })
+    timeBlock(heardLetters.slice(heardFrom, heardTo), own).forEach((time, at) => Object.assign(timed[heardFrom + at], time))
   }
   return timed
+}
+
+// A block's heard words on the time of its said words, by their letters: the two lined up letter to
+// letter with the fewest changes, each said letter an even share of its word's time. A heard word
+// ends with the last said letter lined up with one of its own, and starts with the said letter after
+// the word before it ends, so letters dropped between two heard words go to the later, as "ng" for
+// "na ang" starts with "na". A heard word with no letter lined up takes no time.
+function timeBlock(heard, own) {
+  const letters = own.flatMap((item) => {
+    const spelt = lettersOf(item.word)
+    const each = (item.end - item.start) / Math.max(1, spelt.length)
+    return [...spelt].map((letter, at) => ({ letter, start: item.start + each * at, end: item.start + each * (at + 1) }))
+  })
+  if (!letters.length) return heard.map(() => ({ start: own[0].start, end: own[0].start }))
+  const said = letters.map(item => item.letter)
+  const sound = heard.join('')
+  const cost = Array.from({ length: said.length + 1 }, (_, i) => Array.from({ length: sound.length + 1 }, (_, j) => i + j))
+  for (let i = 1; i <= said.length; i++) {
+    for (let j = 1; j <= sound.length; j++) cost[i][j] = Math.min(cost[i - 1][j - 1] + (said[i - 1] === sound[j - 1] ? 0 : 1), cost[i - 1][j] + 1, cost[i][j - 1] + 1)
+  }
+  // The said letter each heard letter is lined up with, or -1, a letter to letter step preferred.
+  const lined = new Array(sound.length).fill(-1)
+  for (let i = said.length, j = sound.length; i && j;) {
+    if (cost[i][j] === cost[i - 1][j - 1] + (said[i - 1] === sound[j - 1] ? 0 : 1)) lined[--j] = --i
+    else if (cost[i][j] === cost[i - 1][j] + 1) i--
+    else j--
+  }
+  let from = 0
+  let next = 0
+  return heard.map((word) => {
+    const own = lined.slice(from, from += word.length).filter(at => at >= 0)
+    const last = own.length ? Math.max(...own) : -1
+    const start = next < letters.length ? letters[next].start : letters.at(-1).end
+    if (last < next) return { start: round(next ? letters[next - 1].end : start), end: round(next ? letters[next - 1].end : start) }
+    next = last + 1
+    return { start: round(start), end: round(letters[last].end) }
+  })
 }
 
 // ---- Installing the model once, for `node align.mjs --install`: downloaded, checked against its

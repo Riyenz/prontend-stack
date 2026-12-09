@@ -99,6 +99,13 @@ if (!missing) {
   ok(`the words heard timed from the words said: ${heardOffs.length} edges within ${worst(heardOffs)} ms of their sound, a misheard word and its neighbours, a word heard in two pieces from its first piece's start to its last's end, a word missed, and one heard but never said taking no time where the word before it ends`)
 }
 
+// Said words run together and short ones heard as one, as "ClockTap na ang" heard "clock tap ng": each
+// heard word on the letters it spells, so "tap" never takes the time of "na", and "ng" runs from "na"
+// to the end of "ang".
+const together = timeHeard(['clock', 'tap', 'ng', 'attendance'].map(word => ({ word, start: 0, end: 0 })), [['ClockTap', 1, 1.4], ['na', 1.48, 1.6], ['ang', 1.6, 1.72], ['attendance', 1.72, 2.5]].map(([word, start, end]) => ({ word, start, end })))
+assert.deepEqual(together.map(item => [item.word, item.start, item.end]), [['clock', 1, 1.25], ['tap', 1.25, 1.4], ['ng', 1.48, 1.72], ['attendance', 1.72, 2.5]])
+ok('words heard run together or apart timed by the letters they spell: "clock tap ng" for "ClockTap na ang", "tap" on the end of "ClockTap" and "ng" from "na" to the end of "ang"')
+
 // ---- whisper-cli on this Mac, when it is here: lines spoken whole, with a breath at each comma, heard
 // and timed from the lines placed on the sound, each line's first word starting and last word ending
 // on its sound.
