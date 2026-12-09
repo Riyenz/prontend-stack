@@ -12,7 +12,7 @@ import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -132,8 +132,10 @@ const record = cut(board).film.renders.final
 assert.deepEqual([record.src, record.bytes, record.stale], ['final/film-final.mp4', bytes, false], 'the build reads the render, its size, and finds it made from the board as it is')
 const NAME = 'film-A-cut-final.mp4'
 
-// From the file with the studio off: Chrome saves no file a page opened from a file links to, so the
-// page shows where the film is, with its path to copy, and stays where it is.
+// From the file with no studio: Chrome saves no file a page opened from a file links to, so the page
+// shows where the film is, with its path to copy, and stays where it is. A suite run before this one
+// may have set a studio up, which the build's studio.js names.
+rmSync(join(videoDir, 'studio.js'), { force: true })
 const offline = await open()
 assert.equal(await offline.evaluate(() => studioKnown()), false)
 await offline.click('.film-download')
@@ -143,7 +145,7 @@ assert.equal(await offline.locator('.film-path-file').innerText(), film)
 assert.match(await offline.locator('.film-path p').innerText(), /^Chrome can't save the film from a board opened as a file while the studio is off\./)
 await shoot(offline, 'film-save-path-desktop-light.png')
 await offline.context().close()
-ok('from the file with the studio off: the board stays, and the film\'s path shows with Copy path')
+ok('from the file with no studio: the board stays, and the film\'s path shows with Copy path')
 
 // ---- The studio server on this Mac.
 const studio = await startStudio({ PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })

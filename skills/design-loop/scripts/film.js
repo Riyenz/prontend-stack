@@ -185,7 +185,7 @@ async function saveFilm(board, record) {
     const blob = await fetchFilm(way === 'studio' ? studioUrl('/film/' + record.quality) : record.src + '?v=' + encodeURIComponent(record.created), function onShare(share) {
       if (filmSave?.key !== key) return;
       filmSave.share = share;
-      const label = filmView.querySelector('.film-download .label');
+      const label = filmView.querySelector('.film-download[data-key="' + CSS.escape(key) + '"] .label');
       if (label) label.textContent = filmSaveLabel(key);
     });
     if (way === 'studio') {
@@ -281,6 +281,7 @@ function filmCard(board, record) {
   download.href = record.src;
   download.download = filmName(board, record);
   download.dataset.focus = 'save';
+  download.dataset.key = key;
   download.title = 'Save the ' + render.name.toLowerCase() + ' film as ' + filmName(board, record);
   download.innerHTML = DOWNLOAD_ICON;
   download.append(element('span', 'label', filmSaveLabel(key)));
