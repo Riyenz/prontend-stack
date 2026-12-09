@@ -41,8 +41,8 @@ Send notes, under the notes, is outlined and shows only with something to send; 
 variants it names the variant on screen as the pick, « Send 2 notes · next round from B », or
 « Next round from B » with no notes. On an older round the primary is « Go to round 5 », and the
 step's own action sits beside it, outlined, behind a confirm that says a newer round exists. After a
-press the step bar says who it went to and what is being built, « Sent to Yvann at 16:28 · building
-round 4… », and the tab moves to the new round when it lands. On a phone the bar folds to « Step 2 of
+press the tab moves to the new round when it lands, and the status bar at the foot says where the
+notes are, as in design-loop's [Status](../design-loop/SKILL.md#status). On a phone the bar folds to « Step 2 of
 4 · Rounds », which opens it, and the primary is the last button of the bar at the foot. The size in the top bar opens the ratios the image
 can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whole loop: it moves to
 each new round by itself.
@@ -75,7 +75,7 @@ that ignores it all):
   round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
   round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
   round-3-shots/B-closer.text.check.json  what compose.mjs's check found, for the studio
-  rounds.js, inbox.js, notes/, notes-media/   as in design-loop
+  rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
 ```
 
 Each variant is one SVG or one `.scene.json`, as the Medium line says, labelled with its file name:
@@ -689,7 +689,10 @@ node <design-loop>/scripts/inbox.mjs .blockout/<image>
 
 When it ends with notes, apply them and start it again after the next build. Design-loop's
 [Build, check, open](../design-loop/SKILL.md#build-check-open) says how long it waits and where
-it cannot run.
+it cannot run. Right after notes come, and at each new step, say what you are doing with
+`node <design-loop>/scripts/status.mjs .blockout/<image> '<what you are doing>'`, and answer a note
+that needs no new round with `--answered`, as design-loop's [Status](../design-loop/SKILL.md#status)
+says: the user watches the studio's status bar, not your chat.
 
 On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .blockout/<image>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's

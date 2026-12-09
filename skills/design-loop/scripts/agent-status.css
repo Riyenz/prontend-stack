@@ -1,0 +1,68 @@
+/* The status bar at the foot of every studio view, with agent-status.js: one line for the agent, with a
+   small mark that breathes only while it works, and what is queued. A click opens the queue above it;
+   on a phone it sits over the bar at the foot, and the queue opens as a sheet. Each sent note carries a
+   quiet chip of where it stands, and the agent's reply under it. Colours come from viewer.css's two sets. */
+.agent-bar { position: relative; z-index: 7; display: flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--chrome); }
+.agent-line { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 36px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.agent-line:hover { background: var(--chrome-2); }
+.agent-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.agent-bar[data-moving="true"] .agent-mark { background: var(--accent); animation: agent-working 1.6s ease-in-out infinite; }
+.agent-bar[data-state="away"] .agent-mark, .agent-bar[data-state="quiet"] .agent-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.agent-bar[data-state="ready"] .agent-mark, .agent-bar[data-state="answered"] .agent-mark { background: var(--text); }
+.agent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-more, .agent-stale { flex: none; color: var(--text-2); white-space: nowrap; }
+.agent-stale[hidden] { display: none; }
+.agent-line .caret { flex: none; margin-left: auto; color: var(--text-2); }
+.agent-line[aria-expanded="true"] .caret { transform: rotate(180deg); }
+.agent-action { flex: none; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.agent-action:hover { background: var(--chrome-2); }
+.agent-action[hidden] { display: none; }
+@keyframes agent-working { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-bar[data-moving="true"] .agent-mark { animation: none; }
+}
+
+/* The queue: Now, Queued and Done recently, above the bar. */
+.agent-queue { position: absolute; z-index: 30; bottom: calc(100% + 6px); left: 8px; display: flex; flex-direction: column; width: min(460px, calc(100vw - 16px)); max-height: min(70vh, 640px); border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); color: var(--text); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 16%, transparent); }
+.agent-queue[hidden] { display: none; }
+.queue-head { display: flex; flex: none; align-items: center; gap: 10px; padding: 10px 6px 6px 16px; }
+.queue-title { margin: 0; font-size: 14px; font-weight: 700; }
+.queue-listening { flex: 1; min-width: 0; color: var(--text-2); font-size: 12px; }
+.queue-close { flex: none; }
+.queue-scroll { min-height: 0; overflow-y: auto; padding: 4px 16px 16px; }
+.queue-section + .queue-section { margin-top: 18px; }
+.queue-section-title { margin: 0 0 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.queue-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.queue-list:empty { display: none; }
+.queue-row { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; }
+.queue-row + .queue-row { border-top: 1px solid var(--line); }
+.queue-body { flex: 1; min-width: 0; }
+.queue-what { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.queue-about { margin: 2px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.queue-action { flex: none; align-self: center; }
+.queue-empty, .queue-foot { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+.queue-foot { margin-top: 18px; }
+.queue-empty[hidden], .queue-foot[hidden] { display: none; }
+.queue-scrim { display: none; }
+
+/* Where a sent note stands, in place of "sent": a quiet chip, and the agent's one line under the note. */
+.note-chip { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--chrome-3); color: var(--text); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; vertical-align: 1px; }
+.note-chip[data-state="sent"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); }
+.note-chip[data-state="not-done"], .note-chip[data-state="failed"] { color: var(--accent-text); }
+.note-chip[data-round] { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.note-reply { display: block; margin-top: 4px; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+
+@media (max-width: 700px) {
+  .agent-bar { z-index: auto; min-height: 44px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); }
+  .agent-line { height: 44px; margin-left: 0; }
+  .agent-action { height: 44px; }
+  .agent-queue { position: fixed; z-index: 49; right: 0; bottom: 0; left: 0; width: auto; max-height: 80dvh; padding-bottom: env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+  .queue-head { padding: 8px calc(4px + env(safe-area-inset-right)) 4px calc(20px + env(safe-area-inset-left)); }
+  .queue-close { width: 44px; height: 44px; }
+  .queue-scroll { padding: 4px calc(20px + env(safe-area-inset-right)) 20px calc(20px + env(safe-area-inset-left)); }
+  .queue-action { min-height: 44px; }
+  .note-chip[data-round] { padding: 4px 8px; }
+  body[data-queue="true"] .queue-scrim { position: fixed; z-index: 48; inset: 0; display: block; background: var(--scrim); }
+  /* The toast rises over the status bar. */
+  body .toast { bottom: calc(var(--phone-bar) + 56px); }
+}

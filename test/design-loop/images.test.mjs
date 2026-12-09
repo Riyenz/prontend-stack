@@ -309,7 +309,7 @@ assert.match(message, /\nReference images: the user added pictures to some notes
 const sentPaths = pathsIn(message)
 assert.equal(sentPaths.length, 5)
 for (const path of sentPaths) assert.ok(existsSync(path) && statSync(path).size > 0 && path.startsWith(join(labDir, 'notes-media/')), path)
-await page.waitForFunction(() => document.querySelectorAll('#notes-list .note-row .note-where').length && [...document.querySelectorAll('#notes-list .note-where, #notes-list .note-place')].every(line => line.textContent.includes('sent')))
+await page.waitForFunction(() => document.querySelectorAll('#notes-list .note-row .note-where').length && [...document.querySelectorAll('#notes-list .note-where, #notes-list .note-place')].every(line => line.querySelector('.note-chip')?.textContent === 'Sent'))
 assert.equal(await thumbs(page).count(), 5, 'sent notes keep their images')
 await shot(page, 'note-images-after-send.png')
 await page.click('#notes-list .note-row:has(.badge:text-is("1"))')

@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { alignerMissing, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
-import { TAKES_DIR } from './media.mjs'
-import { alike, bare, cutStart, hearTake, wordsInCut } from './take.mjs'
+import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
+import { TAKES_DIR, VOICE_DIR } from './media.mjs'
+import { alike, audioSeconds, bare, cutsInSpeech, cutStart, hearTake, planCuts, wordsInCut } from './take.mjs'
 
 // Subtitles that follow the voice: the narrator's words on the film's timeline, a phrase of up to 3
 // words at a time in the picture, the word being said marked, for reels watched with the sound off at
@@ -319,8 +320,12 @@ function timeLines(file, words, spans) {
 // line's words, as heard and timed from its cut's start, timed from its own said words, inside its
 // cut. The words stay as they were heard and in their lines; only their times change, and not at all
 // when too few words of the take are heard surely to place, as in silence. A take cut by hand is
-// timed by handCutWords. Returns a line for each take it could not time, which keeps its words as
-// they were, and one when this Mac cannot place words, with how to set it up.
+// timed by handCutWords. A line's cut that goes through speech, starting or ending inside a word,
+// after its first word starts or in a line either side, as voice.mjs cut before it cut at the words
+// placed on the sound, is cut again from the take, at the pause between its lines, and the take
+// itself kept. Returns a line for
+// each take whose lines it cut again, for each it could not time, which keeps its words as they were,
+// and one when this Mac cannot place words, with how to set it up.
 export function refitTakes(videoDir) {
   const dir = join(videoDir, TAKES_DIR)
   const records = (folder, test) => existsSync(folder)
@@ -341,17 +346,36 @@ export function refitTakes(videoDir) {
   const problems = []
   for (const { name, record } of takes) {
     try {
-      const said = record.lines.map(line => saidWords(line.said))
-      const [placed] = placeWords(join(dir, record.file), [{ words: said.flat() }])
-      let at = 0
+      const takeFile = join(dir, record.file)
+      const said = record.lines.map(line => line.said)
+      const [placed] = placeWords(takeFile, [{ words: said.flatMap(saidWords) }])
+      const own = placed && byLine(placed, said)
+      // Each line's words heard, timed from its own words said, in seconds of the take.
+      const timed = record.lines.map((line, index) => placed && line.words?.length ? timeHeard(line.words, own[index]) : null)
+      const through = placed ? cutsInSpeech(takeFile, own, record.lines) : []
+      const plan = through.some(items => items.length) ? planCuts(takeFile, said, placed) : null
+      // A cut again holds the words heard that sound in it, a word heard in the cut before it too: every
+      // word heard, timed from all the words said.
+      const whole = plan && timeHeard(record.lines.flatMap(line => line.words ?? []), placed)
+      const recut = []
       const lines = record.lines.map((line, index) => {
-        const own = placed?.slice(at, at += said[index].length)
-        if (!placed || !line.words?.length) return line
+        if (plan && through[index].length) {
+          const cut = plan.cuts[index]
+          const file = join(videoDir, VOICE_DIR, line.file)
+          const fresh = file.replace(/\.mp3$/, '.cutting.mp3')
+          execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', takeFile, '-af', `atrim=${cut.from}:${cut.to},asetpts=N/SR/TB`, '-b:a', '160k', fresh])
+          renameSync(fresh, file)
+          recut.push(line.shot)
+          const words = wordsInCut(whole, cut)
+          return { ...line, ...cut, seconds: Math.round(audioSeconds(file) * 1000) / 1000, ...(line.words ? { heard: words.length ? words.map(item => item.word).join(' ') : null, words } : {}) }
+        }
+        if (!timed[index]) return line
         const length = line.to - line.from
         const inCut = time => Math.round(Math.min(length, Math.max(0, time - line.from)) * 100) / 100
-        return { ...line, words: timeHeard(line.words, own).map(item => ({ ...item, start: inCut(item.start), end: inCut(item.end) })) }
+        return { ...line, words: timed[index].map(item => ({ ...item, start: inCut(item.start), end: inCut(item.end) })) }
       })
-      writeJson(join(dir, name), { ...record, words: { ...record.words, fitted: FITTED }, lines })
+      writeJson(join(dir, name), { ...record, ...(plan ? { cut: plan.by, note: plan.note } : {}), words: { ...record.words, fitted: FITTED }, lines })
+      if (recut.length) problems.push(`voice: ${record.file} was cut through a word, so ${recut.length === 1 ? `shot ${recut[0]}'s line was` : `the lines of shots ${recut.slice(0, -1).join(', ')} and ${recut.at(-1)} were`} cut again at the pause between lines, from the take, for free. Listen to ${recut.length === 1 ? 'it' : 'them'}.`)
     }
     catch (error) { problems.push(`voice: ${record.file}'s word times could not be timed from its sound, so they stay as heard: ${error.message}`) }
   }

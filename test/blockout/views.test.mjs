@@ -147,7 +147,7 @@ const TEXT_HINT = 'Press C, then click the words or the logo. Notes on With text
   await page.locator('#final-dialog').waitFor()
   assert.equal(await view(page), 'result', 'the confirm shows the picture it uses')
   await page.click('#final-confirm')
-  await page.waitForFunction(() => /round 1 is built again/.test(document.getElementById('step-now').textContent))
+  await page.waitForFunction(() => /round 1 is built again/.test(document.getElementById('agent-text').textContent))
   addText('round-1', `round-1-${B}-1.png`)
   build('round-1')
   await page.waitForFunction(() => document.body.dataset.ready === 'true' && document.body.dataset.step === 'text', null, { timeout: 8000 })
@@ -253,7 +253,7 @@ const inboxOf = (env = {}) => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('ControlOrMeta+Enter')
   await helper.exit
-  await page.waitForFunction(() => /^Sent to Yvann at \d\d:\d\d · building round 2…$/.test(document.getElementById('step-now').textContent))
+  await page.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has' && /^Yvann has your notes · \d+ min$/.test(document.getElementById('agent-text').textContent))
   await shot(page, 'views-sent-building.png')
   cpSync(join(dir, 'round-1'), join(dir, 'round-2'), { recursive: true, filter: source => !source.includes('A-stack') })
   rmSync(join(dir, 'round-2', `${B}.text.json`))

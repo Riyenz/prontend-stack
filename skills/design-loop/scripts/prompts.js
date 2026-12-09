@@ -413,7 +413,9 @@ function promptNoteRow(pin, numbered, onClick) {
   body.className = 'note-body';
   const place = document.createElement('span');
   place.className = 'note-place';
-  place.textContent = promptPlace(pin) + (pin.sent ? ' · sent' : '');
+  place.textContent = promptPlace(pin);
+  const standing = standingNodes(pin);
+  if (standing) place.append(' ', standing.chip);
   body.append(place);
   if (pin.quote) {
     const quote = document.createElement('q');
@@ -424,7 +426,7 @@ function promptNoteRow(pin, numbered, onClick) {
   const text = document.createElement('span');
   text.className = 'note-text';
   text.textContent = pin.text;
-  body.append(text, ...[noteThumbs(pin.images)].filter(Boolean));
+  body.append(text, ...[noteThumbs(pin.images)].filter(Boolean), ...(standing?.reply ? [standing.reply] : []));
   if (numbered) row.append(badge);
   else row.dataset.inline = 'true';
   row.append(body);

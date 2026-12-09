@@ -84,7 +84,7 @@ there that ignores it all):
   final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
   final/film/       the whole film as a HyperFrames project: index.html, media/ and package.json
   final/film-draft.mp4, film-final.mp4   each render, with film-<draft|final>.json, its record
-  rounds.js, inbox.js, notes/, notes-media/   as in design-loop
+  rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
 ```
 
 A board is one variant: `A-shift.board.json` shows as « A Shift ». Its shots are in play order.
@@ -341,6 +341,10 @@ an arc for an orbit. Labels keep off the marks and the real screen. The clean PN
 them.
 
 Apply studio notes as design-loop does ([Studio notes](../design-loop/SKILL.md#studio-notes)).
+Right after notes come, and at each new step, say what you are doing with
+`node <design-loop>/scripts/status.mjs .storyboard/<video> '<what you are doing>'`, and answer a
+note that needs no new round with `--answered`, as design-loop's [Status](../design-loop/SKILL.md#status)
+says: the user watches the studio's status bar, not your chat.
 A note at a moment comes with `At: 00:12.5 into the video.` and names the shot under it. On a
 motion shot it also says `Composition: .storyboard/<video>/motion/logo.html, at 1.2 s into it.`:
 edit that file at that moment of its timeline, not a frame. Each round, add a line to `brief.md`
@@ -756,7 +760,10 @@ A cut ends before the next line's first word starts: a pause just after that wor
 « at » heard early, is never the break. Each cut is checked to hold its own line, and the result
 names a cut that may not. A cut in which a word another line says starts fails its check, « Shot 2's
 cut runs into shot 3's line: it holds "at". Cut it again at the pause before that word. », and the
-take is not `checked`. Each cut's
+take is not `checked`. So does a cut through a word, one that starts after its line's first word
+starts, or one that reaches into the line before or after, by the words placed on the sound: « Shot 5's cut starts after its first word, "Three",
+starts. Listen to it, and make another take if a word is cut off. ». A word that ends on a stop,
+« shop. » before a breath, keeps the release after its closure, so a cut never takes it off. Each cut's
 measured length replaces the 2.5 words a second estimate in the timing; a shot with no line has no
 cut.
 
@@ -776,8 +783,10 @@ word. The take is cut from the same times. It is free and local: install it once
 scripts/align.mjs --install`, which downloads the model, 317 MB, into `~/.cache/storyboard/aligner`,
 and runs `align.py` once with `uv` (`brew install uv`), which fetches its Python packages, about
 50 MB. Without it the words keep the times heard, and the build says how to install it. A take timed
-before has no `"fitted": 2` beside `words.by`, and the next build times it once, for nothing, keeping
-its words and changing only their times. The timeline shows them under the voice track, a
+before has no `"fitted": 3` beside `words.by`, and the next build times it once, for nothing, keeping
+its words and changing only their times. On that build a line of it cut through a word, as at a
+break heard late, is cut again from the take, at the pause between its lines, its words heard moved
+to the cut they sound in, and the build names the shots: the take itself is kept. The timeline shows them under the voice track, a
 phrase at a time as the subtitles split them, each a block where it is said: cut short with an
 ellipsis when it does not fit, whole on hover or focus, and a click puts the playhead on it. A phrase
 the film shows no subtitles for is dashed. Time a headline's change, a tap, a caption's swap or a cut to them, not to

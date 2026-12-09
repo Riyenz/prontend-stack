@@ -214,7 +214,7 @@ const CHECKED = [
   ['badge', '#mode-badge', 4.5],
   ['panel title', '.section-title', 4.5],
   ['panel row', '#variants button[data-index][aria-pressed="false"]', 4.5],
-  ['panel hint', '#send-status', 4.5],
+  ['status bar', '#agent-text', 4.5],
   ['step sentence', '#step-now', 4.5],
   ['step now', '#stepper li[aria-current] .stepper-step', 4.5],
   ['step later', '#stepper li[data-state="later"] .stepper-step', 4.5],
@@ -239,7 +239,6 @@ const CHECKED = [
 await contrast.keyboard.press('k')
 for (const theme of ['light', 'dark']) {
   if (await contrast.evaluate(() => document.documentElement.dataset.theme) !== theme) await contrast.keyboard.press('l')
-  await contrast.evaluate(() => { document.getElementById('send-status').textContent ||= 'No agent is waiting.' })
   const ratios = await contrast.evaluate((checked) => {
     const rgb = (text) => {
       const probe = document.createElement('canvas').getContext('2d')

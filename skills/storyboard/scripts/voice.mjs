@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
-import { alignerMissing, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
+import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
+import { audioSeconds, cutsInSpeech, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
 import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
@@ -18,10 +18,11 @@ import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceC
 // free, else by Seed ASR on Atlas Cloud at its small price, and timed from the take's sound by placing
 // the lines on it (align.mjs), for free; the take is then cut after each line's last word into
 // voice/<shot id>-take<n>.mp3, one per line (take.mjs says how, and the .json and the result say when
-// a line runs into the next). Each cut is checked to hold its own line. The new take is the one the
-// board plays, and the round is built again: each cut's length replaces its line's estimate in the
-// timing, the animatic plays the cuts and the timeline shows the words. A take that fails keeps its
-// .json, with the error, so the studio lists it and counts what it cost.
+// a line runs into the next). Each cut is checked to hold its own line, whole, and no word of
+// another. The new take is the one the board plays, and the round is built again: each cut's length
+// replaces its line's estimate in the timing, the animatic plays the cuts and the timeline shows the
+// words. A take that fails keeps its .json, with the error, so the studio lists it and counts what it
+// cost.
 // It costs money each run: run it only when the user presses Make the voice-over or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 
@@ -114,6 +115,12 @@ async function makeTake() {
     const strays = heard?.words ? strayWords(heard.words, lines.map(shot => shot.spoken), plan.cuts) : []
     strays.forEach((items, index) => {
       for (const other of [...new Set(items.map(item => item.line))]) warnings.push(`Shot ${lines[index].n}'s cut runs into shot ${lines[other].n}'s line: it holds "${items.filter(item => item.line === other).map(item => item.word).join(' ')}". Cut it again at the pause before that word.`)
+    })
+    // So does a cut through a word, one that starts after its line's first word starts, or one that
+    // reaches into a line either side.
+    const through = placed ? cutsInSpeech(even, byLine(placed, lines.map(shot => shot.spoken)), plan.cuts) : []
+    through.forEach((items, index) => {
+      for (const item of items) warnings.push(`Shot ${lines[index].n}'s cut ${item}. Listen to it, and make another take if a word is cut off.`)
     })
     if (heard?.error) warnings.push(`No word times: ${heard.error}`)
     record = jobRecord({
