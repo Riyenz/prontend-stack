@@ -46,7 +46,7 @@ const BOARD = __BOARD__;
 // agent does with the final variant, and the steps of the skill it runs for it. fromConcept is what
 // round 1 holds of a concept picked on the concepts page.
 const WORDS = BOARD
-  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no final clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
+  ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
   : CANVAS
   ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
   : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
@@ -1024,8 +1024,10 @@ async function copyPrompt() {
 
 function setupGenerate() {
   if (!GENERATED) return;
+  // A storyboard keeps its picture model with the video, in the round as built; a blockout in this
+  // browser.
   let saved = null;
-  try { saved = localStorage.getItem(MODEL_KEY); }
+  try { saved = BOARD ? null : localStorage.getItem(MODEL_KEY); }
   catch {}
   pickedModel = modelChoice(saved ?? GENERATED.model).id;
   modelList.replaceChildren(...GENERATED.models.map(makeModelRow));
@@ -1114,8 +1116,13 @@ function renderCostChange() {
 function pickModel(id) {
   const changed = modelChoice(id).id !== pickedModel;
   pickedModel = modelChoice(id).id;
-  try { localStorage.setItem(MODEL_KEY, pickedModel); }
-  catch {}
+  if (BOARD) {
+    if (changed) keepPick('picture', pickedModel);
+  }
+  else {
+    try { localStorage.setItem(MODEL_KEY, pickedModel); }
+    catch {}
+  }
   if (changed && generateEnd?.kind === 'error') generateEnd = null;
   renderModelPicker();
 }
@@ -1707,7 +1714,8 @@ function knownBalance() {
 // says this week's total with every key status: atlasKey.week, { spent, limit, resets }, limit the
 // key's weekly limit the user set, or null, and resets when Atlas Cloud's week starts again, Monday
 // 00:00 UTC. Near each Make, one quiet line says the week so far, the limit and what the Make costs;
-// a Make that would go past the limit says so before it starts, and its button reads Make anyway.
+// a Make that would go past the limit says so before it starts, and its button adds anyway to what it
+// makes: « Make clips for 2 shots anyway ».
 
 // What this week has cost so far: the studio's total and what is being made since, or undefined when
 // the studio hasn't said.
@@ -1770,7 +1778,8 @@ function sayWeek(line) {
   line.dataset.over = String(overLimit(price));
 }
 
-// A Make button's label: Make anyway when it would go past the limit, except Try again, which stays.
+// A Make button's label: what it makes, then anyway when it would go past the limit, except Try again,
+// which stays.
 // Its price goes in data-price, so the step bar can say what it costs while the pointer or the focus is
 // on it, and the line under it can say when it would go past the limit.
 function priced(button, price) {
@@ -1784,7 +1793,7 @@ function priced(button, price) {
 function sayAnyway(button) {
   const words = button.querySelector('.label');
   if (!words || button.dataset.label === undefined) return;
-  const text = overLimit(Number(button.dataset.price)) && button.dataset.label !== 'Try again' ? 'Make anyway' : button.dataset.label;
+  const text = overLimit(Number(button.dataset.price)) && button.dataset.label !== 'Try again' ? button.dataset.label + ' anyway' : button.dataset.label;
   if (words.textContent !== text) words.textContent = text;
 }
 

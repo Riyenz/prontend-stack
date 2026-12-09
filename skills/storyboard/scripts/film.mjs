@@ -15,12 +15,12 @@ import { subtitleBoxShown } from './subtitles.mjs'
 
 // The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
 // this Mac at no cost to final/film-draft.mp4 or final/film-final.mp4. Each shot shows the best it has:
-// a filmed shot its final clip, else its preview, else its start picture with its camera move played
-// over it, else its sketch; a motion shot its composition, or the part of one it plays; footage+motion
-// its graphics over its footage. The project joins them with each shot's transitionIn, lays the
-// voice-over take the board plays, the music bed at its level, carved under the voice, the
-// compositions' sound effects, and burns in each shot's super and the subtitles as the animatic draws
-// them: the camera move and the super by frame-draw.js with super.css, the subtitles by
+// a filmed shot its chosen take of the clip, whatever model made it, else its start picture with its
+// camera move played over it, else its sketch; a motion shot its composition, or the part of one it
+// plays; footage+motion its graphics over its footage. The project joins them with each shot's
+// transitionIn, lays the voice-over take the board plays, the music bed at its level, carved under the
+// voice, the compositions' sound effects, and burns in each shot's super and the subtitles as the
+// animatic draws them: the camera move and the super by frame-draw.js with super.css, the subtitles by
 // subtitle-draw.js with subtitles.css. Every composition is rendered first by HyperFrames in its own
 // folder, so it finds its kit, and cut to its shots; the project itself is plain clips, a colour for
 // dips and zooms, the words and a small timeline.
@@ -113,15 +113,14 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
   return { round, variant, size: result.size, total: board.total, shots: planned, voice, music, effects, subtitles, font, missing }
 }
 
-// A filmed shot's footage: its final clip, else its preview, else its start picture, else its sketch,
-// with the line that says what it shows instead. A clip that ends on the next shot's first frame plays
+// A filmed shot's footage: the take it plays (clipChosen), else its start picture, else its sketch, with
+// the line that says what it shows instead. A clip that ends on the next shot's first frame plays
 // from where its last duration seconds start, so it ends on the cut.
 function footageSource(shot, { videoDir, records, picture }) {
-  const fresh = shot.clips.filter(clip => !clip.stale)
-  const clip = fresh.find(item => item.pass === 'final') ?? fresh[0]
+  const clip = shot.clips.find(item => item.file === shot.clipChosen && !item.stale)
   if (clip) {
     const lead = clip.endsOn ? Math.max(0, clip.seconds - shot.duration) : 0
-    return { source: { type: 'clip', file: clip.src, lead, pass: clip.pass }, line: clip.pass === 'final' ? null : `Shot ${shot.n} has no final clip yet, so it shows its preview` }
+    return { source: { type: 'clip', file: clip.src, lead }, line: null }
   }
   const held = `Shot ${shot.n} has no clip yet, so it shows its start picture`
   if (picture && PICTURE.test(picture) && existsSync(join(videoDir, 'generated', picture))) return { source: { type: 'picture', file: `generated/${picture}` }, line: held }

@@ -53,7 +53,7 @@ function openTakes(shot, kind, opener) {
   close.addEventListener('click', function onClose() { closeTakes(); });
   head.append(title, close);
   const list = element('ol', 'takes-list');
-  for (const attempt of tries) list.append(tryRow(attempt));
+  for (const attempt of tries) list.append(tryRow(attempt, shot));
   takesPanel.setAttribute('aria-label', title.textContent);
   takesPanel.replaceChildren(head, list);
   takesPanel.hidden = false;
@@ -69,9 +69,9 @@ function closeTakes() {
   takesOpener = null;
 }
 
-// A try: its name and state, then model · length · time to make · price · when, then what it made or
-// its error, then its prompt, folded.
-function tryRow(attempt) {
+// A try: its name and state, the clip the film plays marked Chosen, then model · length · time to make ·
+// price · when, then what it made or its error, then its prompt, folded.
+function tryRow(attempt, shot) {
   const item = element('li', 'takes-item');
   item.dataset.failed = String(Boolean(attempt.error));
   const top = element('div', 'takes-top');
@@ -79,6 +79,11 @@ function tryRow(attempt) {
   if (attempt.error) {
     const pill = element('span', 'board-step-state make-pill', 'Failed');
     pill.dataset.tone = 'error';
+    top.append(pill);
+  }
+  else if (attempt.kind === 'clip' && attempt.file === shot?.clipChosen) {
+    const pill = element('span', 'board-step-state make-pill', 'Chosen ✓');
+    pill.dataset.tone = 'ok';
     top.append(pill);
   }
   // A try that failed before it made anything costs nothing, and shows no price.

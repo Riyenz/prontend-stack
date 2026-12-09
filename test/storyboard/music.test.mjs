@@ -220,7 +220,7 @@ assert.equal(await card(page).locator('.make-model').inputValue(), 'suno/chirp-v
 assert.equal(await words(card(page).locator('#music-make')), 'Make · $0.13')
 await card(page).locator('.make-count button', { hasText: '2' }).click()
 assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.26')
-const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 final clips, about \$([\d.]+)\. Then export\.$/.exec(await page.locator('#step-now').textContent())?.[1])
+const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then export\.$/.exec(await page.locator('#step-now').textContent())?.[1])
 const withSuno = await leftToMake()
 // ElevenLabs and the others stay in the select: picking one prices Make, the Make sentence and the
 // totals by it, and the video keeps it.
@@ -228,6 +228,13 @@ await card(page).locator('.make-model').selectOption('elevenlabs/music-v2.5/text
 assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.095')
 const withElevenLabs = await leftToMake()
 assert.ok(Math.abs(withSuno - withElevenLabs - 2 * (0.132 - 0.0475)) < 0.02, `the Make sentence prices the music by the model: $${withSuno} with Suno v6, $${withElevenLabs} with ElevenLabs`)
+// The studio keeps it with the video, in models.json, and builds the round again with it, quietly.
+const pickedMusic = () => {
+  try { return builtBoard('round-3').picks.music }
+  catch { return null }
+}
+for (let tries = 0; pickedMusic() !== 'elevenlabs/music-v2.5/text-to-music' && tries < 150; tries++) await new Promise(done => setTimeout(done, 100))
+assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'elevenlabs/music-v2.5/text-to-music')
 await reopen(page)
 assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
 // The export confirm, with no music chosen.
@@ -272,7 +279,7 @@ assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
 assert.deepEqual(await tiles(page), [['true', 'Take 1 16 s · ElevenLabs Music Playing in the film'], ['false', 'Take 2 16 s · ElevenLabs Music Use this']])
 await kept(use => use.use === 1)
 assert.equal(await page.evaluate(() => BOARD.music.use), 1, 'the page plays it at once, with no reload')
-assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 final clips, about \$[\d.]+\. Then export\.$/, 'nothing to pick')
+assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then export\.$/, 'nothing to pick')
 const asked = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body.toString('utf8')))
 assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })

@@ -38,11 +38,14 @@ The video model already has the start image; the prompt says only what moves.
 
 ## The models
 
+The studio's Make step picks one for the whole video, in the Clip column; with no pick, clips are
+made on Kling 3.0 Std. A pick sticks to the video and changes only the clips made after it.
+
 | Model | Lengths | Price a second | End frame | Sound | Notes |
 |---|---|---|---|---|---|
-| Kling 3.0 Std (draft) | 3–15 s | $0.0714, $0.1071 with sound | `end_image` | `sound` | keeps the start image's layout and text; 720p; prompt up to 2,500 characters |
+| Kling 3.0 Std (default) | 3–15 s | $0.0714, $0.1071 with sound | `end_image` | `sound` | keeps the start image's layout and text; 720p; prompt up to 2,500 characters |
 | Kling 3.0 Pro | 3–15 s | $0.0952, $0.1428 with sound (inferred) | `end_image` | `sound` | Std's finer tier |
-| Seedance 2.0 (final) | 4–15 s | $0.09 | `last_image` | `generate_audio` | 1080p, ratio adaptive; `return_last_frame` sends its last frame back for a continuous shot |
+| Seedance 2.0 | 4–15 s | $0.09 | `last_image` | `generate_audio` | 1080p, ratio adaptive; `return_last_frame` sends its last frame back for a continuous shot |
 | Veo 3.1 | 4, 6 or 8 s | $0.40 | `last_image` | `generate_audio` | `negative_prompt`; 16:9 or 9:16 only |
 | Wan 3.0 Prime | 2–30 s | $0.0612 | `last_image` | `audio` | long takes; prompt up to 5,000 characters |
 | MiniMax H3 Max | 5–15 s | $0.38 | `end_image` | none | no sound |

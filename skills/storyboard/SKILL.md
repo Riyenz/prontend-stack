@@ -1,6 +1,6 @@
 ---
 name: storyboard
-description: Plan a short video shot by shot with the user before a video model makes it - a brief, 3 concepts, an A/V script with a VO budget, then storyboard rounds with a grey-box frame and prompts per shot in Prontend Studio, played as an animatic, with notes at a moment, approve and lock, and what changed since the last round, until final; then exported as start frames, shots.md and script.md, or made on Atlas Cloud from the studio - VO with Gemini TTS, draft clips on Kling 3.0, final clips on Seedance 2.0. For app demos, product ads, explainers and social reels, with real app screens as locked start frames. A shot is filmed by a video model, motion graphics written as a HyperFrames composition with the repo's motion kit, or both, joined by cuts, fades, dips, pushes, zooms and matches. Use when asked to storyboard, plan a video or reel, write a shot list or an A/V script, or make an animatic.
+description: Plan a short video shot by shot with the user before a video model makes it - a brief, 3 concepts, an A/V script with a VO budget, then storyboard rounds with a grey-box frame and prompts per shot in Prontend Studio, played as an animatic, with notes at a moment, approve and lock, and what changed since the last round, until final; then exported as start frames, shots.md and script.md, or made on Atlas Cloud from the studio - VO with Gemini TTS, clips on the video model picked in the studio, Kling 3.0 unless another is picked. For app demos, product ads, explainers and social reels, with real app screens as locked start frames. A shot is filmed by a video model, motion graphics written as a HyperFrames composition with the repo's motion kit, or both, joined by cuts, fades, dips, pushes, zooms and matches. Use when asked to storyboard, plan a video or reel, write a shot list or an A/V script, or make an animatic.
 ---
 
 # Storyboard
@@ -71,12 +71,14 @@ there that ignores it all):
   round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
   generated/        stills from Make the picture: <round>-<label>-<n>.png and .json
   cast/             each person's looks, <id>-<n>.png and .json, and approved.json, from cast.mjs
-  clips/            <shot id>-<draft|final>-<n>.mp4, .json and -last.png, from clip.mjs
+  clips/            <shot id>-clip-<n>.mp4, .json and -last.png, from clip.mjs; use.json, the take
+                    each shot plays
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
                     use.json, the take each board plays
   voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
   music/            take-<n>.mp3 and .json, the film's music from music.mjs; use.json, the take that
                     plays, how loud and from which second
+  models.json       the model picked in the Make view for the voice, the pictures, the clips and the music
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
   final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
@@ -156,8 +158,6 @@ Subject Phone: a black phone in a clear case, its screen dark.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
-- **Draft model:** and **Final model:** change the clip models for the whole video; see
-  [Clips and VO](#clips-and-vo).
 - **Motion kit:** the folder of the repo's motion kit, such as `.claude/skills/app-demo-3d`, whose
   skill and template the motion shots are written with. **HyperFrames:** the version the repo pins
   for rendering, such as `0.8.164`, from its own scripts: the film renders with it. With no line,
@@ -498,7 +498,6 @@ and every shot lists what changed since then, field by field. The studio shows t
   moved in the edit.
 - `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
 - `continues`: the clip starts from the last frame of the shot before's clip.
-- `model`: the shot's final video model, when it must differ from the video's.
 - `approved`: locked; see above.
 
 ### The picture prompt
@@ -623,31 +622,37 @@ next shot as `transitionIn`.
 These cost money. Run nothing that costs money unless the user presses its button in the studio or
 asks you in words: never make a picture, a voice-over, a clip or the music on your own, to try a
 prompt, to fill a gap before export or to check your work. They work in any board round. In the Make step the studio
-opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a final
-clip and says what is left and about what it costs.
+opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a clip
+and says what is left and about what it costs.
 
 **The Make view** (key M, or Make next to Board and Script) opens with the [music card](#music), then
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
 a table of the board on screen: a row a shot, its sketch, number, name and length at its head, and
-three columns. Voice: the state of the
+three columns. Each column's head has a **Model** picker: the model its Make all and every shot's Make
+in it use, each option with its name and its price, as the buttons price it. The pick is kept with the
+video in `models.json`, so the Mac and the phone show the same, and the takes made before keep the
+model they were made on. Voice offers Gemini 2.5 Pro TTS; Picture the picture models of blockout's
+[Generate](../blockout/SKILL.md#generate); Clip Kling 3.0 Std, the default, Kling 3.0 Pro, Seedance
+2.0, Veo 3.1, Wan 3.0 Prime and MiniMax H3 Max; the [music card](#music) its four. Voice: the state of the
 shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
 line, and « Words changed since this take. » when a line changed; the column's head makes the one take
 of every line.
 Picture: the state, « Chosen ✓ » with a picture chosen, « Made · pick one » with takes and none
 chosen, the pictures made as small thumbnails, the chosen one ringed, and Make; a click on a
 thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
-start image says « Uses the app screen ». Clip: the state, a poster of the clip that plays, marked P
-for a preview or F for the final, and Preview and Final, each with its price; a shot with no picture
-yet says « Choose a picture first ». A clip made from another picture than the one chosen now is
-marked « Made from an earlier picture », with that picture small and its poster dimmed: Preview is
-the button to press, and the animatic plays the old clip, marked on the timeline's card, until the
-new one lands. A click on a row's head opens that shot's Make tab in the
+start image says « Uses the app screen ». Clip, « The shot moving, made from its picture. »: the
+state, « Chosen ✓ » with a take that plays, the takes as small posters, the chosen one ringed, and one
+button, « Make clip · $0.36 », or « Make another · $0.36 » once there is a take, priced on the picked
+model; a click on a poster chooses that take and plays it. A shot with no picture yet says « Choose a
+picture first ». A clip made from another picture than the one chosen now is marked « Made from an
+earlier picture », with that picture small and its poster dimmed: Make another is the button to
+press, and the animatic plays the old clip, marked « Earlier picture » on the timeline's card, until
+the new one lands. A click on a row's head opens that shot's Make tab in the
 shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
 voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
-pictures for 5 shots » with the picture model and How many beside it, « Make previews for 4
-shots » and « Make finals for 4 shots », counting only the shots with a chosen picture. With rows
-ticked, they read « for 3 selected » and make only those. A batch over $1 asks first, « Make 4 finals
-for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
+pictures for 5 shots » with How many beside the model, and « Make clips for 4 shots », counting
+only the shots with a chosen picture and no clip. With rows ticked, they read « for 3 selected » and
+make only those. A batch over $1 asks first, « Make 4 clips for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
 $1.20 so far · about $2.40 left to make everything », counted from every picture, clip, take and look
 the video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
 cards, and Make all opens a sheet.
@@ -673,31 +678,35 @@ about $0.001, which the button's price includes. What it finds shows on the pict
 band », « Something in the caption band », « A drawn phone screen ». It warns and never blocks:
 the user makes another or keeps it.
 
-**Make a preview** and **Make the final** (Make tab, step 3) send the start image and the motion
-prompt to an image-to-video model, and the next shot's first frame as its end image when that shot
-matches into motion graphics. The studio calls a draft a preview. A draft is cheap, to judge timing
-and motion in the animatic; a final is the clip the edit uses. Both take the same prompt; each model
-gets its own fields, and the shortest length it takes that covers the shot and a quarter second more,
-room to cut in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s. The price on each button
-follows. A preview always costs less than its final: where the brief's draft model would not, the
-shot's preview is made on the skill's draft model or the cheapest one that does, and verify says so in
-a `cost:` line; with none, the shot has no preview.
+**Make clip** (Make tab, step 3) sends the start image and the motion prompt to the image-to-video
+model picked in the Clip column, and the next shot's first frame as its end image when that shot
+matches into motion graphics. Every clip is a take: there is no draft and no final, and each take
+keeps the model it was made on. The newest take is chosen as it lands; Use on an older one, or a click
+on its poster, chooses that one instead, for nothing. Every model takes the same prompt with its own
+fields, and the shortest length it takes that covers the shot and a quarter second more, room to cut
+in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s. The price on each button follows. A
+model whose clips are too short for a shot greys its button and says so: pick another model.
 
-| Pass | Model | Price a second | Lengths | Notes |
+| Model | Id | Price a second | Lengths | Notes |
 |---|---|---|---|---|
-| Draft | `kwaivgi/kling-v3.0-std/image-to-video` | $0.0714, $0.1071 with sound | 3–15 s | `end_image` |
-| Final | `bytedance/seedance-2.0/image-to-video` | $0.09 | 4–15 s | `last_image`; returns its last frame |
+| Kling 3.0 Std, the default | `kwaivgi/kling-v3.0-std/image-to-video` | $0.0714, $0.1071 with sound | 3–15 s | `end_image` |
+| Kling 3.0 Pro | `kwaivgi/kling-v3.0-pro/image-to-video` | $0.0952, $0.1428 with sound | 3–15 s | `end_image` |
+| Seedance 2.0 | `bytedance/seedance-2.0/image-to-video` | $0.09 | 4–15 s | `last_image`; returns its last frame |
+| Veo 3.1 | `google/veo3.1/image-to-video` | $0.40 | 4, 6 or 8 s | `last_image`; 16:9 or 9:16 only |
+| Wan 3.0 Prime | `alibaba/wan-3.0-prime/image-to-video` | $0.0612 | 2–30 s | `last_image` |
+| MiniMax H3 Max | `minimax/h3-max/image-to-video` | $0.38 | 5–15 s | `end_image`; no sound |
 
-Others the studio offers for a final: Kling 3.0 Pro, Veo 3.1, Wan 3.0 Prime, MiniMax H3 Max, with
-their limits in `scripts/video-models.mjs`. Clips are made silent: the voice and the sound are laid
+Clips are made silent: the voice and the sound are laid
 in the edit, and `audio` cues are notes for it. A shot with `"clipSound": true` is made with sound,
 its cues in the prompt, and its Make tab shows « Clip sound: on », which the user can turn off for
-the next make; both buttons and the line under them, « A preview costs $0.21, the final $0.36. »,
-follow it. The clip starts from, in order: the last frame of a motion shot before it that matches
+the next make; the button's price follows it. The clip starts from, in order: the last frame of a motion shot before it that matches
 into it; the last frame of the shot before's clip when the shot `continues`, or matches out of a
 filmed shot; the shot's chosen picture; the clean frame for a real screen. It is saved as
-`clips/<shot id>-<pass>-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
-the cost Atlas billed, and its last frame. The round is built again with it.
+`clips/<shot id>-clip-<n>.mp4` with a `.json` of the model, prompt, start image, estimate and
+the cost Atlas billed, and its last frame; `clips/use.json` keeps the take each shot plays. The round
+is built again with it. Takes from before, named `-draft-` or `-final-`, are takes like any other,
+numbered by when they were made and listed with their model; with no take chosen, a shot plays its
+newest old final, else its newest take.
 
 **Motion shots have nothing to make.** Their Make tab says « Motion graphics · plays live here.
 Rendered with the whole film at export. » on Result, and « its still on Blockout, live on Result »
@@ -708,7 +717,7 @@ them one cell across Picture and Clip, and its counts and Make all leave them ou
 step: another shot, Play or a reload never turns it, and the next step opens on its own view. The
 Make and Export steps open on Result, and so does the Frames step once anything is made, a clip or
 a picture; else it opens on Blockout. Result is the film. Each filmed shot plays, in order, its
-newest final; else its newest draft; else its chosen picture, the one the user chose or else the
+chosen take of the clip; else its chosen picture, the one the user chose or else the
 newest, with the camera move played over it; else its sketch, the 3D set live or the flat frame
 moving. A motion shot plays its composition live, its timeline seeked with the playhead, and a
 footage + motion shot its footage with the composition on top; each transition plays with both shots
@@ -722,8 +731,8 @@ before the frame changes, so no start picture, sketch or other moment shows betw
 shows only what the film shows, playing or paused, with the note pins and the safe zones when they
 are on; the camera move's arrows show over a sketch only. The slate is one line over the frame,
 « Shot 2 · 0:04.1 », the shot and the playhead's time. What plays is the timeline card's to say,
-and the shot panel's, with the switch: on Result the clip's first frame, marked F or P, a footage +
-motion shot's graphics over it, else the picture, else the sketch; on Blockout the sketch. A clip
+and the shot panel's, with the switch: on Result the clip's first frame, a footage + motion shot's
+graphics over it, else the picture, else the sketch; on Blockout the sketch. A clip
 made from an older motion prompt stays listed but no longer plays.
 
 **Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
@@ -848,10 +857,15 @@ never set up on this Mac, the button copies a message with the command instead, 
 one with a command a shot. The user pressed the button, so run them, and start the server:
 
 ```bash
-node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --pass draft [--still <file in generated/>] [--sound on|off]
-node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--use <n>]
+node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door [--model <id>] [--still <file in generated/>] [--sound on|off]
+node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--model <id>] [--use <n>]
 node <skill>/scripts/music.mjs .storyboard/<video> --round 3 [--variant A-shift] [--model <id>] [--count 1-3]
 ```
+
+Without `--model`, each makes with the model picked for its step. These cost nothing and send
+nothing to Atlas Cloud: `clip.mjs ... --use <file in clips/>` chooses the take a shot plays, and
+`pick-model.mjs .storyboard/<video> --round 3 --step voice|picture|clip|music --model <id>` picks
+a step's model, as the column heads do.
 
 Each builds the round file again when it finishes, quietly: `rounds.js` stays as it was, so an open
 tab keeps its shot, tab and scroll. A round you build moves an open tab only once nothing is being
@@ -868,7 +882,8 @@ Every paid job, from the studio or a script, goes in this Mac's spend ledger,
 `~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
 each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
 costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
-Mac; a Make past it reads Make anyway and says so in a line right under it. When Atlas Cloud refuses a job because the key's
+Mac; a Make past it keeps its words and adds « anyway », « Make clips for 2 shots anyway · $0.50 », and
+says so in a line right under it. When Atlas Cloud refuses a job because the key's
 weekly limit is used up, the card says when it resets: don't run the script again before then. A lab
 in a temporary folder is never paid for: make the lab in the project folder.
 
@@ -887,7 +902,8 @@ more, instrumental, so it covers the fade at the end:
 | Sonilo v1.1 | `sonilo/v1.1/text-to-music` | $0.003 a second, 10 s at least |
 
 The card opens on Suno v6, or for a video that already has music on the model it was made with: the
-take that plays, else the newest. A model picked in the card stays picked for that video, and Make,
+take that plays, else the newest. A model picked in the card stays picked for that video, in
+`models.json` with the other steps' picks, and Make,
 the step bar's Make sentence and the totals price it. `music.mjs` without `--model` makes with the
 same one.
 
@@ -930,7 +946,7 @@ brief ». Sound: off silences it with the voice; Music: on or off, beside it, tu
 ## 5. Final
 
 On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
-the variant. Its confirm names the shots with no final clip yet; each exports with its start frame
+the variant. Its confirm names the shots with no clip yet; each exports with its start frame
 and prompts. With no take of the music chosen and no `Music:` file in the brief it says « No music
 chosen: the film exports with the voice only. »:
 
@@ -939,16 +955,17 @@ node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
 ```
 
 It writes `final/`: per shot, the start frame as a clean PNG at the Output size and as a board PNG
-with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and the settings
-for each tool (ratio, length, model) on a line of their own, with the clips and VO made so far, and
+with its marks; `shots.md` with every shot's fields, its prompts ready to paste, and one line of settings for the
+video tool: the model of the take the film plays, else the picked one, with its length, sound and end
+frame; then the clips and VO made so far, and
 the images each picture prompt names, in order, each person's approved look copied in as
 `look-<id>.png`; `script.md`, the A/V script with timecodes, each shot's kind, composition and way in;
 and `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
 beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
 still. A filmed shot that matches into motion graphics gets `<nn>-<shot id>.end.png`, their first
 frame, the end image Make the clip sends (`matchEnd` in `board.mjs` is the one rule for both):
-`shots.md` names it for the draft and the final model and says the clip, trimmed from its start, must
-end on it, and `script.md` says so in the shot's row. It warns when the take is older than the
+`shots.md` names it on the video tool's line and says the clip, trimmed from its start, must end on
+it, and `script.md` says so in the shot's row. It warns when the take is older than the
 words. It stops when verify would fail, or when such a first frame is not drawn, and says which
 composition to fix.
 
@@ -963,7 +980,7 @@ node <skill>/scripts/render.mjs .storyboard/<video> --round 5 --variant A-rounds
 It writes the HyperFrames project to `final/film/` and renders it to `final/film-draft.mp4` or
 `final/film-final.mp4`:
 
-- A filmed shot shows its final clip, else its preview, else its start picture with its camera move
+- A filmed shot shows its chosen take of the clip, whatever model made it, else its start picture with its camera move
   played over it, as the animatic plays it, else its sketch. A clip that ends on a match plays its
   last seconds, so it lands on the cut.
 - A motion shot shows its composition, or its part of one; footage + motion lays the composition
@@ -982,7 +999,7 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
 
 The Export view shows the render's progress in plain words, then the film with Download, a still a
 shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as "Shot 2
-has no final clip yet, so it shows its preview", with one line on the music and one on the
+has no clip yet, so it shows its start picture", with one line on the music and one on the
 subtitles ("Subtitles: burned in"). Make what the list names, then render the final.
 
 ## Build, check, open

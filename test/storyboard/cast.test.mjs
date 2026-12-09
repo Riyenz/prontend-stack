@@ -113,7 +113,7 @@ const priced = modelChoices({ 'A-ride--handoff': { size: [1920, 1080], prompt: h
 assert.equal(priced.prices['A-ride--handoff'], Math.round((estimatePrice(nano, [1920, 1080], handoff.prompts.start, 4) + CHECK_MODEL.price) * 1e6) / 1e6, 'the button\'s price has the sketch, 3 references and the check')
 assert.deepEqual(MODELS.map(model => [model.id, model.references]).filter(([, count]) => count < 4), [['qwen-image-3.0/edit', 3]], 'one model takes fewer than 4 images')
 const seedance = findVideoModel('bytedance/seedance-2.0/image-to-video')
-assert.deepEqual([hook.hook, hook.clipSeconds.final, board.shots['A-ride--ride'].clipSeconds.draft], [true, clipSeconds(seedance, 3, { hook: true }), 3], 'a 3 s hook is made 4 s; a 2 s shot on Kling 3 s')
+assert.deepEqual([hook.hook, hook.clipSeconds[seedance.id], board.shots['A-ride--ride'].clipSeconds['kwaivgi/kling-v3.0-std/image-to-video']], [true, clipSeconds(seedance, 3, { hook: true }), 3], 'a 3 s hook is made 4 s; a 2 s shot on Kling 3 s')
 ok('the picture check: plain words for teeth, made-up text, fingers, the caption band and a drawn screen; its price in the button\'s; clips sized to the shot')
 
 // ---- What the scripts refuse, before anything is sent.
@@ -228,7 +228,7 @@ assert.equal(lookRequests.length, 2)
 assert.ok(lookRequests.every(body => body.model === 'google/nano-banana-2.1/edit' && imagesOf(body).length === 1 && /^People: Mara, a woman in her 30s, round face, short dark curls/m.test(body.prompt)), JSON.stringify(lookRequests[0]))
 assert.deepEqual(uploads(), ['cast-mara.png'])
 assert.ok(existsSync(join(videoDir, 'cast/mara-1.png')) && existsSync(join(videoDir, 'cast/mara-2.json')))
-// The preview and the final wait on the same thing: the Clip column says it once.
+// The clips wait on a picture: the Clip column says so once.
 assert.deepEqual(await page.locator('.make-head[data-column="clip"] .make-done').allTextContents(), ['The others need a picture chosen first.'])
 if (shotsDir) {
   await page.locator('#cast').scrollIntoViewIfNeeded()
