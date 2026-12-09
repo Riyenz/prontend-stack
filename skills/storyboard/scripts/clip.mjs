@@ -4,6 +4,7 @@ import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { matchEnd } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
@@ -47,7 +48,6 @@ if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, too long for ${model.n
 
 const labels = board.boards.find(item => item.labels.includes(label)).labels
 const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null
-const next = board.shots[labels[labels.indexOf(label) + 1]] ?? null
 const start = startImage()
 const end = endImage()
 let atlas
@@ -66,7 +66,7 @@ try {
   const image = await atlas.upload(png, `${round}-${label}-start.png`, 'image/png')
   let endImage = null
   if (end) {
-    say('status', { text: `Uploading the end image, shot ${next.n}'s first frame, to Atlas Cloud` })
+    say('status', { text: `Uploading the end image, shot ${end.next.n}'s first frame, to Atlas Cloud` })
     endImage = await atlas.upload(end.png, `${round}-${label}-end.png`, 'image/png')
   }
   const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true, endImage })
@@ -95,7 +95,7 @@ try {
     seconds,
     shotSeconds: shot.duration,
     start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) },
-    ...(end ? { end: { kind: 'first frame', shot: next.id, file: end.file } } : {}),
+    ...(end ? { end: { kind: 'first frame', shot: end.next.id, file: end.file } } : {}),
     sound: sound && Boolean(model.audio),
     estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000,
     ...(cost === undefined ? {} : { cost }),
@@ -144,14 +144,15 @@ function startImage() {
   return { kind: 'still', file: still.file, png: readFileSync(join(videoDir, GENERATED_DIR, still.file)) }
 }
 
-// The image the clip ends on: the first frame of the next shot's motion graphics when that shot matches
-// into this one, { file, png }; else null.
+// The image the clip ends on, by matchEnd, the rule the export follows too: the first frame of the next
+// shot's motion graphics when that shot matches into this one, { next, file, png }; else null.
 function endImage() {
-  if (next?.transitionIn?.type !== 'match' || next.kind !== 'motion') return null
+  const end = matchEnd(board, label, videoDir)
+  if (!end) return null
+  const { next } = end
   if (!model.end) fail(`Shot ${shot.n} matches into shot ${next.n}, so its clip ends on that shot's first frame, but ${model.name} takes no end image. Pick a model that does, such as Kling 3.0 or Seedance 2.0.`)
-  const file = next.composition?.frames.first
-  if (!file || !existsSync(join(videoDir, file))) fail(`Shot ${shot.n} matches into shot ${next.n}, but its first frame is not drawn: write ${next.composition?.file ?? `motion/${next.id}.html`}, then build ${round} again with round.mjs.`)
-  return { file, png: readFileSync(join(videoDir, file)) }
+  if (!end.drawn) fail(`Shot ${shot.n} matches into shot ${next.n}, but its first frame is not drawn: write ${next.composition?.file ?? `motion/${next.id}.html`}, then build ${round} again with round.mjs.`)
+  return { next, file: end.file, png: readFileSync(join(videoDir, end.file)) }
 }
 
 // The shot's frame without labels or marks, at the video's size, from the round file: its real

@@ -941,7 +941,12 @@ the images each picture prompt names, in order, each person's approved look copi
 `look-<id>.png`; `script.md`, the A/V script with timecodes, each shot's kind, composition and way in;
 and `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
 beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
-still. It warns when the take is older than the words. It stops when verify would fail.
+still. A filmed shot that matches into motion graphics gets `<nn>-<shot id>.end.png`, their first
+frame, the end image Make the clip sends (`matchEnd` in `board.mjs` is the one rule for both):
+`shots.md` names it for the draft and the final model and says the clip, trimmed from its start, must
+end on it, and `script.md` says so in the shot's row. It warns when the take is older than the
+words. It stops when verify would fail, or when such a first frame is not drawn, and says which
+composition to fix.
 
 **The whole film.** The studio's Export view (key X, and where the Export step opens) renders the
 board on this Mac with HyperFrames, at no cost, only when the user presses Render draft (quick, to
