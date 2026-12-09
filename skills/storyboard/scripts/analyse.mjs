@@ -135,7 +135,10 @@ export async function analyseRound(roundDir, browser) {
         if (!clipModel.end) say(`${variant}--${before.id}: its clip must end on shot ${index + 1}'s first frame for the match, but ${clipModel.name} takes no end image. Pick a clip model that does, such as Kling 3.0 or Seedance 2.0`)
         if (before.end) say(`${variant}--${before.id}: has an end prompt, but the match into shot ${index + 1} ends its clip on that shot's first frame. Take out end`)
       }
-      else if (before.kind === 'motion' && shot.continues) warn(`prompt: ${label} continues the shot before and matches into it: the match already starts it from ${compositionFile(before)}'s last frame. Take out continues  (${label})`)
+      else if (before.kind === 'motion') {
+        if (shot.continues) warn(`prompt: ${label} continues the shot before and matches into it: the match already starts it from ${compositionFile(before)}'s last frame. Take out continues  (${label})`)
+        if (shot.start) warn(`prompt: ${label} matches out of shot ${index}'s motion graphics, so its clip starts from ${compositionFile(before)}'s last frame and its start prompt is not used. Take out start  (${label})`)
+      }
     }
   }
 
@@ -195,7 +198,9 @@ export async function analyseRound(roundDir, browser) {
         else if (scene) pictures[shot.realUI] = url
         else if (frame?.file && regions.some(region => region.id === 'screen')) svg = await withScreenshot(browser, svg, size, url) ?? svg
       }
-      const checked = checkShot(shot, { stage, drawn, regions, brief, model })
+      // A filmed shot that matches out of motion graphics starts from their last frame: it needs no start prompt.
+      const startsOnGraphics = timed[index - 1]?.kind === 'motion' && shot.kind !== 'motion' && shot.transitionIn.type === 'match'
+      const checked = checkShot(shot, { stage, drawn, regions, brief, model, startsOnGraphics })
       for (const line of checked.problems) say(line)
       for (const line of checked.warnings) warnings.push(`${line}  (${label})`)
       const oldShot = oldTimed?.get(shot.id)
