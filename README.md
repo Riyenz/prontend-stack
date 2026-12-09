@@ -239,6 +239,11 @@ beside the key, on the Mac only; saving it asks Atlas Cloud nothing.
 Node 20 or later, and Playwright with Chromium in the repo for the check step
 (`npm i -D playwright && npx playwright install chromium`).
 
+For storyboard subtitles that keep time with the voice: `uv` (`brew install uv`) and the word
+aligner, installed once with `node skills/storyboard/scripts/align.mjs --install`, a 317 MB model in
+`~/.cache/storyboard/aligner` and about 50 MB of Python packages. Without it, the subtitles follow
+the words as speech-to-text heard them, and the build says so.
+
 ## Tests
 
 `node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by

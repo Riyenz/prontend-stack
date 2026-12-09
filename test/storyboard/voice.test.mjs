@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { alignerMissing } from '../../skills/storyboard/scripts/align.mjs'
 import { readBrief } from '../../skills/storyboard/scripts/board.mjs'
 import { cutFor, readTakes, takeStale } from '../../skills/storyboard/scripts/media.mjs'
 import { alignWords, audioSeconds, breaksFromWords, heardMatch, localSpeech, strayWords } from '../../skills/storyboard/scripts/take.mjs'
@@ -281,6 +282,32 @@ async function offBy(page, src, where, looks = 5) {
   }
   return worst
 }
+// The frames over ms whose subtitles are not what the film shows with the voice that plays now, within
+// 50 ms: src sounds base seconds into the film, plus its own second. The film lays the take whole, so a
+// line sounds where it was read, and a shot's cut where that line sounds. { looks, off: [drawn, at] }.
+async function subtitlesOff(page, src, base, ms = 700) {
+  return page.evaluate(async ({ src, base, ms }) => {
+    const chunks = currentBoard().subtitles.chunks
+    const audio = lineAudio.get(src)
+    const layer = document.querySelector('.board-subs')
+    const shownAt = (t) => {
+      const chunk = subtitleAt(chunks, t)
+      return chunk ? `${chunk.words.map(word => word.text).join(' ')} #${chunk.words.findLastIndex(word => word.start <= t)}` : null
+    }
+    const off = []
+    let looks = 0
+    for (const until = performance.now() + ms; performance.now() < until;) {
+      await new Promise(done => requestAnimationFrame(done))
+      if (audio.paused) continue
+      const at = base + audio.currentTime
+      const words = [...layer.querySelectorAll('.board-sub-word')]
+      const drawn = layer.hidden ? null : `${words.map(span => span.textContent).join(' ')} #${words.findIndex(span => span.dataset.said === 'true')}`
+      looks++
+      if (![-0.05, -0.025, 0, 0.025, 0.05].some(by => shownAt(at + by) === drawn)) off.push([drawn, Math.round(at * 1000) / 1000])
+    }
+    return { looks, off }
+  }, { src, base, ms })
+}
 const waitBoard = (page, seconds) => page.waitForFunction(at => playing && playing.from + (performance.now() - playing.startedAt) / 1000 > at, seconds, { timeout: 10000 })
 const silent = page => page.evaluate(() => [...lineAudio.values()].every(audio => audio.paused) && voAudio.paused)
 // A click on the timeline at the board's second at, as a scrub.
@@ -349,6 +376,7 @@ ok('the Make view: the Voice head\'s one New take of the whole voice-over with i
 // ---- The animatic, on a fresh take: the take plays as one track, sought to the cut of the shot where
 // play starts, loaded before play. From shot 1 and from shot 3 it sounds in time with the board; a
 // pause stops it, a scrub moves it with the playhead, and a shot played on its own plays its own cut.
+// The subtitles go with the voice that plays.
 await page.keyboard.press('v')
 const at = take1.lines.map(line => line.from)
 const inOf = id => builtBoard('round-3').shots[`A-tour--${id}`].in
@@ -361,6 +389,13 @@ await waitBoard(page, inOf('tap-in') + 0.3)
 const throughShot2 = await offBy(page, 'voice-takes/take-1.mp3', now => at[0] + now)
 assert.deepEqual(Object.keys((await sounding(page)).audio), ['voice-takes/take-1.mp3'], 'one track, no cuts')
 assert.ok(fromStart < 0.03 && throughShot2 < 0.03, `the take is ${fromStart.toFixed(3)} s off at the start and ${throughShot2.toFixed(3)} s off in shot 2`)
+// The subtitles go with the take, where the film lays it: its first line on its shot, the shots not
+// fitted to the voice, so a later line sounds away from its shot's start.
+const laid = inOf('hook') - at[0]
+assert.ok(['tap-in', 'live'].some((id, index) => Math.abs(inOf(id) - (laid + at[index + 1])) > 0.2), 'a line sounds away from its shot\'s start')
+assert.ok(builtBoard('round-3').boards[0].subtitles.chunks.length > 0, 'the board has subtitles')
+const wordsFromStart = await subtitlesOff(page, 'voice-takes/take-1.mp3', laid)
+assert.ok(wordsFromStart.looks >= 10 && !wordsFromStart.off.length, `from shot 1, the subtitles drawn as the film has them with the take: ${JSON.stringify(wordsFromStart)}`)
 await page.keyboard.press('Space')
 assert.ok(await silent(page), 'a pause stops it')
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
@@ -368,6 +403,8 @@ await page.keyboard.press('Space')
 await page.waitForFunction(() => !lineAudio.get('voice-takes/take-1.mp3').paused)
 const fromShot3 = await offBy(page, 'voice-takes/take-1.mp3', now => at[2] + now - inOf('live'))
 assert.ok(fromShot3 < 0.03, `from shot 3 the take starts at its cut and is ${fromShot3.toFixed(3)} s off`)
+const wordsFromShot3 = await subtitlesOff(page, 'voice-takes/take-1.mp3', laid)
+assert.ok(wordsFromShot3.looks >= 10 && !wordsFromShot3.off.length, `from shot 3, the subtitles go with the line it plays: ${JSON.stringify(wordsFromShot3)}`)
 await scrub(page, 0.3)
 await page.waitForFunction(() => playing && playing.from < 1)
 const scrubbed = await offBy(page, 'voice-takes/take-1.mp3', now => at[0] + now)
@@ -381,8 +418,10 @@ await page.click('.board-play-move')
 await page.waitForFunction(() => !lineAudio.get('voice/tap-in-take1.mp3')?.paused)
 const ownCut = await offBy(page, 'voice/tap-in-take1.mp3', now => now - inOf('tap-in'))
 assert.ok(ownCut < 0.03, `Play the camera move plays shot 2's own cut, ${ownCut.toFixed(3)} s off`)
+const wordsOwnCut = await subtitlesOff(page, 'voice/tap-in-take1.mp3', laid + at[1], 500)
+assert.ok(wordsOwnCut.looks >= 10 && !wordsOwnCut.off.length, `shot 2 on its own, the subtitles go with its cut: ${JSON.stringify(wordsOwnCut)}`)
 await page.evaluate(() => stopPlaying())
-ok(`the animatic on a fresh take: the take loaded before play plays as one track, from shot 1 ${(fromStart * 1000).toFixed(0)} ms off and from shot 3 at its cut ${(fromShot3 * 1000).toFixed(0)} ms off; a pause stops it, a scrub moves it; Play the camera move plays the shot's own cut`)
+ok(`the animatic on a fresh take: the take loaded before play plays as one track, from shot 1 ${(fromStart * 1000).toFixed(0)} ms off and from shot 3 at its cut ${(fromShot3 * 1000).toFixed(0)} ms off; a pause stops it, a scrub moves it; Play the camera move plays the shot's own cut; the subtitles go with the voice that plays, from shot 1, from shot 3 and on the shot's own cut, the lines not fitted to the shots`)
 
 // A new take from the card replaces every line's cut in the open page, and lands as Take 3.
 mock.state.audio = breath.wav
@@ -494,11 +533,12 @@ assert.equal(farTake.cut, 'words')
 assert.ok(inPause(farTake, far.lines), `${cutWords(farTake)} against the lines ${JSON.stringify(far.lines)}`)
 ok(`a break far from its share: line 1 ends at ${far.lines[0].end.toFixed(2)} s, its share at ${share.toFixed(2)} s, in the breath of line 2; cut after its last word: ${cutWords(farTake)}`)
 
-// No word times back: the take is cut at its longest pauses, and the take says so.
+// No word times back, and no word aligner on this Mac: the take is cut at its longest pauses, and the
+// take says so.
 const plain = sayLines(join(media, 'plain.wav'), SPOKEN, [600, 600, 600])
 mock.state.audio = plain.wav
 mock.state.words = []
-const noWords = await run('voice.mjs', ['.storyboard/side', '--round', '3'], env)
+const noWords = await run('voice.mjs', ['.storyboard/side', '--round', '3'], { ...env, PRONTEND_ALIGNER: 'none' })
 assert.equal(noWords.code, 0, noWords.out)
 const pausesTake = sideTake(2)
 assert.deepEqual([pausesTake.cut, pausesTake.checked, pausesTake.note], ['pauses', false, 'Cut at the take\'s 3 longest pauses, since no word times came back. Listen to each line.'])
@@ -517,6 +557,19 @@ if (localSpeech()) {
   assert.ok(inPause(localTake, far.lines), cutWords(localTake))
   for (const [index, line] of localTake.lines.entries()) assert.ok(heardMatch(SPOKEN[index], line.heard) >= 0.6, `cut ${index + 1} holds "${SPOKEN[index]}": heard "${line.heard}"`)
   ok(`whisper-cli on this Mac: the words timed for free, each break after its line: ${cutWords(localTake)}`)
+}
+
+// No word times back, with the word aligner: the lines as said are placed on the take's sound, so it is
+// cut after each line's last word all the same, though no words were heard to check the cuts by.
+if (!alignerMissing()) {
+  mock.state.audio = plain.wav
+  mock.state.words = []
+  const placedRun = await run('voice.mjs', ['.storyboard/side', '--round', '3'], env)
+  assert.equal(placedRun.code, 0, placedRun.out)
+  const placedTake = sideTake(localSpeech() ? 4 : 3)
+  assert.deepEqual([placedTake.cut, placedTake.checked, placedTake.note, placedTake.words.fitted], ['words', false, null, undefined])
+  assert.ok(inPause(placedTake, plain.lines), cutWords(placedTake))
+  ok(`no word times, with the word aligner: cut after each line's last word all the same, from the lines placed on the sound: ${cutWords(placedTake)}`)
 }
 else console.log('skip  whisper-cli: not on this Mac')
 

@@ -22,16 +22,34 @@ function subtitlesShown(board) {
   return Boolean(board?.subtitles?.chunks.length) && (subtitlesWanted ?? board.subtitles.on);
 }
 
-// The phrase at the playhead's time, as the film has it then.
+// The film's second whose subtitles go with the voice playing now. The film lays a take that says the
+// board's words whole, from its first line on its shot (subtitles.mjs places the words so), but the
+// board plays it from the line of the shot where play starts, and a shot played on its own plays its
+// own cut at its start: until the shots are fitted to the voice, a line sounds here at another second
+// than on the film, and its words go with it. Paused, the film's frame at the playhead.
+function subtitleTime(board) {
+  if (!playing?.voice || !takeTrack(board)) return playhead;
+  const shots = voiceShots(board);
+  const laid = shots[0].in - shots[0].voice.at;
+  if (playing.until === null) {
+    const start = playing.voice.starts[0];
+    return start ? laid + start.seek + playhead - start.from : playhead;
+  }
+  const shot = shots.findLast(function started(item) { return item.in <= playhead; });
+  return shot ? laid + shot.voice.at + playhead - shot.in : playhead;
+}
+
+// The phrase the film shows with the voice playing now, and that second.
 function subtitleChunk() {
   const board = playing ? boardOf(playing.variant) : currentBoard();
   if (!subtitlesShown(board)) return null;
-  return subtitleAt(board.subtitles.chunks, playhead);
+  const t = subtitleTime(board);
+  return { chunk: subtitleAt(board.subtitles.chunks, t), t };
 }
 
 function renderSubtitles() {
-  const chunk = subtitleChunk();
-  if (drawSubtitle(subsLayer, chunk, playhead) && chunk && playing) {
+  const { chunk = null, t = playhead } = subtitleChunk() ?? {};
+  if (drawSubtitle(subsLayer, chunk, t) && chunk && playing) {
     const line = subsLayer.querySelector('.board-subs-line');
     line.classList.remove('board-subs-in');
     void line.offsetWidth;
