@@ -1,6 +1,6 @@
 // Subtitles that follow the voice, on by default, in test/storyboard/beats' Leafy reel. It checks the
-// phrases from word times, 3 words at most and broken at pauses; their shift onto the film's timeline
-// by each shot's cut; the words as written, punctuation kept, not as the Say as list has the voice say
+// phrases from word times, 3 words at most and broken at pauses; their place on the film's timeline,
+// where the film lays the take; the words as written, punctuation kept, not as the Say as list has the voice say
 // them; a take cut by hand, timed from the whole take; none on the logo beat and the end card nor on a
 // shot turned off, and on under a headline that says the same words, the shot panel saying so; the
 // checks for subtitles on a headline and for a headline that says the whole line; the word being said marked in step with the voice, within a frame; the
@@ -86,9 +86,26 @@ assert.deepEqual(track.chunks.map(chunk => chunk.over), ['footage', 'footage', '
 assert.deepEqual(Object.keys(track.chunks[0]), ['start', 'end', 'over', 'words'])
 // A line that runs on into the next shot's ends where the next one starts: one phrase at a time.
 const runOn = subtitleTrack([{ in: 0, vo: 'Forgot to water again?', voice: { words: heardOf('Forgot to water again?', { 2: 0.3 }) } }, { in: 1.4, vo: 'Meet Leafy.', voice: { words: heardOf('Meet Leafy.') } }, END]).chunks
-assert.deepEqual(runOn.map(chunk => [chunk.start, chunk.end]), [[0, 1.2], [1.2, 1.4], [1.4, 2.35]], '"again?" ends at 1.55 s, but "Meet" starts at 1.5 s and its phrase shows at 1.4 s: never two phrases at once')
+assert.deepEqual(runOn.map(chunk => [chunk.start, chunk.end]), [[0, 1.2], [1.2, 1.425], [1.425, 2.35]], '"again?" is said from 1.3 to 1.55 s and "Meet" from 1.5 s: its phrase shows once "again?" has been marked for half of it, never two phrases at once')
 assert.deepEqual(Object.keys(track.chunks[0].words[0]), ['text', 'start', 'end'])
-ok('onto the film\'s timeline: each word at its shot\'s start plus its time in the cut; { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }, none on the end card')
+// A short last word said right before the next phrase's lead is still marked: "na" from 2.06 to
+// 2.14 s, "mag-monitor" from 2.14 s, whose phrase shows at 2.1 s, not 2.04 s.
+const short = 'ang hirap na mag-monitor ng attendance.'
+const shortChunks = subtitleTrack([{ in: 0, vo: short, voice: { words: [[1.61, 1.75], [1.75, 1.99], [2.06, 2.14], [2.14, 2.87], [2.87, 3.05], [3.05, 3.64]].map(([start, end], index) => ({ word: short.split(' ')[index], start, end })) } }, END]).chunks
+assert.deepEqual(texts(shortChunks), ['ang hirap na', 'mag-monitor ng attendance.'])
+assert.deepEqual([shortChunks[0].end, shortChunks[1].start], [2.1, 2.1], '"na" marked from 2.06 to 2.1 s')
+// A take laid whole: the film lays it from its first line on its shot, so a line sounds where it was
+// read, here 1 s before its shot starts, as the shots are not fitted to the voice, and its words go
+// with it; a stale take plays each cut from its shot's start, and its words start there.
+const laid = stale => subtitleTrack([
+  { in: 0, vo: 'Forgot to water again?', voiceStale: stale, voice: { at: 0.2, words: heardOf('Forgot to water again?') } },
+  { in: 2.7, vo: 'Meet Leafy.', voiceStale: stale, voice: { at: 1.9, words: heardOf('Meet Leafy.') } },
+  END,
+]).chunks
+assert.deepEqual(laid(false).at(-1).words.map(word => [word.text, word.start]), [['Meet', 1.8], ['Leafy.', 2.1]], 'line 2 where the take says it: 1.9 s into the take, 0.2 s after line 1\'s cut starts on the film at 0 s')
+assert.deepEqual(laid(false).flatMap(chunk => chunk.words).slice(0, 4).map(word => word.start), [0.1, 0.4, 0.7, 1], 'line 1 on its shot')
+assert.deepEqual(laid(true).at(-1).words.map(word => [word.text, word.start]), [['Meet', 2.8], ['Leafy.', 3.1]], 'a stale take: each cut from its shot\'s start')
+ok('onto the film\'s timeline: a take laid whole puts each line where it was read, a stale one each cut at its shot\'s start; a short last word still marked before the next phrase shows; { on, chunks: [{ start, end, over, words: [{ text, start, end }] }] }, none on the end card')
 
 // ---- The words as written: the voice says "leafy dot app" and "three ninety-nine", the subtitles
 // show leafy.app and $3.99 over the time of those words.
@@ -98,6 +115,12 @@ assert.deepEqual(written.map(word => word.text), ['Get', 'Leafy', 'at', 'leafy.a
 const timeOf = text => written.find(word => word.text === text)
 assert.deepEqual([timeOf('leafy.app').start, timeOf('leafy.app').end], [said[3].start, said[5].end], 'leafy.app over "leafy dot app"')
 assert.deepEqual([timeOf('$3.99').start, timeOf('$3.99').end], [said[7].start, said[8].end], '$3.99 over "three ninety-nine"')
+// Two written words heard as one share its time by letters, the word before it or after it; a word
+// missed in a pause keeps the pause.
+const timesOf = (line, heard) => timeWritten(line, heard).map(word => [word.text, word.start, word.end])
+assert.deepEqual(timesOf('kahit nasa biyahe ka.', [{ word: 'kahit', start: 0, end: 0.2 }, { word: 'nasubiahi', start: 0.3, end: 1.3 }, { word: 'ka.', start: 1.4, end: 1.6 }]), [['kahit', 0, 0.2], ['nasa', 0.3, 0.7], ['biyahe', 0.7, 1.3], ['ka.', 1.4, 1.6]], '"nasa biyahe" heard "nasubiahi"')
+assert.deepEqual(timesOf('Sa ClockTap, kita mo.', [{ word: 'saclocktap,', start: 0.1, end: 1.1 }, { word: 'kita', start: 1.3, end: 1.5 }, { word: 'mo.', start: 1.5, end: 1.7 }]).slice(0, 2), [['Sa', 0.1, 0.3], ['ClockTap,', 0.3, 1.1]], '"Sa ClockTap" heard "saclocktap"')
+assert.deepEqual(timesOf('Water them now.', [{ word: 'water', start: 0.1, end: 0.4 }, { word: 'now.', start: 0.9, end: 1.2 }]), [['Water', 0.1, 0.4], ['them', 0.4, 0.9], ['now.', 0.9, 1.2]], '"them" missed between two words heard')
 ok('the words as written, leafy.app and $3.99, each over the time of the words the voice says for it')
 
 // ---- Which shots show them.

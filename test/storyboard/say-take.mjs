@@ -50,11 +50,12 @@ export function sayLines(file, lines, pauses = [], rates = [], trim = -50) {
   return { wav, words, lines: spans }
 }
 
-// A take whose every word's sound is known: each word spoken alone with say, trimmed of sound quieter
-// than trim dB, then laid end to end, gaps[i % gaps.length] seconds of silence after word i of a line,
-// and pauses[i] seconds after line i. { wav, words: [{ word, start, end }] } in seconds, each word
-// where its sound starts and stops, the words as written.
-export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], lead = 0.25, tail = 0.3, trim = -38 } = {}) {
+// A take whose every word's sound is known: each word spoken alone with say, in voices[i] for line i,
+// Samantha by default, trimmed of sound quieter than trim dB, then laid end to end, gaps[i %
+// gaps.length] seconds of silence after word i of a line, none for running speech, and pauses[i]
+// seconds after line i. { wav, words: [{ word, start, end }] } in seconds, each word where its sound
+// starts and stops, the words as written. A word with a dot inside, as a domain, is said with it.
+export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], lead = 0.25, tail = 0.3, trim = -38, voices = [] } = {}) {
   const rate = 24000
   const parts = [Buffer.alloc(Math.round(lead * rate) * 2)]
   const words = []
@@ -64,7 +65,7 @@ export function sayWords(file, lines, { pauses = [], gaps = [0.06, 0.08, 0.1], l
     const own = line.split(/\s+/).filter(Boolean)
     for (const [place, word] of own.entries()) {
       const aiff = `${file}.${n++}.aiff`
-      execFileSync('say', ['-v', 'Samantha', '-r', '190', '-o', aiff, word.replace(/[^\p{L}\p{N}'-]/gu, '')])
+      execFileSync('say', ['-v', voices[index] ?? 'Samantha', '-r', '190', '-o', aiff, word.replace(/[^\p{L}\p{N}'.-]|\.+$/gu, '')])
       const pcm = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', aiff, '-af', trimmed(trim), '-f', 's16le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 })
       rmSync(aiff)
       words.push({ word, start: round(at), end: round(at + pcm.length / 2 / rate) })
