@@ -98,6 +98,9 @@ export function readSend(text) {
   return { id, round: /^Round: ([\w.-]+)/m.exec(text)?.[1] ?? null, notes: notes.length ? notes : ['request'] }
 }
 
+// The message as the agent reads it: the send's id is for status.js alone.
+export const withoutSendId = text => text.replace(/^Send id: [\w-]+\n/m, '')
+
 // A send reached the agent: through a waiting inbox.mjs, which took it, or to its chat in Orca. The
 // inbox and the studio server may both record one send: the first time it came stays.
 export function recordSend(dir, text, { via, to = null, took = false }) {

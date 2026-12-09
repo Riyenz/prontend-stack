@@ -128,8 +128,9 @@ ok('from a file: not listening, then waiting once inbox.mjs listens, with a beat
 await sendGeneral(page, 'The total reads small next to the subtotal.')
 const taken = await inbox.exit
 assert.equal(taken.code, 0)
-const sendId = /^Send id: ([0-9a-f]{12})$/m.exec(taken.out)?.[1]
-assert.ok(sendId, `the message has its Send id:\n${taken.out}`)
+assert.ok(taken.out.includes('The total reads small next to the subtotal.') && !taken.out.includes('Send id:'), `the agent reads the notes, with no send id:\n${taken.out}`)
+const sendId = await page.evaluate(() => notes.general.send)
+assert.match(sendId, /^[0-9a-f]{12}$/, 'the page stamps the note with its send')
 await barIs(page, 'has', /^Yvann has your note · 1 min$/)
 assert.equal(await moving(page), 'true', 'the mark moves while the agent has the note')
 assert.deepEqual(await chips(page), ['Yvann has it'])

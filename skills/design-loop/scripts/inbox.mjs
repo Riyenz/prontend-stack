@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { join, relative, resolve } from 'node:path'
-import { recordSend } from './agent-status.mjs'
+import { recordSend, withoutSendId } from './agent-status.mjs'
 import { atlasRoute } from './jobs.mjs'
 import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.mjs'
 
@@ -88,10 +88,10 @@ const server = createServer(async (request, response) => {
     const notesDir = join(screenDir, 'notes')
     mkdirSync(notesDir, { recursive: true })
     const file = join(notesDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.md`)
-    writeFileSync(file, body)
+    writeFileSync(file, withoutSendId(body))
     // The studio shows the notes as the agent's now: this helper hands them over as it ends.
     recordSend(screenDir, body, { via: 'agent', to: agent?.name, took: true })
-    response.on('finish', () => finish(`${body}\nSaved to ${relative(process.cwd(), file)}`))
+    response.on('finish', () => finish(`${withoutSendId(body)}\nSaved to ${relative(process.cwd(), file)}`))
     reply(200, 'sent')
   })
 })

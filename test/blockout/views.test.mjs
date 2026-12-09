@@ -253,7 +253,7 @@ const inboxOf = (env = {}) => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('ControlOrMeta+Enter')
   await helper.exit
-  await page.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has' && /^Yvann has your note · \d+ min$/.test(document.getElementById('agent-text').textContent))
+  await page.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has' && /^Yvann has your notes · \d+ min$/.test(document.getElementById('agent-text').textContent))
   await shot(page, 'views-sent-building.png')
   cpSync(join(dir, 'round-1'), join(dir, 'round-2'), { recursive: true, filter: source => !source.includes('A-stack') })
   rmSync(join(dir, 'round-2', `${B}.text.json`))

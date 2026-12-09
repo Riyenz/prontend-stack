@@ -6,7 +6,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { endRunningJobs, recordSend } from './agent-status.mjs'
+import { endRunningJobs, recordSend, withoutSendId } from './agent-status.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
@@ -749,7 +749,7 @@ function recipientName(to) {
 async function sendToOrca(lab, round, text, to) {
   const cli = orcaCli()
   if (!cli) return false
-  const lines = text.replace(/\n$/, '').split('\n')
+  const lines = withoutSendId(text).replace(/\n$/, '').split('\n')
   const at = lines.findIndex(line => line.startsWith('Round: '))
   lines.splice(at < 0 ? lines.length : at + 1, 0, `Lab folder: ${lab.dir}`, `Repo: ${lab.repo}`)
   const dir = mkdtempSync(join(tmpdir(), 'prontend-notes-'))
