@@ -16,7 +16,8 @@
 // rendered from the Export view; film-save.test.mjs: Download film, saved from a file, through the
 // server and on a phone, and the note when the board changed since; bed.test.mjs: the music bed
 // carved under the voice in the film; heard.test.mjs: the music heard under the voice in the
-// animatic, by the tab's own sound; verify-media.test.mjs: verify and the files a round loads from
+// animatic, by the tab's own sound; silence.test.mjs: no sound without a press, and none left playing
+// on a switch of view or shot; verify-media.test.mjs: verify and the files a round loads from
 // beside it, folder by folder;
 // cast.test.mjs: the cast, the picture prompt's parts and checks, and the picture check;
 // subtitles.test.mjs: subtitles that follow the voice; and music.test.mjs: the film's music bed.
@@ -473,6 +474,7 @@ await import('./film.test.mjs')
 await import('./film-save.test.mjs')
 await import('./bed.test.mjs')
 await import('./heard.test.mjs')
+await import('./silence.test.mjs')
 await import('./verify-media.test.mjs')
 await import('./cast.test.mjs')
 await import('./subtitles.test.mjs')

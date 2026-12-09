@@ -869,6 +869,12 @@ and under the next line when it runs long; the timeline and the shot panel flag 
 line runs 0.2 s past this shot. ». Pause stops the voice; a click on the timeline plays it on from
 there.
 
+The studio sounds only when the user presses Play or a ▶, and only while that plays. A switch of view
+or of shot stops every sound: the animatic, a line or take played from a card, the music and its
+preview, the film. Opening a round, a build under the open tab and a newer round landing start
+nothing. A play from the Mac's media keys, headphones or Control Center starts nothing either, where
+Chrome would otherwise resume what the studio paused; a pause from there stops the animatic.
+
 The studio server, `serve.mjs`, runs these for every lab it serves, from a round file on the Mac and
 from the phone link alike, whether or not `inbox.mjs` waits: `inbox.mjs` only takes notes, and passes
 a job from a round built before this on to the server. Start it once with `serve.mjs start`. Each step
