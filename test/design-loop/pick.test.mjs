@@ -218,7 +218,7 @@ await page.keyboard.press('Escape')
 await page.keyboard.press('ArrowLeft')
 await page.waitForURL(/round-1\.html/)
 await page.waitForSelector('body[data-ready="true"]')
-assert.equal(await pickLine(page), 'Picked: B List Sent', 'round 1 keeps its pick')
+assert.equal(await pickLine(page), 'Picked: B List In round 2', 'round 1 keeps its pick, now in round 2')
 await page.context().close()
 console.log('ok  a new round starts with no pick; round 1 keeps its pick and its tag')
 
