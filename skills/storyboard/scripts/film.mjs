@@ -1,8 +1,8 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, extname, join, relative, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readRecords } from '../../blockout/scripts/generated.mjs'
@@ -25,7 +25,8 @@ import { subtitleBoxShown } from './subtitles.mjs'
 // folder, so it finds its kit, and cut to its shots; the project itself is plain clips, a colour for
 // dips and zooms, the words and a small timeline.
 // Rendered, the film's loudness is evened to about LOUDNESS LUFS, and its record, film-<quality>.json,
-// keeps its length, loudness, HyperFrames version, a still a shot and what was missing.
+// keeps its length, size in bytes, loudness, HyperFrames version, a still a shot, what was missing, and
+// its stamp, what it was made of, so a later build can tell when the board changed since.
 
 export const FINAL_DIR = 'final'
 export const FILM_DIR = 'film'
@@ -569,7 +570,21 @@ export async function mediaSeconds(file) {
   return Number(stdout.trim())
 }
 
-// The renders kept for a video's boards, by variant: { draft, final }, each its record.
+// What a film is made of, as a short hash of its plan: every shot's source, the voice, music, effects,
+// subtitles and font, each composition's page and the files of its folder, but not the round it was
+// planned in or the lines on what is missing; paths from the video folder, and no name of a
+// composition's frames, which hashes where the lab sits, so a lab seen by another path keeps its stamps.
+// A render keeps the stamp of the plan it rendered; a build that plans the board to another stamp shows
+// that render as made before the change.
+export function filmStamp(plan, videoDir) {
+  const { round, missing, ...made } = plan
+  const shots = made.shots.map(shot => (shot.composition ? { ...shot, composition: { ...shot.composition, frames: null, folder: folderStamp(dirname(shot.composition.path)) } } : shot))
+  const text = JSON.stringify({ ...made, shots }, (key, value) => (typeof value === 'string' && isAbsolute(value) ? posix(relative(videoDir, value)) : value))
+  return createHash('sha1').update(text).digest('hex').slice(0, 16)
+}
+
+// The renders kept for a video's boards, by variant: { draft, final }, each its record with its src
+// and its size in bytes on disk.
 export function readFilms(videoDir) {
   const dir = join(videoDir, FINAL_DIR)
   const films = {}
@@ -579,7 +594,7 @@ export function readFilms(videoDir) {
     const record = JSON.parse(readFileSync(file, 'utf8'))
     if (!existsSync(join(dir, record.file))) continue
     films[record.variant] ??= {}
-    films[record.variant][quality] = { ...record, src: `${FINAL_DIR}/${record.file}` }
+    films[record.variant][quality] = { ...record, src: `${FINAL_DIR}/${record.file}`, bytes: statSync(join(dir, record.file)).size }
   }
   return films
 }

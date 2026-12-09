@@ -1,13 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { analyseRound } from './analyse.mjs'
 import { buildRound } from './build.mjs'
-import { FILM_DIR, filmStills, FINAL_DIR, hyperframesVersion, mediaSeconds, planFilm, QUALITIES, renderFilm, writeProject } from './film.mjs'
+import { FILM_DIR, filmStamp, filmStills, FINAL_DIR, hyperframesVersion, mediaSeconds, planFilm, QUALITIES, renderFilm, writeProject } from './film.mjs'
 import { startJob } from './job.mjs'
 
 // Renders the whole film of one board on this Mac, at no cost: the HyperFrames project in
-// final/film/, then final/film-<quality>.mp4 with film-<quality>.json beside it, its record. draft is
+// final/film/, then final/film-<quality>.mp4 with film-<quality>.json beside it, its record, which keeps
+// the stamp of what it was made of and the start pictures it was given. draft is
 // quick, to watch the cut; final is full quality, to post. --picture <label>=<file in generated/>
 // names the start picture a shot with no clip shows, as the studio shows it. Run it when the user
 // presses Render in the studio's Export step, or asks.
@@ -32,6 +33,8 @@ try {
   const result = await analyseRound(roundDir, browser)
   if (!result.board.boards.some(item => item.variant === options.variant)) fail(`No board ${options.variant} in ${round}: ${result.board.boards.map(item => item.variant).join(', ')}`)
   const plan = planFilm(result, options.variant, { videoDir, round, pictures })
+  // What the film is made of, before the render: a later build compares the board with it.
+  const stamp = filmStamp(plan, videoDir)
   const found = await hyperframesVersion(videoDir, result.brief, plan.shots.filter(shot => shot.composition).map(shot => join(shot.composition.path, '..')))
   if (!found) fail('HyperFrames is not on this Mac and npm cannot be reached to fetch it. Connect once, or name a version on a HyperFrames: line in brief.md.')
   const finalDir = join(videoDir, FINAL_DIR)
@@ -47,6 +50,7 @@ try {
     variant: options.variant,
     quality,
     seconds: Math.round(await mediaSeconds(join(finalDir, file)) * 100) / 100,
+    bytes: statSync(join(finalDir, file)).size,
     size: plan.size,
     lufs: lufs === null ? null : Math.round(lufs * 10) / 10,
     hyperframes: found.version,
@@ -55,12 +59,14 @@ try {
     musicLine: plan.music.line,
     missing: plan.missing,
     stills: await filmStills(join(finalDir, file), plan, cancel.signal),
+    stamp,
+    pictures,
     created: new Date().toISOString(),
     took: Math.round((Date.now() - started) / 100) / 10,
   }
   writeFileSync(join(finalDir, `film-${quality}.json`), `${JSON.stringify(record, null, 2)}\n`)
   await browser.close()
-  say('result', { result: { ...record, src: `${FINAL_DIR}/${file}` } })
+  say('result', { result: { ...record, src: `${FINAL_DIR}/${file}`, stale: false } })
   say('status', { text: 'Building the round again with the film' })
   await buildRound(roundDir, { quiet: true })
 }

@@ -14,7 +14,7 @@
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -293,8 +293,8 @@ inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
 const exporter = await open({ hash: '#b=export', helper: true })
 assert.equal(await exporter.evaluate(() => document.body.dataset.boardView), 'export')
-assert.deepEqual(await exporter.locator('.film-render .label').allTextContents(), ['Render draft', 'Render final'])
-assert.match(await exporter.locator('.film-empty').innerText(), /No film yet/)
+assert.deepEqual(await exporter.locator('.film-render .label').allTextContents(), ['Render final', 'Render draft'])
+assert.match(await exporter.locator('.film-empty').innerText(), /^The film needs a render first\./)
 assert.equal(await exporter.locator('.film-music').innerText(), 'Music: take 1, normal, dipping while the narrator speaks.')
 assert.equal(await exporter.locator('.film-subtitles').innerText(), 'Subtitles: burned in.')
 assert.match(await exporter.locator('.film-missing').innerText(), /Nothing missing/)
@@ -306,17 +306,23 @@ await shoot(exporter, 'film-export-rendering.png')
 await exporter.waitForSelector('.film-video', { timeout: 240000 })
 const card = await exporter.evaluate(() => ({
   src: document.querySelector('.film-video').getAttribute('src').split('?')[0],
-  download: [document.querySelector('.film-download').getAttribute('href'), document.querySelector('.film-download').getAttribute('download')],
+  download: [document.querySelector('.film-download').getAttribute('href'), document.querySelector('.film-download').getAttribute('download'), document.querySelector('.film-download').textContent],
   stills: document.querySelectorAll('.film-still img').length,
   facts: document.querySelector('.film-facts').textContent,
+  made: document.querySelector('.film-made').textContent,
+  stale: document.querySelectorAll('.film-stale').length,
   loudness: document.querySelector('.film-loudness').textContent,
 }))
-assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4) }, { src: 'final/film-draft.mp4', download: ['final/film-draft.mp4', 'A-cut-draft.mp4'], stills: 3, facts: ['Draft', '6 s', '270 × 480', 'HyperFrames 0.8.231'], loudness: card.loudness })
+assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4), made: /with HyperFrames 0\.8\.231\. Render final$/.test(card.made) }, { src: 'final/film-draft.mp4', download: ['final/film-draft.mp4', 'film-A-cut-draft.mp4', 'Download film'], stills: 3, facts: ['Draft', 'MP4', '6 s', '270 × 480'], made: true, stale: 0, loudness: card.loudness })
+// The record keeps the film's size and the stamp of what it was made of; the build after the render
+// plans the same film, so the render is not stale.
+const rendered = built().boards.find(item => item.variant === 'A-cut').film.renders.draft
+assert.deepEqual([rendered.bytes, rendered.stale, /^[0-9a-f]{16}$/.test(rendered.stamp)], [statSync(join(videoDir, 'final/film-draft.mp4')).size, false, true], 'the render is made from the board as it is')
 assert.match(card.loudness, /^Loudness −1[45]\.\d LUFS, on the aim of about −15\.$/)
 await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
 await shoot(exporter, 'film-export-done.png')
 await exporter.context().close()
-ok('the Export view: Render draft runs on this Mac through the studio server, its progress in plain words, then the film with Download, a still a shot and its loudness')
+ok('the Export view: Render draft runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
 
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   for (const colorScheme of ['light', 'dark']) {
@@ -324,7 +330,7 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     await view.waitForSelector('.film-video')
     const fit = await view.evaluate(() => ({
       wide: document.documentElement.scrollWidth <= innerWidth,
-      targets: [...document.querySelectorAll('.film-render, .film-download')].map(node => Math.round(node.getBoundingClientRect().height)),
+      targets: [...document.querySelectorAll('.film-download, .film-again, .film-other')].map(node => Math.round(node.getBoundingClientRect().height)),
     }))
     assert.ok(fit.wide, `${size} ${colorScheme}: nothing wider than the screen`)
     if (size === 'phone') assert.ok(fit.targets.every(height => height >= 44), `44 px targets: ${fit.targets}`)
