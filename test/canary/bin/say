@@ -1,0 +1,9 @@
+#!/bin/sh
+# The canary's say, first on PATH in a test run (test/run.mjs): say may write speech to a file with -o,
+# and is passed on to macOS's say for that; said out loud, it is written to the canary's log and fails.
+for arg in "$@"; do
+  case "$arg" in -o*|--output-file*) exec /usr/bin/say "$@" ;; esac
+done
+if [ -n "$PRONTEND_CANARY_LOG" ]; then printf '{"what":"to run say out loud, from canary/bin"}\n' >> "$PRONTEND_CANARY_LOG"; fi
+echo "Canary: a test tried to run say out loud. Give it -o and a file." >&2
+exit 1

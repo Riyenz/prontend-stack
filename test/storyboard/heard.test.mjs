@@ -1,8 +1,9 @@
 // The music heard under the voice in the animatic, by the tab's own sound: Chromium captures what the
-// page plays (getDisplayMedia on this tab, kept off the speakers) and measures it every 100 ms, so the
-// test hears what a person would, not an element said to be playing. A Make-step board of the Leafy
-// reel with a voice-over said with say, its lines one after the other with short breaths, a narrator
-// who never pauses long enough for the bed to come back up, and a take of a made-up groove at Normal.
+// page plays (getDisplayMedia on this tab) and measures it every 100 ms, so the test hears what a
+// person would, not an element said to be playing; the browser opens no output device, so none of it
+// reaches this Mac's speakers. A Make-step board of the Leafy reel with a voice-over said with say,
+// its lines one after the other with short breaths, a narrator who never pauses long enough for the
+// bed to come back up, and a take of a made-up groove at Normal.
 // Opened as a file and from the studio server, at 1440 x 900 and 390 x 844, on Result and on Blockout:
 // the music alone sits where its level and dip put it, and no more than 20 dB under this voice, so it is
 // heard, where the old dip of 14 dB put it 24 dB under; Music off leaves the voice alone and Sound off
@@ -21,6 +22,7 @@ import { readLabs, readToken } from '../../skills/design-loop/scripts/labs.mjs'
 import { MUSIC_LEVELS } from '../../skills/storyboard/scripts/board.mjs'
 import { MUSIC_DIR, readMusic, writeMusicUse } from '../../skills/storyboard/scripts/media.mjs'
 import { sayLines } from './say-take.mjs'
+import { watchSpeakers } from '../speakers.mjs'
 import { startStudio, stopStudio } from '../studio.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -107,11 +109,17 @@ const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 
 const { gain: level, dip } = MUSIC_LEVELS.normal
 const expected = median(Array.from({ length: 70 }, (_, i) => 0.5 + i / 10).filter(speaking).map(windowDb)) + gain + level - dip
 
-// ---- Listening. The page captures its own tab, kept off the speakers, after a real click gives it
-// the user's gesture, and keeps each 100 ms window's level with the board's second it was taken at.
-// Full Chromium in its new headless mode, as the headless shell cannot capture a tab, and not muted,
-// as Playwright starts it, or the tab plays nothing to capture.
-const browser = await launchChromium({ channel: 'chromium', args: ['--auto-accept-this-tab-capture'], ignoreDefaultArgs: ['--mute-audio'] })
+// ---- Listening. The page captures its own tab after a real click gives it the user's gesture, and
+// keeps each 100 ms window's level with the board's second it was taken at. The browser is launched for
+// capture: full Chromium in its new headless mode, as the headless shell cannot capture a tab, unmuted,
+// or the tab plays nothing to capture, and with no output device, so it plays nothing out loud. Should
+// it ever open one, it would: the browser closes at once and the test fails.
+const browser = await launchChromium({ args: ['--auto-accept-this-tab-capture'], capture: true })
+const endWatch = watchSpeakers(async (held) => {
+  await browser.close()
+  console.error(`The capture browser opened an audio output (pid ${held.join(', ')}), so it would play out loud. Stopped.`)
+  process.exit(1)
+})
 const errors = []
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
@@ -126,7 +134,7 @@ async function open(url, options) {
     button.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;width:40px;height:40px'
     button.onclick = async () => {
       try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: true }, preferCurrentTab: true, selfBrowserSurface: 'include' })
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: true, selfBrowserSurface: 'include' })
         const context = new AudioContext()
         const analyser = context.createAnalyser()
         analyser.fftSize = 4096
@@ -230,5 +238,6 @@ for (const [name, options] of [['1440 x 900', DESKTOP], ['390 x 844', PHONE]]) {
   ok(`from the studio at ${name}: the music alone ${heard.speaking.toFixed(1)} dB while the narrator speaks, ${(voice.speaking - heard.speaking).toFixed(1)} dB under the voice and music together`)
 }
 await stopStudio()
+endWatch()
 await browser.close()
 assert.deepEqual(errors, [])
