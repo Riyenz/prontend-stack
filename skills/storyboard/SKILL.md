@@ -742,10 +742,11 @@ nothing else, with a one-second pause between lines:" and the spoken lines, one 
 A real take of 16 s cost $0.04 and paused 0.4 to 0.6 s between lines. The take is trimmed of silence
 at its ends and evened to -16 LUFS once, kept as `voice-takes/take-<n>.mp3` with a `.json` of the
 text, model, voice, cost, every word's time and where each line was cut, and cut into
-`voice/<shot id>-take<n>.mp3`. The words are timed first: by `whisper-cli` with
+`voice/<shot id>-take<n>.mp3`. The words are heard first: by `whisper-cli` with
 `~/models/ggml-small.bin` (or `WHISPER_MODEL`) when it is on the Mac, for free, else by Seed ASR 2.0
 on Atlas Cloud as part of the same job, at $0.002 a minute, under a cent a take, priced on the
-button. The heard words are matched to the lines, and each break goes after its line's last word:
+button; then timed from the take's sound (Word times, below). Each break goes after its line's last
+word:
 in the pause there, at its middle, as ffmpeg's silencedetect hears it, so a breath inside a line is
 never taken for a break and a line read fast or slow is cut where it ends, not at its share of the
 characters. A line that runs into the next with no pause is cut at the quietest 10 ms where the two
@@ -760,13 +761,23 @@ measured length replaces the 2.5 words a second estimate in the timing; a shot w
 cut.
 
 **Word times.** The take's `.json` keeps each line's words, `lines[].words`, each `{ word, start,
-end }` in seconds from the start of its cut. Speech-to-text lets a word run on into the pause after
-it, so the words are fitted to the take's sound (`take.mjs`): each pause goes between the two words it
-was heard nearest, the word before ending where the sound stops and the word after starting where it
-comes back; the words between two pauses share that speech by their letters, each meeting on a dip in
-the sound near where they would; and each line is fitted inside its own cut. A take heard before the
-fit has no `"fitted": 1` beside `words.by`, and the next build fits it once, for nothing, keeping its
-words and changing only their times. The timeline shows them under the voice track, a
+end }` in seconds from the start of its cut: the words as heard, timed from the take's sound
+(`align.mjs`). Speech-to-text times a word a tenth of a second off or worse and mishears some, so the
+lines as said are placed on the sound instead: Meta's MMS forced-aligner model hears the letters in
+every 20 ms, a forced alignment finds where each said word's letters fall, and each edge moves onto
+the sound, a start to where the sound comes in, after a silence or a dip in the level, an end to
+where it stops. Each word is then within about 50 ms of its sound, inside running speech too. A
+number or domain spoken as several words, « three forty-nine » or « leafy dot app », runs from its
+first spoken word's start to its last's end; a misheard word, « ng » for « na ang », takes the time
+of the words said there, and never moves its neighbours. The model does not hear numbers said in
+English, and hears some words too faintly to be sure: those share the speech between the sure words
+either side, by their letters, each break on a dip in the level, so none is placed inside another
+word. The take is cut from the same times. It is free and local: install it once with `node
+scripts/align.mjs --install`, which downloads the model, 317 MB, into `~/.cache/storyboard/aligner`,
+and runs `align.py` once with `uv` (`brew install uv`), which fetches its Python packages, about
+50 MB. Without it the words keep the times heard, and the build says how to install it. A take timed
+before has no `"fitted": 2` beside `words.by`, and the next build times it once, for nothing, keeping
+its words and changing only their times. The timeline shows them under the voice track, a
 phrase at a time as the subtitles split them, each a block where it is said: cut short with an
 ellipsis when it does not fit, whole on hover or focus, and a click puts the playhead on it. A phrase
 the film shows no subtitles for is dashed. Time a headline's change, a tap, a caption's swap or a cut to them, not to
@@ -799,23 +810,32 @@ and a shot with `"subtitles": false`. The shot panel says which. A headline at t
 them, even one that says the same words: the headline is the key words, the subtitles the whole line,
 and a headline that says the whole line is a check. A take cut by hand from one whole
 take, whose `voice/` records name it and their cut, « cut at 0.00 to 1.68 s », gets its words from
-the whole take: the build hears it once with whisper-cli on this Mac, for nothing, fits them to its
-sound, and keeps them in `voice-takes/words/<take>.json`. A cut trimmed of its silence after its
-record was written starts later than the record says, so the build finds where each cut's sound sits
-in the whole take, once, and keeps it there too, under `starts`. With no whisper-cli, it has no
+the whole take: the build hears it once with whisper-cli on this Mac, for nothing, and keeps them in
+`voice-takes/words/<take>.json`. A cut trimmed of its silence after its record was written starts
+later than the record says, so the build finds where each cut's sound sits in the whole take, once,
+and keeps it there too, under `starts`; then it times the words from the sound, each line placed
+inside its cut, once. With no whisper-cli, it has no
 subtitles until a take is made in the studio.
 
-A phrase shows 0.1 s before its first word sounds, so the eye is on it as the word is said, and the
-word being said turns the brand colour as it starts, none before the first. A phrase leaves 0.3 s
-after its last word, or when the next one shows, if sooner; it stays through a gap shorter than
-0.2 s rather than blink. The leads are `PHRASE_LEAD` and `WORD_LEAD` in `subtitles.mjs`, set in the
-track, so the animatic and the film take them from one place.
+Each word sits where the film says it. The film lays a take that says the board's words whole, its
+first line on its shot, so until the shots are fitted to the voice a later line sounds before or
+after its shot starts, and its words go with it; a stale take or one cut by hand plays each cut from
+its shot's start, and its words start there too. A written word the take was heard to run into its
+neighbour, as « nasa biyahe » heard « nasubiahi », shares that neighbour's time by letters.
+
+A phrase shows 0.1 s before its first word sounds, so the eye is on it as the word is said, but not
+before the phrase before has marked its last word for half of it; the word being said turns the
+brand colour as it starts, none before the first. A phrase leaves 0.3 s after its last word, or when
+the next one shows, if sooner; it stays through a gap shorter than 0.2 s rather than blink. The leads
+are `PHRASE_LEAD` and `WORD_LEAD` in `subtitles.mjs`, set in the track, so the animatic and the film
+take them from one place.
 
 The animatic lays them out at the frame's own pixels, with the shot's super, in one layer scaled with
 the frame, so both wrap and sit as in the film at any window width: the super in its box in the
 display font, as large as 80 px and smaller until it fits, playing or paused. It draws them for the
-playhead's time, playing, paused, scrubbed or stepped to another shot, so a paused frame is the
-film's frame at that time. The camera move's words stay out of the picture, in the shot panel, and
+playhead's time, paused, scrubbed or stepped to another shot, so a paused frame is the film's frame
+at that time. Playing, it draws them for the voice it plays: it starts a take at the line of the shot
+where play starts, and a shot played on its own plays its own cut, so the words follow that line. The camera move's words stay out of the picture, in the shot panel, and
 the marks show the move. The Subtitles
 switch beside Sound shows or hides them for whoever watches, and while they show, the line under the
 frame does not. Each board in the round carries its

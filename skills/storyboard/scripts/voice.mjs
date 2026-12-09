@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
+import { alignerMissing, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, FITTED, fitCuts, fitWords, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
+import { audioSeconds, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
 import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
@@ -13,13 +14,14 @@ import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceC
 // direction, then every narrator line of the board as the voice says it, one a row in shot order,
 // with a pause asked for between lines. The take is trimmed of silence at both ends and evened to
 // -16 LUFS once, kept as voice-takes/take-<n>.mp3 with a .json of the text, model, voice, cost, the
-// time of every word and where each line was cut. The words are timed by whisper-cli on this Mac, for
-// free, else by Seed ASR on Atlas Cloud at its small price; the take is then cut after each line's
-// last word into voice/<shot id>-take<n>.mp3, one per line (take.mjs says how, and the .json and the
-// result say when a line runs into the next). Each cut is checked to hold its own line. The new take
-// is the one the board plays, and the round is built again: each cut's length replaces its line's
-// estimate in the timing, the animatic plays the cuts and the timeline shows the words. A take that
-// fails keeps its .json, with the error, so the studio lists it and counts what it cost.
+// time of every word and where each line was cut. The words are heard by whisper-cli on this Mac, for
+// free, else by Seed ASR on Atlas Cloud at its small price, and timed from the take's sound by placing
+// the lines on it (align.mjs), for free; the take is then cut after each line's last word into
+// voice/<shot id>-take<n>.mp3, one per line (take.mjs says how, and the .json and the result say when
+// a line runs into the next). Each cut is checked to hold its own line. The new take is the one the
+// board plays, and the round is built again: each cut's length replaces its line's estimate in the
+// timing, the animatic plays the cuts and the timeline shows the words. A take that fails keeps its
+// .json, with the error, so the studio lists it and counts what it cost.
 // It costs money each run: run it only when the user presses Make the voice-over or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 
@@ -91,15 +93,15 @@ async function makeTake() {
       '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
       '-ar', '48000', '-ac', '1', even])
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-b:a', '160k', join(takesDir, file)])
-    // A time for each word, from the speech-to-text on this Mac, else from Atlas Cloud's, fitted to
-    // the take's sound.
+    // The words heard, by the speech-to-text on this Mac, else Atlas Cloud's, timed from the lines
+    // as said, placed on the take's sound (align.mjs); as heard when this Mac cannot place them.
     say('status', { text: 'Timing each word' })
     heard = hearTake(even) ?? await askAtlas(atlas, join(takesDir, file))
-    if (heard?.words && !heard.fitted) heard = { ...heard, words: fitWords(even, heard.words), fitted: FITTED }
+    const placed = placeSaid(even, lines.map(shot => shot.spoken))
+    if (heard?.words && placed) heard = { ...heard, words: timeHeard(heard.words, placed), fitted: FITTED }
     say('status', { text: 'Cutting the take after each line' })
-    const plan = planCuts(even, lines.map(shot => shot.spoken), heard?.words)
-    // Each cut's words, fitted again inside it, so each line starts and stops inside its own cut.
-    const byCut = heard?.words ? fitCuts(even, plan.cuts.map(cut => ({ ...cut, words: wordsInCut(heard.words, cut) }))) : []
+    const plan = planCuts(even, lines.map(shot => shot.spoken), placed ?? heard?.words)
+    const byCut = heard?.words ? plan.cuts.map(cut => wordsInCut(heard.words, cut)) : []
     const cuts = lines.map((shot, index) => {
       const { from, to } = plan.cuts[index]
       const cut = `${shot.id}-take${number}.mp3`
@@ -124,9 +126,9 @@ async function makeTake() {
       cut: plan.by,
       note: plan.note,
       checked: Boolean(heard?.words) && !warnings.length,
-      // What timed the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
-      // that cost, and that they were fitted to the take's sound. Each line's words are timed from the
-      // start of its cut.
+      // What heard the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
+      // that cost, and fitted when they were timed from the take's sound. Each line's words are timed
+      // from the start of its cut.
       ...(heard ? { words: { by: heard.by, ...(heard.fitted ? { fitted: heard.fitted } : {}), ...(heard.estimate === undefined ? {} : { estimate: heard.estimate }), ...(heard.cost === undefined ? {} : { cost: heard.cost }) } } : {}),
       warnings,
       lines: cuts,
@@ -189,6 +191,23 @@ async function askAtlas(atlas, takeFile) {
     if (cancel.signal.aborted) throw error
     return { by: SPEECH_MODEL.id, error: error.message, estimate }
   }
+}
+
+// The words of the lines placed on the take's sound, [{ word, start, end }], or null, said in a status
+// line, when this Mac cannot place them, the aligner fails or it hears too few of them surely.
+function placeSaid(take, lines) {
+  const missing = alignerMissing()
+  let why = missing && `the word aligner ${missing}. Install it once, for free: ${INSTALL}`
+  let placed = null
+  if (!missing) {
+    try {
+      [placed] = placeWords(take, [{ words: lines.flatMap(saidWords) }])
+      if (!placed) why = 'too few of the lines\' words were heard surely in the take'
+    }
+    catch (error) { why = error.message }
+  }
+  if (!placed) say('status', { text: `Word times as heard, up to half a second off: ${why}` })
+  return placed
 }
 
 // The take's number, held by its .json so that two takes made at once never share one.

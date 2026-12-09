@@ -72,8 +72,8 @@ export async function analyseRound(roundDir, browser) {
   const clips = readClips(videoDir)
   const clipUse = readClipUse(videoDir)
   // A take cut by hand gets its words from the whole take, heard on this Mac for free when the brief
-  // asks for subtitles, else only if they were heard before. Words heard before they were fitted to
-  // the take's sound are fitted first, once.
+  // asks for subtitles, else only if they were heard before. Words heard before they were timed from
+  // the take's sound are timed first, once.
   warnings.push(...refitTakes(videoDir))
   const hear = brief.subtitles ? hearTake : () => null
   const takes = readTakes(videoDir).map(take => handCutWords(videoDir, take, hear))

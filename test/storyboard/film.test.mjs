@@ -228,7 +228,10 @@ ok(`the composition's sound effect plays in step, ${Math.round(tick.off * 1000)}
 // The subtitles in the animatic as the film draws them: the phrase at the playhead in the display
 // font, the word being said in the brand colour, plain over footage and a pill over motion graphics,
 // the phrase's middle at 74 % of the frame, its type 0.0704 of the frame's width; none on the end card.
+// Sound off, so the board keeps the film's time: with it on, the words follow the line the board plays,
+// which starts from its shot's cut here (voice.test.mjs holds that).
 const words = await page.evaluate(async (times) => {
+  voiceOn = false
   const at = async (t) => {
     stopPlaying()
     playhead = t
@@ -261,6 +264,7 @@ const words = await page.evaluate(async (times) => {
   }
   const seen = []
   for (const time of times) seen.push(await at(time))
+  voiceOn = true
   return seen
 }, [...middles.map(item => item.at), 5])
 const drawn = { colour: 'rgb(232, 89, 12)', middle: 74, font: '"Board Display"', loaded: true }
