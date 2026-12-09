@@ -3,23 +3,22 @@
 // sentence ends with one quiet line, "This week $6.40 of $10 · this costs $0.04", the price of the Make
 // under the pointer; on a phone, where the step bar folds away, the line sits under each card's Make and
 // each Make all in the sheet. A Make that would go past the limit says so in a line right under it, on
-// the card or under its Make all, while the step bar stays quiet; its button reads Make anyway, and it
-// still makes. The limit is set under ⋮, on the Mac. A Make that Atlas Cloud
-// refuses with 429 for the key's weekly quota says when the key resets, keeps Try again and is sent
-// once. With the fake off, a lab in a temporary folder is never sent, and its card says why. Desktop at
+// the card or under its Make all, while the step bar stays quiet; its button keeps its words and adds
+// anyway, « Make clips for 1 shot anyway », and it still makes. The limit is set under ⋮, on the Mac.
+// A Make that Atlas Cloud refuses with 429 for the key's weekly quota says when the key resets, keeps
+// Try again and is sent once. With the fake off, a lab in a temporary folder is never sent, and its card says why. Desktop at
 // 1440 x 900 and a phone at 390 x 844, light and dark. storyboard.test.mjs runs it after
 // makeview.test.mjs.
 // Run: node test/storyboard/spend.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { backfillSpend, ledgerFile, weekSpend } from '../../skills/blockout/scripts/atlas.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { readLabs } from '../../skills/design-loop/scripts/labs.mjs'
 import { FAKE_KEY, startAtlasFake } from '../atlas-fake.mjs'
 import { startStudio } from '../studio.mjs'
 
@@ -29,13 +28,16 @@ const shotsDir = process.argv[2] && import.meta.url === pathToFileURL(process.ar
 if (shotsDir) mkdirSync(shotsDir, { recursive: true })
 const ok = text => console.log(`ok  ${text}`)
 
-// The week, in the fake's ledger: what the suite's tests made, filled once from their labs as the studio
-// does, and a job made earlier that brings it to $6.40. The limit, $10, in the studio's settings. Both
-// are taken back at the end, so the tests after this one see the week as it was.
-backfillSpend(readLabs().map(lab => lab.dir))
+// The week, in a ledger of its own, whatever the tests before spent: the backfill done, so the studio
+// fills in nothing, and a job made earlier, $6.40. The limit, $10, in the studio's settings. The
+// suite's ledger and the limit are put back at the end, so the tests after this one see the week as it
+// was.
+const suiteLedger = existsSync(ledgerFile()) ? readFileSync(ledgerFile(), 'utf8') : null
+writeFileSync(ledgerFile(), '')
+backfillSpend([])
 const spend = (id, price) => appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), id, lab: 'earlier', kind: 'clips', model: 'kling', price, how: 'billed' })}\n`)
-assert.ok(weekSpend().spent < 6.4, `the suite's own week is under $6.40: ${weekSpend().spent}`)
-spend('earlier-clip', Math.round((6.4 - weekSpend().spent) * 1e6) / 1e6)
+spend('earlier-clip', 6.4)
+assert.equal(weekSpend().spent, 6.4)
 const configFile = join(process.env.PRONTEND_CACHE, 'config.json')
 const config = () => JSON.parse(readFileSync(configFile, 'utf8'))
 const setLimit = atlasLimit => writeFileSync(configFile, JSON.stringify({ ...(existsSync(configFile) ? config() : {}), atlasLimit }))
@@ -111,9 +113,9 @@ for (const scheme of ['light', 'dark']) {
   await stepLine(page).waitFor()
   const first = Number(await page.locator('#make-view [data-price]:visible').first().getAttribute('data-price'))
   assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(first)}`, 'the week, the limit and the first Make\'s price')
-  const final = page.locator('.make-all[data-action="final"]')
-  await final.hover()
-  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await final.getAttribute('data-price')))}`, 'the price of the Make under the pointer')
+  const clips = page.locator('.make-all[data-action="clip"]')
+  await clips.hover()
+  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await clips.getAttribute('data-price')))}`, 'the price of the Make under the pointer')
   assert.equal(await stepLine(page).getAttribute('data-over'), null, 'the step bar\'s line is always quiet')
   const [line, strip] = await Promise.all([stepLine(page).boundingBox(), page.locator('#step-strip').boundingBox()])
   assert.ok(line.y >= strip.y && line.y + line.height <= strip.y + strip.height, 'in the step bar')
@@ -124,22 +126,23 @@ for (const scheme of ['light', 'dark']) {
 }
 ok('the Make step: the step bar\'s sentence ends with "This week $6.40 of $10 · this costs …", the price of the Make under the pointer, read from the ledger and the limit in the settings; one line, light and dark')
 
-// ---- Past the limit: the line says so before the Make, the button reads Make anyway, and it still makes.
+// ---- Past the limit: the line says so before the Make, the button keeps its words and adds anyway, and
+// it still makes.
 spend('earlier-music', 3.58)
 const page = await open()
 await showCard(page, 'A-tour--end')
 const picturePrice = Number(await pictureButton(page).getAttribute('data-price'))
 assert.ok(picturePrice > 0.02, `the picture costs more than what is left: ${picturePrice}`)
-assert.equal(await label(pictureButton(page)), 'Make anyway')
-assert.match(await pictureButton(page).innerText(), /^Make anyway\s*· (about )?\$0\.\d+$/, 'the price stays inside')
+assert.equal(await label(pictureButton(page)), 'Make the picture anyway')
+assert.match(await pictureButton(page).innerText(), /^Make the picture anyway\s*· (about )?\$0\.\d+$/, 'the price stays inside')
 const voice = card(page, 'Voice').locator('.board-main')
 const voicePrice = Number(await voice.getAttribute('data-price'))
-assert.equal(await label(voice), 9.98 + voicePrice > 10 ? 'Make anyway' : 'Make the voice-over', 'a Make that fits stays as it was')
+assert.equal(await label(voice), 9.98 + voicePrice > 10 ? 'Make the voice-over anyway' : 'Make the voice-over', 'a Make that fits stays as it was')
 // The warning sits right under the Make it is about; the step bar keeps its quiet line.
 const warning = card(page, 'Picture').locator('.spend-note')
 assert.equal(await warning.textContent(), OVER)
 assert.equal(await warning.getAttribute('data-over'), 'true')
-assert.equal(await card(page, 'Voice').locator('.spend-note').isVisible(), (await label(voice)) === 'Make anyway', 'a Make that fits has no line')
+assert.equal(await card(page, 'Voice').locator('.spend-note').isVisible(), (await label(voice)).endsWith(' anyway'), 'a Make that fits has no line')
 await warning.scrollIntoViewIfNeeded()
 await pictureButton(page).hover()
 assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(picturePrice)}`, 'the step bar stays quiet')
@@ -147,29 +150,30 @@ assert.equal(await stepLine(page).getAttribute('data-over'), null)
 await underButton(pictureButton(page), warning)
 const warnings = await page.locator('.spend-note:visible').allTextContents()
 assert.deepEqual(await page.locator('.spend-line:visible').allTextContents(), [`This week $9.98 of $10 · this costs ${cost(picturePrice)}`, ...warnings])
-assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:visible', { hasText: 'Make anyway' }).count()).fill(OVER), 'a warning under each Make anyway, and no other line')
-assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent === 'Make anyway'))), 'each right after its Make anyway')
+assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:visible', { has: page.locator('.label', { hasText: / anyway$/ }) }).count()).fill(OVER), 'a warning under each Make that would go past, and no other line')
+assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent.endsWith(' anyway')))), 'each right after its button')
 await shoot(page, 'spend-over-1440-light.png')
 // Make all: the warning under its own button, the one that would go past the limit.
 await page.click('.board-views button[data-view="make"]')
-const finals = page.locator('#make-view .make-all[data-action="final"]')
-await finals.waitFor()
-assert.equal(await label(finals), 'Make anyway')
-const finalsWarning = page.locator('#make-view .make-all[data-action="final"] + .spend-note')
-assert.equal(await finalsWarning.textContent(), OVER)
-await underButton(finals, finalsWarning)
-await finals.hover()
-assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(Number(await finals.getAttribute('data-price')))}`, 'the step bar stays quiet')
+const clipsAll = page.locator('#make-view .make-all[data-action="clip"]')
+await clipsAll.waitFor()
+assert.equal(await label(clipsAll), 'Make clips for 1 shot anyway', 'Make all keeps its words')
+assert.match(await clipsAll.innerText(), /^Make clips for 1 shot anyway\s*· \$\d\.\d\d$/, 'with its price inside')
+const clipsWarning = page.locator('#make-view .make-all[data-action="clip"] + .spend-note')
+assert.equal(await clipsWarning.textContent(), OVER)
+await underButton(clipsAll, clipsWarning)
+await clipsAll.hover()
+assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(Number(await clipsAll.getAttribute('data-price')))}`, 'the step bar stays quiet')
 assert.equal(await page.locator('#step-strip .spend-line[data-over="true"]').count(), 0)
 await shoot(page, 'spend-over-make-1440-light.png')
 await showCard(page, 'A-tour--end')
 const before = submits()
 await pictureButton(page).click()
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'Made the picture of shot 4.', null, { timeout: 20000 })
-assert.ok(submits() > before, 'Make anyway sent the picture')
+assert.ok(submits() > before, 'Make the picture anyway sent it')
 // The studio's week holds the picture now, at the gate's estimate, with its check.
 await page.waitForFunction(() => atlasKey.week.spent > 10.04 && weekSpent() === atlasKey.week.spent)
-ok(`past the limit: "${OVER}" and Make anyway, with the price inside; a Make that fits keeps its words; Make anyway makes, and the week counts it`)
+ok(`past the limit: "${OVER}", and each button keeps its words and adds anyway, "Make the picture anyway", "Make clips for 1 shot anyway", with the price inside; a Make that fits stays as it was; it still makes, and the week counts it`)
 
 // ---- Atlas Cloud refuses: the key's weekly quota is used up. The card says when it resets; Try again
 // stays; one request, and no other after it.
@@ -187,7 +191,7 @@ fake.state.mode = 'ok'
 ok('a 429 for the key\'s weekly quota: "Your Atlas key\'s weekly limit is used up. It resets Monday 8:00 AM.", Try again stays, and the request went once')
 
 // ---- The weekly limit, under ⋮, on the Mac: typed in dollars, saved in the studio's settings.
-assert.equal(await label(voice), 'Make anyway', 'past $10 now')
+assert.equal(await label(voice), 'Make the voice-over anyway', 'past $10 now')
 await page.click('#atlas-more')
 assert.equal(await page.locator('#atlas-menu-limit').innerText(), 'Weekly limit\n$10')
 await page.click('#atlas-menu-limit')
@@ -277,7 +281,7 @@ assert.deepEqual(errors, [], 'no page errors')
 await browser.close()
 await fake.close()
 await realMode.stop()
-spend('earlier-clip', 0)
-spend('earlier-music', 0)
+if (suiteLedger === null) rmSync(ledgerFile(), { force: true })
+else writeFileSync(ledgerFile(), suiteLedger)
 setLimit(null)
 console.log('spend checks passed')

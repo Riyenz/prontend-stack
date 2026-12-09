@@ -2,14 +2,16 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { analyseRound } from './analyse.mjs'
-import { seconds, timecode } from './board.mjs'
+import { matchEnd, seconds, timecode } from './board.mjs'
 import { shotPngs } from './frames.mjs'
 import { subtitleBox } from './subtitles.mjs'
 import { findVideoModel } from './video-models.mjs'
 
 // Exports the final board of a round into <video folder>/final/: for each shot, its start frame as a
 // clean PNG at the video's size (no labels, no marks: the image the model gets) and as a board PNG
-// with them, for people, and its line of the voice-over as <shot>.voice.mp3; voice-over.mp3, the
+// with them, for people, and its line of the voice-over as <shot>.voice.mp3; for a filmed shot that
+// matches into motion graphics, the frame its clip must end on, that composition's first frame, as
+// <shot>.end.png, by matchEnd, the rule clip.mjs follows; voice-over.mp3, the
 // board's whole take, the one to lay down; shots.md with every shot's fields and its prompts ready to
 // send, with the settings for each tool on a line of their own, and the images each start-frame prompt
 // names after the start frame, each person's approved look copied in as look-<id>.png and each image
@@ -40,6 +42,10 @@ const board = result.board.boards.find(item => item.variant === variant)
 const problems = result.problems.filter(line => board.labels.some(label => line.startsWith(label)) || !/^[A-Z]\S*--/.test(line))
 const undrawn = board.labels.filter(label => !result.shots[label].drawn)
 if (undrawn.length) problems.push(`no frame yet for ${undrawn.join(', ')}: export a board whose every shot has a frame`)
+const ends = Object.fromEntries(board.labels.map(label => [label, matchEnd(result.board, label, videoDir)]))
+for (const [label, end] of Object.entries(ends).filter(([, end]) => end && !end.drawn)) {
+  problems.push(`${label}: its clip must end on shot ${end.next.n}'s first frame, which is not drawn yet. Fix ${end.next.composition?.file ?? `motion/${end.next.id}.html`} so the build draws it, then export again`)
+}
 if (problems.length) {
   await browser.close()
   console.error(`Not exported. Fix these, then run verify.mjs:\n  ${problems.join('\n  ')}`)
@@ -69,17 +75,21 @@ for (const label of board.labels) {
   const screen = result.screens.find(item => item.label === label)
   await shotPngs(browser, { ...screen, overlay: shot.overlay }, result.size, { workDir, board: join(finalDir, `${name}.board.png`), clean: join(finalDir, `${name}.start.png`) })
   console.log(relative(process.cwd(), join(finalDir, `${name}.start.png`)))
+  if (ends[label]) {
+    copyFileSync(join(videoDir, ends[label].file), join(finalDir, `${name}.end.png`))
+    console.log(relative(process.cwd(), join(finalDir, `${name}.end.png`)))
+  }
   if (shot.voice) copyFileSync(join(videoDir, shot.voice.src), join(finalDir, `${name}.voice.mp3`))
   for (const reference of shot.references.filter(item => item.kind === 'note' && existsSync(join(videoDir, item.file)))) copyFileSync(join(videoDir, reference.file), join(finalDir, basename(reference.file)))
-  sections.push(shotSection(shot, name))
-  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
+  sections.push(shotSection(shot, name, ends[label]))
+  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, ends[label] && `Ends on shot ${ends[label].next.n}'s first frame: ${name}.end.png`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
 }
 await browser.close()
 
 const subtitles = board.subtitles.on && board.subtitles.chunks.length ? board.subtitles : null
 if (subtitles) writeFileSync(join(finalDir, 'subtitles.json'), `${JSON.stringify({ box: subtitleBox(result.size), font: result.brief.displayFont, said: result.brief.brand[0]?.hex ?? null, chunks: subtitles.chunks }, null, 2)}\n`)
 const look = result.brief.look ? `Look, in every start-frame prompt: ${result.brief.look}\n\n` : ''
-writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}${voiceOver()}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.${subtitles ? ' Burn in subtitles.json\'s subtitles: each phrase in its box, white over footage and dark on a white pill over motion graphics, the word being said in its colour.' : ''}\n\n${sections.join('\n')}`)
+writeFileSync(join(finalDir, 'shots.md'), `# ${basename(videoDir)}: shots\n\nFrom ${basename(roundDir)}, board ${variant}. ${board.labels.length} shots, ${seconds(board.total)}${result.board.target ? ` of ${seconds(result.board.target)}` : ''}.\n\n${look}${voiceOver()}For each shot: send <shot>.start.png and its start-frame prompt to an image model, approve the still, then send the still and its motion prompt to the video model${Object.values(ends).some(Boolean) ? ', with <shot>.end.png as the end image where a shot has one: its clip must end on that frame' : ''}. Set what the \`>\` lines say in each tool's own settings; they are not prompt text. Supers and captions are set in the edit, never generated.${subtitles ? ' Burn in subtitles.json\'s subtitles: each phrase in its box, white over footage and dark on a white pill over motion graphics, the word being said in its colour.' : ''}\n\n${sections.join('\n')}`)
 const words = board.labels.reduce((sum, label) => sum + result.shots[label].words, 0)
 writeFileSync(join(finalDir, 'script.md'), `# ${basename(videoDir)}: A/V script\n\n${board.labels.length} shots, ${seconds(board.total)}, ${words} words of VO at ${result.board.pace} words a second.\n\n| # | Time | Video | Audio |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n`)
 console.log(relative(process.cwd(), join(finalDir, 'shots.md')))
@@ -109,8 +119,12 @@ function cell(parts) {
   return parts.filter(Boolean).map(part => String(part).replace(/\|/g, '\\|')).join('<br>')
 }
 
-function shotSection(shot, name) {
-  const model = findVideoModel(shot.model)
+// end: the frame the shot's clip must end on, from matchEnd, or null.
+function shotSection(shot, name, end) {
+  // The take the shot plays, and the model shots.md names: that take's, else the one picked for the
+  // video's clips.
+  const chosen = shot.clips.find(clip => clip.file === shot.clipChosen && !clip.stale) ?? null
+  const model = findVideoModel(chosen?.model) ?? findVideoModel(result.board.picks.clip)
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
@@ -125,22 +139,21 @@ function shotSection(shot, name) {
     lines.push('', `Board: ${name}.board.png · Still: ${name}.start.png, the composition at ${seconds(shot.poster)}`, '', 'No model makes this shot: it is its composition, played in the film as it is.', '')
     return lines.join('\n')
   }
-  lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png`, '')
+  lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png${end ? ` · End frame: ${name}.end.png` : ''}`, '')
+  if (end) lines.push(`The clip must end on ${name}.end.png, shot ${end.next.n}'s first frame, so the match cuts to shot ${end.next.n} on the same picture. Send it to the video model as the end image, and trim the clip from its start, keeping its last frame.`, '')
   if (shot.prompts.start) lines.push('### Start frame, image model', '', `> Set in your image tool: ${result.board.size}`, `> Send these images, in this order: ${[`${name}.start.png`, ...shot.references.map(referenceFile)].map((file, index) => `${index + 1} ${file}`).join(', ')}`, '', shot.prompts.start, '')
   else lines.push('### Start frame', '', `${name}.start.png is the start image as it is: the real screenshot, with no image model.`, '')
   if (shot.prompts.end) lines.push('### End frame, image model', '', `> Set in your image tool: ${result.board.size}`, '', shot.prompts.end, '')
   if (shot.prompts.motion) {
-    // The same motion prompt goes to the draft model and the final one, each with its own settings.
-    const settings = (pass) => {
-      const each = findVideoModel(shot.models[pass])
-      if (!each) return `${pass}: none, as no model makes it for less than the final`
-      const clip = shot.clipSeconds[pass]
-      return `${pass} on ${each.name} (${each.id}): ${clip > shot.duration ? `${clip} s clip, trimmed to ${seconds(shot.duration)}` : `${clip} s clip`}, ${shot.clipSound === true && each.audio ? `sound on (${each.audio})` : 'sound off'}, ${shot.prompts.end ? `end frame in ${each.end}` : 'no end frame'}`
-    }
-    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings('draft')}`, `> ${settings('final')}`, '', shot.prompts.motion, '')
+    // One line of settings, for the model of the take the shot plays, or the one picked.
+    const clip = chosen?.seconds ?? shot.clipSeconds[model.id]
+    const length = !clip ? `its clips are too short for the ${seconds(shot.duration)} shot` : clip > shot.duration ? `${clip} s clip, trimmed to ${end ? 'its last ' : ''}${seconds(shot.duration)}` : `${clip} s clip`
+    const endFrame = end ? `end frame ${name}.end.png in ${model.end}` : shot.prompts.end ? `end frame in ${model.end}, the still made from the end-frame prompt` : 'no end frame'
+    const settings = `${model.name} (${model.id}): ${length}, ${shot.clipSound === true && model.audio ? `sound on (${model.audio})` : 'sound off'}, ${endFrame}`
+    lines.push('### Motion, video model', '', `> Set in the video tool: ${settings}`, '', shot.prompts.motion, '')
     const made = shot.clips.filter(clip => !clip.stale)
-    if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (${clip.pass}, ${clip.name})`).join(', ')}`, '')
+    if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (Clip ${clip.take}, ${clip.name}${clip === chosen ? ', the one the film plays' : ''})`).join(', ')}`, '')
   }
-  if (shot.prompts.negative) lines.push(`Negative prompt (${model.negative}): ${shot.prompts.negative}`, '')
+  if (shot.prompts.negative && model.negative) lines.push(`Negative prompt (${model.negative}): ${shot.prompts.negative}`, '')
   return lines.join('\n')
 }

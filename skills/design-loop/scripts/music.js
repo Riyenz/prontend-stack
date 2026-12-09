@@ -9,8 +9,6 @@
 // Nothing here costs money without a press of Make.
 
 const MUSIC_ON_KEY = 'prontend-studio:storyboard-music';
-// The model picked in the card, kept for this video alone: another video opens on its own.
-const MUSIC_MODEL_KEY = 'prontend-studio:music-model:' + FOLDER;
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
 const MUSIC_KIND = 'music-';
@@ -18,11 +16,9 @@ const MUSIC_KIND = 'music-';
 const OWN_MUSIC_BYTES = 40 * 1024 * 1024;
 
 let musicOn = true;
-let musicModelId = BOARD.music.model;
 let musicCount = 1;
 try {
   musicOn = localStorage.getItem(MUSIC_ON_KEY) !== 'off';
-  musicModelId = localStorage.getItem(MUSIC_MODEL_KEY) ?? musicModelId;
   musicCount = Number(localStorage.getItem(MUSIC_COUNT_KEY)) || 1;
 }
 catch {}
@@ -64,11 +60,10 @@ function playedBed() {
   return BOARD.music.brief ? { src: BOARD.music.brief, gain: BOARD.music.briefGain, level: 'normal', startAt: 0, name: BOARD.music.brief } : null;
 }
 
-// The model the card makes with: the one picked for this video, else the one its music was made with,
-// as BOARD.music.model says, which is Suno v6 for a video with none.
+// The model the card makes with: the one picked for the video, kept with it, else the one its music was
+// made with, as BOARD.music.model says, which is Suno v6 for a video with none.
 function musicModel() {
-  const find = function find(id) { return BOARD.music.models.find(function isIt(model) { return model.id === id; }); };
-  return find(musicModelId) ?? find(BOARD.music.model) ?? BOARD.music.models[0];
+  return BOARD.music.models.find(function isIt(model) { return model.id === BOARD.music.model; }) ?? BOARD.music.models[0];
 }
 
 // What Make costs for the board: the model's price for its length, How many times.
@@ -378,24 +373,9 @@ function musicMakePart(board, step) {
     return part;
   }
   const settings = element('div', 'make-settings');
-  const models = element('select', 'make-model');
-  models.dataset.focus = 'music model';
-  models.setAttribute('aria-label', 'Music model');
-  for (const model of BOARD.music.models) {
-    const price = model.prices[board.variant];
-    const option = element('option', '', model.name + (price ? ' · ' + money(price) + (model.tracks > 1 ? ' for ' + model.tracks + ' tracks' : '') : ''));
-    option.value = model.id;
-    option.title = model.note;
-    option.selected = model.id === musicModel().id;
-    models.append(option);
-  }
-  models.addEventListener('change', function onModel() {
-    musicModelId = models.value;
-    try { localStorage.setItem(MUSIC_MODEL_KEY, musicModelId); }
-    catch {}
-    // Make's price is in the step bar's Make sentence too.
-    renderMakeView();
-    renderStep();
+  const models = stepModelPicker('music', function price(model) {
+    const each = model.prices[board.variant];
+    return each ? money(each) + (model.tracks > 1 ? ' for ' + model.tracks + ' tracks' : '') : null;
   });
   const count = element('div', 'segmented make-count');
   count.setAttribute('role', 'group');

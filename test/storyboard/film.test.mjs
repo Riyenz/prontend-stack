@@ -76,18 +76,24 @@ assert.deepEqual([board.brand[0].hex, board.displayFont.family, board.displayFon
 assert.deepEqual(['grow', 'pop'].map(id => [board.shots[L(id)].composition.from, board.shots[L(id)].composition.to, board.shots[L(id)].composition.duration, board.shots[L(id)].composition.length]), [[0, 2, 2, 4], [2, 4, 2, 4]])
 ok('one film-long composition played as two shots by range; the display font from the repo\'s root')
 
-// ---- What was made: a final clip for the filmed shot, a take of the voice-over, and for the other
-// board a final, a preview and a picture.
+// ---- What was made: a clip for the filmed shot, a take of the voice-over, and for the other board two
+// shots with takes of their clip and a picture. Some takes are from when a clip had a preview and a
+// final: "final" has an old final and a newer take on Kling, and plays its final; "preview" has an old
+// preview and a newer take, and plays the preview, the take chosen in use.json.
 const media = join(repo, 'media')
 mkdirSync(media)
 mkdirSync(join(videoDir, 'clips'))
-const clip = async (id, pass, label, colour) => {
-  await ffmpeg(['-f', 'lavfi', '-i', `${colour ? `color=c=${colour}:` : 'testsrc2='}size=270x480:rate=30`, '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(videoDir, `clips/${id}-${pass}-1.mp4`)])
-  writeFileSync(join(videoDir, `clips/${id}-${pass}-1.json`), JSON.stringify({ file: `${id}-${pass}-1.mp4`, round: 'round-1', shot: id, label, pass, model: 'bytedance/seedance-2.0/image-to-video', name: 'Seedance 2.0', seconds: 3, prompt: board.shots[label].prompts.motion, start: { kind: 'still' }, estimate: 0, created: '2026-12-01T10:00:00.000Z' }))
+const clip = async (label, file, { colour, pass, model = 'bytedance/seedance-2.0/image-to-video', name = 'Seedance 2.0', created = '2026-12-01T10:00:00.000Z' } = {}) => {
+  await ffmpeg(['-f', 'lavfi', '-i', `${colour ? `color=c=${colour}:` : 'testsrc2='}size=270x480:rate=30`, '-t', '3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(videoDir, `clips/${file}`)])
+  writeFileSync(join(videoDir, `clips/${file.replace(/\.mp4$/, '.json')}`), JSON.stringify({ file, round: 'round-1', shot: label.split('--')[1], label, ...(pass ? { pass } : {}), model, name, seconds: 3, prompt: board.shots[label].prompts.motion, start: { kind: 'still' }, estimate: 0, created }))
 }
-await clip('open', 'final', L('open'), '0x4f6d8a')
-await clip('final', 'final', 'B-falls--final')
-await clip('preview', 'draft', 'B-falls--preview')
+const KLING = { model: 'kwaivgi/kling-v3.0-std/image-to-video', name: 'Kling 3.0 Std', created: '2026-12-01T11:00:00.000Z' }
+await clip(L('open'), 'open-clip-1.mp4', { colour: '0x4f6d8a' })
+await clip('B-falls--final', 'final-final-1.mp4', { pass: 'final' })
+await clip('B-falls--final', 'final-clip-2.mp4', KLING)
+await clip('B-falls--preview', 'preview-draft-1.mp4', { pass: 'draft' })
+await clip('B-falls--preview', 'preview-clip-2.mp4', KLING)
+writeFileSync(join(videoDir, 'clips/use.json'), JSON.stringify({ preview: 'preview-draft-1.mp4' }))
 mkdirSync(join(videoDir, 'generated'))
 await ffmpeg(['-f', 'lavfi', '-i', 'color=c=0xb07a4a:size=270x480', '-frames:v', '1', join(videoDir, 'generated/round-1-B-falls--picture-1.png')])
 writeFileSync(join(videoDir, 'generated/round-1-B-falls--picture-1.json'), JSON.stringify({ file: 'round-1-B-falls--picture-1.png', round: 'round-1', label: 'B-falls--picture', model: 'google/nano-banana-2.1/edit', name: 'Nano Banana 2.1', prompt: 'fixture', size: [270, 480], created: '2026-12-01T10:00:00.000Z', seconds: 20, cost: 0.039 }))
@@ -128,7 +134,7 @@ assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').labels.map(
 const middles = track.chunks.map(chunk => ({ at: (chunk.start + chunk.end) / 2, chunk }))
 const saidAt = ({ at, chunk }) => chunk.words.filter(word => word.start <= at).at(-1)?.text ?? chunk.words[0].text
 ok('subtitles from the take\'s words: phrases of at most 3 words, plain over footage, on a pill over motion graphics, none on the end card')
-assert.equal(board.shots[L('open')].clips[0].pass, 'final')
+assert.equal(board.shots[L('open')].clipChosen, 'open-clip-1.mp4')
 assert.ok(board.shots[L('grow')].voice && !board.boards.find(item => item.variant === 'A-cut').takes[0].stale, 'the take is fresh and cut per shot')
 assert.deepEqual(board.boards.find(item => item.variant === 'A-cut').film.missing, [], 'the film has everything it needs')
 assert.deepEqual({ takes: board.music.takes, use: board.music.use, level: board.music.level, startAt: board.music.startAt, brief: board.music.brief }, { takes: [], use: null, level: 'normal', startAt: 0, brief: 'music/bed.wav' })
@@ -338,7 +344,7 @@ assert.deepEqual([record.hyperframes, record.hyperframesFrom, record.music, reco
 // A pixel of a frame, as [r, g, b].
 const pixel = async (t, x, y) => [...(await exec('ffmpeg', ['-loglevel', 'error', '-ss', String(t), '-i', film, '-frames:v', '1', '-vf', `format=rgb24,crop=2:2:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' })).stdout].slice(0, 3)
 const near = (rgb, hex, by = 40) => rgb.every((value, index) => Math.abs(value - Number.parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16)) <= by)
-assert.ok(near(await pixel(0.7, 10, 10), '#4f6d8a'), 'shot 1 shows its final clip')
+assert.ok(near(await pixel(0.7, 10, 10), '#4f6d8a'), 'shot 1 shows its clip')
 assert.ok(near(await pixel(3.2, 10, 10), '#d9f2ea'), 'shot 2 shows the first half of the composition, on mint')
 assert.ok(near(await pixel(5.5, 10, 10), '#1d2b4f'), 'shot 3 shows the second half, on navy')
 assert.ok(near(await pixel(5.5, 135, 240), '#f4c542'), 'its dot has popped')
@@ -403,8 +409,8 @@ ok(`the draft: ${length.toFixed(2)} s, ${lufs} LUFS read back, each half of the 
 // ---- The other board's project: each fallback, and what it says is missing.
 const result = await analyseRound(join(videoDir, 'round-1'), browser)
 const plan = planFilm(result, 'B-falls', { videoDir, round: 'round-1' })
-assert.deepEqual(plan.shots.map(shot => [shot.id, shot.source.type, shot.source.pass ?? shot.source.file ?? null]), [['final', 'clip', 'final'], ['preview', 'clip', 'draft'], ['picture', 'picture', 'generated/round-1-B-falls--picture-1.png'], ['sketch', 'sketch', null], ['dots', 'motion', null]])
-assert.deepEqual(plan.missing, ['Shot 2 has no final clip yet, so it shows its preview', 'Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'])
+assert.deepEqual(plan.shots.map(shot => [shot.id, shot.source.type, shot.source.file ?? null]), [['final', 'clip', 'clips/final-final-1.mp4'], ['preview', 'clip', 'clips/preview-draft-1.mp4'], ['picture', 'picture', 'generated/round-1-B-falls--picture-1.png'], ['sketch', 'sketch', null], ['dots', 'motion', null]], 'each shot its chosen take, whatever model made it: an old final over a newer take, the take chosen over the newest')
+assert.deepEqual(plan.missing, ['Shot 3 has no clip yet, so it shows its start picture', 'Shot 4 has no clip or picture yet, so it shows its sketch'])
 assert.deepEqual(plan.shots.map(shot => shot.super?.text ?? null), ['Hot cup', null, null, 'Chalk menu', null], 'each shot\'s super, burnt in over it')
 const other = join(repo, 'other-film')
 await writeProject(plan, { result, browser, videoDir, dir: other, quality: 'draft', version: '0.8.231', say: () => {} })
@@ -418,7 +424,7 @@ assert.match(otherHtml, /"type":"dip","direction":null,"colour":"#[0-9a-f]{6}"/,
 const finalProject = join(repo, 'final-film')
 await writeProject(planFilm(result, 'A-cut', { videoDir, round: 'round-1' }), { result, browser, videoDir, dir: finalProject, quality: 'final', version: '0.8.231', say: () => {} })
 assert.equal(readFileSync(join(finalProject, 'index.html'), 'utf8'), readFileSync(join(project, 'index.html'), 'utf8'), 'the final\'s page is the draft\'s, subtitles and all')
-ok('the other board\'s project: a final clip, a preview, a start picture held, a sketch and motion graphics, their supers, and the three lines of what is missing; the final\'s project burns in the same subtitles')
+ok('the other board\'s project: each shot\'s chosen take whatever its model, an old final over a newer take, a start picture held, a sketch and motion graphics, their supers, and the two lines of what is missing; the final\'s project burns in the same subtitles')
 
 // The HyperFrames version: the brief's line, else a package.json beside the composition; and no music.
 const brief = readBrief(videoDir)

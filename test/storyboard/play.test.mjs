@@ -1,7 +1,7 @@
 // What the animatic plays, with fixture pictures and clips, so nothing is spent: a Make-step board
-// whose shot 1 has two pictures and no clip, shot 2 a picture and a preview, shot 3 a final and shot
-// 4 nothing. It opens on Result, and on Result shot 1 plays its chosen picture with the camera move
-// over it, shot 2 its preview, shot 3 its final and shot 4 its sketch; the slate, over the frame,
+// whose shot 1 has two pictures and no clip, shot 2 a picture and a clip saved as a preview, shot 3 a
+// clip saved as a final and shot 4 nothing. It opens on Result, and on Result shot 1 plays its chosen
+// picture with the camera move over it, shots 2 and 3 their clip and shot 4 its sketch; the slate, over the frame,
 // says only the shot and the time; paused on a picture, the picture shows only what the film shows,
 // the camera move's arrows over the sketch alone; on Blockout every shot plays its sketch; Play never turns the switch; the strip shows each shot as it
 // plays; at 1440 x 900 and 390 x 844, light and dark. Each layer is checked by its colour on screen.
@@ -62,8 +62,8 @@ await painter.close()
 build()
 const board = boardOf()
 const [hook, tapIn, live, end] = ['hook', 'tap-in', 'live', 'end'].map(id => board.shots[`A-tour--${id}`])
-assert.deepEqual([hook, tapIn, live, end].map(shot => shot.clips.map(clip => `${clip.pass}${clip.stale ? ' stale' : ''}`).join()), ['', 'draft', 'final', ''])
-ok('fixture: shot 1 two pictures, shot 2 a picture and a preview, shot 3 a final, shot 4 nothing')
+assert.deepEqual([hook, tapIn, live, end].map(shot => [shot.clips.map(clip => `${clip.file}${clip.stale ? ' stale' : ''}`).join(), shot.clipChosen]), [['', null], ['tap-in-draft-1.mp4', 'tap-in-draft-1.mp4'], ['live-final-1.mp4', 'live-final-1.mp4'], ['', null]])
+ok('fixture: shot 1 two pictures, shot 2 a picture and an old preview, shot 3 an old final, shot 4 nothing; each old clip a take that plays')
 
 const url = `${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`
 const errors = []
@@ -235,7 +235,7 @@ for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
       await page.keyboard.press('Escape')
     }
     await page.context().close()
-    ok(`${where}: opens on Result; on Result the picture with its move, the preview, the final and the sketch, slated over the frame; the picked picture, paused with no marks over it; on Blockout the sketches, the arrows over them; the strip as it plays`)
+    ok(`${where}: opens on Result; on Result the picture with its move, each shot's clip and the sketch, slated over the frame; the picked picture, paused with no marks over it; on Blockout the sketches, the arrows over them; the strip as it plays`)
   }
 }
 
@@ -252,7 +252,7 @@ for (const mode of [true, false]) {
   const seen = await page.evaluate(() => { clearInterval(window.sampler); return window.seen })
   const played = seen.filter(([label]) => label)
   assert.deepEqual([...new Set(played.map(([label, kind]) => `${label} ${kind}`))], mode
-    ? ['A-tour--hook PICTURE', 'A-tour--tap-in PREVIEW', 'A-tour--live CLIP', 'A-tour--end SKETCH']
+    ? ['A-tour--hook PICTURE', 'A-tour--tap-in CLIP', 'A-tour--live CLIP', 'A-tour--end SKETCH']
     : ['A-tour--hook SKETCH', 'A-tour--tap-in SKETCH', 'A-tour--live SKETCH', 'A-tour--end SKETCH'])
   assert.ok(seen.every(([, , on, pressed, hidden]) => on === mode && pressed === String(mode) && !hidden), `the switch stays on ${mode ? 'Result' : 'Blockout'} through the board`)
   assert.equal(await page.locator('#show-result').getAttribute('aria-pressed'), String(mode))

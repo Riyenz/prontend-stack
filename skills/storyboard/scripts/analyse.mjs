@@ -7,18 +7,19 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkModelIds, checkShot, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, passModels, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { attemptsOf, clipsFor, cutFor, readClips, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
+import { attemptsOf, chosenClip, clipsFor, cutFor, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
+import { readPicks } from './picks.mjs'
 import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.mjs'
 import { plainShot } from './plain.mjs'
 import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
-import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VOICE, findVideoModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, PASS_MODELS, PASSES, SPEECH_MODEL, takeText, videoModelChoices, videoMusicModel, VOICE_MODEL } from './video-models.mjs'
+import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -58,12 +59,18 @@ export async function analyseRound(roundDir, browser) {
   for (const board of boards) {
     for (const line of board.problems) problems.push(`${basename(board.file)}: ${line}`)
   }
-  problems.push(...checkModelIds(boards.flatMap(board => board.shots), brief))
+  problems.push(...checkVoiceName(brief))
+  // The model each step is made with, picked in the studio: the clips are checked against the clip
+  // model's lengths and fields.
+  const picks = readPicks(videoDir)
+  const clipModel = findVideoModel(picks.clip ?? DEFAULT_VIDEO_MODEL)
+  const voiceModel = findVoiceModel(picks.voice ?? VOICE_MODEL.id)
 
   // The clips made so far, by shot id, and each board's takes of its voice-over with the one it plays.
   // A line the take says as the voice reads it now gives the shot's VO its measured length, its cut's,
   // in place of the estimate.
   const clips = readClips(videoDir)
+  const clipUse = readClipUse(videoDir)
   // A take cut by hand gets its words from the whole take, heard on this Mac for free when the brief
   // asks for subtitles, else only if they were heard before. Words heard before they were timed from
   // the take's sound are timed first, once.
@@ -124,11 +131,8 @@ export async function analyseRound(roundDir, browser) {
       if (into.type !== 'match') continue
       if (before.kind === 'motion' && shot.kind === 'motion') warn(`layout: the match into ${label} joins two motion shots, so it is a cut: draw ${compositionFile(shot)}'s first frame as ${compositionFile(before)}'s last  (${label})`)
       else if (hasFootage(before) && shot.kind === 'motion') {
-        // The filmed clip before ends on this shot's first frame: every model it is made on takes an end image.
-        const models = passModels(before, brief)
-        for (const model of new Set([models.draft, models.final].filter(Boolean))) {
-          if (!model.end) say(`${variant}--${before.id}: its clip must end on shot ${index + 1}'s first frame for the match, but ${model.name} takes no end image. Pick a model that does, such as Kling 3.0 or Seedance 2.0`)
-        }
+        // The filmed clip before ends on this shot's first frame: the clip model takes an end image.
+        if (!clipModel.end) say(`${variant}--${before.id}: its clip must end on shot ${index + 1}'s first frame for the match, but ${clipModel.name} takes no end image. Pick a clip model that does, such as Kling 3.0 or Seedance 2.0`)
         if (before.end) say(`${variant}--${before.id}: has an end prompt, but the match into shot ${index + 1} ends its clip on that shot's first frame. Take out end`)
       }
       else if (before.kind === 'motion' && shot.continues) warn(`prompt: ${label} continues the shot before and matches into it: the match already starts it from ${compositionFile(before)}'s last frame. Take out continues  (${label})`)
@@ -142,14 +146,10 @@ export async function analyseRound(roundDir, browser) {
   const screens = []
   const boardsOut = []
   const pictures = {}
-  const wantedDraft = findVideoModel(brief.draft || PASS_MODELS.draft) ?? findVideoModel(PASS_MODELS.draft)
   for (const { board, voice, timed } of timedBoards) {
     const lines = voiceLines(board.shots)
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
-    // A preview costs less than its final: shots where the brief's draft model would not are moved to
-    // a cheaper one, said once for the board.
-    const movedPreviews = []
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
       for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot)} with the motion kit` : `Draw ${board.variant}--${shot.id}.svg`}`)
     }
@@ -169,8 +169,7 @@ export async function analyseRound(roundDir, browser) {
       if (shot.kind === 'motion' && frames.has(label)) warnings.push(`layout: ${basename(frames.get(label).source)} is not used: a motion shot's frame is its composition, ${compositionFile(shot)}  (${label})`)
       const frame = shot.kind === 'motion' ? null : frames.get(label)
       const drawn = shot.kind === 'motion' ? Boolean(motion?.found) : Boolean(frame)
-      const models = passModels(shot, brief)
-      const model = models.final
+      const model = clipModel
       let svg = shot.kind === 'motion' && motion?.still ? stillSvg(motion.still, size) : cardSvg(shot, size)
       let regions = []
       let band = null
@@ -196,7 +195,7 @@ export async function analyseRound(roundDir, browser) {
         else if (scene) pictures[shot.realUI] = url
         else if (frame?.file && regions.some(region => region.id === 'screen')) svg = await withScreenshot(browser, svg, size, url) ?? svg
       }
-      const checked = checkShot(shot, { stage, drawn, regions, brief, models: [models.draft, models.final] })
+      const checked = checkShot(shot, { stage, drawn, regions, brief, model })
       for (const line of checked.problems) say(line)
       for (const line of checked.warnings) warnings.push(`${line}  (${label})`)
       const oldShot = oldTimed?.get(shot.id)
@@ -225,13 +224,12 @@ export async function analyseRound(roundDir, browser) {
       for (const line of promptCheck) warnings.push(`prompt: the picture prompt: ${line.text}  (${label})`)
       for (const line of endParts && drawn ? checkPrompt(endParts, { angle: shot.angle }) : []) warnings.push(`prompt: the end picture prompt: ${line.text}  (${label})`)
       const references = shotReferences(people, followed, shot.referenceImages)
-      if (stage !== 'concepts' && hasFootage(shot) && models.draft?.id !== wantedDraft.id) movedPreviews.push({ id: shot.id, to: models.draft?.name ?? null })
       const prompts = stage === 'concepts'
         ? {}
         : {
             start: startParts ? joinParts(startParts) : null,
             end: endParts ? joinParts(endParts) : null,
-            motion: motionPrompt(shot, model),
+            motion: motionPrompt(shot),
             negative: model?.negative ? shot.negative || null : null,
           }
       const changes = oldTimed ? shotChanges(oldShot, shot, frameChanged) : []
@@ -268,11 +266,10 @@ export async function analyseRound(roundDir, browser) {
         joinColour: index ? joinColour(board.variant, timed[index - 1], shot) : null,
         composition: motion?.composition ?? null,
         overlayStill: shot.kind === 'footage+motion' ? motion?.still ?? null : null,
-        model: model.id,
-        models: { draft: models.draft?.id ?? null, final: model.id },
         hook,
-        clip: clipSeconds(model, shot.duration, { hook }),
-        clipSeconds: Object.fromEntries(PASSES.map(pass => [pass, models[pass] ? clipSeconds(models[pass], shot.duration, { hook }) : null])),
+        // The clip's length on each model, by id, the shortest it takes that covers the shot, or null
+        // when its clips are too short: what a Make on the model picked asks for and costs.
+        clipSeconds: Object.fromEntries(VIDEO_MODELS.map(each => [each.id, clipSeconds(each, shot.duration, { hook })])),
         prompts,
         parts: startParts,
         promptCheck,
@@ -287,6 +284,8 @@ export async function analyseRound(roundDir, browser) {
         voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
         voiceStale: Boolean(shot.vo) && stale,
         clips: shotClips,
+        // The file of the take the shot plays, in the studio, the film and the export.
+        clipChosen: stage === 'concepts' ? null : chosenClip(shot.id, prompts.motion, clips, clipUse),
         attempts: stage === 'concepts' ? null : { picture: attempts.pictures.get(shot.id) ?? [], clip: attempts.clips.get(shot.id) ?? [] },
         oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
@@ -300,12 +299,6 @@ export async function analyseRound(roundDir, browser) {
         set: scene ? { scene, regions: regionsOf(scene), screens: shot.realUI && pictures[shot.realUI] ? { screen: shot.realUI } : {} } : null,
       }
       screens.push({ label, svg })
-    }
-    for (const to of [...new Set(movedPreviews.map(item => item.to))]) {
-      const ids = movedPreviews.filter(item => item.to === to).map(item => item.id)
-      warnings.push(to
-        ? `cost: a preview on ${wantedDraft.name} would cost as much as the final or more for ${ids.join(', ')}, so ${ids.length === 1 ? 'its preview is' : 'their previews are'} made on ${to}  (${board.variant})`
-        : `cost: no model makes a preview of ${ids.join(', ')} for less than the final, so ${ids.length === 1 ? 'it has' : 'they have'} none: make the final  (${board.variant})`)
     }
     const removed = oldTimed ? [...oldTimed.keys()].filter(id => !timed.some(shot => shot.id === id)) : []
     // Whether each shot shows subtitles; the logo beat and the end card say their words themselves. And
@@ -348,7 +341,9 @@ export async function analyseRound(roundDir, browser) {
       size: shape(size),
       // The frame in pixels, [width, height], for the words drawn on it at its own size.
       frame: size,
-      passes: Object.fromEntries(PASSES.map(pass => [pass, brief[pass] ?? PASS_MODELS[pass]])),
+      // The model each step makes with: the one picked in the studio, else its default. build.mjs sets
+      // the picture's, as Make the picture's models are blockout's.
+      picks: { voice: voiceModel.id, picture: picks.picture ?? null, clip: clipModel.id, music: picks.music ?? videoMusicModel(music) },
       models: videoModelChoices(),
       transitions: TRANSITIONS,
       ease: TRANSITION_EASE,
@@ -361,8 +356,8 @@ export async function analyseRound(roundDir, browser) {
       // file that plays while no take is chosen and the gain that evens it, every try made, how the
       // animatic plays a bed, and what the Make view's music card offers, each model priced for each
       // board's length.
-      music: { ...music, brief: briefBed.file, briefGain: briefBed.gain ?? 0, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, release: MUSIC_RELEASE, hold: MUSIC_HOLD, fade: MUSIC_FADE, parts: MUSIC_PARTS, model: videoMusicModel(music), models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
-      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: VOICE_MODEL.id, name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: VOICE_MODEL.pricePerThousand, typical: VOICE_MODEL.typical, lead: takeText(brief.voice.direction, []).length },
+      music: { ...music, brief: briefBed.file, briefGain: briefBed.gain ?? 0, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, release: MUSIC_RELEASE, hold: MUSIC_HOLD, fade: MUSIC_FADE, parts: MUSIC_PARTS, model: picks.music ?? videoMusicModel(music), models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
+      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: voiceModel.id, models: VOICE_MODELS.map(({ id, name, pricePerThousand, typical }) => ({ id, name, pricePerThousand, typical })), name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: voiceModel.pricePerThousand, typical: voiceModel.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
       boards: boardsOut,

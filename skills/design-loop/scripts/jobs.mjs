@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// What the studio runs on this Mac: Generate in a blockout round, and in a storyboard round Make a
-// preview, Make the final, Make the voice, the music card, Cast and Render the film, through the
-// blockout skill's generate.mjs and the storyboard skill's clip.mjs, voice.mjs, music.mjs, cast.mjs
-// and render.mjs; and the Connect Atlas Cloud card's key, through the blockout skill's atlas.mjs.
+// What the studio runs on this Mac: Generate in a blockout round, and in a storyboard round Make clip,
+// Make the voice, the music card, Cast, Render the film and each step's Model, through the blockout
+// skill's generate.mjs and the storyboard skill's clip.mjs, voice.mjs, music.mjs, cast.mjs, render.mjs
+// and pick-model.mjs; and the Connect Atlas Cloud card's key, through the blockout skill's atlas.mjs.
 // serve.mjs, the studio server, runs every job, for its served pages and for the file pages of every
 // lab it serves; an agent's inbox.mjs only passes on a job from a page built before that. A reply is
 // reply(status, text, type), with reply.response the Node response and reply.headers the headers
@@ -20,6 +20,7 @@ const SCRIPTS = {
   render: script('../../storyboard/scripts/render.mjs'),
   cast: script('../../storyboard/scripts/cast.mjs'),
   music: script('../../storyboard/scripts/music.mjs'),
+  model: script('../../storyboard/scripts/pick-model.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
@@ -51,18 +52,28 @@ const ARGS = {
     if (!NAME.test(String(job.round)) || !isLabel(job.label) || !/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3, 4].includes(job.count) || (job.follows != null && !/^[\w.-]+\.png$/.test(String(job.follows)))) return null
     return [SCRIPTS.generate, screenDir, '--round', job.round, '--variant', variant, ...(screen === undefined ? [] : ['--screen', screen]), '--model', job.model, '--count', String(job.count), ...(job.follows ? ['--follows', job.follows] : [])]
   },
-  // One clip: { round, label, pass, still, sound }, still a file in generated/ or null, sound true or
-  // false to override the shot's clipSound.
+  // A take of one clip: { round, label, model, still, sound }, model the video model's id, still a
+  // file in generated/ or null, sound true or false to override the shot's clipSound. A page built
+  // before models were picked sends pass, draft or final, and no model: the clip is made on the model
+  // picked for the video. { round, label, use }, use a take's file in clips/, plays that take, which
+  // costs nothing.
   clip(job, screenDir) {
-    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !['draft', 'final'].includes(job.pass) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
-    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--pass', job.pass, ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
+    if (!NAME.test(String(job.round)) || !isLabel(job.label)) return null
+    if (job.use != null) return /^[\w.-]+\.mp4$/.test(String(job.use)) ? [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--use', job.use] : null
+    if ((job.model != null && !/^[\w./-]+$/.test(String(job.model))) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
+    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, ...(job.model ? ['--model', job.model] : []), ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
   },
-  // A take of a board's whole voice-over: { round, variant }, or with use a take's file, that take to
-  // play, which costs nothing. A page built before takes sends { round, labels }: its board's.
+  // A take of a board's whole voice-over: { round, variant, model }, or with use a take's file, that
+  // take to play, which costs nothing. A page built before takes sends { round, labels }: its board's.
   voice(job, screenDir) {
     const variant = job.variant ?? (Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : null)
-    if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use)))) return null
-    return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : [])]
+    if (!NAME.test(String(job.round)) || !NAME.test(String(variant)) || (job.use != null && !/^[\w.-]+\.mp3$/.test(String(job.use))) || (job.model != null && !/^[\w./-]+$/.test(String(job.model)))) return null
+    return [SCRIPTS.voice, screenDir, '--round', job.round, '--variant', variant, ...(job.use ? ['--use', job.use] : job.model ? ['--model', job.model] : [])]
+  },
+  // The model a step of the video is made with from now on: { round, step, model }. It costs nothing.
+  model(job, screenDir) {
+    if (!NAME.test(String(job.round)) || !['voice', 'picture', 'clip', 'music'].includes(job.step) || !/^[\w./-]+$/.test(String(job.model))) return null
+    return [SCRIPTS.model, screenDir, '--round', job.round, '--step', job.step, '--model', job.model]
   },
   // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
   // shot with no clip shows, by label, a file in generated/.
@@ -113,9 +124,9 @@ function keepUpload(own, screenDir) {
 }
 
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
-// or a picture made as one, rendering the film on this Mac, and the music's take, how loud it is, or a
-// file of the user's own.
-const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+// or a picture made as one, rendering the film on this Mac, picking a step's model, and the music's
+// take, how loud it is, or a file of the user's own.
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || kind === 'model' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
 // started line, so the page knows its press arrived; then it runs the script with --json and streams

@@ -9,10 +9,10 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createRequire } from 'node:module'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { checkRoundCounter } from './round-counter.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -28,18 +28,7 @@ const run = (script, arg) => execFileSync(process.execPath, [join(scripts, scrip
 run('round.mjs', '.design-lab/billing/round-1')
 console.log(`verify.mjs: ${run('verify.mjs', '.design-lab/billing/round-1.html').split('\n').find(line => line.startsWith('screens:'))}`)
 
-async function loadChromium() {
-  for (const dir of [process.cwd(), join(homedir(), '.cache/design-loop/playwright')]) {
-    try {
-      const playwright = await import(pathToFileURL(createRequire(join(dir, 'package.json')).resolve('playwright')).href)
-      return playwright.chromium ?? playwright.default.chromium
-    }
-    catch {}
-  }
-  throw new Error('No Playwright found. Run verify.mjs once; it installs one into ~/.cache/design-loop/playwright.')
-}
-
-const browser = await (await loadChromium()).launch()
+const browser = await launchChromium()
 const errors = []
 const roundUrl = file => pathToFileURL(join(screenDir, file)).href
 
