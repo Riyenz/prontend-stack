@@ -173,6 +173,9 @@ const steps = tab => tab.locator('#stepper .label').allTextContents()
 const kinds = tab => tab.locator('#kind-switch button').evaluateAll(buttons => buttons.map(button => `${button.textContent}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
 const hint = tab => tab.locator('#kind-hint').textContent()
 const headline = tab => tab.frameLocator('#screen').locator('[data-region="headline"]')
+// The status bar counts only what still waits. An edit or an Export counts while it runs; once it is
+// done the page reads status.js again at once, not at its next poll 1.5 s on, so the bar drops it.
+const settled = tab => tab.waitForFunction(() => runningJobs(Date.now()).length === 0 && !document.getElementById('agent-line').textContent.includes('queued'), null, { timeout: 1000 })
 
 // ---- The kind switch: on the concepts page, the kind the Medium line names; none on a round.
 {
@@ -268,10 +271,12 @@ const studio = await startStudio()
   const changes = JSON.parse(readFileSync(join(dir, 'round-1/changes.json'), 'utf8'))
   assert.deepEqual(changes.notes.map(note => [note.pin, note.variant, note.status, note.note]), [['edit', 'A-warm', 'applied', 'Words of headline: “Fresh loaves at 7” → “Warm rolls at 6”']])
   assert.equal(await headline(tab).textContent(), 'Warm rolls at 6')
+  await settled(tab)
   await shot(tab, 'design-edit-saved.png')
   // Background: a brand colour from the swatches sets --bg in the page, and its shot.
   await tab.click('#swatches [aria-label="Crust #B5562C"]')
   await tab.waitForFunction(() => document.getElementById('background-hint').textContent.startsWith('Saved in the page'), null, { timeout: 20000 })
+  await settled(tab)
   assert.match(readFileSync(file, 'utf8'), /:root \{ --bg: #B5562C;/)
   assert.equal((await compare([shotFile], 5, 5)).pixel, '#B5562C')
   assert.equal(await tab.locator('#background-now').textContent(), 'Crust · #B5562C')
@@ -292,6 +297,12 @@ const studio = await startStudio()
   assert.equal((await compare([join(dir, 'final/A-warm--1-cover.png')], 5, 5)).pixel, '#B5562C', 'the export is the page as edited')
   assert.ok(statSync(await saved.path()).size === statSync(join(dir, 'final/A-warm.zip')).size, 'the download is the zip')
   await tab.waitForFunction(() => document.body.dataset.step === 'exported')
+  await settled(tab)
+  // The queue lists each as done, and nothing waiting.
+  await tab.click('#agent-line')
+  assert.deepEqual(await tab.locator('#queue-done > li').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/g, ' ').trim()).filter(text => /words|background|export/i.test(text)).length), 3, await tab.locator('#queue-done').innerText())
+  assert.equal(await tab.locator('#queue-waiting > li').count(), 0, await tab.locator('#queue-waiting').innerText())
+  await tab.keyboard.press('Escape')
   assert.equal(await tab.locator('#stepper li[aria-current] .label').textContent(), 'Final')
   await shot(tab, 'design-exported.png')
   // B Big, one screen: one PNG.
