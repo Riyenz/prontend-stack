@@ -57,29 +57,31 @@ function renderSubtitles() {
   }
 }
 
-// "Subtitles: on", beside Sound: shows or hides them in the animatic, for this viewer.
+// Subtitles, beside Sound: shows or hides them in the animatic, for this viewer, key U.
+const SUBTITLES_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5"/><path d="M4.25 8.25h4.5M10.25 8.25h1.5M4.25 10.25h2M8 10.25h3.75"/></svg>';
+
 function subtitlesButton(board) {
   if (BOARD.stage === 'concepts' || !board.labels.some(function voiced(label) { return BOARD.shots[label].vo; })) return null;
-  const button = element('button', 'text-button board-subs-switch');
-  button.type = 'button';
   const ready = Boolean(board.subtitles?.chunks.length);
   const on = ready && subtitlesShown(board);
-  button.textContent = 'Subtitles: ' + (on ? 'on' : 'off');
-  button.setAttribute('aria-pressed', String(on));
+  const title = !ready ? 'Subtitles follow the voice-over\'s words: they come with its take' : (on ? 'Hide' : 'Show') + ' the subtitles here, key U. ' + (board.subtitles.on ? 'The film has them' : 'The brief says "Subtitles: off", so the film has none');
+  const button = playSwitch('board-subs-switch', 'Subtitles', SUBTITLES_ICON, on, title);
   if (!ready) {
     button.setAttribute('aria-disabled', 'true');
-    button.title = 'Subtitles follow the voice-over\'s words: they come with its take';
     return button;
   }
-  button.title = (board.subtitles.on ? 'The film has subtitles' : 'The brief says "Subtitles: off", so the film has none') + '. This shows or hides them here';
-  button.addEventListener('click', function onSubtitles() {
-    subtitlesWanted = !subtitlesShown(board);
-    try { localStorage.setItem(SUBTITLES_KEY, subtitlesWanted ? 'on' : 'off'); }
-    catch {}
-    renderSubtitles();
-    renderTimeline();
-  });
+  button.addEventListener('click', function onSubtitles() { toggleSubtitles(board); });
   return button;
+}
+
+// Shows or hides the subtitles here, once the voice-over's take has them.
+function toggleSubtitles(board) {
+  if (!board?.subtitles?.chunks.length) return;
+  subtitlesWanted = !subtitlesShown(board);
+  try { localStorage.setItem(SUBTITLES_KEY, subtitlesWanted ? 'on' : 'off'); }
+  catch {}
+  renderSubtitles();
+  renderTimeline();
 }
 
 // A shot's subtitles in the shot panel, while the brief has them.

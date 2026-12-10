@@ -5,7 +5,7 @@
 // for the test, its display font one of this Mac's. Checks: which subtitles show, with their look; in
 // the studio, the composition seeked at from + t in both of its shots, within a frame, its sound effect
 // in step under the Sound switch, and the subtitles drawn as the film draws them; the Export view at
-// 1440 x 900 and 390 x 844, light and dark, a draft rendered from its button through serve.mjs with
+// 1440 x 900 and 390 x 844, light and dark, the film rendered from Render film through serve.mjs with
 // HyperFrames, mid-render and done; the MP4's length, frames, burnt-in subtitles, music level and
 // loudness read back; the project of the other board with each fallback and what it says is missing;
 // the HyperFrames version from the brief, else a package.json, and the music lines. Nothing is spent.
@@ -284,7 +284,7 @@ assert.ok(pausedFrames.some(([, shown]) => shown.endsWith('[-1]')), 'paused in a
 await page.context().close()
 ok('subtitles in the animatic: the display font, the word being said in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
 
-// ---- The Export view, through the studio server: Render draft runs HyperFrames on this Mac. A helper
+// ---- The Export view, through the studio server: Render film runs HyperFrames on this Mac. A helper
 // waits for notes.
 const studio = await startStudio({ PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
@@ -293,17 +293,16 @@ inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
 const exporter = await open({ hash: '#b=export', helper: true })
 assert.equal(await exporter.evaluate(() => document.body.dataset.boardView), 'export')
-assert.deepEqual(await exporter.locator('.film-render .label').allTextContents(), ['Render final', 'Render draft'])
+assert.deepEqual(await exporter.locator('.film-render').allTextContents(), ['Render film'])
 assert.match(await exporter.locator('.film-empty').innerText(), /^The film needs a render first\./)
 assert.equal(await exporter.locator('.film-music').innerText(), 'Music: take 1, normal, dipping while the narrator speaks.')
 assert.equal(await exporter.locator('.film-subtitles').innerText(), 'Subtitles: burned in.')
 assert.match(await exporter.locator('.film-missing').innerText(), /Nothing missing/)
-await exporter.click('.film-render[data-quality="draft"]')
-await exporter.waitForFunction(() => /^Rendering the draft: drawing frame/.test(document.querySelector('.film-progress-line')?.textContent ?? ''), null, { timeout: 120000 })
-assert.match(await exporter.locator('.film-progress-line').innerText(), /^Rendering the draft: drawing frame \d+ of 180 · \d+ %$/)
-assert.equal(await exporter.locator('.film-render[data-quality="final"]').isDisabled(), true, 'one render at a time')
+await exporter.click('.film-render')
+await exporter.waitForFunction(() => /^Rendering the film: drawing frame/.test(document.querySelector('.film-progress-line')?.textContent ?? ''), null, { timeout: 120000 })
+assert.match(await exporter.locator('.film-progress-line').innerText(), /^Rendering the film: drawing frame \d+ of 180 · \d+ %$/)
 await shoot(exporter, 'film-export-rendering.png')
-await exporter.waitForSelector('.film-video', { timeout: 240000 })
+await exporter.waitForSelector('.film-video', { timeout: 480000 })
 const card = await exporter.evaluate(() => ({
   src: document.querySelector('.film-video').getAttribute('src').split('?')[0],
   download: [document.querySelector('.film-download').getAttribute('href'), document.querySelector('.film-download').getAttribute('download'), document.querySelector('.film-download').textContent],
@@ -313,16 +312,16 @@ const card = await exporter.evaluate(() => ({
   stale: document.querySelectorAll('.film-stale').length,
   loudness: document.querySelector('.film-loudness').textContent,
 }))
-assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4), made: /with HyperFrames 0\.8\.231\. Render final$/.test(card.made) }, { src: 'final/film-draft.mp4', download: ['final/film-draft.mp4', 'film-A-cut-draft.mp4', 'Download film'], stills: 3, facts: ['Draft', 'MP4', '6 s', '270 × 480'], made: true, stale: 0, loudness: card.loudness })
+assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4), made: /with HyperFrames 0\.8\.231\.$/.test(card.made) }, { src: 'final/film-final.mp4', download: ['final/film-final.mp4', 'film-A-cut-final.mp4', 'Download film'], stills: 3, facts: ['Film', 'MP4', '6 s', '270 × 480'], made: true, stale: 0, loudness: card.loudness })
 // The record keeps the film's size and the stamp of what it was made of; the build after the render
 // plans the same film, so the render is not stale.
-const rendered = built().boards.find(item => item.variant === 'A-cut').film.renders.draft
-assert.deepEqual([rendered.bytes, rendered.stale, /^[0-9a-f]{16}$/.test(rendered.stamp)], [statSync(join(videoDir, 'final/film-draft.mp4')).size, false, true], 'the render is made from the board as it is')
+const rendered = built().boards.find(item => item.variant === 'A-cut').film.renders.final
+assert.deepEqual([rendered.bytes, rendered.stale, /^[0-9a-f]{16}$/.test(rendered.stamp)], [statSync(join(videoDir, 'final/film-final.mp4')).size, false, true], 'the render is made from the board as it is')
 assert.match(card.loudness, /^Loudness −1[45]\.\d LUFS, on the aim of about −15\.$/)
 await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
 await shoot(exporter, 'film-export-done.png')
 await exporter.context().close()
-ok('the Export view: Render draft runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
+ok('the Export view: Render film runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
 
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   for (const colorScheme of ['light', 'dark']) {
@@ -330,7 +329,7 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     await view.waitForSelector('.film-video')
     const fit = await view.evaluate(() => ({
       wide: document.documentElement.scrollWidth <= innerWidth,
-      targets: [...document.querySelectorAll('.film-download, .film-again, .film-other')].map(node => Math.round(node.getBoundingClientRect().height)),
+      targets: [...document.querySelectorAll('.film-download, .film-again, .film-handoff-head')].map(node => Math.round(node.getBoundingClientRect().height)),
     }))
     assert.ok(fit.wide, `${size} ${colorScheme}: nothing wider than the screen`)
     if (size === 'phone') assert.ok(fit.targets.every(height => height >= 44), `44 px targets: ${fit.targets}`)
@@ -343,8 +342,8 @@ await studio.stop()
 ok('the Export view at 1440 x 900 and 390 x 844, light and dark: no sideways scroll, 44 px targets on a phone')
 
 // ---- The render: its length, frames, subtitles and loudness, read back.
-const film = join(videoDir, 'final/film-draft.mp4')
-const record = JSON.parse(readFileSync(join(videoDir, 'final/film-draft.json'), 'utf8'))
+const film = join(videoDir, 'final/film-final.mp4')
+const record = JSON.parse(readFileSync(join(videoDir, 'final/film-final.json'), 'utf8'))
 const length = Number((await exec('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', film])).stdout)
 assert.ok(Math.abs(length - 6) < 0.1, `the film runs 6 s: ${length}`)
 const lufs = await loudness(film)
@@ -414,7 +413,7 @@ const html = readFileSync(join(project, 'index.html'), 'utf8')
 assert.match(html, /data-composition-id="film"/)
 assert.match(html, /"text":"clocks"/)
 assert.match(readFileSync(join(project, 'package.json'), 'utf8'), /hyperframes@0\.8\.231 render/)
-ok(`the draft: ${length.toFixed(2)} s, ${lufs} LUFS read back, each half of the composition in its shot, the subtitles burnt in plain and on a pill and none on the end card, the take laid whole, the music under it and the tick`)
+ok(`the film: ${length.toFixed(2)} s, ${lufs} LUFS read back, each half of the composition in its shot, the subtitles burnt in plain and on a pill and none on the end card, the take laid whole, the music under it and the tick`)
 
 // ---- The other board's project: each fallback, and what it says is missing.
 const result = await analyseRound(join(videoDir, 'round-1'), browser)
@@ -430,11 +429,12 @@ assert.ok(Math.abs(unspoken - (source + even + gain)) < 1, `with no narrator the
 const otherHtml = readFileSync(join(other, 'index.html'), 'utf8')
 for (const file of ['01-final.mp4', '02-preview.mp4', '03-picture.png', '04-sketch.png', '05-dots.mp4']) assert.ok(otherHtml.includes(`media/${file}`), file)
 assert.match(otherHtml, /"type":"dip","direction":null,"colour":"#[0-9a-f]{6}"/, 'the dip goes through its colour')
-// The final burns in the same subtitles: its project is the draft's but for the quality of its parts.
-const finalProject = join(repo, 'final-film')
-await writeProject(planFilm(result, 'A-cut', { videoDir, round: 'round-1' }), { result, browser, videoDir, dir: finalProject, quality: 'final', version: '0.8.231', say: () => {} })
-assert.equal(readFileSync(join(finalProject, 'index.html'), 'utf8'), readFileSync(join(project, 'index.html'), 'utf8'), 'the final\'s page is the draft\'s, subtitles and all')
-ok('the other board\'s project: each shot\'s chosen take whatever its model, an old final over a newer take, a start picture held, a sketch and motion graphics, their supers, and the two lines of what is missing; the final\'s project burns in the same subtitles')
+// A draft, which render.mjs makes on request, burns in the same subtitles: its project is the film's
+// but for the quality of its parts.
+const draftProject = join(repo, 'draft-film')
+await writeProject(planFilm(result, 'A-cut', { videoDir, round: 'round-1' }), { result, browser, videoDir, dir: draftProject, quality: 'draft', version: '0.8.231', say: () => {} })
+assert.equal(readFileSync(join(draftProject, 'index.html'), 'utf8'), readFileSync(join(project, 'index.html'), 'utf8'), 'the draft\'s page is the film\'s, subtitles and all')
+ok('the other board\'s project: each shot\'s chosen take whatever its model, an old final over a newer take, a start picture held, a sketch and motion graphics, their supers, and the two lines of what is missing; a draft\'s project burns in the same subtitles')
 
 // The HyperFrames version: the brief's line, else a package.json beside the composition; and no music.
 const brief = readBrief(videoDir)

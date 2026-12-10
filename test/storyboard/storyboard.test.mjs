@@ -305,18 +305,20 @@ assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'script
 await page.keyboard.press('Space')
 assert.equal(await page.locator('.beats-shot[data-playing="true"]').count(), 0)
 assert.equal(await hookRow.locator('.beats-thumb').getAttribute('src'), await page.evaluate(() => BOARD.shots['A-tour--hook'].thumb), 'the script shows the frame the timeline shows')
-// The view switch keeps its words in a narrow window; the bar drops its key hints and stays one row at 900 px.
-// On a phone, 390 px, the switch stays in the top bar, which fits the screen.
+// On a desktop the step bar holds the views, their names whole at 900 px, and the top bar has no view
+// switch. On a phone, 600 and 390 px, the switch stays in the top bar, which fits the screen.
 for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
-  assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim())), ['Board', 'Script', 'Make', 'Export'], `the view switch at ${width} px`)
+  const [steps, views] = await Promise.all(['#stepper button[data-view]', '.board-views button'].map(selector => page.locator(selector).evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim()))))
+  if (width > 700) assert.deepEqual([steps, views], [['Script', 'Board', 'Make', 'Export'], [false, false, false, false]], `the step bar's views at ${width} px`)
+  else assert.deepEqual(views, ['Board', 'Script', 'Make', 'Export'], `the view switch at ${width} px`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
 assert.ok(await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height < 60), 'the top bar is one row at 900 px')
 await page.setViewportSize({ width: 1600, height: 1000 })
 await page.keyboard.press('v')
-ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, the Picture step\'s old picture, a shot\'s camera move, the script in plain words with the playing row marked, the view switch\'s words in a narrow window')
+ok('studio: the locked shot, approve with A, a note at a moment with N, the moment in the message, the animatic on frames with the 3D set drawn live, the shot panel\'s Story and Make tabs, the Picture step\'s old picture, a shot\'s camera move, the script in plain words with the playing row marked, the step bar\'s views on a desktop and the view switch on a phone')
 
 // ---- Clips and VO, against the mock: no key is sent anywhere but the API, and nothing is spent.
 const media = join(repo, 'media')

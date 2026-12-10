@@ -92,8 +92,10 @@ const pictureButton = page => page.locator('#board-picture-button')
 const label = locator => locator.locator('.label').textContent()
 // A price as the buttons say it: to a tenth of a cent under $0.10.
 const cost = price => `$${price < 0.1 ? (Math.round(price * 1000) / 1000).toFixed(3) : (Math.round(price * 100) / 100).toFixed(2)}`
+// A view by the step bar on a desktop, or the view switch a phone keeps.
+const toView = (page, view) => page.click(page.viewportSize().width < 700 ? `.board-views button[data-view="${view}"]` : `#stepper button[data-view="${view}"]`)
 async function showCard(page, shot) {
-  await page.click('.board-views button[data-view="board"]')
+  await toView(page, 'board')
   await page.click(`.board-block[data-shot="${shot}"]`)
   await page.click('#board-tab-make')
 }
@@ -154,7 +156,7 @@ assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:
 assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent.endsWith(' anyway')))), 'each right after its button')
 await shoot(page, 'spend-over-1440-light.png')
 // Make all: the warning under its own button, the one that would go past the limit.
-await page.click('.board-views button[data-view="make"]')
+await toView(page, 'make')
 const clipsAll = page.locator('#make-view .make-all[data-action="clip"]')
 await clipsAll.waitFor()
 assert.equal(await label(clipsAll), 'Make clips for 1 shot anyway', 'Make all keeps its words')

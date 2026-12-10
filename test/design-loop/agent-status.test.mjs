@@ -108,8 +108,13 @@ function startInbox(folder = '.design-lab/billing') {
   return { child, exit: new Promise(done => child.on('exit', code => done({ code, out }))) }
 }
 
+// A general note: a storyboard round makes it from Add note's menu, others from Add general note.
 async function sendGeneral(page, text) {
-  await page.click('#general-button')
+  if (await page.evaluate(() => 'board' in document.body.dataset)) {
+    await page.click('#annotate-button')
+    await page.locator('#note-menu .generate-menu-row', { hasText: 'Note on the whole film' }).click()
+  }
+  else await page.click('#general-button')
   await page.fill('#note-text', text)
   await page.keyboard.press('Enter')
   await page.click('#send-button')

@@ -6,9 +6,9 @@
 // price; each column head's Model, which prices its Make all and its cells; Make all per column for
 // what is missing only, and for the rows selected, and the Voice head's one take of every line; the confirm for a batch over $1; Cancel all and a cell's own Cancel; jobs
 // running 4 at a time, the rest waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
-// need a chosen picture; the totals and the step bar's Make sentence; the export confirm naming the
-// shots with no clip. Then the phone's list of cards and its Make all sheet at 390 x 844, and both
-// themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
+// need a chosen picture; the totals and the step bar's Make sentence; the step bar's Next: Export →,
+// only on Make once everything is made. Then the phone's list of cards and its Make all sheet at
+// 390 x 844, and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
 // Run: node test/storyboard/makeview.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -154,7 +154,7 @@ const money = amount => '$' + (amount < 0.1 ? (Math.round(amount * 1000) / 1000)
 // ---- It opens on the Make view by itself in the Make step, with the shot panel folded for the table.
 const page = await open()
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
-assert.deepEqual(await page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['board', 'false'], ['script', 'false'], ['make', 'true'], ['export', 'false']])
+assert.deepEqual(await page.locator('#stepper button[data-view]').evaluateAll(buttons => buttons.map(button => [button.dataset.view, button.getAttribute('aria-pressed')])), [['script', 'false'], ['board', 'false'], ['make', 'true'], ['export', 'false']])
 assert.equal(await page.locator('#stage').isVisible(), false, 'the table takes the canvas\'s place')
 assert.equal(await page.locator('#board-timeline').isVisible(), false)
 assert.equal(await page.evaluate(() => document.body.dataset.imagePanel), 'hidden', 'the shot panel folds for the table')
@@ -205,18 +205,18 @@ ok('Make all for what is missing only: the voice-over in one take, pictures for 
 // ---- The totals, and the step bar's Make sentence counting the same.
 const leftCost = price.take + price.picture.end + sumOf(price.clip, ['hook', 'end'])
 assert.equal(await page.locator('#make-totals').textContent(), `Spent ${money(SPENT)} so far · about ${money(leftCost)} left to make everything`)
-assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then export.`)
+assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then render the film in Export.`)
 ok(`the totals: "${await page.locator('#make-totals').textContent()}", and the step bar's sentence counts the same`)
 
-// ---- Export stays the step's primary; its confirm names the shots with no clip.
-assert.equal(await page.locator('#step-primary .label').textContent(), 'Export')
+// ---- With shots left to make, the step bar has no Next on Make; F opens the Export view, no confirm.
+assert.equal(await page.locator('#step-primary').isVisible(), false, 'no Next while shots are left to make')
 await page.keyboard.press('f')
-assert.equal(await page.locator('#final-next').textContent(), 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to .storyboard/video/final. Shots 1 and 4 have no clip yet: they export with their start frame and prompts. No music chosen: the film exports with the voice only.')
-await page.keyboard.press('Escape')
-ok('Export stays the primary, and its confirm names shots 1 and 4, which export with their start frame and prompts, and says no music is chosen')
+assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), await page.locator('#final-dialog').isVisible()], ['export', false])
+await page.keyboard.press('m')
+ok('with shots left to make, no Next on Make; F opens the Export view, with no confirm')
 
-// ---- By key and by tab: M toggles the Make view, V the script; the tabs pick any. The shot panel comes
-// back as it was when the view is left.
+// ---- By key and by step: M toggles the Make view, V the script; the step bar picks any. The shot
+// panel comes back as it was when the view is left.
 await page.keyboard.press('m')
 assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), await page.evaluate(() => document.body.dataset.imagePanel)], ['board', 'shown'])
 await page.keyboard.press('m')
@@ -224,14 +224,14 @@ assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
 assert.match(page.url(), /&b=make$/)
 await page.keyboard.press('v')
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'script')
-await page.click('.board-views [data-view="make"]')
+await page.click('#stepper [data-view="make"]')
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
-assert.equal(await page.locator('.board-views [data-view="make"] kbd').textContent(), 'M')
-await page.click('.board-views [data-view="board"]')
+assert.equal(await page.locator('#stepper [data-view="make"]').getAttribute('title'), 'Make, key M')
+await page.click('#stepper [data-view="board"]')
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'board')
-await page.click('.board-views [data-view="make"]')
+await page.click('#stepper [data-view="make"]')
 assert.ok(await page.locator('#help dd', { hasText: /^Make view/ }).count(), 'the shortcuts list M')
-ok('by key and by tab: M opens and leaves the Make view, V the script, the Board, Script and Make tabs any of them; the shot panel comes back')
+ok('by key and by step: M opens and leaves the Make view, V the script, the Board, Script and Make steps any of them; the shot panel comes back')
 
 // ---- A frames round has the Make view too, opened by hand.
 const frames = await (await browser.newContext(DESKTOP)).newPage()
@@ -417,9 +417,17 @@ assert.equal(hookClip.start.file, 'round-3-A-tour--hook-1.png', 'shot 1\'s clip 
 assert.deepEqual([hookClip.model, hookClip.name], [MINIMAX, 'MiniMax H3 Max'], 'made on the model picked')
 assert.match(await page.locator('#make-totals').textContent(), /^Spent \$\d+\.\d\d so far · everything is made$/)
 assert.equal(await page.evaluate(() => spentHere), 0, 'what came back from the fake adds nothing to what was spent')
-assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Export when you are ready.')
+assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Render the film in Export when you are ready.')
 assert.equal(loads, 0)
-ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}"`)
+// Everything made: the Make step is done, and Next: Export → shows on Make; it opens Export, the step
+// now current, and nothing else.
+const stepState = view => page.locator(`#stepper li:has([data-view="${view}"])`).getAttribute('data-state')
+assert.deepEqual([await page.locator('#step-primary .label').textContent(), await stepState('make'), await stepState('export')], ['Next: Export', 'done', 'current'])
+await shoot(page, 'make-view-next-export-1440.png')
+await page.click('#step-primary')
+assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), await page.locator('#step-primary').isVisible(), await page.evaluate(() => jobs.size)], ['export', false, 0], 'Next opens Export, and starts nothing')
+await page.keyboard.press('m')
+ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}", the Make step done and Next: Export → on Make, which opens Export`)
 
 // ---- Another picture chosen after the clip: the clip is from an earlier picture. It is marked, with
 // that picture small and its poster dimmed, and still counts: the shot has its clip, so Make all and the
@@ -434,7 +442,7 @@ assert.equal(await words(hookClipCell.locator('.make-earlier')), 'Made from an e
 assert.ok(await hookClipCell.locator('.make-earlier img').evaluate(image => image.getAttribute('src') === resultByFile('round-3-A-tour--hook-1.png').src), 'the earlier picture, small')
 assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make another · ${hookPrice}`, false]], 'Make another, but not the button to press')
 assert.equal(await allButton(page, 'clip').count(), 0, 'Make all has no clip to make')
-assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Export when you are ready.', 'a take from an earlier picture is the shot\'s clip')
+assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Render the film in Export when you are ready.', 'a take from an earlier picture is the shot\'s clip')
 assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-clip-1.mp4', 'the animatic plays the old clip until a new one exists')
 await shoot(page, 'make-view-earlier-picture-1440.png')
 await page.keyboard.press('m')

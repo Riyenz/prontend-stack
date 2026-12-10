@@ -15,18 +15,17 @@ const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
 // 'board' shows the frame; 'script' the A/V script; 'make' every shot's voice, picture and clip, which
 // make.js draws; 'export' the whole film, which film.js renders. A script round, with no frames yet,
-// opens on the script, the Make step on Make, and the Export step on Export.
+// opens on the script, and the Make step on Make. The step bar is the way between them.
 const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make', 'export'] : ['board', 'script'];
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
   : BOARD.stage === 'script' ? 'script'
-    : BOARD.stage === 'board' && !start.get('b') && roundState() === 'make' ? 'make'
-      : BOARD.stage === 'board' && !start.get('b') && roundState() === 'sent' ? 'export' : 'board';
+    : BOARD.stage === 'board' && !start.get('b') && roundState() === 'make' ? 'make' : 'board';
 // Seconds into the board on screen, where Play starts and a note at a moment lands.
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
 let playing = null;
-// Sound in the animatic: each shot's line of the voice-over, the browser's voice for a line with none
-// yet, and the music under them, which music.js's musicOn also turns off.
+// Sound in the animatic, one switch: each shot's line of the voice-over, the browser's voice for a line
+// with none yet, and the music under them.
 let voiceOn = true;
 try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
@@ -459,8 +458,8 @@ let boardTab = 'story';
 try { boardTab = localStorage.getItem(BOARD_TAB_KEY) === 'make' ? 'make' : 'story'; }
 catch {}
 // The Make step is the voice, picture and clip of each shot: its panel opens on the Make tab, and the
-// canvas on Result. Frames opens on the sketches until anything is made, as viewer.js's stepView says.
-if (['make', 'sent'].includes(roundState())) boardTab = 'make';
+// canvas on Result. Board opens on the sketches until anything is made, as viewer.js's stepView says.
+if (roundState() === 'make') boardTab = 'make';
 resultMode = stepView(roundState()) === 'result';
 // The shot and tab the panel shows, which keeps its scroll while they stay, and the folds left open.
 // A tab that follows a new build of the round comes back to the same scroll and folds.
@@ -530,6 +529,7 @@ function renderSuper(shot) {
   drawSuper(superText, BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : null, shot?.superBox, FRAME[0]);
 }
 
+// The views, on a phone a switch in the top bar; wider, the step bar's steps open them.
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
@@ -541,7 +541,6 @@ for (const view of BOARD_VIEWS) {
   button.dataset.view = view;
   button.title = name + ', key ' + key;
   button.append(element('span', 'label', name));
-  if (view !== 'board') button.append(element('kbd', '', key));
   button.addEventListener('click', function onView() { setView(view); });
   viewSwitch.append(button);
 }
@@ -549,13 +548,65 @@ document.querySelector('.topbar-center').prepend(viewSwitch);
 
 document.body.dataset.board = 'true';
 document.body.dataset.boardStage = BOARD.stage;
+document.body.dataset.boards = String(BOARD.boards.length);
 document.querySelector('.screens-control .section-title').firstChild.textContent = BOARD.stage === 'concepts' ? 'Panels ' : 'Shots ';
 variantBar.setAttribute('aria-label', BOARD.stage === 'concepts' ? 'Concepts' : 'Board');
 
+// Add note, in the notes rail: a menu of the three kinds of note, a spot on the frame (key C), the
+// shot on screen and the whole film. viewer.js opens it in place of arming annotate.
+const noteMenu = element('div', 'generate-menu note-menu');
+noteMenu.id = 'note-menu';
+noteMenu.setAttribute('role', 'group');
+noteMenu.setAttribute('aria-label', 'Add a note');
+noteMenu.hidden = true;
+const noteSpot = element('button', 'generate-menu-row');
+noteSpot.append(element('span', 'label'), element('kbd', '', 'C'));
+const noteKinds = [[noteSpot, function onSpot() { setAnnotating(true); }], [element('button', 'generate-menu-row', 'Note on this shot'), noteScreen], [element('button', 'generate-menu-row', 'Note on the whole film'), function onFilm() { openGeneral(annotateButton); }]];
+for (const [row, onPick] of noteKinds) {
+  row.type = 'button';
+  row.addEventListener('click', function onNoteKind() {
+    setNoteMenu(false);
+    onPick();
+  });
+  noteMenu.append(row);
+}
+annotateButton.after(noteMenu);
+annotateButton.querySelector('.label').textContent = 'Add note';
+annotateButton.title = 'Add a note: a spot on the frame (key C), this shot or the whole film';
+annotateButton.setAttribute('aria-expanded', 'false');
+annotateButton.setAttribute('aria-controls', noteMenu.id);
+
+function setNoteMenu(open) {
+  noteSpot.querySelector('.label').textContent = (phoneLayout() ? 'Tap' : 'Click') + ' the frame to mark a spot';
+  noteMenu.style.top = annotateButton.offsetTop + annotateButton.offsetHeight + 6 + 'px';
+  noteMenu.hidden = !open;
+  annotateButton.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  noteMenu.scrollIntoView({ block: 'nearest' });
+  noteSpot.focus({ preventScroll: true });
+}
+
+function toggleNoteMenu() {
+  setNoteMenu(noteMenu.hidden);
+}
+
+document.addEventListener('studio:annotate', function onNoteAnnotate() { setNoteMenu(false); });
+document.addEventListener('click', function onNoteMenuOutside(event) {
+  if (!noteMenu.hidden && !noteMenu.contains(event.target) && !annotateButton.contains(event.target)) setNoteMenu(false);
+});
+document.addEventListener('keydown', function onNoteMenuEscape(event) {
+  if (event.key !== 'Escape' || noteMenu.hidden) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  setNoteMenu(false);
+  annotateButton.focus();
+}, true);
+
 const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
-const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: render the whole film on this Mac, a draft or the final']] : [];
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], [['V'], 'Board or the script, a table of the beats'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
+const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: the whole film, to render on this Mac and download. Key F too']] : [];
+const subtitlesHelp = BOARD.stage === 'concepts' ? [] : [[['U'], 'Subtitles in the animatic, on or off']];
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
@@ -1233,7 +1284,7 @@ function takeCost(board, model = voiceModel()) {
 // script round offers it only as a reason on its button.
 function voiceWait() {
   if (BOARD.stage !== 'script') return null;
-  return roundState() === 'sent' ? 'Script approved · the voice comes with the next round' : 'Approve the script first';
+  return sentDecision() ? 'Script approved · the voice comes with the next round' : 'Approve the script first';
 }
 
 // The board's lines as a take says them: each shot plays its line while the take says its words.
@@ -1923,11 +1974,7 @@ function renderTimeline() {
     });
     extras.append(all);
   }
-  const voice = element('button', 'text-button board-voice');
-  voice.type = 'button';
-  voice.textContent = voiceOn ? 'Sound: on' : 'Sound: off';
-  voice.title = 'The narrator\'s voice and the music in the animatic, and the browser\'s voice for a line with none yet';
-  voice.setAttribute('aria-pressed', String(voiceOn));
+  const voice = playSwitch('board-voice', 'Sound', voiceOn ? SOUND_ICON : SOUND_OFF_ICON, voiceOn, (voiceOn ? 'Sound on' : 'Sound off') + ': the narrator\'s voice and the music in the animatic, and the browser\'s voice for a line with none yet');
   voice.addEventListener('click', function onVoice() {
     voiceOn = !voiceOn;
     try { localStorage.setItem(BOARD_VOICE_KEY, voiceOn ? 'on' : 'off'); }
@@ -1943,12 +1990,11 @@ function renderTimeline() {
     setTransportMenu(false);
     noteAtPlayhead();
   });
-  extras.append(...[voice, BOARD.stage === 'board' ? musicSwitch() : null, subtitlesButton(board), note].filter(Boolean));
-  if (BOARD.stage !== 'concepts') extras.append(safeButton());
+  extras.append(...[voice, subtitlesButton(board), BOARD.stage !== 'concepts' ? safeButton() : null, note].filter(Boolean));
   const more = element('button', 'icon-button phone-only board-transport-more');
   more.type = 'button';
   more.id = 'board-transport-more';
-  more.setAttribute('aria-label', 'Sound, music, a note at this moment and the length');
+  more.setAttribute('aria-label', 'Sound, subtitles, safe zones, a note at this moment and the length');
   more.setAttribute('aria-controls', extras.id);
   more.setAttribute('aria-expanded', String(transportOpen));
   more.innerHTML = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="dot" cx="3.5" cy="8" r="0.9"/><circle class="dot" cx="8" cy="8" r="0.9"/><circle class="dot" cx="12.5" cy="8" r="0.9"/></svg>';
@@ -2057,6 +2103,21 @@ function setTransportMenu(open) {
   const extras = document.getElementById('board-extras');
   if (extras) extras.dataset.open = String(open);
   document.getElementById('board-transport-more')?.setAttribute('aria-expanded', String(open));
+}
+
+// A switch of the play bar: its name after an icon, pressed while on, and in its tooltip what it does
+// and its key.
+const SOUND_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 6.25h2.5L8.5 3.5v9L5.25 9.75h-2.5z"/><path d="M10.75 5.9a3 3 0 0 1 0 4.2M12.4 4.3a5.25 5.25 0 0 1 0 7.4"/></svg>';
+const SOUND_OFF_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 6.25h2.5L8.5 3.5v9L5.25 9.75h-2.5z"/><path d="M10.75 6.25l3.25 3.5M14 6.25l-3.25 3.5"/></svg>';
+
+function playSwitch(className, name, icon, on, title) {
+  const button = element('button', 'text-button board-switch ' + className);
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(on));
+  button.title = title;
+  button.innerHTML = icon;
+  button.append(element('span', 'label', name));
+  return button;
 }
 
 // A clip's first frame on the strip: one muted video a clip, kept across renders so it loads once.
@@ -2793,6 +2854,7 @@ function setView(view) {
   boardView = view;
   document.body.dataset.boardView = view;
   for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  renderStep();
   if (view === 'script') renderScript();
   if (view === 'make') renderMakeView();
   if (view === 'export') renderFilmView();
@@ -2805,6 +2867,46 @@ function setView(view) {
 
 function viewHash() {
   return boardView === 'board' ? '' : '&b=' + boardView;
+}
+
+// ---- The step bar is the storyboard's way between its views. Each step after the idea opens its view
+// of this round, and on the concepts page the idea opens its panels; a step with no view here links to
+// its latest round, as viewer.js's step bar does. Each is marked by the work, not by the view on screen:
+// the steps before the round's own are done; the round's own and those after it once their work is,
+// Make once nothing is left to make, Export once a film is rendered from the board as it is now. The
+// current one is the first not done, up to the round's own step, or Export after Make, which needs
+// no agent between them.
+const STEP_VIEWS = { Idea: 'board', Script: 'script', Board: 'board', Make: 'make', Export: 'export' };
+const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', Board: 'Board', Make: 'Make, key M', Export: 'Export, key X or F' };
+
+function boardStepView(name) {
+  if (BOARD.stage === 'concepts') return name === 'Idea' || name === 'Script' ? STEP_VIEWS[name] : null;
+  return name !== 'Idea' && BOARD_VIEWS.includes(STEP_VIEWS[name]) ? STEP_VIEWS[name] : null;
+}
+
+function boardStepDone(name) {
+  if (name === 'Make') return roundState() === 'make' && makeDone();
+  return name === 'Export' && BOARD.stage === 'board' && filmDone(currentBoard());
+}
+
+// The steps for viewer.js's renderStep: current is the round's own step, done whether its decision
+// went, latest the latest page of each step.
+function boardSteps(current, done, latest) {
+  const reach = LOOP.steps[current] === 'Make' ? current + 1 : current;
+  const marks = LOOP.steps.map(function isDone(name, index) { return index < current || (index === current && done) || (index >= current && boardStepDone(name)); });
+  const first = marks.findIndex(function isOpen(isDone, index) { return !isDone && index <= reach; });
+  return LOOP.steps.map(function stepOf(name, index) {
+    const view = boardStepView(name);
+    return { name, state: marks[index] ? 'done' : index === first ? 'current' : 'later', view, selected: view !== null && view === boardView, title: STEP_TITLES[name], file: !view && index < current ? latest[name] : null };
+  });
+}
+
+// Next, at the step bar's right end, once every shot is locked: Make from the Board view, and Export
+// from the Make view once nothing is left to make. null elsewhere.
+function boardNext() {
+  if (roundState() !== 'make') return null;
+  if (boardView === 'board') return { view: 'make', name: 'Make', key: 'M' };
+  return boardView === 'make' && makeDone() ? { view: 'export', name: 'Export', key: 'X' } : null;
 }
 
 // ---- Wiring.
@@ -2844,8 +2946,12 @@ function boardKey(event) {
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
   if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }
+  if (key.toLowerCase() === 'f' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView('export'); return true; }
+  // Fit, Blockout or Result, and Download act on the frame, so off the Board view they do nothing.
+  if (boardView !== 'board' && /^[zbs]$/i.test(key)) return true;
   if (key.toLowerCase() === 'a' && !event.shiftKey && BOARD.stage === 'board') { toggleApprove(currentLabel()); return true; }
   if (key.toLowerCase() === 'n' && !event.shiftKey) { noteAtPlayhead(); return true; }
+  if (key.toLowerCase() === 'u' && !event.shiftKey && BOARD.stage !== 'concepts') { toggleSubtitles(currentBoard()); return true; }
   // E picks the picture model, which sits in the Make tab's Picture step, above its button.
   if (key.toLowerCase() === 'e' && !event.shiftKey && GENERATED && BOARD.stage === 'board') {
     setTab('make');

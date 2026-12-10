@@ -191,7 +191,9 @@ body:not([data-rounds="true"]) .round-keys { display: none; }
 
 /* The step bar under the top bar: the steps, the one done ones a link to their latest page; what to do
    now, in one sentence; and the step's primary at the right end, the one filled red button of the page,
-   quiet once it went. */
+   quiet once it went. A storyboard's steps open its views, the one on screen filled as a selected tab,
+   and its primary in the Make step is Next, which only opens the next view, so it is the page's normal
+   primary, not red. */
 .step-strip { position: relative; z-index: 6; display: flex; flex: none; align-items: center; gap: 20px; min-height: 48px; padding: 6px 12px 6px 14px; border-bottom: 1px solid var(--line); background: var(--chrome); }
 .step-detail { display: flex; flex: 1; align-items: center; gap: 20px; min-width: 0; }
 .stepper { display: flex; flex: none; align-items: center; margin: 0; padding: 0; list-style: none; }
@@ -205,6 +207,8 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 .stepper li[data-state="done"] .stepper-step { color: var(--text-2); }
 .stepper li[aria-current] .stepper-step { color: var(--text); font-weight: 700; }
 .stepper li[data-state="current"] .stepper-mark { background: currentColor; box-shadow: inset 0 0 0 3px var(--chrome); }
+.stepper li button.stepper-step[aria-pressed="true"], .stepper li button.stepper-step[aria-pressed="true"]:hover { background: var(--selected); color: var(--selected-text); }
+.stepper li[data-state="current"] button.stepper-step[aria-pressed="true"] .stepper-mark { box-shadow: inset 0 0 0 3px var(--selected); }
 .step-now { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .step-primary { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .step-primary:hover { background: var(--accent-hover); }
@@ -216,6 +220,8 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 .step-primary[data-sent="true"] .next-icon, .step-primary[data-sent="true"] kbd, .bar-primary[data-sent="true"] .next-icon { display: none; }
 .step-primary kbd[hidden] { display: none; }
 .step-primary[data-busy="true"] { font-variant-numeric: tabular-nums; cursor: progress; }
+.step-primary[data-kind="next"] { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.step-primary[data-kind="next"]:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
 /* On an older round the step's own action sits before Go to round N, outlined: it sends from here,
    after a warning. */
 .step-own { display: inline-flex; flex: none; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font-weight: 600; white-space: nowrap; cursor: pointer; }
@@ -224,6 +230,8 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 /* A narrower window keeps the current step's name and drops the others' and the key. */
 @media (min-width: 701px) and (max-width: 1080px) {
   .stepper li:not([aria-current]) .label, .step-primary kbd { display: none; }
+  /* A storyboard's steps are its views, so each keeps its name. */
+  body[data-board] .stepper li .label { display: inline; }
 }
 
 /* Shown on an older round: going back starts the next round from it. */

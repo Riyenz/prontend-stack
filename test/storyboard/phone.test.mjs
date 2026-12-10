@@ -113,7 +113,7 @@ for (const theme of ['light', 'dark']) {
   await tap(page, '#board-transport-more')
   assert.equal(await page.locator('#board-transport-more').getAttribute('aria-expanded'), 'true')
   for (const selector of ['#board-extras .board-voice', '#board-extras #board-note-here', '#board-extras .board-pill']) assert.ok(await shown(page, selector), `${selector} shows in ⋯'s menu`)
-  assert.equal(await page.locator('#board-extras .board-voice').textContent(), 'Sound: on')
+  assert.deepEqual([await page.locator('#board-extras .board-voice').innerText(), await page.locator('#board-extras .board-voice').getAttribute('aria-pressed')], ['Sound', 'true'])
   assert.equal(await page.locator('#board-note-here .label').textContent(), 'Note at 0:00')
   assert.equal(await page.locator('#board-extras .board-pill').textContent(), '20 s of 20 s')
   for (const selector of ['#board-extras .board-voice', '#board-note-here']) assert.ok((await box(page, selector)).height >= 44, `${selector} is 44 px tall`)
@@ -121,7 +121,7 @@ for (const theme of ['light', 'dark']) {
   assert.ok(menu.x >= 0 && menu.x + menu.width <= view.width && menu.y >= stage.y, 'the menu stays on screen, over the main view')
   await shoot(page, `phone-${theme}-menu`)
   await tap(page, '#board-extras .board-voice')
-  assert.equal(await page.locator('#board-extras .board-voice').textContent(), 'Sound: off', 'Sound switches in the menu')
+  assert.equal(await page.locator('#board-extras .board-voice').getAttribute('aria-pressed'), 'false', 'Sound switches in the menu')
   assert.ok(await shown(page, '#board-extras'), 'the menu stays open after Sound')
   await page.keyboard.press('Escape')
   assert.equal(await shown(page, '#board-extras'), false, 'Escape closes the menu')
@@ -252,7 +252,9 @@ for (const [width, height] of [[701, 900], [768, 1024], [1440, 900]]) {
   assert.equal(await shown(page, '#board-transport-more'), false, 'no ⋯ on a desktop')
   assert.equal(await shown(page, '.board-block-short'), false)
   assert.deepEqual(await page.locator('.board-track[data-current="true"] .board-block-name').allTextContents(), ['1 Hook', '2 Problem', '3 Turn', '4 Proof', '5 CTA'])
-  assert.equal(await page.locator('#board-play').innerText(), '▶\nPlay\nSPACE')
+  // Under 1600 px Play leaves its key, Space, to its tooltip, so the head keeps one row.
+  assert.equal(await page.locator('#board-play').innerText(), '▶\nPlay')
+  assert.match(await page.locator('#board-play').getAttribute('title'), /key Space$/)
   const rowTop = (await box(page, '#board-play')).y
   for (const selector of ['.board-pill', '.board-voice', '#board-note-here']) {
     const part = await box(page, selector)
@@ -268,7 +270,7 @@ for (const [width, height] of [[701, 900], [768, 1024], [1440, 900]]) {
   assert.ok(await shown(page, '#note-box'), 'N still notes at the playhead')
   await page.keyboard.press('Escape')
   await page.context().close()
-  ok('1440 px: a desktop keeps every lane and its name, the head in one row, Play with its key, no ⋯')
+  ok('1440 px: a desktop keeps every lane and its name, the head in one row, Play with its key in its tooltip, no ⋯')
 }
 
 await browser.close()

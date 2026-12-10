@@ -284,7 +284,7 @@ await frames.keyboard.press('o')
 assert.equal(await frames.locator('.safe-layer').isHidden(), true)
 await frames.locator('#board-safe').click()
 assert.equal(await frames.locator('.safe-layer').isVisible(), true)
-assert.equal(await text(frames.locator('#board-safe')), 'Safe zones: on O')
+assert.deepEqual([await text(frames.locator('#board-safe')), await frames.locator('#board-safe').getAttribute('aria-pressed'), await frames.locator('#board-safe').getAttribute('title')], ['Safe zones', 'true', 'Hide the safe zones, key O: where TikTok\'s and Reels\' buttons and text cover the frame, and its centre line'])
 // A check with no text box opens its shot and leaves the zones as they are.
 await count.click()
 await list.locator('.checks-open').nth(2).click()

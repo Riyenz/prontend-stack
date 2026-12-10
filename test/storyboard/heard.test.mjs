@@ -6,8 +6,8 @@
 // bed to come back up, and a take of a made-up groove at Normal.
 // Opened as a file and from the studio server, at 1440 x 900 and 390 x 844, on Result and on Blockout:
 // the music alone sits where its level and dip put it, and no more than 20 dB under this voice, so it is
-// heard, where the old dip of 14 dB put it 24 dB under; Music off leaves the voice alone and Sound off
-// is silent. bed.test.mjs holds the dip to the film's carve. Nothing is spent.
+// heard, where the old dip of 14 dB put it 24 dB under; Sound off, the one switch for both, is
+// silent. bed.test.mjs holds the dip to the film's carve. Nothing is spent.
 // storyboard.test.mjs runs it after bed.test.mjs.
 // Run: node test/storyboard/heard.test.mjs
 import '../temp-cache.mjs'
@@ -161,24 +161,28 @@ async function open(url, options) {
 
 // Plays the board from 0:00 for 7 s, after half a second of quiet, and returns the median level while the narrator speaks and the
 // loudest window, in dB. muteVoice silences the voice's own audio elements, so what is heard is the
-// music alone.
-async function listen(page, { muteVoice = false } = {}) {
+// music alone; muteMusic the music's, so what is heard is the voice alone.
+async function listen(page, { muteVoice = false, muteMusic = false } = {}) {
   // The capture's last 85 ms still holds what played before: half a second of quiet first.
   await page.waitForTimeout(500)
-  await page.evaluate((mute) => {
+  await page.evaluate(([voice, music]) => {
     preloadVoice(currentBoard())
-    const silence = () => { for (const audio of lineAudio.values()) audio.muted = true }
-    if (mute) silence()
-    window.muting = mute && setInterval(silence, 10)
+    const silence = () => {
+      if (voice) for (const audio of lineAudio.values()) audio.muted = true
+      if (music) musicAudio.muted = true
+    }
+    silence()
+    window.muting = (voice || music) && setInterval(silence, 10)
     seek(currentBoard(), 0)
     window.heard = []
-  }, muteVoice)
+  }, [muteVoice, muteMusic])
   await page.click('#board-play')
   await page.waitForFunction(() => playhead > 7, null, { timeout: 20000 })
   await page.click('#board-play')
   const heard = await page.evaluate(() => {
     clearInterval(window.muting)
     for (const audio of lineAudio.values()) audio.muted = false
+    musicAudio.muted = false
     return window.heard.filter(([at]) => at !== null).map(([at, db]) => [at, db === null ? -Infinity : db])
   })
   const voiced = heard.filter(([at]) => at > 0.5 && speaking(at)).map(([, db]) => db)
@@ -186,29 +190,24 @@ async function listen(page, { muteVoice = false } = {}) {
   return { speaking: median(voiced), loudest: Math.max(...heard.map(([, db]) => db)) }
 }
 
-const music = page => page.locator('.board-music')
 const sound = page => page.locator('.board-voice')
 const fileUrl = `${pathToFileURL(join(videoDir, 'round-3.html')).href}#b=board`
 
-// ---- As a file, at 1440 x 900, on Result: the music alone, the voice alone, and with each switch off.
+// ---- As a file, at 1440 x 900, on Result: the music alone, the voice alone, and Sound off.
 const page = await open(fileUrl, DESKTOP)
 assert.equal(await page.evaluate(() => resultMode), true, 'it opens on Result')
 const bed = await listen(page, { muteVoice: true })
 assert.ok(Math.abs(bed.speaking - expected) <= 3, `the music alone at ${bed.speaking.toFixed(1)} dB while the narrator speaks, not about ${expected.toFixed(1)}`)
-await music(page).click()
-assert.equal(await music(page).textContent(), 'Music: off')
-const voiceOnly = await listen(page)
-const musicOff = await listen(page, { muteVoice: true })
-await music(page).click()
-assert.ok(musicOff.loudest < -70, `Music off and the voice muted, silence: ${musicOff.loudest.toFixed(1)} dB at the loudest`)
+const voiceOnly = await listen(page, { muteMusic: true })
 const under = voiceOnly.speaking - bed.speaking
 // With the old dip of 14 dB it sat 24 dB under this voice.
 assert.ok(under <= 20, `the music ${under.toFixed(1)} dB under the voice while the narrator speaks, too far to be heard`)
 await sound(page).click()
+assert.equal(await sound(page).getAttribute('aria-pressed'), 'false')
 const soundOff = await listen(page)
 await sound(page).click()
 assert.ok(soundOff.loudest < -70, `Sound off, silence: ${soundOff.loudest.toFixed(1)} dB at the loudest`)
-ok(`as a file, on Result: the music alone ${bed.speaking.toFixed(1)} dB while the narrator speaks, as its level and dip put it (${expected.toFixed(1)}), ${under.toFixed(1)} dB under the voice; Music off leaves the voice alone, Sound off is silent`)
+ok(`as a file, on Result: the music alone ${bed.speaking.toFixed(1)} dB while the narrator speaks, as its level and dip put it (${expected.toFixed(1)}), ${under.toFixed(1)} dB under the voice; Sound off is silent`)
 
 // On Blockout, the same.
 await page.click('#show-blockout')

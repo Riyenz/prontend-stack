@@ -76,7 +76,6 @@ body[data-annotate="true"] .safe-zone { pointer-events: none; }
 .safe-zone:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
 .safe-centre { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--board-warn) 70%, transparent); }
 .safe-text { position: absolute; box-sizing: border-box; border: 2px dashed var(--board-warn); border-radius: 2px; }
-.board-safe { display: inline-flex; align-items: center; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .safe-label { transition: none; } }
 
 /* ---- The checks: a count after the step bar's sentence, and their list under the bar. */

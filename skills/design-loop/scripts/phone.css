@@ -35,7 +35,7 @@
   .more-row[aria-pressed="true"] { background: var(--chrome-3); }
   .more-row[hidden] { display: none; }
   body[data-canvas="true"] .more-row.device-only, body:not([data-canvas="true"]) .more-row.canvas-only { display: none; }
-  /* The step bar folds to one line, "Step 3 of 5 · Frames", which opens the steps and what to do now
+  /* The step bar folds to one line, "Step 3 of 5 · Board", which opens the steps and what to do now
      under it, over a scrim. The primary moves to the bar at the foot. */
   .step-strip { min-height: 0; padding: 0; }
   .step-toggle { flex: 1; align-items: center; gap: 4px; min-width: 0; height: 44px; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); border: 0; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
@@ -95,6 +95,7 @@
   .bar-send { flex: 1.2 1 0; flex-direction: row; gap: 6px; border: 1px solid var(--text-3); color: var(--text); font-size: 13px; }
   .bar-primary { flex: 1.5 1 0; flex-direction: row; gap: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; }
   .bar-primary[data-sent="true"] { background: transparent; color: var(--text-2); cursor: default; }
+  .bar-primary[data-kind="next"] { background: var(--selected); color: var(--selected-text); }
   .bar-primary .icon { width: 16px; height: 16px; }
   #bar-action, .bar-send { min-width: max-content; }
   .bar-send .icon { width: 16px; height: 16px; }

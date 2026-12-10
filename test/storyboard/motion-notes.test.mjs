@@ -254,6 +254,7 @@ for (const colorScheme of ['light', 'dark']) {
   await seekTo(phone, panelIn + 1.6)
   await phone.locator('#bar-notes').tap()
   await phone.locator('#annotate-button').tap()
+  await phone.locator('#note-menu .generate-menu-row', { hasText: 'Tap the frame to mark a spot' }).tap()
   await phone.waitForTimeout(300)
   assert.equal(await phone.locator('#annotate-text').innerText(), 'Tap the graphics to pin a note, then drag its corner to draw a box.')
   await phone.touchscreen.tap(...await framePoint(phone, 300, 720))

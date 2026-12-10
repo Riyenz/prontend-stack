@@ -42,7 +42,7 @@ try {
   mkdirSync(dir, { recursive: true })
   await writeProject(plan, { result, browser, videoDir, dir, quality, version: found.version, signal: cancel.signal, say: (text, share) => status(text, 0.05 + share * 0.35) })
   const file = `film-${quality}.mp4`
-  const lufs = await renderFilm(dir, join(finalDir, file), { version: found.version, quality, signal: cancel.signal, say: (text, share) => status(`Rendering the ${quality}: ${text}`, 0.4 + share * 0.55) })
+  const lufs = await renderFilm(dir, join(finalDir, file), { version: found.version, quality, signal: cancel.signal, say: (text, share) => status(`Rendering the ${quality === 'final' ? 'film' : 'draft'}: ${text}`, 0.4 + share * 0.55) })
   status('Taking a still of each shot', 0.97)
   record = {
     file,

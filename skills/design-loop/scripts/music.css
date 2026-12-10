@@ -46,7 +46,6 @@
 .music-make .board-progress { width: 100%; }
 .music-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .music-own.text-button, .music-buttons .takes-open { min-height: 32px; padding: 0 2px; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
-.board-music { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Under the beat table it keeps to the width of a line of reading. */
 .music-row { max-width: 860px; }

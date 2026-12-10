@@ -16,7 +16,8 @@ motion graphics built from the app's screens, and join them with transitions; se
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
 own views: the shots on a timeline under the frame, a shot panel, the script (key V), the Make view
-(key M), every shot's voice, picture and clip in one table, and the animatic (Space), which plays
+(key M), every shot's voice, picture and clip in one table, the Export view (key X or F), where the
+film is rendered on this Mac and downloaded, and the animatic (Space), which plays
 each shot's clip, picture or frame with its camera move, the VO and the supers, in time. The shot
 panel has two tabs. Story says the shot in plain words: what happens, the camera (a small picture,
 « From the waist up, at eye level », « The camera slowly moves closer », the film terms small under
@@ -32,25 +33,30 @@ action, the text on screen and the real app screen) and what you hear (the narra
 whether it fits, and the sound); a row click picks the shot, and while the board plays the row on
 screen is marked. The studio uses plain words for people who do not work in video; script.md,
 verify and this skill keep the film terms, and the board is written in them. Notes go on a region of a frame as in a blockout,
-or on a moment of the video (key N).
+or on a moment of the video (key N). Add note, in the notes rail, offers the three kinds: a spot on the
+frame (key C), this shot, or the whole film.
 
-A step bar under the top bar shows where the video is: « ✓ Idea — ✓ Script — ● Frames — ○ Make —
-○ Export », one sentence of what to do now, and at its right end the step's one primary, the only
-filled red button (key F): Use idea A on the concepts, Approve script in a script round, Approve
-frames in a board round, and Export in the Make step. Each opens a short confirm, then sends its
-line with any new notes. Send notes, in the Notes section, sends notes alone for another round of
-the same step, and shows only while there are new ones. A done step links to its newest round. On
-a phone the bar folds to « Step 3 of 5 · Frames », which opens it, and the primary is the last
-button of the bar at the foot. The user keeps one tab open for the whole loop: it moves to each
-new round by itself.
+A step bar under the top bar shows where the video is: « ✓ Idea — ✓ Script — ◉ Board — ○ Make —
+○ Export », one sentence of what to do now, and at its right end the step's one primary. In a
+board round the steps are the views: Script (key V), Board, Make (key M) and Export (key X or F)
+each open theirs, and the view on screen is the selected step. The marks follow the work, not the
+view: Export is done once a film is rendered from the board as it is now. The primary is the only
+filled red button: Use idea A on the concepts and Approve script in a script round (key F), and
+Approve frames in a board round. Each opens a short confirm, then sends its line with any new
+notes. In the Make step the right end holds « Next: Make → » on Board and « Next: Export → » on
+Make once every shot is made; it only opens that view. Send notes, in the Notes section, sends notes
+alone for another round of the same step, and shows only while there are new ones. A done step links
+to its newest round. On a phone the bar folds to « Step 3 of 5 · Board », which opens it, and the
+primary is the last button of the bar at the foot. The user keeps one tab open for the whole loop:
+it moves to each new round by itself.
 
 ```
 1 Understand → brief.md
 → 2 Concepts, the Idea step: three ways in, a card per beat → Use idea
 → 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
-→ 4 Board rounds, the Frames step: a frame and prompts per shot → notes … → Approve frames
-→ Make: every shot locked; the voice-over in one take, a picture and clip per shot, in the studio's Make view → Export
-→ 5 Final, the Export step: start frames + shots.md + script.md + voice-over.mp3
+→ 4 Board rounds, the Board step: a frame and prompts per shot → notes … → Approve frames
+→ Make: every shot locked; the voice-over in one take, a picture and clip per shot, in the studio's Make view
+→ Export: the film rendered on this Mac in the Export view; 5 Final writes start frames + shots.md + script.md + voice-over.mp3 for another editor
 ```
 
 The user decides at 4 points: the concept, the script, the frames and the export. Notes in
@@ -404,7 +410,8 @@ to the shot and copying it, frame and all, to every later round unchanged. verif
 where an approved shot differs from the round before in any field or in its frame, and names what
 changed. To change a locked shot, the user asks to unlock it; take `approved` out first.
 
-**Approve frames.** Approve frames (key F) approves every shot at once and moves the video to Make:
+**Approve frames.** Approve frames, the step bar's button in a board round, approves every shot at
+once and moves the video to Make:
 
 ```
 Round: round-4 (.storyboard/branches/round-4.html)
@@ -721,7 +728,7 @@ them one cell across Picture and Clip, and its counts and Make all leave them ou
 
 **What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
 step: another shot, Play or a reload never turns it, and the next step opens on its own view. The
-Make and Export steps open on Result, and so does the Frames step once anything is made, a clip or
+Make and Export steps open on Result, and so does the Board step once anything is made, a clip or
 a picture; else it opens on Blockout. Result is the film. Each filmed shot plays, in order, its
 chosen take of the clip; else its chosen picture, the one the user chose or else the
 newest, with the camera move played over it; else its sketch, the 3D set live or the flat frame
@@ -866,7 +873,7 @@ line's card says « Words changed since this take. », the changed line loses it
 offers a new take of the whole voice-over. Never make one line on its own to patch a take. A shot's
 Voice card plays its cut, with « Play the whole take » beside it.
 
-The animatic (Sound: on) loads every line before it plays. With a take that says the board's words,
+The animatic, with Sound on, loads every line before it plays. With a take that says the board's words,
 it plays the take as one track, from the cut of the shot where play starts. With no take, or one older
 than the words, each shot's cut starts with its shot and plays to its end, on past the shot change
 and under the next line when it runs long; the timeline and the shot panel flag that shot: « The
@@ -978,14 +985,13 @@ In the animatic the chosen take plays under the voice from 0:00, fades in and ou
 dips while the narrator speaks, from just before each line's first word to its last, coming back up
 slowly in the pauses, close to how the export carves it. With no take chosen, the
 brief's `Music:` file plays in its place at Normal, as in the export, and the card says « From the
-brief ». Sound: off silences it with the voice; Music: on or off, beside it, turns the music alone.
+brief ». Sound off silences it with the voice.
 
 ## 5. Final
 
-On "final", or Export (key F) in the Make step, which sends `Final export: round-5 (A Rounds)` and
-the variant. Its confirm names the shots with no clip yet; each exports with its start frame
-and prompts. With no take of the music chosen and no `Music:` file in the brief it says « No music
-chosen: the film exports with the voice only. »:
+On "final", or Save these files under « Files for another editor » in the studio's Export view,
+which sends `Final export: round-5 (A Rounds)` and the variant, with no confirm. A shot with no clip
+yet exports with its start frame and prompts:
 
 ```bash
 node <skill>/scripts/export.mjs .storyboard/<video>/round-4 [variant]
@@ -1009,12 +1015,13 @@ tool's line and asks for no picture prompt. It warns when the take is older than
 when verify would fail, or when such a first or last frame is not drawn, and says which
 composition to fix.
 
-**The whole film.** The studio's Export view (key X, and where the Export step opens) renders the
-board on this Mac with HyperFrames, at no cost, only when the user presses Render draft (quick, to
-check the cut) or Render final (full quality, to post). Run the same yourself only when asked:
+**The whole film.** The studio's Export view (keys X and F, and the Export step) renders the board
+on this Mac with HyperFrames, at full quality and no cost, only when the user presses Render film,
+or Render again once a film is there. Run the same yourself only when asked; `--quality draft`
+renders a quick, rougher cut to check, which the studio does not show:
 
 ```bash
-node <skill>/scripts/render.mjs .storyboard/<video> --round 5 --variant A-rounds --quality draft
+node <skill>/scripts/render.mjs .storyboard/<video> --round 5 --variant A-rounds --quality final
 ```
 
 It writes the HyperFrames project to `final/film/` and renders it to `final/film-draft.mp4` or
@@ -1037,10 +1044,13 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
   loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
   the film showed in place of what was missing.
 
-The Export view shows the render's progress in plain words, then the film with Download, a still a
-shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as "Shot 2
-has no clip yet, so it shows its start picture", with one line on the music and one on the
-subtitles ("Subtitles: burned in"). Make what the list names, then render the final.
+The Export view shows the render's progress in plain words, then the film with Download film, a
+still a shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as
+"Shot 2 has no clip yet, so it shows its start picture", with one line on the music and one on the
+subtitles ("Subtitles: burned in"). Make what the list names, then Render again. A film rendered
+before the board's last change says « Made before your last changes. », and the Export step is not
+done. Under the film, « Files for another editor », folded, holds Save these files: the job of 5.
+Final, sent to you, or copied for the user to paste when no agent listens.
 
 ## Build, check, open
 

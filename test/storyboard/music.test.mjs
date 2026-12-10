@@ -5,9 +5,9 @@
 // each state: no line yet, ready with each model priced, making with its progress, takes landing in
 // place, the first chosen by itself, No music, a take that failed, Use this on another, ringed and
 // marked Playing in the film, how loud under the voice, a file of your own;
-// what music.mjs writes, every take kept, the failed one too; the Make sentence and the export confirm
-// with no music chosen. In the animatic, the chosen take plays from 0:00 and dips while the narrator
-// speaks, in step within a frame, with its own Music switch. Then the card on a phone at 390 x 844, and
+// what music.mjs writes, every take kept, the failed one too; the Make sentence with no music chosen.
+// In the animatic, the chosen take plays from 0:00 and dips while the narrator speaks, in step within
+// a frame, and the one Sound switch silences it with the voice. Then the card on a phone at 390 x 844, and
 // both themes at 1440 x 900. storyboard.test.mjs runs it last.
 // Run: node test/storyboard/music.test.mjs [folder for screenshots]
 import { ledgerJob } from '../temp-cache.mjs'
@@ -186,7 +186,7 @@ assert.equal(await script.evaluate(() => promptNoteLines({ pins: notes.pins }).l
 assert.equal(await script.locator('#notes-list .prompt-note-row .note-place').textContent(), 'Music · Tempo')
 await shoot(script, 'music-script-row.png')
 // From the Notes list on the board, the note opens where the line is.
-await script.locator('.board-views button[data-view="board"]').click()
+await script.locator('#stepper button[data-view="board"]').click()
 await script.locator('#notes-list .prompt-note-row').click()
 await script.waitForFunction(() => boardView === 'make' && document.activeElement?.closest('#make-music .prompt-note'))
 await script.context().close()
@@ -220,7 +220,7 @@ assert.equal(await card(page).locator('.make-model').inputValue(), 'suno/chirp-v
 assert.equal(await words(card(page).locator('#music-make')), 'Make · $0.13')
 await card(page).locator('.make-count button', { hasText: '2' }).click()
 assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.26')
-const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then export\.$/.exec(await page.locator('#step-now').textContent())?.[1])
+const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then render the film in Export\.$/.exec(await page.locator('#step-now').textContent())?.[1])
 const withSuno = await leftToMake()
 // ElevenLabs and the others stay in the select: picking one prices Make, the Make sentence and the
 // totals by it, and the video keeps it.
@@ -237,11 +237,7 @@ for (let tries = 0; pickedMusic() !== 'elevenlabs/music-v2.5/text-to-music' && t
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'elevenlabs/music-v2.5/text-to-music')
 await reopen(page)
 assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
-// The export confirm, with no music chosen.
-await page.keyboard.press('f')
-assert.match(await page.locator('#final-next').textContent(), / No music chosen: the film exports with the voice only\.$/)
-await page.keyboard.press('Escape')
-ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, "Make · $0.13", How many 2 "Make 2 takes · $0.26"; ElevenLabs picked "Make 2 takes · $0.095" and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}; the export confirm says no music is chosen`)
+ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, "Make · $0.13", How many 2 "Make 2 takes · $0.26"; ElevenLabs picked "Make 2 takes · $0.095" and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}`)
 
 // What use.json says, once it says what check wants.
 const useFile = join(musicDir, 'use.json')
@@ -279,7 +275,7 @@ assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
 assert.deepEqual(await tiles(page), [['true', 'Take 1 16 s · ElevenLabs Music Playing in the film'], ['false', 'Take 2 16 s · ElevenLabs Music Use this']])
 await kept(use => use.use === 1)
 assert.equal(await page.evaluate(() => BOARD.music.use), 1, 'the page plays it at once, with no reload')
-assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then export\.$/, 'nothing to pick')
+assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then render the film in Export\.$/, 'nothing to pick')
 const asked = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body.toString('utf8')))
 assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })
@@ -307,7 +303,7 @@ await card(page).locator('.music-none-button').click()
 await kept(use => use.use === null)
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Pick a take')
 assert.deepEqual((await tiles(page)).map(([chosen, text]) => [chosen, text.split(' ').slice(-2).join(' ')]), [['false', 'Use this'], ['false', 'Use this']])
-assert.match(await page.locator('#step-now').textContent(), /Pick the music\. Then export\.$/)
+assert.match(await page.locator('#step-now').textContent(), /Pick the music\. Then render the film in Export\.$/)
 ok('No music: no take plays, kept in music/use.json, the pill says Pick a take and the step bar Pick the music')
 
 // A take that fails: the card says so, and the take is kept with the others, at no cost.
@@ -335,10 +331,7 @@ assert.equal(await card(page).locator('.music-levels button[aria-pressed="true"]
 await card(page).locator('.music-levels button', { hasText: 'Loud' }).click()
 await kept(use => use.use === 2 && use.level === 'loud')
 assert.equal(await page.evaluate(() => BOARD.music.level), 'loud')
-await page.keyboard.press('f')
-assert.doesNotMatch(await page.locator('#final-next').textContent(), /No music chosen/)
-await page.keyboard.press('Escape')
-ok('Use this on take 2 rings it, marks it Playing in the film and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way; the export confirm no longer says there is no music')
+ok('Use this on take 2 rings it, marks it Playing in the film and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way')
 
 // A file of your own: kept as the next take, evened as one made is, and played under the film.
 await page.locator('input.music-own-input').setInputFiles(join(media, 'mine.wav'))
@@ -425,16 +418,9 @@ assert.ok(steady.every(([, , paused]) => !paused), 'the music plays the whole ti
 assert.ok(steady.every(([at, , , second]) => Math.abs(second - at) < 0.35), 'the music\'s second follows the film\'s')
 ok(`the animatic: take 2 plays from 0:00, evened by ${even} dB and at Loud, ${(20 * Math.log10(up)).toFixed(0)} dB, ${dip} dB lower while the narrator speaks and back up over ${MUSIC_RELEASE} s, in step with each line's words within a frame over ${steady.length} frames`)
 
-// The Music switch beside Sound: off, the voice plays alone; Sound off silences both.
-assert.equal(await page.locator('.board-music').textContent(), 'Music: on')
-await page.locator('.board-music').click()
-assert.equal(await page.locator('.board-music').textContent(), 'Music: off')
+// One Sound switch for the voice and the music: off silences both, and no Music switch sits beside it.
+assert.deepEqual([await page.locator('.board-music').count(), await page.locator('.board-voice').innerText(), await page.locator('.board-voice').getAttribute('aria-pressed')], [0, 'Sound', 'true'])
 await page.evaluate(() => seek(currentBoard(), 0))
-await page.click('#board-play')
-await page.waitForFunction(() => playhead > 0.6)
-assert.deepEqual(await page.evaluate(() => [musicAudio.paused, playing.music, lineAudio.get('voice-takes/take-1.mp3').paused]), [true, null, false])
-await page.click('#board-play')
-await page.locator('.board-music').click()
 await page.locator('.board-voice').click()
 await page.click('#board-play')
 await page.waitForFunction(() => playhead > 0.6)
@@ -442,7 +428,7 @@ assert.deepEqual(await page.evaluate(() => [musicAudio.paused, playing.music]), 
 await page.click('#board-play')
 await page.locator('.board-voice').click()
 await page.context().close()
-ok('the Music switch sits beside Sound: off, the voice plays alone; Sound off silences the music too')
+ok('one Sound switch, with no Music switch beside it: off, it silences the music with the voice')
 
 // ---- A phone: the card is the first card, the takes and Make above the line, every target 44 px or
 // more.
@@ -490,16 +476,13 @@ assert.equal(await fallback.evaluate(() => BOARD.music.brief), 'music/bed.wav')
 assert.deepEqual([await card(fallback).getAttribute('data-state'), await card(fallback).locator('.make-pill').textContent()], ['made', 'From the brief'])
 assert.match(await card(fallback).locator('.music-make').innerText(), /The film plays music\/bed\.wav, the brief's Music: line, until a take is chosen\./)
 assert.doesNotMatch(await fallback.locator('#step-now').textContent(), /music/)
-await fallback.keyboard.press('f')
-assert.doesNotMatch(await fallback.locator('#final-next').textContent(), /No music chosen/)
-await fallback.keyboard.press('Escape')
 await fallback.evaluate(() => setView('board'))
 await fallback.click('#board-play')
 await fallback.waitForFunction(() => playing?.music && playhead > 0.5)
 assert.deepEqual(await fallback.evaluate(() => [musicAudio.src.endsWith('music/bed.wav'), musicAudio.paused, playing.music.level]), [true, false, 'normal'])
 await fallback.click('#board-play')
 await fallback.context().close()
-ok('no take chosen and Music: music/bed.wav in the brief: the card says the brief\'s file plays, the step bar asks for no music, the export confirm does not say voice only, and the animatic plays it at Normal')
+ok('no take chosen and Music: music/bed.wav in the brief: the card says the brief\'s file plays, the step bar asks for no music, and the animatic plays it at Normal')
 
 assert.deepEqual(errors, [])
 assert.doesNotMatch(inboxOut + studio.output(), new RegExp(MOCK_KEY), 'the key never reaches the helper\'s or the studio server\'s output')
