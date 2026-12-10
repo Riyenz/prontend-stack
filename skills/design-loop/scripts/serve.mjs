@@ -56,7 +56,7 @@ const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign in, then run start again.'
 const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
-const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
+const MEDIA = { '.zip': 'application/zip', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
 const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'final', 'cast', 'music']
 // The renders of a storyboard's film, final/film-<quality>.mp4.
 const FILMS = ['draft', 'final']
@@ -525,7 +525,7 @@ function saveAs(request, file) {
 
 // A lab's file page on this Mac: GET file/<lab>/status, what labStatus says; GET file/<lab>/film/<draft or
 // final>, the rendered film, for Download film to save, as Chrome saves no file a page opened from a
-// file links to; POST file/<lab>/notes, Send
+// file links to; GET file/<lab>/final/<png or zip>, a Design's export, the same way; POST file/<lab>/notes, Send
 // as from a served page, when no inbox.mjs answers it; POST file/<lab>/<job>, a Make or Generate; and
 // POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
 // them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
@@ -546,6 +546,8 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
   if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
   if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove', 'limit'].includes(extra)) return atlasRoute(request, extra, reply)
   if (action === 'film' && (request.method === 'GET' || request.method === 'HEAD') && FILMS.includes(extra)) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="film-${extra}.mp4"` }, lab.dir, ['final', `film-${extra}.mp4`])
+  // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
+  if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
   if (extra !== undefined) return reply(404, 'not found')
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)

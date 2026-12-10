@@ -1,6 +1,6 @@
 ---
 name: blockout
-description: Block out an image with the user before an image model draws it - a grey-box wireframe at the exact output size, a Three.js 3D scene for a photo or an SVG for a flat layout, each part a named, labelled box, shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final, then exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model, or generated on Atlas Cloud from the studio's Generate button. For photos of people, rooms and products, social posts, posters, hero images, ads and app screens in a scene. Use when asked to block out, wireframe or lay out an image, or for a layout or reference image before generating one.
+description: Block out an image with the user at its exact output size, as one of three kinds - a Photo (a Three.js 3D grey-box scene) or a Graphic (a flat SVG grey-box), each part a named, labelled box that an image model then draws, or a Design (an HTML page with the real words, the brand's colours, fonts and logo, final as the studio shows it, as in Canva) - shown as 3 compositions, then A/B/C variants and rounds of feedback in Prontend Studio until final. A Photo or Graphic is exported as a label-free PNG and a prompt for Gemini Image, GPT Image or another image model, or generated on Atlas Cloud from the studio's Generate button; a Design's words and background are edited in the studio and its PNGs exported from there. For photos of people, rooms and products, social posts, posters, quote cards, lists and text carousels, hero images, ads and app screens. Use when asked to block out, wireframe or lay out an image, for a layout or reference image before generating one, or for a words-only post or carousel.
 ---
 
 # Blockout
@@ -11,6 +11,15 @@ the image is a named box with a short label. It ends at a PNG of the chosen bloc
 labels, for the image model, and the prompt that goes with it. At any round the studio's Generate
 sends that PNG and prompt to an image model on Atlas Cloud and shows what comes back beside the
 blockout; see [Generate](#generate).
+
+A blockout is one of three kinds. The Medium line of `brief.md` picks it, and the studio names it in
+plain words:
+
+- **Photo**, `Medium: 3D`: a Three.js grey-box scene. An image model draws the photo.
+- **Graphic**, `Medium: SVG`: a flat grey-box SVG. An image model draws the art.
+- **Design**, `Medium: HTML`: a page in HTML at the exact size, with the real words, the brand's
+  colours, fonts and logo, and the app's screens when it shows them. What the studio shows is the
+  final image: no image model, no prompt. [Design](#design) says what differs.
 
 Each round is one file that opens in Prontend Studio, design-loop's studio. In a blockout round it
 shows each image at its own size, fitted to the window, with no Desktop/Tablet/Phone switch. The
@@ -23,7 +32,7 @@ selects the whole image. Keys: ← → round, `r` list rounds, 1 to 9 variant, �
 actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or `Ctrl+↵` send notes, `f` export, at the
 Text and logo step only, `s` download the clean PNG, `g` copy its prompt, `i` generate, `b` blockout
 or result, `t` the result with its text layer, `]` fold or open the Image panel, `l` light or dark
-studio, `?` all keys. A step bar under the top bar shows the steps, « ✓ Concepts — ● Rounds — ○ Text
+studio, `e` edit words, in a Design, `?` all keys. A step bar under the top bar shows the steps, « ✓ Concepts — ● Rounds — ○ Text
 and logo — ○ Final », one sentence of what to do now, and at its right end the step's one primary,
 the only filled red button, for the variant on screen. The steps cannot be skipped:
 
@@ -48,11 +57,13 @@ can take ([Ratio notes](#ratio-notes)). The user keeps one tab open for the whol
 each new round by itself.
 
 ```
-1 Understand → 2 Concepts (SVG or 3D, from the Medium line) → user picks
-→ 3 Variants A/B/C (SVG or 3D, from the Medium line) → Make the picture → notes → next round …
+1 Understand → 2 Concepts (Photo, Graphic or Design, from the Medium line) → user picks
+→ 3 Variants A/B/C, in the same kind → Make the picture → notes → next round …
   → Use this picture
 → 4 Text and logo over that picture, from the brief → notes … → Export
 → 5 Final: PNG + prompt.md, and the image with its text → hand on
+
+A Design: 2 Concepts → 3 Variants, edited in the studio → notes → next round … → Export: the PNGs
 ```
 
 The user decides at 4 points: the concept, the feedback on each round, the picture to use, and the
@@ -66,11 +77,12 @@ that ignores it all):
 ```
 .blockout/<image>/
   brief.md            the Output and Medium lines, the Style paragraph, stage 1, one line per round and per studio note
-  concepts/           one SVG or .scene.json per concept     → concepts.html
-  round-1/            one SVG or .scene.json per variant     → round-1.html
+  concepts/           one SVG, .scene.json or .html per concept  → concepts.html
+  round-1/            one SVG, .scene.json or .html per variant  → round-1.html
   round-2/            copy of the round it builds on, then edited → round-2.html
-  round-2-shots/      one PNG per image from verify.mjs, at the exact size
-  final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs
+  round-2-shots/      one PNG per image from verify.mjs (a Design's from round.mjs), at the exact size
+  final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs;
+                      a Design's PNGs, and a zip for a carousel
   generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
   round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
   round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
@@ -78,8 +90,8 @@ that ignores it all):
   rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
 ```
 
-Each variant is one SVG or one `.scene.json`, as the Medium line says, labelled with its file name:
-`A-split.svg` or `A-split.scene.json` shows as « A Split ». When the image comes in several sizes,
+Each variant is one SVG, `.scene.json` or `.html`, as the Medium line says, labelled with its file
+name: `A-split.svg`, `A-split.scene.json` or `A-split.html` shows as « A Split ». When the image comes in several sizes,
 each size is a screen of the variant, named by its size: `A-split--1080x1350.svg` and
 `A-split--1080x1920.svg`. Give every variant the same sizes, so a variant switch keeps the size. A
 screen of a size the Output line does not list, from a ratio note, gives it in its file name: by
@@ -95,19 +107,25 @@ Find out, from the user or the repo, and write in `brief.md`:
   `Output: 1080x1350, 1080x1920`. It holds the sizes the image starts with. A variant or screen
   that a ratio note gives another size keeps the line as it is: its file name or its scene gives
   the size, and `verify.mjs` accepts it.
-- The medium, as one line that `round.mjs` and `verify.mjs` read: `Medium: 3D` or `Medium: SVG`.
-  Pick it by what the image is:
-  - **3D**: a photo or render of people or things in a real space, such as a room, a table, a
-    street, a product on a surface, or a person at a desk. Camera angle, depth and light decide
-    these images.
-  - **SVG**: a flat layout, such as a type-led poster, a graphic social post, an infographic, an
-    app screen or a flat illustration.
-  - **Mixed**, such as a photo with a headline over it: 3D. Hold the headline's space with a
+- The kind, as one line that `round.mjs` and `verify.mjs` read: `Medium: 3D` for a Photo,
+  `Medium: SVG` for a Graphic, `Medium: HTML` for a Design. Pick it by what the image is:
+  - **Design**: the words are the image. A words-only post, a quote card, a list, a calendar, a
+    price card, a text carousel, or the brand's logo and the app's real screens set flat.
+  - **Photo**: people, places or things in a real space, such as a room, a table, a street, a
+    product on a surface, or a person at a desk. Camera angle, depth and light decide these images.
+  - **Graphic**: flat art an image model draws, such as a flat illustration, a drawn poster or an
+    infographic drawn as a picture.
+  - **Mixed**, such as a photo with a headline over it: a Photo. Hold the headline's space with a
     `flat` band over the scene, or a clear area named in a label, and say in the Style paragraph
-    to keep it plain, so the prompt asks for it.
+    to keep it plain, so the prompt asks for it. The words go on later as a text layer.
+  - When the user names one, use it: « 3D » or « photo » is a Photo; « like Canva », « just
+    words », « text only » or « HTML » is a Design; « SVG » or « illustration » is a Graphic.
   - When you cannot tell, ask the user in one line, with this rule.
 
-  An ad photo of a family at a table, with the owner on a laptop at one end, is 3D.
+  An ad photo of a family at a table, with the owner on a laptop at one end, is a Photo. Five tips
+  for brewing tea as a carousel is a Design. Your first message about the blockout says in one line
+  which kind you chose and that the studio can switch it: « A Design: words and colours, made here.
+  The switch over the concepts changes it. »
 - The subject: who or what is in it, and the one thing a viewer must get from it.
 - The text it carries, as a `Text:` line, and whether the image model draws it or it is set later as
   a text layer ([4. Text and logo](#4-text-and-logo)). Image models misspell, so text set later is
@@ -122,14 +140,17 @@ Find out, from the user or the repo, and write in `brief.md`:
   when the paragraph gives one. It opens the prompt the studio shows for every image of the round. A
   variant that needs a look of its own gets its own paragraph, `Style B-counter:`, named by the
   variant's file name. Its medium agrees with the Medium line: a photo or 3D render for
-  `Medium: 3D`, a flat illustration or graphic for `Medium: SVG`.
+  `Medium: 3D`, a flat illustration or graphic for `Medium: SVG`. A Design has no Style paragraph:
+  give it a `Colours:` line instead, the brand's colours by name and hex, as
+  `Colours: Paper #F4EFE6, Ink #1E2A24, Moss #5B7F5E`, which the studio's Background offers.
 
 Keep it short; the user reads it. Keep the Style paragraph current: when the user's feedback is
 about the look rather than the layout, change it, and rebuild the round so the studio's prompt
 shows it.
 
 Stage 1 is done when `brief.md` has the Output line, the Medium line and the Style paragraph, and
-the Style paragraph's medium agrees with the Medium line.
+the Style paragraph's medium agrees with the Medium line. For a Design: the Output line, the
+Medium line, the `Colours:` line and the brand's fonts and logo.
 
 ## 2. Concepts
 
@@ -161,6 +182,15 @@ in style: what is where, what is biggest, and where the eye goes first.
 
   The other two concepts might put the camera low at the table's far end, past the family to the
   owner, or high over the owner's shoulder, with the family filling the frame.
+- `Medium: HTML`: 3 pages of the same words that differ in layout: a big headline against a calm
+  list, words on a dark ground, one big number per screen. [Writing a Design](#writing-a-design)
+  shows how.
+
+Over the concepts the studio shows the kind switch, « Photo · Graphic · Design », with the Medium
+line's kind on. A click on another kind sends a message, `Kind: Design, Medium: HTML`, `Make the
+concepts again as a Design`, with a `Next:` line: change the Medium line, log it as
+`- concepts: made again as a Design`, make 3 new concepts in `concepts/` in place of the files there,
+build and check, and say in one line that they are a Design now. Act on it without asking again.
 
 Build, check and open them (see below). In the reply, give each concept one line on where the eye
 goes first, and recommend one. Wait for the pick. It comes in chat, or from the studio as a `Pick:`
@@ -185,6 +215,8 @@ part across.
 Studio notes start with `Design notes from the blockout studio.` Each pin names its region as
 `Region: #headline, labelled "headline, 6 words"`, with a `Path:` line when the region sits inside
 another, and its box in percent of the image. Find the region by its id in the SVG the note names.
+In a Design it is `Region: data-region="headline", saying "3 ways to brew"`, in the page the note
+names.
 A pin marked `whole image` is about the whole composition at that size. Apply them as design-loop
 applies its [studio notes](../design-loop/SKILL.md#studio-notes): copy the round, apply each note to
 the variant and size it names, log one line per note in `brief.md` and, in the same step, in the new
@@ -399,6 +431,30 @@ the user and the brief. To draw it on Atlas Cloud, offer [Generate](#generate) o
 run it only on the user's yes. Without an Atlas Cloud key, give the user the paths of the clean PNG
 and `prompt.md`.
 
+## Design
+
+A Design is final as the studio shows it. Its steps are « Concepts · Rounds · Final », with no Make
+the picture, Generate, model, prompt, Atlas Cloud cost or Text and logo. The right panel is
+**Design**:
+
+- **Edit words** (key E): a click or tap on words in the image opens them to type. Enter or a click
+  away saves them; Esc puts them back. The studio server writes them into that screen's page in the
+  round, renders its shot again, and logs the edit in the round's `changes.json` as
+  `"pin": "edit"`, `"status": "applied"`. The status bar says when it is saved.
+- **Background**: the `Colours:` line's swatches, and Another colour, set `--bg` in that screen's
+  page the same way.
+- Moving and resizing stay notes, as in any round.
+
+Only the newest round takes edits. Opened as a file with no studio server, an edit comes to you as a
+note, such as `Change the words to: "Warm rolls at 6"`. When notes come, copy the newest round as
+usual: it already holds the user's edits, so keep them.
+
+**Export** (key F) is the primary of every round. The studio server renders every screen of the
+variant on screen to `final/` at its exact size and downloads it: one PNG, or a zip for a carousel;
+a phone opens its share sheet. No message comes to you. `node <skill>/scripts/export.mjs
+.blockout/<image>/round-2 A-paper` does the same. A Design never puts an image into `generated/`:
+no model draws it.
+
 ## Generate
 
 **Generate** (key I), in the Image panel under the prompt, sends the clean PNG of the image on
@@ -529,6 +585,43 @@ An SVG blockout, for `Medium: SVG`:
   paragraph.
 - Flat greys only: the look goes in the Style paragraph. A darker grey sits in front of a lighter one.
 - Empty space is part of the composition. It needs no region; a pin on it notes the whole image.
+
+## Writing a Design
+
+One `.html` page per screen, for `Medium: HTML`: `A-paper.html` for one image, `A-paper--1-cover.html`
+and `A-paper--2-list.html` for a carousel, `A-paper--1-cover--1080x1350.html` with a size.
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "Kin Serif"; src: url("../../../brand/kin-serif.woff2"); }
+:root { --bg: #F4EFE6; --ink: #1E2A24; --accent: #5B7F5E; }
+html, body { margin: 0; width: 1080px; height: 1350px; overflow: hidden; }
+body { position: relative; box-sizing: border-box; padding: 110px 100px; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+.kicker { margin: 0; font-size: 30px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 36px 0 0; font: 700 108px/1.05 "Kin Serif", serif; }
+.logo { position: absolute; left: 100px; bottom: 90px; height: 64px; }
+</style>
+</head>
+<body>
+<p class="kicker" data-region="kicker">Brew guide</p>
+<h1 data-region="headline">3 ways to brew a better cup</h1>
+<img class="logo" data-region="logo" src="../../../brand/logo.svg" alt="Kettle &amp; Kin">
+</body>
+</html>
+```
+
+- `html` and `body` have `margin: 0` and the Output size as `width` and `height` in px.
+- The background is `--bg` on `:root`, used by `body`: the studio's Background sets it.
+- Every part the user may talk about has `data-region="<name>"`, such as `headline`, `step-2` or
+  `logo`. A region of only words (text, `<br>`, `<span>`, `<em>`, `<strong>`) can be edited in the
+  studio.
+- The words are the real ones: the brief's `Text:` line exactly, in its language.
+- The brand comes from the repo by a path from the round's folder: fonts by `@font-face`, the logo
+  and app screens as `<img>`. Nothing from the network: no web fonts, no CDN, no script.
 
 ## 3D scenes
 
@@ -665,14 +758,19 @@ node <skill>/scripts/verify.mjs .blockout/<image>/round-1.html
 node <design-loop>/scripts/serve.mjs open .blockout/<image> || open .blockout/<image>/concepts.html
 ```
 
-`round.mjs` packs every SVG and scene of the round into the studio, prints one line and exits.
+`round.mjs` packs every SVG, scene and page of the round into the studio, prints one line and
+exits. For a Design it also renders each page to `round-1-shots/` in a muted Chromium, at the exact
+size and scale 1, once its fonts and images load.
 `verify.mjs` opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then
 drives the studio and pins every region. It exits 1 on each problem it prints: a size the Output
 line does not list, unless the file name gives it or it is a 3D scene; a file name whose size or
 ratio differs from its viewBox; a region with no id or no label, a region no pin can reach, a
-colour, an image, a network request. Fix every problem, and every `layout:`, `copy:`, `prompt:` and
-`medium:` line, before the user sees the round. Both scripts print a `medium:` line when the round's
-files are not the kind the Medium line names, or when `brief.md` has no Medium line. `verify.mjs`
+colour, an image, a network request. For a Design: a page whose size is not the Output size, a
+`missing file:`, a font or image that does not load, a script, a region with no name or a name used
+twice, no `--bg`. Fix every problem, and every `layout:`, `copy:`, `prompt:` and `medium:` line,
+before the user sees the round. `verify.mjs` fails a round whose files are not the kind the Medium
+line names, and its `medium:` line says the fix; `round.mjs` only warns, so an older lab still
+builds. Both warn when `brief.md` has no Medium line. `verify.mjs`
 also draws the round this one came from again, compares each image with its own there, and stores the changed
 boxes for the studio's Show changes; an image whose size changed counts as changed all over. It uses
 design-loop's Playwright. Look at a PNG only to judge the composition; the user looks at the studio.

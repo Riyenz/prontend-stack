@@ -1,22 +1,36 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { assetUrls, inlinePage, measurePage } from './page.mjs'
 import { loadScene, sceneToSvg } from './scene.mjs'
 
 const SCREEN_SEPARATOR = '--'
 const SCENE = '.scene.json'
+const PAGE = '.html'
+
+// The three kinds of blockout, by the value of brief.md's Medium line, which stays 3D or SVG so every
+// lab from before still builds. files is the kind of file each variant is: a Photo is a 3D scene and a
+// Graphic an SVG, both grey boxes an image model draws over; a Design is an HTML page at the exact size,
+// the final image itself.
+export const KINDS = {
+  '3D': { kind: 'photo', name: 'Photo', files: 'scene' },
+  'SVG': { kind: 'graphic', name: 'Graphic', files: 'svg' },
+  'HTML': { kind: 'design', name: 'Design', files: 'html' },
+}
 
 // Each .svg file in a round folder is one screen, labelled by its file name: "A-split" or, for one
 // size of several, "A-split--1080x1920". A 3D variant is a .scene.json file instead; it is drawn
-// into an SVG in .build/<round>/, so every screen is an SVG from here on. file is the SVG to draw,
-// size its viewBox's width and height (null without one), problems what keeps it from building, and
-// warnings what a person should know. A scene also has ms, the time its render took, camera, the view
-// it was drawn from, which its scene then holds too, and labels, each label's box. prepare(label,
+// into an SVG in .build/<round>/, so every Photo or Graphic screen is an SVG from here on. A Design's
+// screen is an .html page, kind 'html', whose size is the page's own, measured in Chromium. file is
+// the SVG or page to draw, size its viewBox's or page's width and height (null without one), problems
+// what keeps it from building, and warnings what a person should know. A scene also has ms, the time
+// its render took, camera, the view it was drawn from, which its scene then holds too, and labels,
+// each label's box. prepare(label,
 // scene), when given, says how to draw a scene: { scene, screens, clear, keepOff } for sceneToSvg,
 // with problems and warnings of its own.
 export async function readRound(roundDir, { prepare = null } = {}) {
   const screens = readdirSync(roundDir)
-    .filter(file => (file.endsWith('.svg') || file.endsWith(SCENE)) && !file.startsWith('.'))
+    .filter(file => (file.endsWith('.svg') || file.endsWith(SCENE) || file.endsWith(PAGE)) && !file.startsWith('.'))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((name) => {
       const source = join(roundDir, name)
@@ -24,10 +38,25 @@ export async function readRound(roundDir, { prepare = null } = {}) {
         const text = readFileSync(source, 'utf8')
         return { label: basename(name, '.svg'), kind: 'svg', source, file: source, svg: text, size: viewBoxSize(text), problems: [], warnings: [] }
       }
+      if (name.endsWith(PAGE)) return { label: basename(name, PAGE), kind: 'html', source, file: source, svg: '', html: readFileSync(source, 'utf8'), size: null, problems: [], warnings: [] }
       const { scene, problems } = loadScene(source)
       return { label: basename(name, SCENE), kind: 'scene', source, file: null, svg: '', size: problems.length ? null : scene.size, scene, problems, warnings: [] }
     })
   const scenes = screens.filter(screen => screen.kind === 'scene' && !screen.problems.length)
+  const pages = screens.filter(screen => screen.kind === 'html')
+  if (pages.length) {
+    // The files the round's pages load, each read once for the studio: a page's parts name them by number.
+    const assets = new Map()
+    const browser = await launchChromium()
+    for (const screen of pages) {
+      const { size, problems } = await measurePage(browser, screen.file)
+      const { parts, problems: inlined } = inlinePage(screen.file, screen.html, assets)
+      // What the studio could not take in, such as a font from the network: verify.mjs fails on it.
+      Object.assign(screen, { size, page: parts, assets, pageProblems: inlined })
+      screen.problems.push(...problems)
+    }
+    await browser.close()
+  }
   if (scenes.length) {
     const buildDir = join(dirname(roundDir), '.build', basename(roundDir))
     mkdirSync(buildDir, { recursive: true })
@@ -86,44 +115,85 @@ export function readOutputSizes(imageDir) {
   return [...line.matchAll(/(\d+)\s*[x×]\s*(\d+)/g)].map(match => [Number(match[1]), Number(match[2])])
 }
 
-// The medium brief.md picks on its "Medium: 3D" or "Medium: SVG" line: '3D', 'SVG', the line's own
-// words when it names neither, or null when there is no line.
+// The medium brief.md picks on its "Medium: 3D", "Medium: SVG" or "Medium: HTML" line: '3D', 'SVG',
+// 'HTML', the line's own words when it names none of them, or null when there is no line.
 export function readMedium(imageDir) {
   const brief = join(imageDir, 'brief.md')
   if (!existsSync(brief)) return null
   const line = /^[\s>*_-]*medium[*_]*\s*:[*_]*\s*(.+)$/im.exec(readFileSync(brief, 'utf8'))?.[1].trim()
   if (!line) return null
-  return /\b3d\b/i.test(line) ? '3D' : /\bsvg\b/i.test(line) ? 'SVG' : line
+  return /\b3d\b/i.test(line) ? '3D' : /\bsvg\b/i.test(line) ? 'SVG' : /\bhtml\b/i.test(line) ? 'HTML' : line
 }
 
-// One line when a round's files are not the medium brief.md picks, or when the brief picks none;
-// null when they agree. It only warns, so a round of the other kind, or an old brief, still builds.
-export function mediumWarning(roundDir, screens) {
+// The kind brief.md picks, a value of KINDS, or null for no Medium line or one that names no kind.
+export function readKind(imageDir) {
+  return KINDS[readMedium(imageDir)] ?? null
+}
+
+// The brand colours of the brief's "Colours: Paper #F4EFE6, Ink #1E2A24" line, for a Design's
+// Background swatches: [{ name, hex }], hex as #RRGGBB in capitals, the line's order. [] without one.
+export function readColours(imageDir) {
+  const brief = join(imageDir, 'brief.md')
+  if (!existsSync(brief)) return []
+  const line = /^[\s>*_-]*colou?rs[*_]*\s*:[*_]*\s*(.+)$/im.exec(readFileSync(brief, 'utf8'))?.[1] ?? ''
+  const long = hex => (hex.length === 3 ? [...hex].map(digit => digit + digit).join('') : hex).toUpperCase()
+  return [...line.matchAll(/([^,;#]*?)\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map(([, name, hex]) => ({ name: name.replace(/^[\s(,;:-]+|[\s(:-]+$/g, '') || `#${long(hex)}`, hex: `#${long(hex)}` }))
+}
+
+// Whether a round's files are the kind the Medium line names. problem, when they are not, says how to
+// fix it: verify.mjs fails on it, and round.mjs only warns, so a lab from before still builds. warning
+// is for a brief with no Medium line, or one that names no kind. Each is a line or null.
+export function mediumCheck(roundDir, screens) {
   const medium = readMedium(dirname(roundDir))
   const folder = `${basename(roundDir)}/`
   const what = basename(roundDir) === 'concepts' ? 'concepts' : 'variants'
-  if (!medium) return 'medium: brief.md has no Medium line. Add "Medium: 3D" for a photo or render of a real space, or "Medium: SVG" for a flat layout'
-  if (medium !== '3D' && medium !== 'SVG') return `medium: brief.md says "Medium: ${medium}"; write Medium: 3D or Medium: SVG`
-  if (medium === '3D' && screens.some(screen => screen.kind === 'svg')) return `medium: brief.md says Medium: 3D but ${folder} holds SVG files; build .scene.json ${what}`
-  if (medium === 'SVG' && screens.some(screen => screen.kind === 'scene')) return `medium: brief.md says Medium: SVG but ${folder} holds .scene.json files; build SVG ${what}`
-  return null
+  const lines = Object.entries(KINDS).map(([value, kind]) => `"Medium: ${value}" for a ${kind.name}`)
+  if (!medium) return { problem: null, warning: `medium: brief.md has no Medium line. Add ${lines.slice(0, -1).join(', ')} or ${lines.at(-1)}` }
+  const kind = KINDS[medium]
+  if (!kind) return { problem: null, warning: `medium: brief.md says "Medium: ${medium}"; write Medium: 3D, Medium: SVG or Medium: HTML` }
+  const others = [...new Set(screens.map(screen => screen.kind).filter(files => files !== kind.files))]
+  if (!others.length) return { problem: null, warning: null }
+  const called = files => ({ svg: 'SVG', scene: '.scene.json', html: '.html' })[files]
+  const matching = Object.entries(KINDS).find(([, other]) => others.length === 1 && other.files === others[0])
+  const instead = matching ? `, or change the Medium line to Medium: ${matching[0]} for a ${matching[1].name}` : ''
+  return { problem: `medium: brief.md says Medium: ${medium}, a ${kind.name}, but ${folder} holds ${others.map(called).join(' and ')} files. Build ${called(kind.files)} ${what}${instead}`, warning: null }
 }
 
-// The page inside the studio's frame. It holds every screen and draws one SVG at a time straight into
-// the body, so the studio reads its regions as DOM nodes and the svg fills the frame at its own size.
+// The page inside the studio's frame. It holds every screen and draws one at a time straight into the
+// body, so the studio reads its regions as DOM nodes and the screen fills the frame at its own size: an
+// SVG, or a Design's page, whose styles go in a style of their own and whose files come from ASSETS.
 export function screenPage(screens) {
-  const svgs = Object.fromEntries(screens.map(screen => [screen.label, screen.svg.replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>/gi, '').trim()]))
+  const shown = Object.fromEntries(screens.map(screen => [screen.label, screen.page ?? screen.svg.replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>/gi, '').trim()]))
+  const assets = screens.find(screen => screen.assets)?.assets
+  const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <style>html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; } body > svg { display: block; width: 100%; height: 100%; }</style>
+<style id="page-style"></style>
 </head>
 <body>
 <script>
-const SCREENS = ${JSON.stringify(svgs).replace(/</g, '\\u003c')};
+const SCREENS = ${json(shown)};
+const ASSETS = ${json(assets ? assetUrls(assets) : [])};
+const SHELL = { html: [...document.documentElement.attributes].map(attribute => [attribute.name, attribute.value]), body: [] };
+const filled = text => text.replace(/__ASSET_(\\d+)__/g, (whole, index) => ASSETS[Number(index)] ?? whole);
+// A page's own attributes on html and body, over the shell's, keeping the studio's own on html.
+function setAttributes(element, shell, text) {
+  for (const { name } of [...element.attributes]) if (!name.startsWith('data-design-')) element.removeAttribute(name);
+  for (const [name, value] of shell) element.setAttribute(name, value);
+  const holder = document.createElement('div');
+  holder.innerHTML = '<div ' + text + '></div>';
+  for (const { name, value } of holder.firstChild.attributes) element.setAttribute(name, value);
+}
 function show(label) {
-  document.body.innerHTML = SCREENS[label] ?? '';
+  const screen = SCREENS[label];
+  const page = screen && typeof screen === 'object' ? screen : null;
+  document.getElementById('page-style').textContent = page ? filled(page.style) : '';
+  setAttributes(document.documentElement, SHELL.html, page?.htmlAttrs ?? '');
+  setAttributes(document.body, SHELL.body, page?.bodyAttrs ?? '');
+  document.body.innerHTML = page ? filled(page.body) : screen ?? '';
 }
 addEventListener('message', (event) => {
   if (event.data?.type === 'design-lab:show') show(event.data.variant);

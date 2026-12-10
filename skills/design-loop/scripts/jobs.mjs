@@ -22,10 +22,11 @@ const SCRIPTS = {
   cast: script('../../storyboard/scripts/cast.mjs'),
   music: script('../../storyboard/scripts/music.mjs'),
   model: script('../../storyboard/scripts/pick-model.mjs'),
+  design: script('../../blockout/scripts/design.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
-const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final', 'cast.mjs': 'cast', 'music.mjs': 'music' }
+const FOLDERS = { 'generate.mjs': 'generated', 'clip.mjs': 'clips', 'voice.mjs': 'voice-takes', 'render.mjs': 'final', 'cast.mjs': 'cast', 'music.mjs': 'music', 'design.mjs': 'final' }
 // A sound file of the user's own for the music, sent in the request as base64: these kinds, this big
 // at most. A request is never longer than one such file.
 const OWN_AUDIO = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']
@@ -108,6 +109,20 @@ const ARGS = {
     if (!/^[\w./-]+$/.test(String(job.model)) || ![1, 2, 3].includes(job.count)) return null
     return [...base, '--model', job.model, '--count', String(job.count)]
   },
+  // A Design's own edits and Export, through the blockout skill's design.mjs: { round, action: 'words',
+  // label, region, html }, the words typed into one region; { round, action: 'background', label,
+  // colour }, its --bg as #RRGGBB; { round, action: 'export', variant }, every screen of it to final/.
+  design(job, screenDir) {
+    if (!NAME.test(String(job.round))) return null
+    const base = [SCRIPTS.design, screenDir, '--round', job.round]
+    if (job.action === 'export') return NAME.test(String(job.variant)) ? [...base, '--export', job.variant] : null
+    // A Design's screen may name its variant, its screen and its size: A-paper--1-cover--1080x1350.
+    const parts = String(job.label ?? '').split('--')
+    if (parts.length > 3 || !parts.every(part => NAME.test(part))) return null
+    if (job.action === 'words') return NAME.test(String(job.region)) && typeof job.html === 'string' && job.html.length <= 8000 ? [...base, '--label', job.label, '--words', job.region, `--html=${job.html}`] : null
+    if (job.action === 'background') return /^#[0-9a-f]{6}$/i.test(String(job.colour)) ? [...base, '--label', job.label, '--background', job.colour] : null
+    return null
+  },
 }
 
 // Writes a file sent for the music to the screen folder's .build/music/, where music.mjs takes it from;
@@ -125,9 +140,9 @@ function keepUpload(own, screenDir) {
 }
 
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
-// or a picture made as one, rendering the film on this Mac, picking a step's model, and the music's
-// take, how loud it is, or a file of the user's own.
-const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || kind === 'model' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+// or a picture made as one, rendering the film on this Mac, picking a step's model, the music's take,
+// how loud it is, or a file of the user's own, and a Design's edits and Export.
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || kind === 'model' || kind === 'design' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
 // started line, so the page knows its press arrived; then it runs the script with --json and streams
@@ -171,8 +186,8 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
 // { kind, label, round, variant, person }, or null for one that takes no time, such as picking
 // the take that plays.
 function shownJob(kind, job) {
-  if (keyless(kind, job) && kind !== 'render') return null
-  const fields = { kind, round: job.round, label: job.label, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
+  if (keyless(kind, job) && kind !== 'render' && kind !== 'design') return null
+  const fields = { kind: kind === 'design' ? job.action : kind, round: job.round, label: job.label, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' && value))
 }
 
