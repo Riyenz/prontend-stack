@@ -46,8 +46,10 @@ Approve frames in a board round. Each opens a short confirm, then sends its line
 notes. In the Make step the right end holds « Next: Make → » on Board and « Next: Export → » on
 Make once every shot is made; it only opens that view. Send notes, in the Notes section, sends notes
 alone for another round of the same step, and shows only while there are new ones. A done step links
-to its newest round. On a phone the bar folds to « Step 3 of 5 · Board », which opens it, and the
-primary is the last button of the bar at the foot. The user keeps one tab open for the whole loop:
+to its newest round. On a phone the top bar's tabs, Script, Board, Make and Export, are the steps,
+each with the same mark, ✓ done or a dot where the work is now; one quiet line under them holds the
+sentence, whole on a tap, and the checks; Idea and light or dark sit in ⋯; and the primary is the last
+button of the bar at the foot. The user keeps one tab open for the whole loop:
 it moves to each new round by itself.
 
 ```

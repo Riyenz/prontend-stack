@@ -529,22 +529,42 @@ function renderSuper(shot) {
   drawSuper(superText, BOARD.stage !== 'concepts' && shot?.super && !shot.composition ? shot.super : null, shot?.superBox, FRAME[0]);
 }
 
-// The views, on a phone a switch in the top bar; wider, the step bar's steps open them.
+// The views, on a phone a switch in the top bar that is its steps, in their order, each tab with its
+// step's mark; wider, the step bar's steps open them. A concept round's board is its Idea step.
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
-const VIEW_NAMES = { board: ['Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Export', 'X'] };
-for (const view of BOARD_VIEWS) {
+const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Export', 'X'] };
+for (const view of BOARD.stage === 'concepts' ? BOARD_VIEWS : ['script', 'board', 'make', 'export']) {
   const [name, key] = VIEW_NAMES[view];
   const button = element('button');
   button.type = 'button';
   button.dataset.view = view;
   button.title = name + ', key ' + key;
-  button.append(element('span', 'label', name));
+  const mark = element('span', 'view-mark');
+  mark.setAttribute('aria-hidden', 'true');
+  button.append(mark, element('span', 'label', name));
   button.addEventListener('click', function onView() { setView(view); });
   viewSwitch.append(button);
 }
 document.querySelector('.topbar-center').prepend(viewSwitch);
+
+// The phone's ⋯ menu: the done steps with no tab first, light or dark last, which leaves the top bar to
+// the tabs. A tap on the step bar's sentence, one line on a phone, shows it whole.
+const moreMenuRows = document.getElementById('more-menu');
+const moreSteps = element('div', 'more-steps');
+moreMenuRows.prepend(moreSteps);
+const moreTheme = element('button', 'more-row more-theme');
+moreTheme.type = 'button';
+moreTheme.id = 'more-theme';
+moreTheme.innerHTML = '<svg class="icon theme-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.25 4.25 0 0 0 6.85 6.85z"/></svg><svg class="icon theme-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg><span class="label theme-moon">Dark mode</span><span class="label theme-sun">Light mode</span>';
+moreTheme.addEventListener('click', toggleTheme);
+moreMenuRows.append(moreTheme);
+document.getElementById('step-now').addEventListener('click', function onStepNowTap() {
+  if (!phoneLayout()) return;
+  const strip = document.getElementById('step-strip');
+  strip.dataset.whole = String(strip.dataset.whole !== 'true');
+});
 
 document.body.dataset.board = 'true';
 document.body.dataset.boardStage = BOARD.stage;
@@ -2899,6 +2919,33 @@ function boardSteps(current, done, latest) {
     const view = boardStepView(name);
     return { name, state: marks[index] ? 'done' : index === first ? 'current' : 'later', view, selected: view !== null && view === boardView, title: STEP_TITLES[name], file: !view && index < current ? latest[name] : null };
   });
+}
+
+// On a phone the top bar's tabs are the steps: each carries its step's mark from boardSteps, ✓ done or
+// a dot where the work is now. A done step with no tab, Idea, is a row in ⋯ that goes to its newest
+// round. renderStep calls this with the steps it drew.
+const CHECK_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+function markViewTabs(steps) {
+  for (const tab of document.querySelectorAll('.board-views button[data-view]')) {
+    const step = steps.find(function isTab(item) { return item.view === tab.dataset.view; });
+    const state = step?.state ?? 'later';
+    if (tab.dataset.state === state) continue;
+    tab.dataset.state = state;
+    tab.querySelector('.view-mark').innerHTML = state === 'done' ? CHECK_ICON : '';
+    if (state === 'current') tab.setAttribute('aria-current', 'step');
+    else tab.removeAttribute('aria-current');
+    tab.setAttribute('aria-description', state === 'done' ? 'Done' : state === 'current' ? 'Where the work is now' : '');
+  }
+  document.querySelector('#more-menu .more-steps')?.replaceChildren(...steps.filter(function linked(step) { return !step.view && step.file; }).map(function stepRow(step) {
+    const row = element('button', 'more-row more-step');
+    row.type = 'button';
+    row.dataset.state = step.state;
+    row.title = 'Go to ' + roundLabel(step.file) + ', the latest of ' + step.name;
+    row.innerHTML = CHECK_ICON;
+    row.append(element('span', 'label', step.name), element('span', 'detail', roundLabel(step.file)));
+    row.addEventListener('click', function onStepRow() { goToRound(step.file); });
+    return row;
+  }));
 }
 
 // Next, at the step bar's right end, once every shot is locked: Make from the Board view, and Export

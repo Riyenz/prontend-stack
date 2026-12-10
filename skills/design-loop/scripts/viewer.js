@@ -3361,6 +3361,7 @@ function renderStep() {
     item.append(part);
     return item;
   }));
+  if (BOARD && typeof markViewTabs === 'function') markViewTabs(steps);
   const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
   // board.js, which loads after this file, counts what is made for the Make sentence.
   const counted = key === 'make' && typeof makeSentence === 'function';

@@ -311,7 +311,7 @@ for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
   const [steps, views] = await Promise.all(['#stepper button[data-view]', '.board-views button'].map(selector => page.locator(selector).evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim()))))
   if (width > 700) assert.deepEqual([steps, views], [['Script', 'Board', 'Make', 'Export'], [false, false, false, false]], `the step bar's views at ${width} px`)
-  else assert.deepEqual(views, ['Board', 'Script', 'Make', 'Export'], `the view switch at ${width} px`)
+  else assert.deepEqual(views, ['Script', 'Board', 'Make', 'Export'], `the view switch at ${width} px, in the steps' order`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
