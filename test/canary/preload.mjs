@@ -2,10 +2,12 @@
 // request to any atlascloud.ai address, a run of macOS's own security (/usr/bin/security, the
 // Keychain), and anything that would play sound out loud on this Mac throw and are written to
 // PRONTEND_CANARY_LOG, so a try/catch that swallows the error still fails the run. Out loud is say
-// without -o and a file, an audio player, and a browser started with neither --mute-audio, as
-// Playwright starts it, nor --disable-audio-output, launchChromium's, which opens no output device;
-// asked only for its --version, it starts no browser. canary/bin/security, say and the players catch
-// the same by name, from a shell too.
+// without -o and a file, an audio player, a browser started with neither --mute-audio, as Playwright
+// starts it, nor --disable-audio-output, launchChromium's, which opens no output device, and a browser
+// whose pages can speak: speechSynthesis talks through the Mac's own voice, past both, so a browser
+// needs --disable-blink-features with ScriptedSpeechSynthesis, as launchChromium and silent-chrome.mjs
+// start every one. Asked only for its --version, it starts no browser. canary/bin/security, say and the
+// players catch the same by name, from a shell too.
 import childProcess from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import http from 'node:http'
@@ -55,7 +57,12 @@ function loud(command, args, { browser = true } = {}) {
   if (name === 'say' && !list.some(arg => arg.startsWith('-o') || arg.startsWith('--output-file'))) return 'to run say out loud: give it -o and a file'
   if (PLAYERS.has(name)) return `to play sound with ${name}`
   if (['sh', 'bash', 'zsh'].includes(name) && list.includes('-c')) return loudLine(list[list.indexOf('-c') + 1])
-  if (browser && /chrom|headless_shell/i.test(name) && !list.some(arg => ['--mute-audio', '--disable-audio-output', '--version'].includes(arg))) return 'to start a browser with its sound on: launch it with launchChromium, muted, or with { capture: true }'
+  if (browser && /chrom|headless_shell/i.test(name) && !list.includes('--version')) {
+    if (!list.some(arg => ['--mute-audio', '--disable-audio-output'].includes(arg))) return 'to start a browser with its sound on: launch it with launchChromium, muted, or with { capture: true }'
+    // Chromium keeps the last of a switch given twice.
+    const blinkOff = list.filter(arg => arg.startsWith('--disable-blink-features=')).at(-1)
+    if (!blinkOff?.slice(25).split(',').includes('ScriptedSpeechSynthesis')) return 'to start a browser that can speak: launch it with launchChromium, or load silent-chrome.mjs into the tool that starts it'
+  }
   return null
 }
 // A shell line: each command in it, by its first word.
