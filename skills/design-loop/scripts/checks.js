@@ -74,13 +74,11 @@ function place(node, box) {
 }
 
 // The Safe zones button, in the timeline's head beside Sound.
+const SAFE_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="1.75" width="11.5" height="12.5" rx="1.5"/><path d="M4.75 4.25h6.5v6h-6.5z" stroke-dasharray="1.5 1.5"/></svg>';
+
 function safeButton() {
-  const button = element('button', 'text-button board-safe');
-  button.type = 'button';
+  const button = playSwitch('board-safe', 'Safe zones', SAFE_ICON, safeShown, (safeShown ? 'Hide' : 'Show') + ' the safe zones, key O: ' + (BOARD.safe?.reel ? 'where TikTok\'s and Reels\' buttons and text cover the frame, and its centre line' : 'the side margins, where text stays off the frame\'s edges'));
   button.id = 'board-safe';
-  button.setAttribute('aria-pressed', String(safeShown));
-  button.title = BOARD.safe?.reel ? 'Where TikTok\'s and Reels\' buttons and text cover the frame, and its centre line' : 'The side margins, where text stays off the frame\'s edges';
-  button.append(element('span', 'label', safeShown ? 'Safe zones: on' : 'Safe zones: off'), element('kbd', '', 'O'));
   button.addEventListener('click', function onSafe() {
     setTransportMenu(false);
     setSafeShown(!safeShown);

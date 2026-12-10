@@ -436,7 +436,7 @@ page = await open('round-3', DESKTOP, kept)
 assert.equal(await page.evaluate(() => roundState()), 'make')
 assert.equal(await page.evaluate(() => resultMode), true, 'the Make step opens on Result')
 await page.context().close()
-ok('the view each step opens on: Frames on Blockout until anything is made, then Result, and Make on Result; the user\'s switch holds on another shot, through Play and over a reload in the step, and not into the next step')
+ok('the view each step opens on: Board on Blockout until anything is made, then Result, and Make on Result; the user\'s switch holds on another shot, through Play and over a reload in the step, and not into the next step')
 
 // ---- A start picture with its camera move, under a super and under graphics, in the film as in the
 // animatic: round 4 is round 2 with no clips, the hook's picture pushing in under its super and the

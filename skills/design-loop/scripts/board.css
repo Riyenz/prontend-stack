@@ -21,13 +21,21 @@ body[data-board] #ratio { display: none; }
 .board-centre > .stage { flex: 1; }
 .board-script { display: none; flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; }
 body[data-board-view="script"] .board-centre > .stage { display: none; }
-.board-views button[aria-pressed="true"] kbd { border-color: color-mix(in srgb, var(--selected-text) 35%, transparent); background: transparent; color: var(--selected-text); }
-/* The view switch has no icons, so Board and Script stay at every width; a narrow bar drops its key
-   hints instead, which keeps it on one row down to 900 px. */
+/* The views: wider than a phone the step bar's steps open them, so the top bar has no switch of its
+   own; a phone keeps the switch, with its words. A narrow bar drops its key hints. */
+@media (min-width: 701px) {
+  .board-views { display: none; }
+}
 @media (max-width: 1080px) {
   .topbar-center .board-views .label { display: inline; }
   body[data-board] .topbar kbd, body[data-board] .round-keys { display: none; }
 }
+/* Fit, Blockout or Result, Download, and the frame's line, the shot, its time and its size, act on
+   the frame or say what it is: only the Board view has them. The board's chip shows only to switch
+   between 2 or more, so a video of one board has no strip off the Board view. */
+body[data-board]:not([data-board-view="board"]) :is(#zoom-button, #result-switch, #download, #more-download, #more-labels, .board-slate, #strip-size) { display: none; }
+body[data-board][data-boards="1"] #variants { display: none; }
+body[data-board][data-boards="1"]:not([data-board-view="board"]) .variant-strip { display: none; }
 
 /* The marks over the plan, a sketch at rest on Blockout: the camera move's arrows. For people only;
    never in a PNG for a model, and never over the film, playing or on Result. */
@@ -243,16 +251,36 @@ body:not([data-looking="true"]) .board-look-hint { display: none; }
    durations are in the studio's font with even-width figures. */
 .board-timeline { display: grid; flex: none; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--chrome); }
 body[data-board-view="script"] .board-timeline { border-top: 1px solid var(--line); }
-.board-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.board-play { min-width: 92px; justify-content: center; }
+/* Nothing in the head changes width as the playhead moves, Play and Pause, the clock and Note at with
+   its tenths, so its rows, and the frame above, stay put on Play and Pause. */
+.board-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; }
+.board-play { min-width: 84px; justify-content: center; }
+/* Under 1600 px the play bar keeps one row by leaving Space to Play's tooltip. */
+@media (max-width: 1599px) { .board-play kbd { display: none; } }
 .board-play-icon { font-size: 11px; }
 body[data-playing="true"] .board-play { border-color: var(--accent); }
-.board-clock { min-width: 13ch; font-variant-numeric: tabular-nums; }
+.board-clock { min-width: 11ch; font-variant-numeric: tabular-nums; }
 .board-extras { display: contents; }
 .board-pill { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); font: 600 11.5px/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-pill.warn { border-color: var(--board-warn); color: var(--board-warn); }
 .board-spacer { flex: 1; }
-.board-note-here, .board-voice { display: inline-flex; align-items: center; gap: 6px; }
+.board-note-here { display: inline-flex; min-width: 16ch; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+/* Add note's menu, under the button in the notes rail; .notes-panel holds it. In a phone's Notes sheet
+   it opens in place, under the button, so the sheet scrolls to it. */
+body[data-board] .notes-panel { position: relative; }
+body[data-board] .note-adds { display: none; }
+.note-menu { left: 20px; min-width: 260px; }
+@media (max-width: 700px) {
+  .note-menu { position: static; min-width: 0; box-shadow: none; }
+}
+
+/* Sound, Subtitles and Safe zones: a compact switch each, its icon, filled while on; its name and key
+   in the tooltip, and kept for a screen reader. In the phone's ⋯ menu each is a row with its name. */
+.board-switch { display: inline-flex; flex: none; align-self: center; align-items: center; justify-content: center; gap: 10px; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text-2); text-decoration: none; }
+.board-switch .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.board-switch:hover { background: var(--chrome-2); color: var(--text); }
+.board-switch[aria-pressed="true"] { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.board-switch[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .board-tracks { display: grid; gap: 6px; }
 .board-track { display: grid; gap: 3px; }
 .board-track[data-current="false"] { opacity: 0.6; }
@@ -324,6 +352,8 @@ body[data-playing="true"] .board-play { border-color: var(--accent); }
   .board-extras .board-spacer { display: none; }
   .board-extras .text-button { justify-content: flex-start; width: 100%; padding: 0 12px; border-radius: 6px; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; text-decoration: none; }
   .board-extras .text-button[aria-pressed="true"] { background: var(--chrome-3); }
+  .board-extras .board-switch { justify-content: flex-start; height: 44px; border: 0; border-radius: 6px; }
+  .board-extras .board-switch .label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .board-extras .board-pill { align-self: flex-start; margin: 6px 12px; font-size: 13px; }
   .board-track[data-current="false"], .board-track-name, .board-ruler, .board-moment { display: none; }
   .board-track { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }

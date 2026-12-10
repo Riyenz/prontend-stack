@@ -322,7 +322,7 @@ assert.equal(await pairOf('A-water--water', 'Subtitles'), 'With the voice, a phr
 assert.equal(await pairOf('A-water--remind', 'Subtitles'), 'With the voice, a phrase at a time')
 assert.equal(await pairOf('A-water--hook', 'Subtitles'), 'With the voice, a phrase at a time')
 const switcher = page.locator('.board-subs-switch')
-assert.equal(await switcher.innerText(), 'Subtitles: on')
+assert.deepEqual([await switcher.innerText(), await switcher.getAttribute('aria-pressed'), await switcher.getAttribute('title')], ['Subtitles', 'true', 'Hide the subtitles here, key U. The film has them'])
 const atPhrase = (seconds) => page.evaluate((at) => { stopPlaying(); playhead = at; startPlaying() }, seconds)
 await switcher.click()
 await atPhrase(subtitles.chunks[0].start + 0.2)
@@ -330,9 +330,9 @@ await page.waitForTimeout(250)
 assert.equal(await page.locator('.board-subs').isHidden(), true, 'switched off, none show')
 assert.equal(await page.locator('.board-caption').innerText(), 'Forgot to water again?', 'the line under the frame shows instead')
 await page.keyboard.press('Space')
-await page.locator('.board-subs-switch').click()
-assert.equal(await page.locator('.board-subs-switch').innerText(), 'Subtitles: on')
-ok('the shot panel says why a shot has none; the Subtitles switch beside Sound hides them, the line under the frame shows instead, and shows them again')
+await page.keyboard.press('u')
+assert.equal(await page.locator('.board-subs-switch').getAttribute('aria-pressed'), 'true')
+ok('the shot panel says why a shot has none; the Subtitles switch beside Sound hides them, the line under the frame shows instead, and key U shows them again')
 
 // Paused, scrubbed or stepped to another shot, the frame shows the phrase at the playhead's time and
 // its word being said, as the film has them then, or none between phrases; the camera move's chip

@@ -109,25 +109,23 @@ function totalsWords() {
   return (spent > 0 ? 'Spent ' + money(spent) + ' so far' : 'Nothing spent yet') + ' · ' + (left.cost > 0 ? 'about ' + money(left.cost) + ' left to make everything' : 'everything is made');
 }
 
+// Whether the Make step's work is done: nothing left to make. Picking the music among its takes is
+// asked for, and does not hold it.
+function makeDone() {
+  const left = leftToMake();
+  return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length;
+}
+
 // The Make step's sentence in the step bar: how many shots have their clip, then what is left, as the
-// totals under the Make view count it, and the music to pick when it has takes and none chosen.
+// totals under the Make view count it, and the music to pick when it has takes and none chosen. Once
+// nothing is left, where the film is: to render, or rendered from the board as it is.
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
   const pick = left.music === 'pick' ? ' Pick the music.' : '';
   const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.clips.length, 'clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
-  if (!parts.length) return head + pick + ' Export when you are ready.';
-  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then export.';
-}
-
-// What the export confirm adds about the shots with no clip yet, by number, and the music when none is
-// chosen, or nothing.
-function exportGaps() {
-  const missing = leftToMake().clips.map(function number(shot) { return shot.n; });
-  const clips = !missing.length ? ''
-    : missing.length === 1 ? ' Shot ' + missing[0] + ' has no clip yet: it exports with its start frame and prompts.'
-      : ' Shots ' + listWords(missing.map(String)) + ' have no clip yet: they export with their start frame and prompts.';
-  return clips + (playedBed() ? '' : ' No music chosen: the film exports with the voice only.');
+  if (!parts.length) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: download it in Export.' : ' Render the film in Export when you are ready.');
+  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then render the film in Export.';
 }
 
 // ---- Making at once.

@@ -47,8 +47,10 @@ primary then reads Sent, and the round list tags the round. A blockout's steps a
 Rounds, Text and logo and Final, and none can be skipped: Make the picture, with its price, while
 the variant has no picture; Use this picture once it has one, which has the agent set the headline
 and the logo on it from the brief; and Export at Text and logo only. A storyboard's steps are Idea,
-Script, Frames, Make and Export: Use idea, Approve script, Approve frames, then Export. A done step
-links to its newest round. On an older round the primary reads « Go to round 5 », and the step's own
+Script, Board, Make and Export: Use idea, Approve script and Approve frames are its red buttons, and
+in a board round each step opens its view, with « Next: Make → » or « Next: Export → » at the right
+end once the step's work is done; the film is rendered and downloaded in the Export view (key X or
+F). A done step links to its newest round. On an older round the primary reads « Go to round 5 », and the step's own
 action stays beside it, outlined, behind a confirm that says a newer round exists.
 
 In a blockout round with variants, Send takes the variant on screen: « Send 2 notes · next round from
@@ -149,11 +151,12 @@ the screen stays locked. Prontend Studio shows the shots on a timeline, plays th
 with their camera moves drawn live in the 3D sets, VO and supers (Space), and shows the script in
 plain words, a row a shot with what you see and what you hear (key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
 each with its price (Make). Notes go on a region of a frame or on a moment of the
-video (key N). The step bar walks the video through Idea, Script, Frames, Make and Export. In a
+video (key N). The step bar walks the video through Idea, Script, Board, Make and Export. In a
 script round, Approve script approves the whole script, and the agent draws the frames from it
 without asking again. In a board round, Approve this shot (key A) locks one shot while you change
 the others, and verify fails a later round that changes it; Approve frames locks them all and moves
-the video to Make, where each shot's voice, picture and clip are made, and Export ends it. The
+the video to Make, where each shot's voice, picture and clip are made, and the Export view renders
+the film on this Mac, to download. The
 Make view (key M), which the Make step opens on, is a table of every shot's voice, picture and clip,
 each cell with its state and its own Make button; each column's Make all makes what is missing, or
 only for the rows ticked, asking first when it costs over $1, and the line under it says what was
@@ -196,7 +199,7 @@ one in `ATLASCLOUD_API_KEY`.
 
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
 kept in `~/.cache/prontend/token`, mode 600. On the phone the step bar folds to one line under the
-top bar, « Step 3 of 5 · Frames », which opens the steps, and a bar at the foot holds Notes with its
+top bar, « Step 3 of 5 · Board », which opens the steps, and a bar at the foot holds Notes with its
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
@@ -267,11 +270,13 @@ the copied message, and Mark final copied and through a waiting `inbox.mjs`. It 
 `pick.test.mjs`, the pick: by click and key, one per page, the tab's state, the Picked line and
 Send notes' label, Use concept and Mark final, the message's Pick and Next lines on concepts and in
 rounds, copied and through a waiting `inbox.mjs`, after a reload and a new round, and the round
-list's tag. Then `step.test.mjs`, the step bar: each storyboard step, Idea, Script, Frames, Make and
-Export once sent, at 390 x 844 and 1440 x 900, light and dark, with the stepper, the sentence, the
-primary, its confirm and message, and the phone's step sheet; Send notes only with notes, and notes
-going with an approval, also through a waiting `inbox.mjs`; Approve this shot; the round list's
-steps and the stepper's links; and design-loop and blockout rounds. Then
+list's tag. Then `step.test.mjs`, the step bar: each storyboard step with a decision, Idea, Script
+and Board, at 390 x 844 and 1440 x 900, light and dark, with the stepper, the sentence, the primary,
+its confirm and message, and the phone's step sheet; in a board round each step opening its view,
+by click and by M, X, F and V, the Make step's « Next: Make → » not red, and Save these files sending
+the export, copied and through a waiting `inbox.mjs`; Send notes only with notes, and notes going
+with an approval, also through a waiting `inbox.mjs`; Approve this shot; the round list's steps and
+the Idea step's link; and design-loop and blockout rounds. Then
 `serve.test.mjs`, the studio server with mock `tailscale`, `orca`, `security` and `launchctl` CLIs:
 it refuses without Tailscale, installs a LaunchAgent with KeepAlive and no token or key in it, moves
 it to another checkout, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token
@@ -378,7 +383,7 @@ take of every line; the
 confirm for a batch over $1; Cancel all and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas and
 the one the clip starts from; clips that need a chosen picture; the totals, the step bar's sentence and
-the export confirm; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
+« Next: Export → » once everything is made; the phone's cards and Make all sheet at 390 x 844; light and dark. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
 sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
 limit, Make anyway with the warning right under it, on the card and under each Make all, while the step
@@ -426,7 +431,7 @@ shot, a filmed shot under graphics, mid-fade, mid-push and mid-way through a hea
 composition types in, and checks the frame after Pause against the last frame drawn before it and
 against the film's frame at that time; then it scrubs and steps while paused, and no start picture,
 sketch or seeking clip shows in between. Then the Blockout | Result switch: what each kind shows
-under each, at rest, playing, on the strip and in the shot panel; the Frames step opening on
+under each, at rest, playing, on the strip and in the shot panel; the Board step opening on
 Blockout until anything is made, then on Result, and Make on Result; and the user's switch kept on
 another shot, through Play and over a reload in the step. Last a second film, with no clips: a still
 pattern as the hook's picture, pushing in under its super, and as the owner's, panning under its
@@ -437,7 +442,7 @@ filmed shot and one composition played as two shots by range, the last the end c
 spoken with `say`, a music take and the subtitles in a display font from this Mac. It checks which
 subtitles show, the word being said and their look, in the animatic and burnt into the film, the
 same frame in both; the composition's
-range, within a frame, and its sound effect in step; the Export view's Render draft through the
+range, within a frame, and its sound effect in step; the Export view's Render film through the
 helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
 music evened by its take's gain, the bed carved under the voice, and loudness of about -15 LUFS read
 back; and a board of a shot for each fallback, with what it says is missing.
@@ -450,7 +455,7 @@ the dip the animatic plays and no more than 18 dB under the voice; and the dip t
 the carve cannot load. Then `heard.test.mjs`, which can also run on its own: the animatic listened
 to through the tab's own sound, captured in Chromium, as a file and from the studio server, at 1440 x
 900 and 390 x 844, on Result and on Blockout: the music alone where its level and dip put it and
-heard under the voice, Music off leaving the voice alone, Sound off silent. Then `silence.test.mjs`,
+heard under the voice, and Sound off silent. Then `silence.test.mjs`,
 which can also run on its own: no sound without a press. Opening a board, a build of it under the open
 tab, a newer round landing and the tab hidden and shown start nothing; a switch of view or of shot,
 Pause and a build under it stop the animatic, a line, the whole take and the music played from their
@@ -490,8 +495,8 @@ model picked and kept for the video, and a video whose takes were made with anot
 it, two takes made at once against the mock and landing in place, the first
 playing by itself, No music and the step bar's Pick the music, one that fails, Use this on another,
 the level, a file of your own, and the brief's Music: file when no take is chosen;
-every take kept, with its loudness; the Make sentence and the export confirm with no music; the
-animatic's music evened, faded in and out, and dipping while the narrator speaks, within a frame; the Music switch; the phone at 390 x 844; light
+every take kept, with its loudness; the Make sentence with no music; the
+animatic's music evened, faded in and out, and dipping while the narrator speaks, within a frame; Sound off silencing it; the phone at 390 x 844; light
 and dark.
 
 ## License

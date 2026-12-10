@@ -8,17 +8,14 @@
 // chosen, the level and the levels' values from board.mjs.
 // Nothing here costs money without a press of Make.
 
-const MUSIC_ON_KEY = 'prontend-studio:storyboard-music';
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
 const MUSIC_KIND = 'music-';
 // The longest file of your own the studio takes, as jobs.mjs has it.
 const OWN_MUSIC_BYTES = 40 * 1024 * 1024;
 
-let musicOn = true;
 let musicCount = 1;
 try {
-  musicOn = localStorage.getItem(MUSIC_ON_KEY) !== 'off';
   musicCount = Number(localStorage.getItem(MUSIC_COUNT_KEY)) || 1;
 }
 catch {}
@@ -452,7 +449,7 @@ function musicSheetGroup() {
 function planMusic(board) {
   stopMusic();
   const bed = playedBed();
-  if (!playing || !voiceOn || !musicOn || !bed) {
+  if (!playing || !voiceOn || !bed) {
     if (playing) playing.music = null;
     return;
   }
@@ -517,25 +514,6 @@ function bedVolume(plan, at) {
   const under = plan.spans.reduce(function deepest(most, [from, to]) { return Math.max(most, at <= to ? clamp((at - from + ramp) / ramp) : Math.exp((to - at) / release)); }, 0);
   const edges = clamp(at / fade.in) * clamp((plan.total - at) / Math.min(fade.out, plan.total / 4));
   return Math.min(1, 10 ** ((plan.gain + gain - dip * under) / 20) * edges);
-}
-
-// The timeline's Music switch, beside Sound, while there is music to play.
-function musicSwitch() {
-  const bed = playedBed();
-  if (!bed) return null;
-  const button = element('button', 'text-button board-music');
-  button.type = 'button';
-  button.textContent = musicOn ? 'Music: on' : 'Music: off';
-  button.title = bed.name + ' under the animatic' + (voiceOn ? '' : '. Sound is off, so it is silent too');
-  button.setAttribute('aria-pressed', String(musicOn));
-  button.addEventListener('click', function onMusic() {
-    musicOn = !musicOn;
-    try { localStorage.setItem(MUSIC_ON_KEY, musicOn ? 'on' : 'off'); }
-    catch {}
-    if (playing) planMusic(boardOf(playing.variant));
-    renderTimeline();
-  });
-  return button;
 }
 
 // A note on the music, from the Notes list: the Make view shows it in a board round, else the script.

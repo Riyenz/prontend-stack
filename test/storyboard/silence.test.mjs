@@ -154,7 +154,7 @@ async function buildUnder(round) {
   await loaded
   await ready()
 }
-const view = name => page.click(`.board-views button[data-view="${name}"]`)
+const view = name => page.click(`#stepper button[data-view="${name}"]`)
 const playButton = () => page.click('#board-play')
 const shotNow = () => page.evaluate(() => currentLabel())
 

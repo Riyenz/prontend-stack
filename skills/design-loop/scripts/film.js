@@ -1,25 +1,23 @@
-// The storyboard's Export view (key X), added after motion.js and before make.js in a board round: the
-// whole film of the board on screen, rendered on this Mac with HyperFrames at no cost through the
-// storyboard skill's render.mjs. Before any render it says the film needs one, with Render final and
-// Render draft, a quick one to check the cut; each starts only on its press, its progress in plain
-// words with Cancel. Done, the film plays here beside Download film, its facts in one line, Render
-// again, a note when the board changed since it was made, a still a shot that plays from it, its
-// loudness against the aim of about -15 LUFS and the HyperFrames version. Under it, in plain words, what
-// the film shows in place of what is still missing, one line on the music bed and one on the subtitles.
-// The top bar's Download menu, and the phone's More menu, offer the film too whenever one is rendered.
+// The storyboard's Export view (key X or F), added after motion.js and before make.js in a board round:
+// the whole film of the board on screen, rendered on this Mac with HyperFrames at no cost through the
+// storyboard skill's render.mjs, at full quality. Before any render it says the film needs one, with
+// Render film, which starts only on its press, its progress in plain words with Cancel. Done, the film
+// plays here beside Download film, Render again, its facts in one line, a note when the board changed
+// since it was made, its loudness against the aim of about -15 LUFS, the HyperFrames version and a
+// still a shot that plays from it. Under it, in plain words, what the film shows in place of what is
+// still missing, one line on the music bed and one on the subtitles; last, folded, the files for
+// another editor, which the agent writes to final/. This is the one place the film is saved from.
+// render.mjs also renders a quick draft, for an agent that asks for one; the studio shows the film.
 
-const FILM_RENDERS = [
-  { quality: 'draft', label: 'Render draft', hint: 'Quick, to check the cut', name: 'Draft' },
-  { quality: 'final', label: 'Render final', hint: 'Full quality, to post', name: 'Final' },
-];
+const FILM_QUALITY = 'final';
 const FILM_LOUDNESS = -15;
 
 const filmView = element('section', 'film-view');
 filmView.id = 'film-view';
 filmView.setAttribute('aria-label', 'Export');
 centre.insertBefore(filmView, timeline);
-// The render on screen, draft or final, once the user picks one.
-let filmPicked = null;
+// Files for another editor: folded until opened, for this page.
+let handoffOpen = false;
 // Saving the film on screen: null, or { key, state, share }. state is 'getting' while its bytes come,
 // share of them so far, 'ready' once a phone holds them and the share sheet waits for a tap, or 'path'
 // when this page cannot save it and shows where it is instead.
@@ -39,12 +37,12 @@ function filmPictures(board) {
   return pictures;
 }
 
-function renderFilm(quality) {
+function renderFilm() {
   const board = currentBoard();
   const pictures = filmPictures(board);
-  const render = FILM_RENDERS.find(function isQuality(item) { return item.quality === quality; });
+  const quality = FILM_QUALITY;
   const command = 'render.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --quality ' + quality + Object.entries(pictures).map(function pictureArg([label, file]) { return ' --picture ' + label + '=' + file; }).join('');
-  const message = ['Render the ' + quality + ' of ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It renders the film on this Mac at no cost and builds the round again, so the Export view plays it.'].join('\n');
+  const message = ['Render the film of ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It renders the film on this Mac at no cost and builds the round again, so the Export view plays it.'].join('\n');
   startJob({
     label: board.variant,
     kind: 'render',
@@ -52,14 +50,13 @@ function renderFilm(quality) {
     model: { name: 'HyperFrames' },
     path: '/render',
     body: { round: ROUND, variant: board.variant, quality, pictures },
-    what: render.name.toLowerCase() + ' of the film',
-    doing: 'Rendering the ' + quality,
-    expected: board.total * (quality === 'final' ? 8 : 4) + 20,
+    what: 'film render',
+    doing: 'Rendering the film',
+    expected: board.total * 8 + 20,
     offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       board.film ??= { renders: {}, missing: [] };
       board.film.renders[quality] = event.result;
-      filmPicked = quality;
       filmSave = null;
     },
   });
@@ -88,7 +85,7 @@ function moveFilmProgress(row) {
   if (!job) return;
   const share = job.state === 'running' ? Math.max(0.02, job.share ?? 0) : 0;
   row.querySelector('.board-progress-bar i').style.width = (share * 100).toFixed(1) + '%';
-  const text = job.state === 'waiting' ? 'Waiting in line' : job.text || 'Starting the ' + job.quality;
+  const text = job.state === 'waiting' ? 'Waiting in line' : job.text || 'Starting the render';
   const line = row.querySelector('.film-progress-line');
   if (line.textContent !== text) line.textContent = text;
 }
@@ -105,12 +102,16 @@ function loudnessWords(lufs) {
   return 'Loudness ' + value + (Math.abs(off) <= 1 ? ', on the aim of about −15.' : ', ' + Math.abs(off) + ' dB ' + (off > 0 ? 'louder' : 'quieter') + ' than the aim of about −15.');
 }
 
-// The render the Export view shows and Download saves: the one picked, else the final, else the draft;
-// null before any render.
+// The film the Export view shows and Download saves, at full quality; null before any render. A draft
+// an agent rendered is not the film.
 function filmShown(board) {
-  const renders = board.film?.renders ?? {};
-  const quality = renders[filmPicked] ? filmPicked : renders.final ? 'final' : renders.draft ? 'draft' : null;
-  return quality ? renders[quality] : null;
+  return board.film?.renders?.[FILM_QUALITY] ?? null;
+}
+
+// Whether the Export step's work is done for a board: a film rendered from it as it is now.
+function filmDone(board) {
+  const record = filmShown(board);
+  return Boolean(record) && !filmStale(board, record);
 }
 
 function filmMegabytes(record) {
@@ -121,7 +122,7 @@ function filmKey(record) {
   return record.src + '?v=' + record.created;
 }
 
-// The file name it saves as: <video folder>-<board>-<draft or final>.mp4.
+// The file name it saves as: <video folder>-<board>-final.mp4.
 function filmName(board, record) {
   return [FOLDER.split('/').pop(), board.variant, record.quality].join('-').replace(/[^\w.-]+/g, '-') + '.mp4';
 }
@@ -156,7 +157,7 @@ function setFilmSave(next) {
   if (boardView === 'export') renderFilmView();
 }
 
-// Download film, from the Export view or a Download menu.
+// Download film, from the Export view.
 async function saveFilm(board, record) {
   const name = filmName(board, record);
   const key = filmKey(record);
@@ -275,14 +276,12 @@ function filmCard(board, record) {
   video.style.aspectRatio = width + ' / ' + height;
   const job = jobOf(board.variant, 'render');
   const key = filmKey(record);
-  const render = FILM_RENDERS.find(function isQuality(item) { return item.quality === record.quality; });
-  const other = FILM_RENDERS.find(function isOther(item) { return item.quality !== record.quality; });
   const download = element('a', 'tool primary film-download');
   download.href = record.src;
   download.download = filmName(board, record);
   download.dataset.focus = 'save';
   download.dataset.key = key;
-  download.title = 'Save the ' + render.name.toLowerCase() + ' film as ' + filmName(board, record);
+  download.title = 'Save the film as ' + filmName(board, record);
   download.innerHTML = DOWNLOAD_ICON;
   download.append(element('span', 'label', filmSaveLabel(key)));
   if (filmSave?.key === key && filmSave.state === 'getting') download.setAttribute('aria-busy', 'true');
@@ -294,25 +293,18 @@ function filmCard(board, record) {
   again.type = 'button';
   again.dataset.focus = 'again';
   again.disabled = Boolean(job);
-  again.title = 'Render the ' + render.name.toLowerCase() + ' again from the board as it is now';
-  again.addEventListener('click', function onAgain() { renderFilm(record.quality); });
+  again.title = 'Render the film again from the board as it is now';
+  again.addEventListener('click', function onAgain() { renderFilm(); });
   const buttons = element('div', 'film-save-buttons');
   buttons.append(download, again);
   const save = element('div', 'film-save');
   save.append(buttons);
   if (filmSave?.key === key && filmSave.state === 'ready') save.append(element('p', 'film-ready', 'Ready. Tap Save film to keep it in Photos or Files.'));
   if (filmStale(board, record)) save.append(element('p', 'film-stale', 'Made before your last changes.'));
-  save.append(element('p', 'film-facts', [render.name, 'MP4', boardSeconds(record.seconds), width + ' × ' + height, filmMegabytes(record)].filter(Boolean).join(' · ')));
+  save.append(element('p', 'film-facts', ['Film', 'MP4', boardSeconds(record.seconds), width + ' × ' + height, filmMegabytes(record)].filter(Boolean).join(' · ')));
   if (filmSave?.key === key && filmSave.state === 'path') save.append(filmPathNote(record));
   const more = element('div', 'film-more');
-  const made = element('p', 'film-made', 'Rendered ' + new Date(record.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' with HyperFrames ' + record.hyperframes + '. ');
-  const otherButton = element('button', 'text-button film-other', other.label);
-  otherButton.type = 'button';
-  otherButton.dataset.focus = 'other';
-  otherButton.disabled = Boolean(job);
-  otherButton.title = other.hint;
-  otherButton.addEventListener('click', function onOther() { renderFilm(other.quality); });
-  made.append(otherButton);
+  const made = element('p', 'film-made', 'Rendered ' + new Date(record.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' with HyperFrames ' + record.hyperframes + '.');
   more.append(element('p', 'film-loudness', loudnessWords(record.lufs)), made);
   const stills = element('ol', 'film-stills');
   stills.setAttribute('aria-label', 'A still a shot');
@@ -337,24 +329,50 @@ function filmCard(board, record) {
   return card;
 }
 
-// Before any render: what the film needs, and the two renders, the final first.
+// Before any render: what the film needs, and Render film.
 function filmEmpty(job) {
   const empty = element('div', 'film-empty');
   empty.append(element('p', 'film-empty-title', 'The film needs a render first.'), element('p', 'film-empty-text', 'It renders on this Mac with HyperFrames, at no cost. Then it is here to download.'));
+  const button = element('button', 'tool primary film-render');
+  button.type = 'button';
+  button.dataset.focus = 'render';
+  button.disabled = Boolean(job);
+  button.title = 'Render the film at full quality' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
+  button.append(element('span', 'label', 'Render film'));
+  button.addEventListener('click', function onRender() { renderFilm(); });
   const actions = element('div', 'film-actions');
-  for (const render of [...FILM_RENDERS].reverse()) {
-    const button = element('button', render.quality === 'final' ? 'tool primary film-render' : 'tool film-render');
-    button.type = 'button';
-    button.dataset.quality = render.quality;
-    button.dataset.focus = 'render ' + render.quality;
-    button.disabled = Boolean(job);
-    button.title = render.hint + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
-    button.append(element('span', 'label', render.label), element('span', 'film-render-hint', render.hint));
-    button.addEventListener('click', function onRender() { renderFilm(render.quality); });
-    actions.append(button);
-  }
+  actions.append(button);
   empty.append(actions);
   return empty;
+}
+
+// Files for another editor, folded: what the agent writes to final/, and Save these files, which sends
+// it the job, as Send does, or copies it when no one is listening. The film itself is Download film's.
+function handoffSection() {
+  const section = element('section', 'film-handoff');
+  const head = element('button', 'film-handoff-head');
+  head.type = 'button';
+  head.id = 'film-handoff-head';
+  head.dataset.focus = 'handoff';
+  head.setAttribute('aria-expanded', String(handoffOpen));
+  head.setAttribute('aria-controls', 'film-handoff-body');
+  head.innerHTML = '<svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>';
+  head.append(element('span', 'label', 'Files for another editor'));
+  head.addEventListener('click', function onHandoff() {
+    handoffOpen = !handoffOpen;
+    renderFilmView();
+  });
+  const body = element('div', 'film-handoff-body');
+  body.id = 'film-handoff-body';
+  body.hidden = !handoffOpen;
+  const save = element('button', 'tool film-handoff-save', 'Save these files');
+  save.type = 'button';
+  save.dataset.focus = 'save files';
+  save.title = 'Your agent writes them to ' + FOLDER + '/final';
+  save.addEventListener('click', function onSaveFiles() { saveHandoff(); });
+  body.append(element('p', '', 'Each shot\'s start picture and prompts, shots.md and script.md, into ' + FOLDER + '/final, to make or cut the video somewhere else.'), save);
+  section.append(head, body);
+  return section;
 }
 
 // What the film shows for now in place of what is missing: a line for each filmed shot with no clip,
@@ -371,7 +389,6 @@ function filmMissing(board) {
 
 function renderFilmView() {
   const board = currentBoard();
-  const renders = board.film?.renders ?? {};
   const record = filmShown(board);
   const focused = filmView.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   const playingFilm = filmView.querySelector('.film-video');
@@ -383,26 +400,7 @@ function renderFilmView() {
   if (job) parts.push(filmProgress(job));
   const ended = jobEnds.get(jobKey(board.variant, 'render'));
   if (ended && !job) parts.push(element('p', 'film-failed', 'The last render stopped: ' + ended.text));
-  if (record) {
-    if (renders.draft && renders.final) {
-      const pick = element('div', 'segmented film-pick');
-      pick.setAttribute('role', 'group');
-      pick.setAttribute('aria-label', 'Render');
-      for (const render of FILM_RENDERS) {
-        const button = element('button', '', render.name);
-        button.type = 'button';
-        button.dataset.focus = 'show ' + render.quality;
-        button.setAttribute('aria-pressed', String(record.quality === render.quality));
-        button.addEventListener('click', function onPick() {
-          filmPicked = render.quality;
-          renderFilmView();
-        });
-        pick.append(button);
-      }
-      parts.push(pick);
-    }
-    parts.push(filmCard(board, record));
-  }
+  if (record) parts.push(filmCard(board, record));
   else parts.push(filmEmpty(job));
   const missing = filmMissing(board);
   const list = element('section', 'film-missing');
@@ -415,31 +413,10 @@ function renderFilmView() {
   else list.append(element('p', '', 'Every shot has its clip or its motion graphics.'));
   if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
   list.append(element('p', 'film-subtitles', board.subtitles?.chunks.length ? 'Subtitles: burned in.' : 'Subtitles: none, since the board has no subtitles track yet.'));
-  parts.push(list);
+  parts.push(list, handoffSection());
   filmView.replaceChildren(...parts);
   const video = filmView.querySelector('.film-video');
   if (video && kept) video.addEventListener('loadedmetadata', function keepTime() { video.currentTime = Math.min(kept, video.duration || kept); }, { once: true });
   if (focused) filmView.querySelector('[data-focus="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
 }
 
-// The top bar's Download menu and the phone's More menu offer the film whenever one is rendered: each
-// time one opens, its row shows or hides by the board on screen.
-const filmMenuRows = [document.getElementById('download-film'), document.getElementById('more-film')];
-function renderFilmRows() {
-  const record = filmShown(currentBoard());
-  for (const row of filmMenuRows) {
-    row.hidden = !record;
-    if (record) row.title = 'Save the ' + record.quality + ' film, ' + [boardSeconds(record.seconds), filmMegabytes(record)].filter(Boolean).join(', ');
-  }
-}
-for (const opener of [document.getElementById('download-more'), document.getElementById('more-button')]) opener.addEventListener('click', renderFilmRows);
-document.getElementById('download-film').addEventListener('click', function onMenuFilm() {
-  setDownloadMenu(false, false);
-  const record = filmShown(currentBoard());
-  if (record) saveFilm(currentBoard(), record);
-});
-document.getElementById('more-film').addEventListener('click', function onMoreFilm() {
-  setMoreMenu(false);
-  const record = filmShown(currentBoard());
-  if (record) saveFilm(currentBoard(), record);
-});

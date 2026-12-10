@@ -61,20 +61,22 @@ const WORDS = BOARD
 const USE_CONCEPT = { label: 'Use concept {m}', short: 'Use {m}', ask: 'Use concept {v}?', next: 'Your agent builds 3 variants of it, and you move on to Rounds.', verb: 'Use' };
 const CONCEPT_SENT = 'Sent · your agent builds 3 variants of {v}. This tab moves to them.';
 const LOOPS = {
+  // A storyboard's steps are its navigation too: board.js's boardSteps makes each one open its view and
+  // marks it by the work done. Make has no decision to send: its primary, next, only opens the next
+  // view, and the film is rendered and saved in the Export view, where key F opens.
   storyboard: {
-    steps: ['Idea', 'Script', 'Frames', 'Make', 'Export'],
+    steps: ['Idea', 'Script', 'Board', 'Make', 'Export'],
     states: {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
       script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
-      frames: { step: 'Frames', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'final', now: 'Make the voice-over, pictures and clips in the Make view, then export.' },
-      sent: { step: 'Export', primary: null, now: 'Sent · your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.' },
+      frames: { step: 'Board', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
+      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, pictures and clips in the Make view, then export.' },
     },
     primaries: {
       pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
-      script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'Your agent draws a frame and prompts for every shot, and you move on to Frames.', verb: 'Approve' },
+      script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'Your agent draws a frame and prompts for every shot, and you move on to Board.', verb: 'Approve' },
       frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: the voice-over, pictures and clips.', verb: 'Approve' },
-      final: { label: 'Export', short: 'Export', ask: 'Export the video?', next: 'Your agent exports each shot\'s start frame and prompts, shots.md and script.md to {folder}/final.', verb: 'Export' },
+      next: { label: 'Next: {step}', short: 'Next: {step}' },
     },
   },
   'design-loop': {
@@ -114,8 +116,13 @@ const LOOPS = {
   },
 };
 const LOOP = LOOPS[WORDS.skill];
-// A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I.
-const primaryKey = function primaryKey(kind) { return LOOP.primaries[kind]?.key ?? (WORDS.skill !== 'blockout' || kind === 'final' ? 'F' : null); };
+// A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I. A
+// storyboard round with the Export view has F open that view, so its primaries have no key.
+const BOARD_EXPORT = BOARD?.stage === 'board';
+const primaryKey = function primaryKey(kind) {
+  if (BOARD_EXPORT) return null;
+  return LOOP.primaries[kind]?.key ?? (WORDS.skill !== 'blockout' || kind === 'final' ? 'F' : null);
+};
 // One failed call to the helper does not drop it: it is asked again after each of these waits, about
 // 10 s in all. One dropped is asked again this often while inbox.js still names it.
 const HELPER_RETRY_MS = [500, 1000, 2000, 3000, 3500];
@@ -1379,7 +1386,7 @@ function shownView() {
 // a picture, then the picture; Text and logo and Final show it with its words. A storyboard's Frames shows
 // the board's sketches until anything in it is made, and Make and Export what was made.
 function stepView(state) {
-  if (BOARD) return state === 'make' || state === 'sent' || boardMade() ? 'result' : 'blockout';
+  if (BOARD) return state === 'make' || boardMade() ? 'result' : 'blockout';
   return { picture: 'result', text: 'text', sent: 'text' }[state] ?? 'blockout';
 }
 
@@ -2912,11 +2919,12 @@ function annotateHint() {
 }
 
 // The line under Annotate: how to add a note. On With text it says a note there is on the text layer,
-// and stays when the list has notes, as it changes what a new note is about.
+// and stays when the list has notes, as it changes what a new note is about. A storyboard round shows
+// it only while annotating: its Add note menu names the kinds of note.
 function renderNotesHint() {
   const how = phoneLayout() ? 'Tap Annotate, then tap ' : 'Press C, then click ';
   notesHint.textContent = annotating ? annotateHint() : textOnCanvas ? how + 'the words or the logo. Notes on With text are about the text layer, not the picture.' : how + 'a ' + WORDS.item + ' to note it.';
-  notesHint.hidden = document.body.dataset.notes === 'true' && !annotating && !textOnCanvas;
+  notesHint.hidden = !annotating && !textOnCanvas && (Boolean(BOARD) || document.body.dataset.notes === 'true');
   document.getElementById('annotate-text').textContent = annotateHint();
 }
 
@@ -3166,12 +3174,13 @@ function placeName(file, capital) {
 
 // The state the round is in, a key of LOOP.states: the concepts; a storyboard's script; Final sent; a
 // storyboard's frames, until every shot is approved and locked, which is Make; in a blockout, what the
-// variant on screen has; in a UI round, variants to pick between, or one left, which is Final.
+// variant on screen has; in a UI round, variants to pick between, or one left, which is Final. A
+// storyboard has no Final to send: its film is made in the Export view.
 function roundState() {
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
   if (BOARD?.stage === 'script') return 'script';
-  if (notes.final) return 'sent';
   if (BOARD) return Object.values(BOARD.shots).every(function isLocked(shot) { return shot.approved; }) ? 'make' : 'frames';
+  if (notes.final) return 'sent';
   if (WORDS.skill === 'blockout') return blockoutState();
   return groups.length > 1 ? 'rounds' : 'final';
 }
@@ -3243,7 +3252,16 @@ function primaryAction() {
   const words = LOOP.primaries[kind];
   const key = primaryKey(kind);
   if (kind === 'generate') return makePictureAction(words, key);
+  if (kind === 'next') return nextAction(words);
   return { kind, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name).replace(/:$/, '.') + (key ? ' Key ' + key : ''), key, sent: false };
+}
+
+// A storyboard's Next: the view of the step after the one on screen, once that step's work is done, as
+// board.js's boardNext says; null hides it. It only opens the view: nothing goes to the agent.
+function nextAction(words) {
+  const next = typeof boardNext === 'function' ? boardNext() : null;
+  if (!next) return null;
+  return { kind: 'next', view: next.view, label: words.label.replace('{step}', next.name), short: words.short.replace('{step}', next.name), title: 'Open ' + next.name + ', key ' + next.key, key: null, sent: false };
 }
 
 // Make the picture: Generate for the image on screen, with the model and the count picked under Generate,
@@ -3305,14 +3323,29 @@ function renderStep() {
   const done = !state.primary || Boolean(decision);
   document.body.dataset.step = key;
   const latest = latestPages();
-  document.getElementById('stepper').replaceChildren(...LOOP.steps.map(function makeStep(name, index) {
+  // Each step: { name, state, file, view, selected }: done, current or later; a done step links to its
+  // latest page; in a storyboard, board.js's boardSteps marks each by the work and opens its view.
+  const steps = BOARD && typeof boardSteps === 'function' ? boardSteps(current, done, latest) : LOOP.steps.map(function stepOf(name, index) {
+    return { name, state: index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later', file: index < current ? latest[name] : null };
+  });
+  // The current step for a screen reader: the open one, else the round's own, done once its decision went.
+  const open = steps.findIndex(function isOpen(step) { return step.state === 'current'; });
+  const currentAt = open < 0 ? current : open;
+  document.getElementById('stepper').replaceChildren(...steps.map(function makeStep(step, index) {
+    const { name, file, view } = step;
     const item = document.createElement('li');
-    item.dataset.state = index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later';
-    if (index === current) item.setAttribute('aria-current', 'step');
-    const file = index < current ? latest[name] : null;
-    const part = document.createElement(file ? 'button' : 'span');
+    item.dataset.state = step.state;
+    if (index === currentAt) item.setAttribute('aria-current', 'step');
+    const part = document.createElement(file || view ? 'button' : 'span');
     part.className = 'stepper-step';
-    if (file) {
+    if (view) {
+      part.type = 'button';
+      part.dataset.view = view;
+      part.setAttribute('aria-pressed', String(Boolean(step.selected)));
+      part.title = step.title;
+      part.addEventListener('click', function onStepView() { openStepView(view); });
+    }
+    else if (file) {
       part.type = 'button';
       part.title = 'Go to ' + roundLabel(file) + ', the latest of ' + name;
       part.addEventListener('click', function onStep() { goToRound(file); });
@@ -3358,7 +3391,7 @@ function renderStep() {
     }
   }
   const own = document.getElementById('step-own');
-  own.hidden = !older || !action?.kind || Boolean(action.busy);
+  own.hidden = !older || !action?.kind || action.kind === 'next' || Boolean(action.busy);
   if (!own.hidden) {
     own.querySelector('.label').textContent = action.label;
     own.title = action.title + '. You are on ' + placeName(HERE) + ', not the newest round.';
@@ -3367,7 +3400,7 @@ function renderStep() {
   // strip needs no Continue of its own.
   document.getElementById('continue-here').hidden = Boolean(implicitPick());
   const help = document.getElementById('final-help');
-  help.textContent = action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
+  help.textContent = BOARD_EXPORT ? 'Export view: render the film on this Mac and download it' : action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
   // Make the picture counts its seconds while Generate runs.
   clearTimeout(stepTimer);
   if (action?.busy) stepTimer = setTimeout(renderStep, 1000);
@@ -3795,10 +3828,19 @@ function decisionName(pick) {
   return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames' }[pickKind(pick)];
 }
 
-// The step bar's primary: on an older round it goes to the newest; else it is the step's own action.
+// The step bar's primary: on an older round it goes to the newest; a storyboard's Next opens its view;
+// else it is the step's own action.
 function onStepPrimary() {
+  const action = primaryAction();
   if (isOlderRound()) goToRound(newestRound());
+  else if (action?.kind === 'next') openStepView(action.view);
   else openPrimary();
+}
+
+// A step of the storyboard's step bar, or Next, opens its view; on a phone, the step sheet closes.
+function openStepView(view) {
+  if (phoneLayout()) setStepOpen(false);
+  setView(view);
 }
 
 // The step's own action, for the variant on screen. Make the picture runs Generate at once; the others
@@ -3824,7 +3866,7 @@ function openPrimary(byKey) {
   const words = LOOP.primaries[action.kind];
   const about = result ? resultName(result.file) + ' of ' + variantName(group.name) + ', by ' + result.name + '. ' : '';
   document.getElementById('final-title').textContent = fillWords(words.ask, group.name);
-  document.getElementById('final-next').textContent = about + fillWords(words.next, group.name) + (BOARD && action.kind === 'final' ? exportGaps() : '');
+  document.getElementById('final-next').textContent = about + fillWords(words.next, group.name);
   const files = action.kind === 'final' && WORDS.skill === 'blockout' ? exportFiles(group) : null;
   const listed = Boolean(files) || (action.kind === 'final' && !BOARD);
   document.getElementById('final-list-title').hidden = !listed || Boolean(files);
@@ -3934,6 +3976,24 @@ async function sendPrimary() {
   renderRounds();
   document.dispatchEvent(new CustomEvent('studio:pick'));
   await deliver(text, what + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '', expect);
+  followPendingRound();
+}
+
+// A storyboard's files for another editor, from the Export view's Save these files: the job its Final
+// sent, each shot's start picture and prompts, shots.md and script.md into final/, with the notes not
+// sent yet, by the same path as Send, or copied when no one is listening. No confirm: the button says
+// what it does, and the film is not part of it.
+async function saveHandoff() {
+  const group = groups[currentGroup];
+  if (!group) return;
+  closeNote(true);
+  const fresh = unsentNotes();
+  const count = countNotes(fresh);
+  const text = finalMessage(group, fresh);
+  const send = markSent(fresh);
+  saveNotes();
+  renderRounds();
+  await deliver(text, 'the files of ' + variantName(group.name) + ' for another editor' + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '', { send, next: null });
   followPendingRound();
 }
 
@@ -4295,7 +4355,10 @@ document.querySelector('[data-design-devices]').addEventListener('click', functi
   if (device) setDevice(device);
 });
 
-annotateButton.addEventListener('click', function onAnnotateButton() { setAnnotating(!annotating); });
+annotateButton.addEventListener('click', function onAnnotateButton() {
+  if (!annotating && typeof toggleNoteMenu === 'function') toggleNoteMenu();
+  else setAnnotating(!annotating);
+});
 zoomButton.addEventListener('click', toggleZoom);
 document.getElementById('download-clean').addEventListener('click', function onDownloadClean() { downloadImage(false); });
 downloadMore.addEventListener('click', function onDownloadMore() { setDownloadMenu(downloadMenu.hidden, true); });

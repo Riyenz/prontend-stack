@@ -1,20 +1,20 @@
-/* The storyboard's Export view, with film.js: before any render, what the film needs and the two
-   render buttons; while one runs, its progress; done, the film beside Download film, the one primary
-   action, with Render again, its facts in one quiet line, a quiet note when it was made before the
-   board's last changes, the path of the film when a page opened as a file cannot save it, its loudness,
-   when it was rendered and a still a shot; then what it shows in place of what is missing. It takes
-   viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a phone it
-   is one column, Download film above the film, every target 44 px or more. */
+/* The storyboard's Export view, with film.js: before any render, what the film needs and Render film;
+   while it runs, its progress; done, the film beside Download film, the one primary action, with
+   Render again, its facts in one quiet line, a quiet note when it was made before the board's last
+   changes, the path of the film when a page opened as a file cannot save it, its loudness, when it was
+   rendered and a still a shot; then what it shows in place of what is missing; last, folded, the files
+   for another editor. It takes viewer.css's and board.css's tokens, light and dark, and writes no
+   colour of its own. On a phone it is one column, Download film above the film, every target 44 px or
+   more. */
 .film-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
 body[data-board-view="export"] .board-centre > .stage, body[data-board-view="export"] .board-timeline { display: none; }
 body[data-board-view="export"] .film-view { display: flex; }
 .film-view > * { flex: none; max-width: 760px; }
 .film-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .film-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.film-render { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: auto; min-height: 44px; padding: 6px 14px; font-weight: 600; }
+.film-render { height: 40px; padding: 0 16px; font-weight: 600; }
 .film-render.primary, .film-download.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
 .film-render:disabled, .film-again:disabled { opacity: 0.5; cursor: default; }
-.film-render-hint { font-size: 11.5px; font-weight: 500; opacity: 0.85; }
 .film-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
 .film-progress .board-progress-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
 .film-progress-line { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -40,8 +40,6 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-path-file { max-width: 100%; font: 12px/1.45 var(--mono); overflow-wrap: anywhere; user-select: all; }
 .film-path-copy { height: 32px; }
 .film-more { grid-area: more; display: grid; gap: 8px; align-content: start; min-width: 0; }
-.film-made .text-button { padding: 0; font-size: inherit; }
-.film-made .text-button:disabled { opacity: 0.5; cursor: default; }
 .film-stills { display: flex; gap: 6px; margin: 4px 0 0; padding: 0 0 4px; overflow-x: auto; list-style: none; }
 .film-still { position: relative; display: block; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--canvas); cursor: pointer; }
 .film-still img { display: block; width: auto; height: 84px; border-radius: inherit; }
@@ -52,17 +50,24 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-missing ul, .film-missing p { margin: 0; }
 .film-missing ul { padding-left: 18px; }
 .film-music, .film-subtitles { color: var(--text-2); }
+/* Files for another editor: a quiet fold under the rest, its head a caret and a title. */
+.film-handoff { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+.film-handoff-head { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 32px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-weight: 600; cursor: pointer; }
+.film-handoff-head:hover { background: var(--chrome-2); color: var(--text); }
+.film-handoff-head .caret { transform: rotate(-90deg); }
+.film-handoff-head[aria-expanded="true"] .caret { transform: none; }
+.film-handoff-body { display: grid; gap: 10px; justify-items: start; padding-left: 26px; }
+.film-handoff-body[hidden] { display: none; }
+.film-handoff-body p { margin: 0; color: var(--text-2); }
 
 @media (max-width: 700px) {
   .film-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
-  .film-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .film-render { width: 100%; }
+  .film-render { width: 100%; min-height: 44px; }
   .film-card, .film-card[data-shape="wide"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "save" "video" "more"; gap: 12px; padding: 10px; }
   .film-video, .film-card[data-shape="wide"] .film-video { justify-self: center; width: auto; height: auto; max-width: 100%; max-height: 56vh; }
   .film-save-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .film-download, .film-again, .film-path-copy { height: auto; min-height: 44px; justify-content: center; }
-  .film-made .text-button { min-height: 44px; }
-  .film-pick button { min-height: 44px; }
+  .film-handoff-head, .film-handoff-save { min-height: 44px; }
   .film-still img { height: 96px; }
   .film-progress .text-button { min-height: 44px; }
 }
