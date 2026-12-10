@@ -8,8 +8,9 @@
 // Chrome resumes the sound a page paused unless the page takes the play itself
 // (MediaSessionImpl::Resume in Chromium's content/browser/media/session/media_session_impl.cc), so
 // a play from outside starts nothing, and a pause from outside stops the board.
-// The browser is muted with no output device; it lets a play() with no gesture sound, as a Chrome tab
-// the user clicked in before a reload does, and it follows a build as a person's Chrome does. A probe
+// The browser is muted with no output device and cannot speak; it lets a play() with no gesture
+// sound, as a Chrome tab the user clicked in before a reload does, and it follows a build as a
+// person's Chrome does. A probe
 // in the page notes every play() and speak(), and which audio and video elements are playing. Nothing
 // is spent. storyboard.test.mjs runs it after heard.test.mjs.
 // Run: node test/storyboard/silence.test.mjs
@@ -70,7 +71,8 @@ ok('round 3: a Make-step board with a voice-over said with say and a take of mus
 
 // ---- The probe, in the page before its scripts: every play() and speak() goes to the test, with
 // where from; soundingNow() names each audio or video element playing with its sound on, and the
-// browser's voice while it speaks. systemAction(action) is a play or pause from outside the page, as
+// browser's voice while it speaks. speak() is launchChromium's stand-in, which keeps each line and says
+// none of them: the probe reads what it kept, and never calls the Mac's voice. systemAction(action) is a play or pause from outside the page, as
 // Chrome delivers it: to the page's own handler when it set one, else to the players of the page's
 // media session, here every unmuted element it played (Chrome keeps the one paused last).
 const probe = `(() => {
@@ -82,11 +84,7 @@ const probe = `(() => {
     window.soundCall({ what: 'play()', src: name(this), stack: new Error().stack.split('\\n').slice(2, 5).map(line => line.trim()).join(' < ') })
     return realPlay.call(this)
   }
-  const realSpeak = speechSynthesis.speak.bind(speechSynthesis)
-  speechSynthesis.speak = utterance => {
-    window.soundCall({ what: 'speak()', src: String(utterance?.text) })
-    return realSpeak(utterance)
-  }
+  addEventListener('prontend:said', event => window.soundCall({ what: 'speak()', src: String(event.detail) }))
   const actions = {}
   const realHandler = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
   navigator.mediaSession.setActionHandler = (action, handler) => {

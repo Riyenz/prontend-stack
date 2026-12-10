@@ -290,11 +290,14 @@ async function renderPart(composition, { parts, overlay, version, quality, say, 
   return out
 }
 
-// Runs HyperFrames through npx, its progress lines as plain words.
+// Runs HyperFrames through npx, its progress lines as plain words. Its renderer's Chromium is started
+// by HyperFrames, so silent-chrome.mjs, loaded into it, gives that Chromium the switches that keep its
+// pages from speaking.
+const SILENT_CHROME = new URL('../../design-loop/scripts/silent-chrome.mjs', import.meta.url).href
 const STEPS = { compile: 'getting ready', extract_video: 'reading the clips', process_audio: 'reading the sound', start_browsers: 'opening the renderer', capture: 'drawing frames', encode: 'encoding', assemble: 'putting it together' }
 export function hyperframes(version, args, { say, signal, cwd }) {
   return new Promise((done, fail) => {
-    const child = spawn('npx', ['--yes', `hyperframes@${version}`, ...args], { cwd, signal, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', DO_NOT_TRACK: '1', HYPERFRAMES_TELEMETRY: '0' } })
+    const child = spawn('npx', ['--yes', `hyperframes@${version}`, ...args], { cwd, signal, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${JSON.stringify(SILENT_CHROME)}`.trim(), NO_COLOR: '1', DO_NOT_TRACK: '1', HYPERFRAMES_TELEMETRY: '0' } })
     let tail = ''
     const read = (chunk) => {
       tail = (tail + chunk).slice(-4000)

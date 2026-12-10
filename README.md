@@ -249,7 +249,12 @@ the words as speech-to-text heard them, and the build says so.
 `node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by
 side with a canary: macOS's `security` and any atlascloud.ai address are made to fail and logged, so
 the run fails when a test reaches for the Keychain or the real Atlas Cloud, even if it swallowed the
-error. Every test imports `test/fake-env.mjs` first, which sets `PRONTEND_ATLAS=fake` for it and each
+error. The canary also fails a run that would sound on this Mac: `say` without a file, an audio
+player, or a browser started unmuted or able to speak. A page's `speechSynthesis` talks through the
+Mac's own voice, past every audio switch, so `launchChromium` starts each browser with
+`--disable-blink-features=ScriptedSpeechSynthesis` and gives every page a stand-in that keeps what
+it was asked to say; HyperFrames' renderer gets the same switch from `silent-chrome.mjs`. Before the
+suites, `test/speech.test.mjs` proves each kind of browser says nothing. Every test imports `test/fake-env.mjs` first, which sets `PRONTEND_ATLAS=fake` for it and each
 process it starts: the gate then reads no key from `ATLASCLOUD_API_KEY` or the Keychain and sends
 nothing past this Mac, where `test/atlas-fake.mjs` answers as Atlas Cloud does, with small generic
 files from `test/atlas-fake/`. `node test/atlas-fake.mjs` runs the fake on its own, for screenshots.
