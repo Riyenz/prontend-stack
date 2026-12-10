@@ -1,6 +1,7 @@
 /* Prontend Studio on a phone, below 700 px wide, with phone.js. The image across the screen at Fit; a
    top bar of the round and its menu, the light or dark toggle and ⋯ (Download, or the devices); the step
-   bar under it, folded to one line that opens the steps; the variant tabs as a strip that scrolls; and a
+   bar under it, folded to one line that opens the steps, or in a storyboard, whose tabs are the steps,
+   one quiet line of what to do now; the variant tabs as a strip that scrolls; and a
    bar at the foot, inside the safe area, with Notes, Image, Send notes and the step's primary. Notes and the Image panel open as
    bottom sheets, at most 85% of the screen; a note opens as a sheet over the keyboard. Every target is 44 px or more. Colours come from viewer.css's two sets.
    Wider than 700 px none of this applies, and the phone's own parts are not drawn. */
@@ -19,7 +20,7 @@
   .topbar-center > :not(.board-views), .brand, .screen-name, .crumb-sep, .round-keys, #round-prev, #round-next, #download, #help-button { display: none; }
   .topbar-center { flex: none; margin: 0; }
   .board-views { gap: 0; }
-  .board-views button { min-width: 44px; height: 44px; padding: 0 4px; }
+  .board-views button { min-width: 44px; height: 44px; padding: 0 3px; }
   .topbar-end { flex: none; gap: 0; }
   .round-name { overflow: hidden; color: var(--text); font-size: 15px; font-weight: 650; text-overflow: ellipsis; }
   .round-switcher { position: static; flex: 0 1 auto; min-width: 0; }
@@ -54,6 +55,22 @@
   .step-scrim { position: fixed; z-index: 46; inset: 0; display: none; background: var(--scrim); }
   body[data-step-open="true"] .step-scrim { display: block; }
   body[data-step-open="true"] .step-strip { z-index: 47; }
+  /* A storyboard's tabs are its steps, so its step bar is one quiet line under them: what to do now,
+     cut to the line until a tap shows it whole, and the checks. Each tab carries its step's mark, ✓
+     done or a dot where the work is now; light or dark moves into ⋯, after the done steps with no tab. */
+  body[data-board] .step-toggle, body[data-board] .stepper, body[data-board] .step-spend, body[data-board] #theme-button { display: none; }
+  body[data-board] #round-trigger { padding-right: 4px; }
+  body[data-board] .step-detail { position: static; display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 44px; padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); border: 0; background: transparent; box-shadow: none; }
+  body[data-board] .step-now { display: block; color: var(--text-2); font-size: 13px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+  body[data-board] .step-strip[data-whole="true"] .step-now { padding: 8px 0; white-space: normal; }
+  .board-views button { gap: 2px; }
+  .view-mark { display: none; }
+  .board-views button[data-state="done"] .view-mark, .board-views button[data-state="current"] .view-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 10px; height: 10px; }
+  .view-mark .icon { width: 10px; height: 10px; stroke-width: 2.2; }
+  .board-views button[data-state="current"] .view-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .more-step .icon { color: var(--text-2); }
+  .more-step .label { flex: 1; }
+  .more-step .detail { color: var(--text-3); font-weight: 500; }
   .older-strip { flex-wrap: wrap; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
   .older-strip span { flex-basis: 100%; }
 

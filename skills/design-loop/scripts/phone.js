@@ -1,5 +1,6 @@
 // Prontend Studio on a phone, below 700 px wide, with phone.css: the step bar folded to one line under
-// the top bar, "Step 3 of 5 · Board", which opens the steps and what to do now; the bar at the foot with
+// the top bar, "Step 3 of 5 · Board", which opens the steps and what to do now, or in a storyboard, whose
+// top bar tabs are the steps, board.js's one line of what to do now; the bar at the foot with
 // Notes and its count, Image, Send notes while there is something new to send, and the step's primary,
 // drawn by renderStep; Notes and the Image panel as bottom sheets, closed by a drag down or a tap outside;
 // the ⋯ menu with Download or the devices; a swipe on the canvas to the next or previous variant; a note as a
@@ -42,7 +43,8 @@ function toggleSheet(name) {
   setSheet(openSheet() === name ? null : name);
 }
 
-// The menu under ⋯: Download in a blockout or storyboard, the devices in a UI round.
+// The menu under ⋯: Download in a blockout or storyboard, the devices in a UI round; a storyboard's
+// done steps with no tab and light or dark, from board.js.
 function setMoreMenu(open) {
   if (open) {
     setRoundMenu(false, false);

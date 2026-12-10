@@ -142,6 +142,11 @@ async function confirmPrimary(page, expected) {
 }
 
 const STEPS = ['Idea', 'Script', 'Board', 'Make', 'Export']
+// A storyboard phone's top bar tabs: the steps that have a view, in their order, each "state name" with
+// * on the current one. A concept round's board is its Idea step.
+const tabs = page => page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => `${button.dataset.state}${button.hasAttribute('aria-current') ? '*' : ''} ${button.innerText.trim()}`))
+const tabStates = (current) => (current === 0 ? ['Idea', 'Script'] : ['Script', 'Board', 'Make', 'Export']).map(name => states(current)[STEPS.indexOf(name)])
+const moreRows = page => page.locator('#more-menu .more-row').evaluateAll(rows => rows.filter(row => row.checkVisibility()).map(row => [...row.querySelectorAll('.label, .detail')].filter(part => part.checkVisibility()).map(part => part.textContent).join(' ')))
 const states = (current, done = false) => STEPS.map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
 const MAKE_SENTENCE = /^0 of 4 shots have a clip\. Left to make: the voice-over, 2 pictures and 4 clips, about \$\d+\.\d\d\. Then render the film in Export\.$/
 const STORYBOARD = [
@@ -198,23 +203,25 @@ for (const expected of STORYBOARD) {
       await onePrimary(page)
       assert.equal(await sendLabel(page), null, `${where}: with no notes there is no Send`)
       if (device === 'phone') {
-        assert.equal(await page.locator('#step-toggle .label').textContent(), `Step ${expected.step + 1} of 5 · ${name}`)
+        // The top bar's tabs are the steps, each with its mark, and the step bar is one quiet line of the
+        // sentence under it, with no "Step n of 5" and no list of steps.
+        assert.deepEqual(await tabs(page), tabStates(expected.step), `${where}: the tabs carry the steps' marks`)
+        assert.deepEqual([await page.locator('#step-toggle').isVisible(), await page.locator('#stepper').isVisible(), await page.locator('#theme-button').isVisible()], [false, false, false], `${where}: no Step ${expected.step + 1} of 5 line, no list of steps, light or dark in ⋯`)
         assert.deepEqual(await bar(page), ['Notes', 'Shot', expected.short], `${where}: Notes, Shot and the primary, last`)
-        assert.equal(await page.locator('#step-detail').isVisible(), false, `${where}: the steps are folded`)
-        const [top, line] = await Promise.all([page.locator('.topbar').boundingBox(), page.locator('#step-strip').boundingBox()])
-        assert.ok(Math.abs(line.y - (top.y + top.height)) < 1 && line.height <= 46, `${where}: one line right under the top bar`)
+        const [top, line, now] = await Promise.all(['.topbar', '#step-strip', '#step-now'].map(selector => page.locator(selector).boundingBox()))
+        assert.ok(Math.abs(line.y - (top.y + top.height)) < 1 && line.height <= 46 && now.height < 24, `${where}: one quiet line right under the top bar: ${JSON.stringify([line, now])}`)
         await phoneFits(page, where)
         await shot(page, `step-${name.toLowerCase()}-phone-${theme}.png`)
-        // The line opens the steps and the sentence; a tap on the scrim folds them.
-        await page.locator('#step-toggle').tap()
-        assert.equal(await page.locator('#step-detail').isVisible(), true, `${where}: the line opens the steps`)
-        assert.deepEqual(await page.locator('#stepper .label').evaluateAll(labels => labels.filter(label => label.offsetParent).map(label => label.textContent)), STEPS, `${where}: the sheet names every step`)
-        const detail = await page.locator('#step-detail').boundingBox()
-        assert.ok(detail.x >= 0 && detail.x + detail.width <= 390 && detail.y + detail.height < 844, `${where}: the sheet fits the screen`)
-        await phoneFits(page, `${where}, steps open`)
-        await shot(page, `step-${name.toLowerCase()}-phone-${theme}-sheet.png`)
-        await page.locator('#step-scrim').tap({ position: { x: 195, y: 800 } })
-        assert.equal(await page.locator('#step-detail').isVisible(), false, `${where}: a tap outside folds them`)
+        // A tap on the line shows the sentence whole, and another cuts it to the line again.
+        const whole = () => page.locator('#step-now').evaluate(node => node.scrollWidth <= node.clientWidth && getComputedStyle(node).whiteSpace === 'normal')
+        await page.locator('#step-now').tap()
+        assert.equal(await whole(), true, `${where}: a tap shows the sentence whole`)
+        await page.locator('#step-now').tap()
+        assert.equal(await whole(), false, `${where}: another cuts it to the line`)
+        // ⋯ ends with light or dark.
+        await page.locator('#more-button').tap()
+        assert.equal((await moreRows(page)).at(-1), theme === 'light' ? 'Dark mode' : 'Light mode', `${where}: light or dark in ⋯`)
+        await page.keyboard.press('Escape')
       }
       else {
         const [strip, top, panel] = await Promise.all([page.locator('#step-strip').boundingBox(), page.locator('.topbar').boundingBox(), page.locator('#review-panel').boundingBox()])
@@ -384,16 +391,30 @@ for (const theme of ['light', 'dark']) {
   assert.equal(await page.locator('#final-dialog').isVisible(), false, 'F opens no confirm')
   await page.context().close()
 }
-const makePhone = await open('.storyboard/video/round-3.html', { device: PHONE, hash: '#b=board' })
-assert.equal(await makePhone.locator('#step-toggle .label').textContent(), 'Step 4 of 5 · Make')
+// The phone: the tabs are the one navigation, with the desktop's marks; the line under them has the
+// sentence; Next is the foot bar's last button; ⋯ has Idea, a done step with no tab, and light or dark.
+const makePhone = await open('.storyboard/video/round-3.html', { device: PHONE, hash: '#b=board', live: true })
+const MAKE_TABS = ['done Script', 'done Board', 'current* Make', 'later Export']
+assert.deepEqual([await tabs(makePhone), await makePhone.locator('#step-toggle').isVisible()], [MAKE_TABS, false], 'phone: the tabs carry the marks, and no Step 4 of 5 line')
+assert.match(await makePhone.locator('#step-now').innerText(), MAKE_SENTENCE)
 assert.deepEqual([await bar(makePhone), await redButtons(makePhone)], [['Notes', 'Shot', 'Next: Make'], []], 'phone: Next is the foot bar\'s last button, not red')
-assert.equal(await makePhone.locator('.board-views').isVisible(), true, 'the phone keeps its view switch')
 await phoneFits(makePhone, 'Make, phone')
 await shot(makePhone, 'step-make-phone-light.png')
+await makePhone.locator('#more-button').tap()
+assert.deepEqual([(await moreRows(makePhone))[0], (await moreRows(makePhone)).at(-1)], ['Idea Concepts', 'Dark mode'], 'phone: ⋯ has Idea first, done, and light or dark last')
+await shot(makePhone, 'step-make-phone-more-light.png')
+await makePhone.locator('#more-theme').tap()
+assert.deepEqual([await makePhone.evaluate(() => document.documentElement.dataset.theme), (await moreRows(makePhone)).at(-1)], ['dark', 'Light mode'], 'phone: Dark mode in ⋯ turns the studio dark, and the menu stays open')
+await makePhone.locator('#more-theme').tap()
+await makePhone.keyboard.press('Escape')
 await makePhone.locator('#bar-action').tap()
-assert.equal(await shownView(makePhone), 'make')
+assert.deepEqual([await shownView(makePhone), await tabs(makePhone)], ['make', MAKE_TABS], 'phone: Next opens Make; the marks stay')
+await makePhone.locator('.board-views button[data-view="export"]').tap()
+assert.deepEqual([await shownView(makePhone), await tabs(makePhone)], ['export', MAKE_TABS], 'phone: the Export tab opens Export, the dot stays on Make, where the work is')
+await makePhone.locator('#more-button').tap()
+await Promise.all([makePhone.waitForURL(/concepts\.html/), makePhone.locator('#more-menu .more-step').tap()])
 await makePhone.context().close()
-ok('a board round: each step opens its view, selected, by click and by M, X, F and V; the Make step\'s Next: Make → on Board, not red, opens Make and goes there; the phone keeps Step 4 of 5 · Make and its view switch')
+ok('a board round: each step opens its view, selected, by click and by M, X, F and V; the Make step\'s Next: Make → on Board, not red, opens Make and goes there; on the phone the tabs carry the marks, one quiet line holds the sentence, Next is the foot bar\'s, and ⋯ has Idea and light or dark')
 
 // Save these files, folded under the film in the Export view: the export the old Final sent, with no
 // confirm, copied when no agent listens, then through a waiting inbox.mjs.

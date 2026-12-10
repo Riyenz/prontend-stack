@@ -199,7 +199,9 @@ one in `ATLASCLOUD_API_KEY`.
 
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
 kept in `~/.cache/prontend/token`, mode 600. On the phone the step bar folds to one line under the
-top bar, « Step 3 of 5 · Board », which opens the steps, and a bar at the foot holds Notes with its
+top bar, « Step 3 of 5 · Board », which opens the steps. In a storyboard the top bar's tabs, Script,
+Board, Make and Export, are the steps instead, each with the step bar's mark, and the line under them
+is the sentence, whole on a tap, with the checks; ⋯ holds Idea and light or dark. A bar at the foot holds Notes with its
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
@@ -272,7 +274,8 @@ Send notes' label, Use concept and Mark final, the message's Pick and Next lines
 rounds, copied and through a waiting `inbox.mjs`, after a reload and a new round, and the round
 list's tag. Then `step.test.mjs`, the step bar: each storyboard step with a decision, Idea, Script
 and Board, at 390 x 844 and 1440 x 900, light and dark, with the stepper, the sentence, the primary,
-its confirm and message, and the phone's step sheet; in a board round each step opening its view,
+its confirm and message, and on the phone the tabs with the steps' marks, the one quiet line and ⋯
+with Idea and light or dark; in a board round each step opening its view,
 by click and by M, X, F and V, the Make step's « Next: Make → » not red, and Save these files sending
 the export, copied and through a waiting `inbox.mjs`; Send notes only with notes, and notes going
 with an approval, also through a waiting `inbox.mjs`; Approve this shot; the round list's steps and

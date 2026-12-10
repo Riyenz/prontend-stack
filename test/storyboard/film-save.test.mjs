@@ -91,8 +91,8 @@ async function saved(page, press) {
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), press()])
   return { name: download.suggestedFilename(), sha: sha(readFileSync(await download.path())) }
 }
-// The Export step's mark in the step bar: done, current or later.
-const exportStep = page => page.locator('#stepper li:has([data-view="export"])').getAttribute('data-state')
+// The Export step's mark: done, current or later, in the step bar, or on a phone on the Export tab.
+const exportStep = page => page.locator(page.viewportSize().width < 700 ? '.board-views button[data-view="export"]' : '#stepper li:has([data-view="export"])').getAttribute('data-state')
 
 // ---- Before any render: the Export view says the film needs one, with one Render film, and the
 // Export step is not done. The Download menu has pictures alone, and only the Board view shows it.
@@ -110,6 +110,7 @@ for (const colorScheme of ['light', 'dark']) {
 const before = await open({ options: PHONE })
 await shoot(before, 'film-save-before-phone-light.png')
 assert.equal(await before.locator('#more-film').count(), 0, 'no film in the phone\'s More menu')
+assert.notEqual(await exportStep(before), 'done', 'phone: the Export tab has no ✓ before a render')
 await before.context().close()
 ok('before any render: the film needs a render first, one Render film, no film in any menu, and the Export step not done')
 
@@ -184,6 +185,7 @@ ok('through the studio server: Download film, the one primary action, above the 
 for (const colorScheme of ['light', 'dark']) {
   const phone = await open({ colorScheme, options: PHONE, served: true, share: { refuse: colorScheme === 'dark' } })
   assert.equal(await phone.evaluate(() => filmSaveWay()), 'share')
+  assert.equal(await exportStep(phone), 'done', `phone ${colorScheme}: a film made from the board as it is, the Export tab has its ✓`)
   const fit = await phone.evaluate(() => ({
     wide: document.documentElement.scrollWidth <= innerWidth,
     targets: [...document.querySelectorAll('.film-download, .film-again, .film-handoff-head')].map(node => Math.round(node.getBoundingClientRect().height)),
