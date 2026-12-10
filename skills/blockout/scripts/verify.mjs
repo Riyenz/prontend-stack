@@ -5,8 +5,9 @@ import { findChangedAreas, parentRound, saveAreas } from '../../design-loop/scri
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { readStyle, toolSettingIn } from './prompt.mjs'
+import { renderPage } from './page.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { hasRatio, mediumWarning, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
+import { hasRatio, mediumCheck, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -32,9 +33,13 @@ const outputs = readOutputSizes(imageDir)
 if (!outputs.length) problems.push('brief.md has no "Output: 1080x1350" line, so no size to check the viewBoxes against')
 
 const screens = await readRound(roundDir)
-const medium = screens.length && mediumWarning(roundDir, screens)
-if (medium) warnings.push(medium)
-for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
+// Files of another kind than the Medium line names fail, with the fix; no Medium line only warns.
+const medium = screens.length ? mediumCheck(roundDir, screens) : { problem: null, warning: null }
+if (medium.problem) problems.push(medium.problem)
+if (medium.warning) warnings.push(medium.warning)
+// A Design is the final image, with no prompt: it needs no Style paragraph.
+const design = screens.length > 0 && screens.every(screen => screen.kind === 'html')
+for (const variant of design ? [] : new Set(screens.map(screen => variantOf(screen.label)))) {
   const style = readStyle(imageDir, variant)
   if (!style) warnings.push(`prompt: brief.md has no Style paragraph, so the prompt for ${variant} opens with a placeholder. Write one: what the image is, its mood, light, medium and brand`)
   const setting = style && toolSettingIn(style)
@@ -43,20 +48,31 @@ for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
 const browser = await launchChromium()
 const found = new Map()
 
-// Each SVG on its own, at its exact size: the size it states, its regions, its colours, its requests.
+// Draws one screen on its own at its exact size, when asked into png: an SVG, or a Design's page.
+const render = (screen, png) => (screen.kind === 'html' ? renderPage(browser, screen, { png }) : renderSvg(browser, screen, { png }))
+
+// Each screen on its own, at its exact size: the size it states, its regions, its colours, its requests.
 for (const screen of screens) {
   const say = line => problems.push(`${screen.label}: ${line}`)
   for (const line of screen.problems) say(line)
   for (const line of screen.warnings) warnings.push(`scene: ${line}  (${screen.label})`)
+  for (const line of screen.pageProblems ?? []) say(line)
   if (!screen.file) continue
   if (!screen.size) {
-    say('the svg has no viewBox, so it states no size')
+    if (screen.kind !== 'html') say('the svg has no viewBox, so it states no size')
     continue
   }
   const path = join(shotsDir, `${screen.label}.png`)
-  const result = await renderSvg(browser, screen, { png: path })
+  const result = await render(screen, path)
   found.set(screen.label, { ...result, size: screen.size })
   shots.push(path)
+  if (screen.kind === 'html') {
+    checkPageSize(screen, say)
+    for (const line of new Set([...result.problems, ...result.requests.map(request => `network: ${request}`)])) say(line)
+    for (const line of result.warnings) warnings.push(`${line}  (${screen.label})`)
+    if (!result.regions.length && !result.problems.length) say('no regions; give each part of the image data-region="<name>", such as <h1 data-region="headline">')
+    continue
+  }
   const viewBox = result.attributes?.viewBox?.trim().split(/[\s,]+/).map(Number) ?? []
   if (viewBox[0] !== 0 || viewBox[1] !== 0) say(`the viewBox starts at ${viewBox[0]} ${viewBox[1]}; start it at 0 0`)
   // A screen may take a size the Output line does not list when its file name gives the size or
@@ -78,6 +94,15 @@ for (const screen of screens) {
   if (!result.regions.length && !result.problems.length) say('no regions; each part of the image is a <g id> with a grey box and a label')
 }
 
+// A page's size, as it lays itself out, against the Output line or the size or ratio its file name gives.
+function checkPageSize(screen, say) {
+  const named = shapeInName(screen.label)
+  const page = sizeText(screen.size)
+  if (named?.size && sizeText(named.size) !== page) say(`the file name says ${sizeText(named.size)}, but the page is ${page}. Give html and body width: ${named.size[0]}px and height: ${named.size[1]}px`)
+  else if (named?.ratio && !hasRatio(screen.size, named.ratio)) say(`the file name says ${named.ratio.join(':')}, but the page is ${page}`)
+  else if (!named && outputs.length && !outputs.some(size => sizeText(size) === page)) say(`the page is ${page}, but brief.md states Output ${outputs.map(sizeText).join(', ')}. Give html and body margin: 0 and the width and height in px, such as width: ${outputs[0][0]}px; height: ${outputs[0][1]}px, or name another size in the file name, as ${variantOf(screen.label)}--${page}`)
+}
+
 // Each image against the same one in the round this one came from, before the studio opens, so the
 // boxes are in the built file it checks. The parent's images are drawn again now, so only what the
 // round changed shows, not a change of the renderer since. A ratio change makes all of it changed.
@@ -88,7 +113,7 @@ if (from) {
   const parentShotsDir = join(imageDir, '.build', from, 'shots')
   mkdirSync(parentShotsDir, { recursive: true })
   for (const screen of await readRound(join(imageDir, from))) {
-    if (screen.file && screen.size) await renderSvg(browser, screen, { png: join(parentShotsDir, shotName(screen)) })
+    if (screen.file && screen.size) await render(screen, join(parentShotsDir, shotName(screen)))
   }
   const taken = [...found.keys()].map(label => ({ label, device: 'image', file: join(shotsDir, shotName({ label })) }))
   const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir, shotName })
@@ -132,7 +157,9 @@ async function checkPins(label, result) {
   const say = line => problems.push(`${label}: studio: ${line}`)
   const box = await page.locator('#screen').boundingBox()
   const scale = box.width / found.get(label).size[0]
-  const targets = result.regions.filter(region => region.point).map(region => ({ point: region.point, expected: `#${region.id}, labelled "${region.label.slice(0, 60)}` }))
+  // The note names a page's region by its data-region and words, an SVG's by its id and label.
+  const named = region => (design ? `data-region="${region.id}"${region.label ? `, saying "${region.label.slice(0, 60)}` : ''}` : `#${region.id}, labelled "${region.label.slice(0, 60)}`)
+  const targets = result.regions.filter(region => region.point).map(region => ({ point: region.point, expected: named(region) }))
   if (result.emptyPoint) targets.push({ point: result.emptyPoint, expected: 'Whole image' })
   if (await page.evaluate(() => document.body.dataset.annotate) !== 'true') await page.keyboard.press('c')
   for (const { point, expected } of targets) {

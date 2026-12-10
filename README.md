@@ -116,13 +116,20 @@ saves it as it came back, and pins and notes work on it as on the blockout. Resu
 `generated/` and packed into the round file. Generate needs an Atlas Cloud key: paste it into the
 Connect Atlas Cloud card, which shows in its place until there is one, and the studio server checks it
 and saves it in the macOS Keychain item `atlascloud`; the `ATLASCLOUD_API_KEY` environment variable
-also works. The brief's `Medium` line picks how each variant is drawn. A photo or render of people or
-things in a real space, such as a room, a table or a product on a surface, is a 3D scene drawn with
-Three.js: a game-style greybox with a grey checker on every surface,
+also works. The brief's `Medium` line picks the kind, which the studio names in plain words. A
+**Photo** (`Medium: 3D`), people or things in a real space, such as a room, a table or a product on a
+surface, is a 3D scene drawn with Three.js: a game-style greybox with a grey checker on every surface,
 white lights, soft shadows and ambient occlusion, building parts such as walls with doors and
 windows, columns, a recessed ceiling, stairs and counters, and a posable 1.75 m mannequin for scale,
-seen through a camera with a lens in mm. A flat layout, such as a poster or an infographic, is one
-SVG per variant. Files live in `.blockout/<image>/`, kept out of git.
+seen through a camera with a lens in mm. A **Graphic** (`Medium: SVG`), flat art an image model
+draws, such as an illustrated poster or an infographic, is one SVG per variant. A **Design**
+(`Medium: HTML`), for a words-only post, a quote card, a list or a text carousel, is a page in HTML
+at the exact size with the real words and the repo's own fonts, colours and logo, final as the studio
+shows it, with no image model and no prompt. Its steps are Concepts, Rounds and Final: Edit words
+(key E) changes the words you click on the image, Background sets a brand colour from the brief, and
+Export (key F) renders every screen to `final/` and downloads it, one PNG or a zip. Over the
+concepts, the switch Photo · Graphic · Design asks the agent to make them again as another kind.
+Files live in `.blockout/<image>/`, kept out of git.
 
 Once you like a result, the agent sets the headline, captions and logo over it, never through the
 image model, which misspells. It writes the words, fonts, colours and logo file per screen in a
@@ -347,7 +354,13 @@ picture's confirm and message; the hint on a note about the words on a picture; 
 a helper that missed one call, the line with the agent's name, the time and the round being built, the
 tab moving when the round lands, Open round N while a note holds it, and the line after 3 minutes; an
 older round's Go to round N and the confirm that warns; a helper that stops answering and comes back;
-at 1440 x 900 and 390 x 844 in both themes.
+at 1440 x 900 and 390 x 844 in both themes. Then `test/blockout/design.test.mjs`, which can also run
+on its own: a Design's pages built and checked, each shot at the exact size with the brand's font
+loaded, not the fallback; verify.mjs failing a page of the wrong size, a font or image that does not
+load, and files of another kind than the Medium line; the kind switch on the concepts and its message
+to the agent; a Design's round with no Generate, model, prompt or Text and logo; an edit as a note
+with no studio server; Edit words, Background and Export through the studio server, into the page,
+its shot, changes.json and final/; and the phone at 390 px.
 
 `node test/storyboard/storyboard.test.mjs` builds concepts, a script round and two board rounds
 from a small fixture video, two of its frames 3D sets, and checks the timing, the prompt rules, the

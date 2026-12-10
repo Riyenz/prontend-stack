@@ -1,17 +1,21 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { finishMaking, makingProgress, startMaking } from '../../design-loop/scripts/agent-status.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
+import { renderPage } from './page.mjs'
 import { promptFor, readReferences, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
-import { mediumWarning, readRound, screenPage, variantOf } from './screens.mjs'
+import { mediumCheck, readColours, readKind, readRound, screenPage, variantOf } from './screens.mjs'
 import { textWarnings } from './text.mjs'
 
-const roundArg = process.argv[2]
+// --quiet builds the round for a tab that already shows it, as after an edit in the studio: no open tab
+// moves, and the status bar says nothing of a build.
+const quiet = process.argv.includes('--quiet')
+const roundArg = process.argv.slice(2).find(arg => !arg.startsWith('--'))
 if (!roundArg) {
-  console.error(`Usage: node ${process.argv[1]} <round folder>, e.g. .blockout/clock-in-post/round-1`)
+  console.error(`Usage: node ${process.argv[1]} <round folder> [--quiet], e.g. .blockout/clock-in-post/round-1`)
   process.exit(1)
 }
 const roundDir = resolve(process.cwd(), roundArg)
@@ -22,16 +26,19 @@ if (!existsSync(roundDir)) {
 
 // The studio's status bar says the round is being made, image by image, until the build ends.
 const started = Date.now()
-startMaking(dirname(roundDir), basename(roundDir), { unit: 'images' })
-process.on('exit', code => code && finishMaking(dirname(roundDir), basename(roundDir), { built: false }))
+if (!quiet) {
+  startMaking(dirname(roundDir), basename(roundDir), { unit: 'images' })
+  process.on('exit', code => code && finishMaking(dirname(roundDir), basename(roundDir), { built: false }))
+}
 const screens = await readRound(roundDir)
 if (!screens.length) {
-  console.error(`No .svg or .scene.json files in ${relative(process.cwd(), roundDir)}. Each variant is one SVG or .scene.json file, as the Medium line of brief.md says.`)
+  console.error(`No .svg, .scene.json or .html files in ${relative(process.cwd(), roundDir)}. Each variant is one .scene.json, SVG or .html file, as the Medium line of brief.md says.`)
   process.exit(1)
 }
-const medium = mediumWarning(roundDir, screens)
+const checked = mediumCheck(roundDir, screens)
+const medium = checked.problem ?? checked.warning
 for (const screen of screens) {
-  if (!screen.problems.length && !screen.size) screen.problems.push('no viewBox, so no size')
+  if (!screen.problems.length && !screen.size) screen.problems.push(screen.kind === 'html' ? 'the page has no size' : 'no viewBox, so no size')
 }
 const broken = screens.filter(screen => screen.problems.length)
 if (broken.length) {
@@ -49,27 +56,47 @@ const repoDir = basename(workRoot) === '.blockout' ? dirname(workRoot) : process
 const folder = relative(repoDir, imageDir).split(sep).join('/')
 const round = basename(roundDir)
 const canvas = Object.fromEntries(screens.map(screen => [screen.label, screen.size]))
-// Each screen's prompt for the image model, from its regions as export.mjs reads them, the size to set
-// in the image tool, which the studio shows beside the prompt, and the images from studio notes that
-// brief.md's References line sends after the clean PNG.
+const kind = readKind(imageDir)
+const design = screens.every(screen => screen.kind === 'html')
+// What the studio needs of the kind: which one brief.md picks, for the concepts' kind switch, and for a
+// Design the brief's colours, for its Background swatches.
+const mediumInfo = { kind: kind?.kind ?? null, design, colours: design ? readColours(imageDir) : [] }
 const browser = await launchChromium()
-const prompts = {}
-for (const [index, screen] of screens.entries()) {
-  makingProgress(imageDir, index, screens.length)
-  const { regions } = await renderSvg(browser, screen)
-  const references = readReferences(imageDir, variantOf(screen.label)).map(file => ({ kind: 'note', file }))
-  prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size), ...(references.length ? { references } : {}) }
+let prompts = null
+let generated = null
+if (design) {
+  // A Design is the final image: each page drawn at its exact size into <round>-shots/, nothing to prompt
+  // or generate.
+  const shotsDir = join(imageDir, `${round}-shots`)
+  mkdirSync(shotsDir, { recursive: true })
+  for (const [index, screen] of screens.entries()) {
+    if (!quiet) makingProgress(imageDir, index, screens.length)
+    const found = await renderPage(browser, screen, { png: join(shotsDir, `${screen.label}.png`) })
+    screen.warnings.push(...new Set([...screen.pageProblems, ...found.problems, ...found.warnings, ...found.requests.map(request => `network: ${request}`)]))
+  }
+}
+else {
+  // Each screen's prompt for the image model, from its regions as export.mjs reads them, the size to
+  // set in the image tool, which the studio shows beside the prompt, and the images from studio notes
+  // that brief.md's References line sends after the clean PNG.
+  prompts = {}
+  for (const [index, screen] of screens.entries()) {
+    if (!quiet) makingProgress(imageDir, index, screens.length)
+    const { regions } = await renderSvg(browser, screen)
+    const references = readReferences(imageDir, variantOf(screen.label)).map(file => ({ kind: 'note', file }))
+    prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size), ...(references.length ? { references } : {}) }
+  }
+  // The images Generate made from this round, and the text layers set over them, so the studio shows
+  // them with no server.
+  generated = generatedFor(imageDir, round, { canvas, prompts })
 }
 await browser.close()
-// The images Generate made from this round, and the text layers set over them, so the studio shows
-// them with no server.
-const generated = generatedFor(imageDir, round, { canvas, prompts })
 // The round's step: the concepts, a text layer over a result, a picture to use, variants to pick between,
 // or one alone.
 const variants = new Set(screens.map(screen => variantOf(screen.label))).size
-const step = round === 'concepts' ? 'concepts' : Object.keys(generated.texts).length ? 'text' : generated.results.length ? 'picture' : variants > 1 ? 'rounds' : 'alone'
-const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), step, canvas, prompts, generated })
-finishMaking(imageDir, round, { built: true })
+const step = round === 'concepts' ? 'concepts' : generated && Object.keys(generated.texts).length ? 'text' : generated?.results.length ? 'picture' : variants > 1 ? 'rounds' : 'alone'
+const { htmlFile, bytes, warnings } = writeStudioRound({ designDir: imageDir, repo: repoDir, round, folder, screen: screenPage(screens), step, canvas, prompts, generated, medium: mediumInfo, quiet })
+if (!quiet) finishMaking(imageDir, round, { built: true })
 
 const kilobytes = Math.round(bytes / 1024)
 console.log(`${relative(process.cwd(), htmlFile)}  ${kilobytes} KB  ${screens.length} screens  built in ${((Date.now() - started) / 1000).toFixed(1)} s`)

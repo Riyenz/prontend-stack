@@ -20,7 +20,7 @@ const BEAT_STALE_MS = 35000;
 // status.js not read for this long, from a page that polls every 1.5 s: the page is not live.
 const STALE_READ_MS = 12000;
 const CHIP_WORDS = { sent: 'Sent', has: '{a} has it', working: 'Working on it', round: 'In {r}', answered: 'Answered', 'not-done': 'Not done' };
-const JOB_WORDS = { generate: 'Picture', clip: 'Clip', voice: 'Voice-over', render: 'Film', cast: 'Look', music: 'Music' };
+const JOB_WORDS = { generate: 'Picture', clip: 'Clip', voice: 'Voice-over', render: 'Film', cast: 'Look', music: 'Music', words: 'Words', background: 'Background', export: 'Export' };
 
 // status.js as last read, and when; null and 0 before it loads.
 const PAGE_OPENED = Date.now();

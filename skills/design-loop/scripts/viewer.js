@@ -25,6 +25,7 @@ const STATUS_MARKS = {
 // arrow for a Go back, and a speech bubble for the general note or a note from chat.
 const CHANGE_MARKS = {
   pick: STATUS_MARKS.applied,
+  edit: '<path d="M10.25 3.25l2.5 2.5-7 7H3.25v-2.5z"/>',
   'go back': '<path d="M6.75 3.75 2.5 8l4.25 4.25M3 8h10.5"/>',
   note: '<path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/>',
 };
@@ -42,13 +43,25 @@ const GENERATED = __GENERATED__;
 // null outside a storyboard round. In one, its shots by label in play order, the timeline and the video
 // models; board.js draws the timeline, the shot panel, the script and the animatic from it.
 const BOARD = __BOARD__;
-// The words that differ between the two kinds of round. The final* words are for Final: what the
-// agent does with the final variant, and the steps of the skill it runs for it. fromConcept is what
-// round 1 holds of a concept picked on the concepts page.
+// null outside a blockout round. In one, { kind, design, colours }: the kind brief.md's Medium line picks,
+// 'photo', 'graphic', 'design' or null, which the concepts' kind switch shows; design, whether the
+// round's screens are a Design's pages, the final image itself, with no prompt or Generate; and the
+// brief's colours, [{ name, hex }], for a Design's Background. design.js draws what is a Design's own.
+const MEDIUM = __MEDIUM__;
+const DESIGN = Boolean(MEDIUM?.design);
+// A region is a <g id> in an SVG, and an element with data-region in a Design's page.
+const REGION = DESIGN ? '[data-region]' : 'g[id]';
+// The words that differ between the kinds of round. The final* words are for Final: what the agent does
+// with the final variant, and the steps of the skill it runs for it. fromConcept is what round 1 holds of
+// a concept picked on the concepts page. A Design's differ from a blockout's only where it is the final
+// image, made here.
+const BLOCKOUT_WORDS = { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' };
 const WORDS = BOARD
   ? { skill: 'storyboard', panel: 'Shot', mode: 'Storyboard', modeTitle: 'Storyboard: a video planned shot by shot', folder: 'Video folder', item: 'region', whole: 'Whole shot', screenNote: 'Add shot note', annotating: 'Click a region to note it, or empty space to note the whole shot. Esc stops.', finalTitle: 'Storyboard final from the storyboard studio.', finalVerb: 'export', finalScreens: 'Shots', finalSteps: 'run 5. Final (export each shot\'s clean start frame, its prompts, the shot list and the script), and give the paths. A shot with no clip exports with its start frame and prompts.', fromConcept: 'as the A/V script of the picked concept' }
+  : DESIGN
+  ? { ...BLOCKOUT_WORDS, panel: 'Design', mode: 'Design', modeTitle: 'Design: words and colours, made here, final as you see it' }
   : CANVAS
-  ? { skill: 'blockout', panel: 'Image', mode: 'Blockout', modeTitle: 'Blockout: a grey-box reference for an image model', folder: 'Image folder', item: 'region', whole: 'Whole image', screenNote: 'Add image note', annotating: 'Click a region to note it, or empty space to note the whole image. Esc stops.', finalTitle: 'Blockout final from the blockout studio.', finalVerb: 'export', finalScreens: 'Sizes', finalSteps: 'run 5. Final (export the clean PNG, the labelled PNG and the prompt), and give the paths.', fromConcept: 'as 3 variants of the picked concept' }
+  ? BLOCKOUT_WORDS
   : { skill: 'design-loop', panel: null, mode: 'UI', modeTitle: 'UI: a screen built from the repo\'s own components', folder: 'Screen folder', item: 'component', whole: 'Whole screen', screenNote: 'Add screen note', annotating: 'Click a component to note it, or the space round the screen to note all of it. Esc stops.', finalTitle: 'Design final from the design-loop studio.', finalVerb: 'build', finalScreens: 'Screens', finalSteps: 'run 6. Final and 7. Handoff, then build it in the repo following the repo\'s normal flow and the brief.', fromConcept: 'as 3 variants of the picked concept' };
 // Each skill's loop as the step bar shows it: its steps in order, the states a round can be in, and the
 // primaries. roundState() says which state, from the round's own data; the round's builder writes the
@@ -114,8 +127,24 @@ const LOOPS = {
       final: { label: 'Export', short: 'Export', ask: 'Export {v}?', next: 'Your agent writes these to {folder}/final:', verb: 'Export' },
     },
   },
+  // A Design is the final image, made here: no picture to make and no text layer, as its words are in it.
+  // Export renders every screen of the variant on screen to final/ through the studio server and
+  // downloads it, with no confirm and no message to the agent; design.js runs it.
+  design: {
+    steps: ['Concepts', 'Rounds', 'Final'],
+    states: {
+      concepts: { step: 'Concepts', primary: 'pick', now: 'Add notes for new concepts, or use the one on screen to get its variants.', sent: CONCEPT_SENT },
+      rounds: { step: 'Rounds', primary: 'export', now: 'Pick a variant, edit its words and background, add notes. Export saves it as you see it.' },
+      alone: { step: 'Rounds', primary: 'export', now: 'Edit the words and the background, or add notes for another round. Export saves it as you see it.' },
+      exported: { step: 'Final', primary: 'export', now: 'Exported {v} to {folder}/final. Edit it or add notes for another round, or export again.' },
+    },
+    primaries: {
+      pick: USE_CONCEPT,
+      export: { label: 'Export', short: 'Export', key: 'F' },
+    },
+  },
 };
-const LOOP = LOOPS[WORDS.skill];
+const LOOP = LOOPS[DESIGN ? 'design' : WORDS.skill];
 // A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I. A
 // storyboard round with the Export view has F open that view, so its primaries have no key.
 const BOARD_EXPORT = BOARD?.stage === 'board';
@@ -336,6 +365,8 @@ const atlasEye = document.getElementById('atlas-eye');
 
 frame.srcdoc = SCREEN;
 if (CANVAS) document.body.dataset.canvas = 'true';
+// A Design's panel holds Edit words and Background in place of the prompt, Generate and the results.
+if (DESIGN) document.body.dataset.design = 'true';
 document.body.dataset.skill = WORDS.skill;
 setupImagePanel();
 screenButton.textContent = WORDS.screenNote;
@@ -805,7 +836,7 @@ function goToRound(file) {
 // pictures, voices or clips being made, holds the tab on this round until it ends: moving would cancel
 // it. Jobs build their round quietly, so only a round the agent builds waits.
 function holdsRound() {
-  return Boolean(editor) || Boolean(promptEditor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy());
+  return Boolean(editor) || Boolean(promptEditor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
 }
 
 function followPendingRound() {
@@ -2499,6 +2530,7 @@ function where(pin) {
 
 function describeTarget(target) {
   if (!target) return '';
+  if (target.region && target.page) return 'data-region="' + target.region + '"' + (target.text ? ', saying "' + target.text + '"' : '');
   if (target.region) return '#' + target.region + ', labelled "' + target.text + '"';
   return target.tag + (target.text ? ' "' + target.text + '"' : '') + (target.near ? ', nearest ' + target.near : '');
 }
@@ -2516,7 +2548,7 @@ function isMountPoint(node) {
 // What a click or hover in annotate mode selects: an icon counts as its button and inline text as its
 // block, so a note lands on a component or a container.
 function pickable(element) {
-  if (CANVAS) return element.closest('g[id]');
+  if (CANVAS) return element.closest(REGION);
   let node = element;
   while (node && node.namespaceURI !== XHTML) node = node.parentElement;
   const isInline = function isInline(candidate) {
@@ -2530,7 +2562,7 @@ function pickable(element) {
 function containersOf(element) {
   const chain = [];
   if (CANVAS) {
-    for (let node = element; node && chain.length < 5; node = node.parentElement?.closest('g[id]')) chain.unshift(node);
+    for (let node = element; node && chain.length < 5; node = node.parentElement?.closest(REGION)) chain.unshift(node);
     return chain;
   }
   for (let node = element; node && node.tagName !== 'BODY' && !isMountPoint(node) && chain.length < 5; node = node.parentElement) chain.unshift(node);
@@ -2538,13 +2570,19 @@ function containersOf(element) {
 }
 
 function shortName(element) {
-  if (CANVAS) return element.id;
+  if (CANVAS) return regionName(element);
   const classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
   return element.tagName.toLowerCase() + (element.id ? '#' + element.id : classes.map(function dot(name) { return '.' + name; }).join(''));
 }
 
+// A region's name: a <g>'s id, a Design's data-region.
+function regionName(element) {
+  return DESIGN ? element.dataset.region : element.id;
+}
+
 // A selector that finds the same element after a scroll, a re-render or a reload.
 function selectorOf(element) {
+  if (DESIGN && element.dataset?.region) return '[data-region="' + CSS.escape(element.dataset.region) + '"]';
   const parts = [];
   for (let node = element; node.tagName !== 'BODY'; node = node.parentElement) {
     if (node.id) return ['#' + CSS.escape(node.id), ...parts].join(' > ');
@@ -2566,7 +2604,7 @@ function boxOf(element) {
 function describeElement(element) {
   if (CANVAS) {
     const chain = containersOf(element);
-    return { tag: 'g', region: element.id, text: clip(regionLabel(element), 80), path: chain.length > 1 ? chain.map(shortName).join(' > ') : '' };
+    return { tag: DESIGN ? element.localName : 'g', region: regionName(element), text: clip(regionLabel(element), 80), path: chain.length > 1 ? chain.map(shortName).join(' > ') : '', ...(DESIGN ? { page: true } : {}) };
   }
   const text = element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('alt') || element.getAttribute('title') || '';
   return { tag: element.tagName.toLowerCase(), text: clip(text, 60), near: nearestHook(element), path: containersOf(element).map(shortName).join(' > ') };
@@ -2575,6 +2613,7 @@ function describeElement(element) {
 // The box round a region's shapes and the regions inside it, without its own label: a small region's
 // label can sit beside it, and the box should hug the region.
 function regionRect(group) {
+  if (DESIGN) return group.getBoundingClientRect();
   const rects = [...group.children].filter(function isShape(child) { return child.localName !== 'text'; }).map(function rectOf(child) { return child.getBoundingClientRect(); });
   if (!rects.length) return group.getBoundingClientRect();
   const left = Math.min(...rects.map(function leftOf(rect) { return rect.left; }));
@@ -2586,6 +2625,7 @@ function regionRect(group) {
 
 // A region's label: the text of its own <text> elements, not of the regions inside it.
 function regionLabel(group) {
+  if (DESIGN) return group.innerText;
   return [...group.children].filter(function isText(child) { return child.localName === 'text'; }).map(function textOf(child) { return child.textContent; }).join(' ');
 }
 
@@ -2970,7 +3010,7 @@ function placeOf(entry) {
 // What a change entry is about: a pin, the pick, a Go back, or a note with no pin.
 function changeKind(entry) {
   if (Number.isInteger(entry.pin)) return 'pin';
-  return entry.pin === 'pick' || entry.pin === 'go back' ? entry.pin : 'note';
+  return entry.pin === 'pick' || entry.pin === 'go back' || entry.pin === 'edit' ? entry.pin : 'note';
 }
 
 function makeChangeRow(entry) {
@@ -2980,7 +3020,7 @@ function makeChangeRow(entry) {
   row.setAttribute('aria-pressed', String(entry === focusedChange));
   const kind = changeKind(entry);
   row.dataset.kind = kind;
-  const lead = { general: 'General note', 'go back': 'Go back', pick: /^(pick|approve script):/i.test(entry.note) ? '' : 'Pick' }[entry.pin] ?? (entry.pin === null ? 'From chat' : '');
+  const lead = { general: 'General note', 'go back': 'Go back', edit: 'Edited here', pick: /^(pick|approve script):/i.test(entry.note) ? '' : 'Pick' }[entry.pin] ?? (entry.pin === null ? 'From chat' : '');
   const shown = (lead ? lead + ': ' : '') + entry.note;
   const result = { applied: entry.change, partly: [entry.change, entry.reason].filter(Boolean).join('. '), 'not applied': entry.reason || entry.change }[entry.status];
   row.title = [placeOf(entry), kind === 'pin' ? 'Pin ' + entry.pin + ': ' + entry.note : shown, STATUS_NAMES[entry.status] + (entry.change ? ': ' + entry.change : ''), entry.reason ? 'Why: ' + entry.reason : ''].filter(Boolean).join('\n');
@@ -3018,7 +3058,7 @@ function makeChangeRow(entry) {
 function renderChanges() {
   if (!CHANGES) return;
   const entries = changeEntries();
-  document.getElementById('changes-title').textContent = 'Changes from ' + fromName();
+  document.getElementById('changes-title').textContent = CHANGES.from ? 'Changes from ' + fromName() : 'Changes';
   changesList.replaceChildren(...entries.map(makeChangeRow));
   const hint = document.getElementById('changes-hint');
   const areas = changedAreas(currentLabel(), document.body.dataset.device) ?? [];
@@ -3188,6 +3228,7 @@ function roundState() {
 // A blockout round's state for the variant on screen: a text layer on one of its sizes is Text and logo;
 // a picture of the size on screen, Use this picture; else Make the picture, among variants or alone.
 function blockoutState() {
+  if (DESIGN) return designState();
   const screens = groups[currentGroup]?.screens ?? [];
   if (screens.some(function hasText(screen) { return TEXTS[screen.label]; })) return 'text';
   if (labelResults(currentLabel()).length) return 'picture';
@@ -3252,6 +3293,7 @@ function primaryAction() {
   const words = LOOP.primaries[kind];
   const key = primaryKey(kind);
   if (kind === 'generate') return makePictureAction(words, key);
+  if (kind === 'export') return exportAction(words, key);
   if (kind === 'next') return nextAction(words);
   return { kind, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name).replace(/:$/, '.') + (key ? ' Key ' + key : ''), key, sent: false };
 }
@@ -3856,6 +3898,10 @@ function openPrimary(byKey) {
     if (!action.busy) generateImage();
     return true;
   }
+  if (action.kind === 'export') {
+    if (!action.busy) exportDesign();
+    return true;
+  }
   closeNote(true);
   toggleHelp(false);
   setRoundMenu(false, false);
@@ -4071,7 +4117,8 @@ function onKey(event) {
   if (key === ']') return toggleImagePanel();
   if (key.toLowerCase() === 'h' && !event.shiftKey) { if (!CHANGES) return false; setChangesShown(!changesShown); return true; }
   if (key.toLowerCase() === 'l') { toggleTheme(); return true; }
-  if (key.toLowerCase() === 's' && CANVAS) { downloadImage(event.shiftKey); return true; }
+  if (key.toLowerCase() === 's' && CANVAS && !DESIGN) { downloadImage(event.shiftKey); return true; }
+  if (key.toLowerCase() === 'e' && DESIGN && !event.shiftKey) { setEditing(!editing); return true; }
   if (key.toLowerCase() === 'g' && PROMPTS) { copyPrompt(); return true; }
   if (key.toLowerCase() === 'i' && GENERATED) { generateImage(); return true; }
   if (key.toLowerCase() === 'e' && GENERATED) { setModelMenu(true, true); return true; }
@@ -4573,6 +4620,7 @@ window.addEventListener('pagehide', function onPageHide() { if (editor) commitNo
 // late on its own.
 sayLanded();
 if (outbox) setOutbox(outbox);
+if (MEDIUM) startDesign();
 // verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
 if (!navigator.webdriver) {
   poll();

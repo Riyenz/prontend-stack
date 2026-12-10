@@ -32,13 +32,15 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
 // the page carries it, and rounds.js lists it, so the studio names each round's step. quiet leaves
 // rounds.js as it is, so no open tab moves: a job's build, whose tab shows what it made already.
-export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, modules = '', quiet = false }) {
+// medium is a blockout's kind, { kind, design, colours }: with it the page gets design.css and
+// design.js, the concepts' kind switch, and in a Design, Edit words, Background and Export.
+export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, medium = null, modules = '', quiet = false }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
-    .replace('__BOARD_STYLE__', () => (board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
@@ -50,6 +52,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
     .replace('__FOLDER__', () => json(folder))
     .replace('__CHANGES__', () => json(changes))
     .replace('__BOARD__', () => json(board))
+    .replace('__MEDIUM__', () => json(medium))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
   const temp = join(designDir, `.${round}.html.tmp`)

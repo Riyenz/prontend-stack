@@ -181,33 +181,33 @@ assert.match(sizedStyleOut, /prompt: the Style paragraph for B-split says "9:16"
 assert.doesNotMatch(sizedStyleOut, /Style paragraph for A-stack says/, 'a Style paragraph without a size passes')
 console.log(`ok  verify.mjs fails on: ${Object.keys(faults).join(', ')}, no Output line; warns on: ${Object.keys(notes).join(', ')}, no Style paragraph, a size in the Style paragraph`)
 
-// The Medium line of brief.md: round.mjs and verify.mjs warn, and never fail, when a round's files
-// are not that medium or the brief has none. An empty round names both kinds of file.
+// The Medium line of brief.md: verify.mjs fails a round whose files are not the kind it names, and says
+// both fixes; round.mjs warns and builds it, so a lab from before still opens. A brief with no Medium
+// line warns in both and passes. An empty round names every kind of file.
 const mediumRound = (name, brief, folder, files) => {
   const dir = join(repo, '.blockout', name)
   mkdirSync(join(dir, folder), { recursive: true })
   writeFileSync(join(dir, 'brief.md'), brief)
   for (const [file, source] of Object.entries(files)) cpSync(source, join(dir, folder, file))
   const built = run('round.mjs', `.blockout/${name}/${folder}`)
-  const verified = run('verify.mjs', `.blockout/${name}/${folder}`)
   assert.equal(built.code, 0, built.out)
-  assert.equal(verified.code, 0, verified.out)
-  return [built.out, verified.out]
+  return [built, run('verify.mjs', `.blockout/${name}/${folder}`)]
 }
 const svgFile = join(here, 'round-1/B-split--1080x1350.svg')
-const mediumWarnings = {
-  'svg-in-3d': [mediumRound('svg-in-3d', 'Output: 1080x1350\nMedium: 3D\n', 'concepts', { 'A-split.svg': svgFile }), 'medium: brief.md says Medium: 3D but concepts/ holds SVG files; build .scene.json concepts'],
-  'scene-in-svg': [mediumRound('scene-in-svg', 'Output: 1600x900\nMedium: SVG\n', 'round-1', { 'A-desk.scene.json': join(here, 'scene/A-desk.scene.json') }), 'medium: brief.md says Medium: SVG but round-1/ holds .scene.json files; build SVG variants'],
-  'no-medium': [mediumRound('no-medium', 'Output: 1080x1350\n', 'round-1', { 'A-split.svg': svgFile }), 'medium: brief.md has no Medium line. Add "Medium: 3D" for a photo or render of a real space, or "Medium: SVG" for a flat layout'],
+const mediumLines = {
+  'svg-in-3d': [mediumRound('svg-in-3d', 'Output: 1080x1350\nMedium: 3D\n', 'concepts', { 'A-split.svg': svgFile }), 1, 'medium: brief.md says Medium: 3D, a Photo, but concepts/ holds SVG files. Build .scene.json concepts, or change the Medium line to Medium: SVG for a Graphic'],
+  'scene-in-svg': [mediumRound('scene-in-svg', 'Output: 1600x900\nMedium: SVG\n', 'round-1', { 'A-desk.scene.json': join(here, 'scene/A-desk.scene.json') }), 1, 'medium: brief.md says Medium: SVG, a Graphic, but round-1/ holds .scene.json files. Build SVG variants, or change the Medium line to Medium: 3D for a Photo'],
+  'no-medium': [mediumRound('no-medium', 'Output: 1080x1350\n', 'round-1', { 'A-split.svg': svgFile }), 0, 'medium: brief.md has no Medium line. Add "Medium: 3D" for a Photo, "Medium: SVG" for a Graphic or "Medium: HTML" for a Design'],
 }
-for (const [name, [outputs, expected]] of Object.entries(mediumWarnings)) {
-  for (const output of outputs) assert.ok(output.split('\n').includes(`  ${expected}`), `medium "${name}": expected "${expected}" in:\n${output}`)
+for (const [name, [[built, verified], code, expected]] of Object.entries(mediumLines)) {
+  assert.equal(verified.code, code, `medium "${name}": verify.mjs exits ${code}:\n${verified.out}`)
+  for (const { out } of [built, verified]) assert.ok(out.split('\n').includes(`  ${expected}`), `medium "${name}": expected "${expected}" in:\n${out}`)
 }
 mkdirSync(join(repo, '.blockout/empty/round-1'), { recursive: true })
 const empty = run('round.mjs', '.blockout/empty/round-1')
 assert.equal(empty.code, 1, empty.out)
-assert.ok(empty.out.includes('No .svg or .scene.json files in .blockout/empty/round-1.'), empty.out)
-console.log(`ok  round.mjs and verify.mjs warn on the Medium line and pass:\n    ${Object.values(mediumWarnings).map(([, line]) => line).join('\n    ')}\n    an empty round: ${empty.out.trim()}`)
+assert.ok(empty.out.includes('No .svg, .scene.json or .html files in .blockout/empty/round-1.'), empty.out)
+console.log(`ok  verify.mjs fails files that are not the Medium line's kind, round.mjs warns and builds them, and both warn on no Medium line:\n    ${Object.values(mediumLines).map(([, , line]) => line).join('\n    ')}\n    an empty round: ${empty.out.trim()}`)
 
 // Export: the chosen variant's PNGs at their exact sizes, and the layout prompt.md is written from.
 assert.match(run('export.mjs', '.blockout/post/round-1').out, /Name the variant to export: A-stack, B-split/)
@@ -466,5 +466,6 @@ await import('./atlas-key.test.mjs')
 await import('./gate.test.mjs')
 await import('./steps.test.mjs')
 await import('./views.test.mjs')
+await import('./design.test.mjs')
 
 console.log('all checks passed')

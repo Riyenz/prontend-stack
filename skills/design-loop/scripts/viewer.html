@@ -153,6 +153,10 @@ applyTheme();
   </aside>
   <main class="centre" id="centre">
     <p class="annotate-bar phone-only" id="annotate-bar"><span id="annotate-text"></span><button type="button" class="button" id="annotate-done">Done</button></p>
+    <div class="kind-strip" id="kind-strip" hidden>
+      <div class="segmented kind-switch" id="kind-switch" role="group" aria-label="Kind of image"></div>
+      <p class="kind-hint" id="kind-hint"></p>
+    </div>
     <div class="variant-strip">
       <div class="variant-tabs" id="variants" data-design-variants role="group" aria-label="Variants"></div>
       <span class="detail strip-size" id="strip-size"></span>
@@ -287,6 +291,18 @@ applyTheme();
             <p class="results-empty" id="results-empty"><strong>Generated images for <span id="results-for"></span> show here, newest first.</strong> Click one to lay it over the blockout and compare.</p>
           </section>
         </div>
+        <div class="design-body" id="design-body" hidden>
+          <section class="panel-section design-words" aria-labelledby="design-words-title">
+            <h2 class="section-title"><span id="design-words-title">Words</span></h2>
+            <button type="button" class="tool" id="edit-button" aria-pressed="false" title="Edit the words on the image, key E"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.25 3.25l2.5 2.5-7 7H3.25v-2.5z"/></svg><span class="label">Edit words</span><kbd>E</kbd></button>
+            <p class="notes-hint" id="edit-hint"></p>
+          </section>
+          <section class="panel-section design-background" aria-labelledby="design-background-title">
+            <h2 class="section-title"><span id="design-background-title">Background</span><span class="detail" id="background-now"></span></h2>
+            <div class="swatches" id="swatches" role="group" aria-label="Background colour"></div>
+            <p class="notes-hint" id="background-hint"></p>
+          </section>
+        </div>
       </div>
     </div>
   </aside>
@@ -341,14 +357,15 @@ applyTheme();
       <dt><kbd>Shift</kbd><kbd>C</kbd></dt><dd>Show or hide notes on the screen</dd>
       <dt><kbd>H</kbd></dt><dd>Show changes: outline what changed since the round this one came from</dd>
       <dt><kbd>Enter</kbd></dt><dd>Save the note you are typing. Shift+Enter adds a line</dd>
-      <dt class="canvas-only"><kbd>S</kbd></dt><dd class="canvas-only">Download the image on screen as a PNG at its exact size, without labels: the image for the image model</dd>
-      <dt class="canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="canvas-only">Download it with its labels</dd>
-      <dt class="canvas-only"><kbd>G</kbd></dt><dd class="canvas-only">Copy the prompt for the image on screen, to send with the clean PNG</dd>
-      <dt class="canvas-only"><kbd>I</kbd></dt><dd class="canvas-only">Generate: send the clean PNG and its prompt to the image model picked under Generate</dd>
-      <dt class="canvas-only"><kbd>Enter</kbd></dt><dd class="canvas-only" id="atlas-help">In the Atlas Cloud key field: check the key with Atlas Cloud and save it in your Keychain</dd>
-      <dt class="canvas-only"><kbd>E</kbd></dt><dd class="canvas-only" id="model-help">Pick the image model for Generate, with each one's price for the image on screen</dd>
-      <dt class="canvas-only"><kbd>B</kbd></dt><dd class="canvas-only">Show the blockout or the generated result on screen, in the same place</dd>
-      <dt class="canvas-only text-key"><kbd>T</kbd></dt><dd class="canvas-only text-key">With text: show the result with the headline, captions and logo your agent set over it, at the exact size</dd>
+      <dt class="model-key canvas-only"><kbd>S</kbd></dt><dd class="model-key canvas-only">Download the image on screen as a PNG at its exact size, without labels: the image for the image model</dd>
+      <dt class="model-key canvas-only"><kbd>Shift</kbd><kbd>S</kbd></dt><dd class="model-key canvas-only">Download it with its labels</dd>
+      <dt class="model-key canvas-only"><kbd>G</kbd></dt><dd class="model-key canvas-only">Copy the prompt for the image on screen, to send with the clean PNG</dd>
+      <dt class="model-key canvas-only"><kbd>I</kbd></dt><dd class="model-key canvas-only">Generate: send the clean PNG and its prompt to the image model picked under Generate</dd>
+      <dt class="model-key canvas-only"><kbd>Enter</kbd></dt><dd class="model-key canvas-only" id="atlas-help">In the Atlas Cloud key field: check the key with Atlas Cloud and save it in your Keychain</dd>
+      <dt class="model-key canvas-only"><kbd>E</kbd></dt><dd class="model-key canvas-only" id="model-help">Pick the image model for Generate, with each one's price for the image on screen</dd>
+      <dt class="model-key canvas-only"><kbd>B</kbd></dt><dd class="model-key canvas-only">Show the blockout or the generated result on screen, in the same place</dd>
+      <dt class="model-key canvas-only text-key"><kbd>T</kbd></dt><dd class="model-key canvas-only text-key">With text: show the result with the headline, captions and logo your agent set over it, at the exact size</dd>
+      <dt class="design-key" hidden><kbd>E</kbd></dt><dd class="design-key" hidden>Edit words: click words on the image and type. Enter saves them in the page, Esc puts them back</dd>
       <dt class="canvas-only"><kbd>]</kbd></dt><dd class="canvas-only" id="image-help">Hide or show the Image panel, for the whole canvas</dd>
       <dt><kbd>L</kbd></dt><dd>Light or dark studio. The design keeps its own colours</dd>
       <dt><kbd class="send-key">⌘↵</kbd></dt><dd>Send new notes to your agent for another round, or copy them to paste</dd>

@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { GENERATED_DIR, readRecords } from './generated.mjs'
+import { exportPages } from './page.mjs'
 import { place, promptFor, readReferences, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
 import { readRound, variantOf } from './screens.mjs'
@@ -21,7 +22,7 @@ const all = await readRound(roundDir)
 const variants = [...new Set(all.map(screen => variantOf(screen.label)))]
 const variant = variantArg ?? (variants.length === 1 ? variants[0] : null)
 if (!variants.includes(variant)) {
-  console.error(`Name the variant to export: ${variants.join(', ') || 'this round has no .svg files'}`)
+  console.error(`Name the variant to export: ${variants.join(', ') || 'this round has no .svg, .scene.json or .html files'}`)
   process.exit(1)
 }
 const screens = all.filter(screen => variantOf(screen.label) === variant)
@@ -34,6 +35,20 @@ const finalDir = join(imageDir, 'final')
 mkdirSync(finalDir, { recursive: true })
 for (const file of readdirSync(finalDir)) {
   if (file.endsWith('.png')) rmSync(join(finalDir, file))
+}
+
+// A Design is the final image: each screen as a PNG at its exact size, and a zip of them when there are
+// several. No labels, no layout and no prompt, as no image model draws it.
+if (screens.every(screen => screen.kind === 'html')) {
+  const browser = await launchChromium()
+  const { files, zip, problems } = await exportPages(browser, screens, finalDir, { zipName: `${variant}.zip` })
+  await browser.close()
+  if (problems.length) {
+    console.error(`Not exported. Fix these, then run verify.mjs:\n  ${problems.join('\n  ')}`)
+    process.exit(1)
+  }
+  for (const name of [...files, ...(zip ? [zip] : [])]) console.log(relative(process.cwd(), join(finalDir, name)))
+  process.exit(0)
 }
 
 const browser = await launchChromium()

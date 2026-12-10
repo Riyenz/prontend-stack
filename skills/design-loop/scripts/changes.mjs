@@ -11,8 +11,8 @@ import { basename, dirname, join } from 'node:path'
 // }
 //
 // A note is { pin, variant, screen, device, note, status, change, reason, box }: pin is the pin's
-// number, from 1, "pick" for the pick, "general" for the general note, "go back" for a Go back, or
-// null for a note from chat.
+// number, from 1, "pick" for the pick, "general" for the general note, "go back" for a Go back, "edit"
+// for an edit made in a Design's studio, or null for a note from chat.
 // variant is null for a note on every variant. status is one of STATUSES. box is the pin's Box line
 // as [across, down, wide, high] in percent, or null. An area is { x, y, w, h } in percent of the
 // frame, with why "new" or "size" when the whole screen is new or changed size.
@@ -42,7 +42,7 @@ const isBox = box => box && ['x', 'y', 'w', 'h'].every(side => Number.isFinite(b
 // The studio numbers pins from 1, so 0 is no pin: an agent writes it for a line of the message that
 // has none, the Pick line, or the Approve script or Approve frames line that takes its place in a
 // storyboard, or else the general note.
-const NAMED_PINS = ['pick', 'general', 'go back']
+const NAMED_PINS = ['pick', 'general', 'go back', 'edit']
 function pinOf(entry, say) {
   const pin = entry?.pin
   if ((Number.isInteger(pin) && pin > 0) || NAMED_PINS.includes(pin)) return pin
@@ -85,7 +85,8 @@ export function readChanges(roundDir) {
       if (Array.isArray(boxes)) (areas[label] ??= {})[device] = boxes.filter(isBox)
     }
   }
-  if (!text(data.from)) problems.push(`${FILE} names no "from" round`)
+  // A round edited in the studio before any notes, such as round 1, comes from none.
+  if (!text(data.from) && parentRound(roundDir)) problems.push(`${FILE} names no "from" round`)
   return { changes: { from: text(data.from) || null, notes, areas }, problems }
 }
 

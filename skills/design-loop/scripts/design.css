@@ -1,0 +1,38 @@
+/* What a blockout round adds, from design.js: the concepts' kind switch, quiet above the concepts, and a
+   Design's panel, Edit words and Background, in place of the prompt, Generate and the results. A
+   Design's Export is the step bar's primary, so it has no Download of its own, and the keys of the image
+   model leave the ? card. Tokens only, from viewer.css. */
+
+.kind-strip { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.kind-strip[hidden] { display: none; }
+.kind-switch button { height: 26px; padding: 0 12px; font-weight: 600; }
+.kind-switch button[data-asked="true"] { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-text); }
+.kind-hint { flex: 1 1 220px; min-width: 0; margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.4; }
+
+body[data-design="true"] .picture-fold,
+body[data-design="true"] .picture-body,
+body[data-design="true"] .text-layer,
+body[data-design="true"] #download,
+body[data-design="true"] #more-labels,
+body[data-design="true"] .model-key { display: none !important; }
+
+.design-body[hidden] { display: none; }
+.design-words .tool { align-self: flex-start; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch { position: relative; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--swatch, var(--chrome-2)); cursor: pointer; }
+.swatch[aria-pressed="true"], .swatch.custom[data-pressed="true"] { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--accent); }
+.swatch:hover { border-color: var(--text-3); }
+/* Another colour: a ring of the spectrum until it is the one on the page. */
+.swatch.custom { display: grid; place-items: center; overflow: hidden; background: conic-gradient(#e5484d, #f5d90a, #30a46c, #0091ff, #8e4ec6, #e5484d); }
+.swatch.custom[data-pressed="true"] { background: var(--swatch); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+
+/* A phone: the switch on one row with its line under it, and every button 44 px for a finger. */
+@media (max-width: 700px) {
+  .kind-strip { padding: 8px 16px; }
+  .kind-switch { display: flex; width: 100%; }
+  .kind-switch button { flex: 1 1 0; justify-content: center; height: 44px; }
+  .kind-hint { flex-basis: 100%; }
+  .swatches { gap: 12px; }
+  .swatch { width: 44px; height: 44px; }
+}
