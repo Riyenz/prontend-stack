@@ -129,8 +129,9 @@ const WHOLE = { x: 0, y: 0, w: 100, h: 100 }
 // Each screen's changed areas against the same label and device in the parent round's shots.
 // shots is [{ label, device, file }] for this round; shotName({ label, device }) names a shot file.
 // A label with no shot in the parent at any device is new, so all of it is changed; a label the
-// parent has but not at this device is left out, as there is nothing to compare it with.
-export async function findChangedAreas(browser, { shots, parentShotsDir, shotName }) {
+// parent has but not at this device is left out, as there is nothing to compare it with. With moves,
+// a band of the screen pushed up or down whole, such as a list under a new line, is not a change.
+export async function findChangedAreas(browser, { shots, parentShotsDir, shotName, moves = false }) {
   const areas = {}
   if (!existsSync(parentShotsDir)) return areas
   const devices = [...new Set(shots.map(shot => shot.device))]
@@ -143,7 +144,7 @@ export async function findChangedAreas(browser, { shots, parentShotsDir, shotNam
       let boxes = null
       if (!inParent(label)) boxes = [{ ...WHOLE, why: 'new' }]
       else if (parentFiles.has(basename(before))) {
-        const found = await page.evaluate(diffImages, [dataUrl(before), dataUrl(file)])
+        const found = await page.evaluate(diffImages, [dataUrl(before), dataUrl(file), moves])
         boxes = found.size ? [{ ...WHOLE, why: 'size' }] : found.boxes
       }
       if (boxes) (areas[label] ??= {})[device] = boxes
@@ -160,7 +161,10 @@ const dataUrl = file => `data:image/png;base64,${readFileSync(file).toString('ba
 // Runs in the browser. Marks each cell of a grid where pixels differ, joins marked cells less than
 // two cells apart into one area, drops an area with fewer changed pixels than a quarter of a cell,
 // and returns each area's box in percent of the image. A different size returns { size: true }.
-async function diffImages([beforeUrl, afterUrl]) {
+// With moves, a cell is not marked when it is the same as before, only higher or lower by a shift that
+// a large band of the screen shares: what a new line pushed down. A lone element that moved stays
+// marked, and so does a spot left empty by something taken away.
+async function diffImages([beforeUrl, afterUrl, moves]) {
   const load = async (url) => {
     const image = new Image()
     image.src = url
@@ -188,6 +192,7 @@ async function diffImages([beforeUrl, afterUrl]) {
   }
   // Two changed pixels make a changed cell, so a stray anti-aliased pixel does not.
   const marked = cellIndex => counts[cellIndex] >= 2
+  if (moves) forgiveMoves()
   const seen = new Uint8Array(columns * rows)
   let boxes = []
   for (let first = 0; first < counts.length; first++) {
@@ -228,6 +233,122 @@ async function diffImages([beforeUrl, afterUrl]) {
         merged = true
       }
     }
+  }
+  // The shifts a large band of the screen shares, from rows of the after image that match rows of the
+  // before image that much higher or lower. A row is 16 means of its parts, so a shift of part of a
+  // pixel, from the fit's scale, still matches the rows either side.
+  function bandShifts() {
+    const parts = 16
+    const means = (data) => {
+      const rowMeans = new Float32Array(height * parts)
+      const ink = new Uint8Array(height)
+      for (let y = 0; y < height; y++) {
+        const first = y * width * 4
+        for (let x = 0; x < width; x++) {
+          const at = first + x * 4
+          rowMeans[y * parts + Math.floor(x * parts / width)] += (data[at] + data[at + 1] + data[at + 2]) / 3
+          if (!ink[y] && Math.abs(data[at] - data[first]) + Math.abs(data[at + 1] - data[first + 1]) + Math.abs(data[at + 2] - data[first + 2]) > 24) ink[y] = 1
+        }
+        for (let part = 0; part < parts; part++) rowMeans[y * parts + part] /= Math.ceil(width / parts)
+      }
+      return { rowMeans, ink }
+    }
+    const [was, now] = [means(a), means(b)]
+    const low = new Float32Array(height * parts)
+    const high = new Float32Array(height * parts)
+    for (let y = 1; y < height - 1; y++) {
+      for (let part = 0; part < parts; part++) {
+        const [one, two, three] = [-1, 0, 1].map(step => was.rowMeans[(y + step) * parts + part])
+        low[y * parts + part] = Math.min(one, two, three) - 2
+        high[y * parts + part] = Math.max(one, two, three) + 2
+      }
+    }
+    const inkRows = now.ink.reduce((sum, row) => sum + row, 0)
+    const scores = []
+    for (let shift = -Math.floor(height * 0.75); shift <= Math.floor(height * 0.75); shift++) {
+      if (Math.abs(shift) < 2) continue
+      let score = 0
+      for (let y = Math.max(0, shift + 1); y < Math.min(height, height - 1 + shift); y++) {
+        if (!now.ink[y]) continue
+        const from = y - shift
+        let same = true
+        for (let part = 0; part < parts && same; part++) {
+          const value = now.rowMeans[y * parts + part]
+          same = value >= low[from * parts + part] && value <= high[from * parts + part]
+        }
+        if (same) score++
+      }
+      scores.push({ shift, score })
+    }
+    // A band is a fifth of the rows with something on them, so a lone button that moved is not one.
+    const least = Math.max(24, inkRows / 5)
+    const chosen = []
+    for (const { shift, score } of scores.sort((one, two) => two.score - one.score)) {
+      if (score < least || chosen.length === 3) break
+      if (chosen.every(other => Math.abs(other - shift) > 3)) chosen.push(shift)
+    }
+    // The rows of a band score a little either side of its shift, so those go too.
+    return chosen.flatMap(shift => [shift - 2, shift - 1, shift, shift + 1, shift + 2])
+  }
+  // The pixels of a cell of one image that are not in the other image shift rows lower, within the
+  // values of the rows either side: none, or 2 and more.
+  function misses(target, source, cellIndex, shift) {
+    const [column, row] = [cellIndex % columns, Math.floor(cellIndex / columns)]
+    let missed = 0
+    for (let y = row * cell; y < Math.min(height, (row + 1) * cell); y++) {
+      const from = y - shift
+      if (from < 1 || from > height - 2) return 2
+      for (let x = column * cell; x < Math.min(width, (column + 1) * cell); x++) {
+        const at = (y * width + x) * 4
+        const above = ((from - 1) * width + x) * 4
+        for (let channel = 0; channel < 3; channel++) {
+          const [one, two, three] = [source[above + channel], source[above + width * 4 + channel], source[above + width * 8 + channel]]
+          if (target[at + channel] < Math.min(one, two, three) - 12 || target[at + channel] > Math.max(one, two, three) + 12) {
+            if (++missed >= 2) return missed
+            break
+          }
+        }
+      }
+    }
+    return missed
+  }
+  function plain(data, cellIndex) {
+    const [column, row] = [cellIndex % columns, Math.floor(cellIndex / columns)]
+    const first = (row * cell * width + column * cell) * 4
+    for (let y = row * cell; y < Math.min(height, (row + 1) * cell); y++) {
+      for (let x = column * cell; x < Math.min(width, (column + 1) * cell); x++) {
+        const at = (y * width + x) * 4
+        if (Math.abs(data[at] - data[first]) + Math.abs(data[at + 1] - data[first + 1]) + Math.abs(data[at + 2] - data[first + 2]) > 24) return false
+      }
+    }
+    return true
+  }
+  // A cell left plain where it held something is a thing taken away. Not when that something is in the
+  // after image a band's shift lower or higher, or went where the screen changed, which is outlined
+  // there, or off the screen.
+  function takenAway(cellIndex, shifts) {
+    if (!plain(b, cellIndex) || plain(a, cellIndex)) return false
+    const [column, row] = [cellIndex % columns, Math.floor(cellIndex / columns)]
+    return shifts.every((shift) => {
+      const [top, bottom] = [row * cell + shift, (row + 1) * cell - 1 + shift]
+      if (top < 0 || bottom >= height || misses(a, b, cellIndex, -shift) < 2) return false
+      for (let at = Math.floor(top / cell); at <= Math.floor(bottom / cell); at++) {
+        if (marked(at * columns + column)) return false
+      }
+      return true
+    })
+  }
+  function forgiveMoves() {
+    if (!counts.some(count => count >= 2)) return
+    const shifts = bandShifts()
+    if (!shifts.length) return
+    const moved = []
+    for (let cellIndex = 0; cellIndex < counts.length; cellIndex++) {
+      if (marked(cellIndex) && shifts.some(shift => misses(b, a, cellIndex, shift) < 2)) moved.push(cellIndex)
+    }
+    const was = counts.slice()
+    for (const cellIndex of moved) counts[cellIndex] = 0
+    for (const cellIndex of moved.filter(one => takenAway(one, shifts))) counts[cellIndex] = was[cellIndex]
   }
   // Changes all over, such as new light in a 3D scene, read better as one area than as dozens.
   if (boxes.length > 24) boxes = [boxes.reduce((all, box) => ({ left: Math.min(all.left, box.left), top: Math.min(all.top, box.top), right: Math.max(all.right, box.right), bottom: Math.max(all.bottom, box.bottom) }))]

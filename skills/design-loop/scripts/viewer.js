@@ -426,9 +426,12 @@ function fit() {
   const [frameWidth, frameHeight] = reframeShown() ? reframe.size : [width, height];
   const reach = [Math.max(width, frameWidth), Math.max(height, frameHeight)];
   const room = reframeShown() ? REFRAME_ROOM : 0;
-  // The stage's padding: room round the screen, none round a blockout on a phone.
-  const padding = parseFloat(getComputedStyle(stage).paddingLeft) || 0;
-  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - 2 * padding) / reach[0], (stage.clientHeight - 2 * padding - room) / reach[1]));
+  // The stage's padding: room round the screen, none round a blockout on a phone, more above it for
+  // Compare with now's labels.
+  const style = getComputedStyle(stage);
+  const across = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  const down = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  const fitted = Math.max(0.1, Math.min(1, (stage.clientWidth - across) / reach[0], (stage.clientHeight - down - room) / reach[1]));
   // A phone always fits: it has no zoom button.
   const actual = zoom === 'actual' && !phoneLayout();
   const scale = actual ? 1 : fitted;

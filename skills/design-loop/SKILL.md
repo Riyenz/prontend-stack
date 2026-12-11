@@ -338,9 +338,10 @@ Do 1. Understand and 2. Requirements as usual, then:
    In every round, Now is the first tab, before A (key `0`). It cannot be marked final. A note on
    Now comes under `## Now`: it is about the screen as it is today, so apply it to every variant.
    Compare with now (N) splits the variant on screen against Now, the same screen at the same
-   device, Now on the left, with a divider to drag. `verify.mjs` outlines the areas that changed
-   from Now: it keeps them as `nowAreas` in `changes.json` and prints a `changes from now` line,
-   worth the same look as `changes since`. On a phone, holding the screen shows Now. A screen that
+   device, Now on the left, with a divider to drag, and its labels just above the frame.
+   `verify.mjs` outlines the areas that changed from Now: what is new, restyled or taken away, not
+   rows that a new line only pushed down. It keeps them as `nowAreas` in `changes.json` and prints a
+   `changes from now` line, worth the same look as `changes since`. On a phone, holding the screen shows Now. A screen that
    Now does not have reads « New screen, nothing to compare ».
 
 4. **Final.** After [6. Final](#6-final), write the hand-off:

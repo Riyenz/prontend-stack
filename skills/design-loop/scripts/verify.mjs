@@ -227,7 +227,7 @@ async function findNowChanges() {
   if (!now) return `changes from now: Now has no pictures yet; build ${NOW}/ with round.mjs and run verify.mjs on ${NOW}.html first`
   const roundDir = join(designDir, round)
   const nowShot = ({ label, device }) => shotName({ label: nowLabelFor(label, now.labels) ?? `${label}--not-in-now`, device })
-  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir: nowPaths(designDir).render, shotName: nowShot })
+  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir: nowPaths(designDir).render, shotName: nowShot, moves: true })
   mkdirSync(roundDir, { recursive: true })
   saveNowAreas(roundDir, areas)
   repackImprove(designDir, round)

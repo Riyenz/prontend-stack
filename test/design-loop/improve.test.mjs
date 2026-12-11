@@ -5,9 +5,10 @@
 // Final, its pins show and can be dropped, the user adds their own with annotate, Make variants sends
 // the kept pins and Rethink it asks for concepts; a round has Now first, which can't be marked final,
 // and each variant's « Fixes … » line; Compare with now (N) splits the variant against Now with a line
-// that drags and the areas changed from Now outlined, and says a new screen has nothing to compare; on a
-// phone a press and hold shows Now, with no sideways scroll; and Final's hand-off lists each change
-// from Now with the pin it fixes and a Now and final picture per screen. studio.test.mjs runs it.
+// that drags and the areas changed from Now outlined, and says a new screen has nothing to compare, its
+// labels above the frame; on a phone a press and hold shows Now, with no sideways scroll; Final's
+// hand-off lists each change from Now with the pin it fixes and a Now and final picture per screen; and
+// a line put above a list is outlined, not the rows it pushed down. studio.test.mjs runs it.
 // Run: node test/design-loop/improve.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -63,6 +64,11 @@ const clipboard = page => page.evaluate(() => navigator.clipboard.readText())
 const toastSays = (page, text) => page.waitForFunction(expected => document.getElementById('toast').textContent.includes(expected), text, { timeout: 5000 })
 const steps = page => page.locator('#stepper .label').allTextContents()
 const body = (page, key) => page.evaluate(name => document.body.dataset[name], key)
+// Whether a label sits wholly above the frame, past the phone's bezel, so it covers nothing on the screen.
+const aboveFrame = async (page, selector, bezel = 0) => {
+  const [label, frame] = await Promise.all([page.locator(selector).boundingBox(), page.locator('.device').boundingBox()])
+  return label.y + label.height <= frame.y - bezel
+}
 
 // A brief without the line: round.mjs refuses now/, and a round has no Now, no Compare and no fixes line.
 const plain = join(repo, '.design-lab/plain')
@@ -204,6 +210,7 @@ await round.keyboard.press('3')
 await round.keyboard.press('n')
 assert.deepEqual([await body(round, 'compare'), await round.locator('#compare-now').isVisible(), await round.locator('#compare-divider').isVisible(), await round.locator('#compare-left').textContent()], ['on', true, true, 'Now'])
 assert.ok(await round.locator('#compare-boxes .compare-box').count() > 0, 'the areas changed from Now are outlined')
+assert.ok(await aboveFrame(round, '#compare-left') && await aboveFrame(round, '#compare-right'), 'Now and the variant\'s name sit just above the frame, on nothing')
 const line = await round.locator('#compare-divider').boundingBox()
 const device = await round.locator('.device').boundingBox()
 await round.mouse.move(line.x + line.width / 2, line.y + line.height / 2)
@@ -224,6 +231,7 @@ await round.keyboard.press('2')
 await round.keyboard.press('ArrowDown')
 await round.keyboard.press('ArrowDown')
 assert.deepEqual([await body(round, 'variant'), await round.locator('#compare-note').textContent(), await round.locator('#compare-note').isVisible(), await round.locator('#compare-now').isVisible()], ['B-summary--3-history', 'New screen, nothing to compare', true, false])
+assert.ok(await aboveFrame(round, '#compare-note'), 'and so does the note')
 await round.keyboard.press('n')
 assert.deepEqual([await body(round, 'compare'), await round.locator('#compare-note').isVisible(), await round.locator('#compare-divider').isVisible()], ['off', false, false])
 ok('Compare with now (N): Now on the left of a line that drags, the areas changed from Now outlined, and « New screen, nothing to compare » for a screen Now lacks')
@@ -246,13 +254,16 @@ const hold = await phone.locator('#compare-hold').boundingBox()
 await phone.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2)
 await phone.mouse.down()
 await phone.locator('#compare-now').waitFor()
+assert.ok(await aboveFrame(phone, '#compare-left', 10), 'held, Now\'s label sits above the phone, on nothing')
+assert.equal(await phone.locator('#compare-boxes .compare-box').count(), 0, 'and the variant\'s outlines are not on Now')
 await shot(phone, 'improve-phone-hold.png')
 await phone.mouse.up()
 await phone.locator('#compare-now').waitFor({ state: 'hidden' })
+assert.ok(await aboveFrame(phone, '#compare-note', 10) && await phone.locator('#compare-boxes .compare-box').count() > 0, 'let go, the note is above the phone and the outlines are back')
 await shot(phone, 'improve-phone-compare.png')
 assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= 390 && document.body.scrollWidth <= 390), 'no sideways scroll at 390 px')
 await phone.context().close()
-ok('on a phone, Compare with now has no line: a press and hold shows Now and letting go shows the variant; no sideways scroll at 390 px')
+ok('on a phone, Compare with now has no line: a press and hold shows Now and letting go shows the variant; its label and note sit above the phone; no sideways scroll at 390 px')
 
 // The hand-off: each change from Now with the pin it fixes, and a Now and final picture per screen.
 const handedOff = run('handoff.mjs', '.design-lab/loans/round-1', 'C-light')
@@ -286,6 +297,27 @@ assert.ok(await page.locator('.area[data-kind="change"]').count() >= 3, 'the cha
 await shot(page, 'improve-handoff.png')
 await page.context().close()
 ok(`Final's hand-off lists each change from Now with the pin it fixes, and a Now and final picture per screen and device\n    ${handedOff.trim().split('\n').join('\n    ')}`)
+
+// A variant that only puts a line above the list: the line is outlined, and the rows it pushed down,
+// the same as before, are not.
+mkdirSync(join(lab, 'round-2'), { recursive: true })
+writeFileSync(join(lab, 'round-2/D-line--1-loans.html'), readFileSync(join(fixture, 'now/Now--1-loans.html'), 'utf8').replace('</nav>', '</nav><p class="lib-line">2 overdue, 8 due soon</p>'))
+run('round.mjs', '.design-lab/loans/round-2')
+const lineChecked = run('verify.mjs', '.design-lab/loans/round-2.html')
+const lineAreas = JSON.parse(readFileSync(join(lab, 'round-2/changes.json'), 'utf8')).nowAreas['D-line--1-loans']
+const lined = await open('round-2.html')
+for (const deviceName of ['desktop', 'phone']) {
+  await lined.keyboard.press(deviceName[0])
+  const box = await lined.frameLocator('#screen').locator('.lib-line').evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { top: rect.top / innerHeight * 100, bottom: rect.bottom / innerHeight * 100 }
+  })
+  const areas = lineAreas[deviceName]
+  assert.ok(areas.length >= 1, `${deviceName}: the new line is outlined\n${lineChecked}`)
+  assert.ok(areas.every(area => area.y <= box.bottom + 1.5 && area.y + area.h >= box.top - 1.5 && area.y + area.h <= box.bottom + 1.5), `${deviceName}: only the new line, ${box.top.toFixed(1)}% to ${box.bottom.toFixed(1)}% down, is outlined, not the rows under it: ${JSON.stringify(areas)}`)
+}
+await lined.context().close()
+ok(`a variant that only puts a line above the list outlines the line, not the rows it pushed down: ${lineChecked.split('\n').find(line => line.startsWith('changes from now'))}`)
 
 // --again builds Now from the code as it is.
 const again = run('round.mjs', '.design-lab/loans/now', '--again')
