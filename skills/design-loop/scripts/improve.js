@@ -251,6 +251,8 @@ function setComparing(on) {
   if (on && annotating) setAnnotating(false);
   if (on && nowShown) showVariant(currentGroup);
   else renderImprove();
+  // The row of labels above the frame takes room, so the frame fits again.
+  fit();
   saveState();
 }
 
@@ -415,7 +417,8 @@ function renderCompare() {
   const note = document.getElementById('compare-note');
   note.textContent = on && !picture ? 'New screen, nothing to compare' : 'Press and hold to see now';
   note.hidden = !on || (Boolean(picture) && (!phone || holding));
-  const areas = picture ? IMPROVE.nowAreas?.[label]?.[device] ?? [] : [];
+  // The outlines are where the variant changed: not over Now while it is held on a phone.
+  const areas = picture && !(phone && holding) ? IMPROVE.nowAreas?.[label]?.[device] ?? [] : [];
   compareDrawn = areas.map(function drawArea(area) {
     const box = document.createElement('div');
     box.className = 'change-box compare-box';
