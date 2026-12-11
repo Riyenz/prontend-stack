@@ -17,10 +17,15 @@ import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.m
 // Such a page's Connect Atlas Cloud card also asks here whether there is an Atlas Cloud key, and saves
 // or removes the one in the Keychain, through the blockout skill's atlas.mjs, as jobs.mjs has it.
 // The notes it takes go into the lab's status.js as the agent's, so the studio shows them picked up.
+// A minute, shorter in tests (PRONTEND_INBOX_MINUTE_MS), so a wait ends in seconds.
+const MINUTE_MS = Number(process.env.PRONTEND_INBOX_MINUTE_MS) || 60000
 const WAIT_MINUTES = 110
-// While it waits it writes the time into inbox.js this often, so a tab knows it still listens: one
+// The longest a background command runs in Claude Code (a timeout of 7200000, as SKILL.md has it):
+// past it, the caller stops the command and tells the agent not to start it again.
+const LIMIT_MINUTES = 120
+// While it waits it writes the time into inbox.js every 10 s, so a tab knows it still listens: one
 // whose beat is older than the studio's limit, 35 s, was stopped or its Mac slept.
-const BEAT_MS = 10000
+const BEAT_MS = MINUTE_MS / 6
 
 const folderArg = process.argv[2]
 if (!folderArg) {
@@ -116,11 +121,27 @@ function passJob(job, request, reply) {
   request.pipe(passing)
 }
 
+// The wait ends after WAIT_MINUTES, or sooner at a beat from which a sleep as long as the Mac's longest
+// in this wait would carry it past the caller's limit. Nothing runs while the Mac sleeps: a sleep over
+// both the wait's end and the limit wakes them together, and the caller stops the command first.
+const started = Date.now()
+let lastBeat = started
+let longestGap = 0
+function tick() {
+  const now = Date.now()
+  longestGap = Math.max(longestGap, now - lastBeat)
+  lastBeat = now
+  const waited = now - started
+  if (waited >= WAIT_MINUTES * MINUTE_MS || waited + longestGap >= LIMIT_MINUTES * MINUTE_MS) {
+    return finish(`No studio notes in ${Math.min(WAIT_MINUTES, Math.floor(waited / MINUTE_MS))} minutes. Run inbox.mjs again to keep waiting.`)
+  }
+  beat()
+}
+
 server.listen(0, '127.0.0.1', () => {
   listening = { port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) }
   writeInbox({ ...listening, beat: Date.now() })
-  setInterval(beat, BEAT_MS).unref()
+  setInterval(tick, BEAT_MS)
   console.log(`Waiting up to ${WAIT_MINUTES} minutes for studio notes for ${relative(process.cwd(), screenDir) || '.'}`)
 })
-setTimeout(() => finish(`No studio notes in ${WAIT_MINUTES} minutes. Run inbox.mjs again to keep waiting.`), WAIT_MINUTES * 60 * 1000)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => finish('Stopped before any notes came.'))

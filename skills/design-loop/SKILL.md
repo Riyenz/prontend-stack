@@ -429,9 +429,11 @@ It waits up to 110 minutes on a private port of this machine and writes `inbox.j
 studio says the agent is waiting and Send notes goes straight to it. Only a local file can read the
 token in `inbox.js`, so a web page cannot send notes to it. When the user sends, it saves the
 message in `notes/`, prints it and ends. Run it only where a background command that ends wakes
-you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. When it ends with
-notes, apply them as [studio notes](#studio-notes) and start it again after the next build. When
-it ends with no notes, start it again. Where nothing wakes you, skip it: the studio server takes
+you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. If the Mac sleeps
+during the wait, it may end sooner, at a wake, so that the 2-hour limit does not stop it while the
+Mac sleeps; its last line then gives the minutes it waited. When it ends with notes, apply them
+as [studio notes](#studio-notes) and start it again after the next build. When it ends with no
+notes, start it again. Where nothing wakes you, skip it: the studio server takes
 the notes when it runs, else the studio copies them and the user pastes them.
 
 The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
