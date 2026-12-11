@@ -15,6 +15,15 @@ const PROMPTS = __PROMPTS__;
 // from 1, "pick", "general", "go back" or null for a note from chat; areas what
 // verify.mjs found changed, by label and device, each { x, y, w, h } in percent of the frame.
 const CHANGES = __CHANGES__;
+// null unless brief.md says Mode: improve. Then { now, review, fixes, nowAreas, concepts }: now, Now's
+// screens, { labels, rendered }, the screen as it was when the loop began; review, the agent's review
+// pins, { pins: [{ pin, screen, device, box, note, dropped, by }] }; fixes, the pins each variant of this
+// round fixes, by variant; nowAreas, what verify.mjs found changed from Now, by label and device; and
+// concepts, whether the loop has concepts, made when the user asked to rethink it. improve.js uses it.
+const IMPROVE = __IMPROVE__;
+// Now's pictures by label and device, as data URLs, on every Improve page but the Review page, where
+// Now is the screen itself; else null.
+const NOW_SHOTS = __NOW_SHOTS__;
 const STATUS_NAMES = { applied: 'Applied', partly: 'Partly', 'not applied': 'Not applied' };
 const STATUS_MARKS = {
   applied: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
@@ -144,7 +153,7 @@ const LOOPS = {
     },
   },
 };
-const LOOP = LOOPS[DESIGN ? 'design' : WORDS.skill];
+const LOOP = IMPROVE ? improveLoop() : LOOPS[DESIGN ? 'design' : WORDS.skill];
 // A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I. A
 // storyboard round with the Export view has F open that view, so its primaries have no key.
 const BOARD_EXPORT = BOARD?.stage === 'board';
@@ -187,6 +196,8 @@ const ROUND = HERE.replace(/\.html$/, '');
 // Notes are kept per screen folder and round, so a reload or the move to a new round keeps them.
 const notesKey = function notesKey(file) { return 'design-loop:notes:' + decodeURIComponent(location.pathname).replace(/[^/]*$/, '') + file; };
 const NOTES_KEY = notesKey(HERE);
+// On the Review page the user's own pins are numbered after the agent's review pins.
+const PIN_BASE = IMPROVE && ROUND === 'now' ? Math.max(0, ...IMPROVE.review.pins.filter(function isAgents(pin) { return !pin.by; }).map(function numberOf(pin) { return pin.pin; })) : 0;
 // The image model picked for Generate, kept per image folder.
 const MODEL_KEY = 'blockout:model:' + FOLDER;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -392,7 +403,7 @@ function startIndex(name) {
 // the result on the canvas (r), stays with this round: another round opens on its own step's view.
 function stateHash(withView = true) {
   const view = withView && userView ? '&k=' + userView.state + '&w=' + userView.view + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') : '';
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + view;
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (IMPROVE ? improveHash() : '') + view;
 }
 
 function saveState() {
@@ -710,6 +721,7 @@ function labelParts(name, pattern, markClass) {
 }
 
 function currentLabel() {
+  if (IMPROVE && nowShown) return nowLabel();
   return groups[currentGroup]?.screens[currentScreen]?.label;
 }
 
@@ -744,23 +756,27 @@ function makeTab(text, keyHint, onClick) {
 }
 
 function renderScreens() {
-  const screens = groups[currentGroup].screens;
+  // Now's own screens, while Now is on the canvas.
+  const now = IMPROVE && nowShown;
+  const screens = now ? nowGroup().screens : groups[currentGroup].screens;
+  const at = now ? nowScreen : currentScreen;
   screenBar.replaceChildren(...screens.map(function makeScreenTab(screen, index) {
     const shot = BOARD?.shots[screen.label];
     const title = shot ? { mark: String(shot.n), markClass: 'number', text: shot.beat || pretty(shot.id) } : labelParts(screen.screen, SCREEN_PATTERN, 'number');
-    const button = makeTab(title, '', function onClick() { show(currentGroup, index); });
+    const button = makeTab(title, '', function onClick() { if (now) showNow(index); else show(currentGroup, index); });
     button.dataset.label = screen.label;
     button.title = screen.screen;
-    button.setAttribute('aria-pressed', String(index === currentScreen));
+    button.setAttribute('aria-pressed', String(index === at));
     return button;
   }));
-  document.getElementById('position').textContent = screens.length > 1 ? (currentScreen + 1) + ' / ' + screens.length : '';
+  document.getElementById('position').textContent = screens.length > 1 ? (at + 1) + ' / ' + screens.length : '';
 }
 
 function show(groupIndex, screenIndex) {
   const group = groups[groupIndex];
   if (!group) return;
   closeNote(true);
+  if (IMPROVE) leaveNow();
   currentGroup = groupIndex;
   currentScreen = Math.min(Math.max(screenIndex, 0), group.screens.length - 1);
   const label = group.screens[currentScreen].label;
@@ -793,6 +809,7 @@ function show(groupIndex, screenIndex) {
   renderPins();
   focusedChange = null;
   renderChanges();
+  if (IMPROVE) renderImprove();
   saveState();
   document.dispatchEvent(new CustomEvent('studio:show', { detail: { label } }));
 }
@@ -802,12 +819,13 @@ function show(groupIndex, screenIndex) {
 function showVariant(groupIndex) {
   const group = groups[groupIndex];
   if (!group) return;
-  const screen = groups[currentGroup]?.screens[currentScreen]?.screen;
+  const screen = IMPROVE && nowShown ? splitLabel(currentLabel()).screen : groups[currentGroup]?.screens[currentScreen]?.screen;
   const same = group.screens.findIndex(function isSame(item) { return item.screen === screen; });
   show(groupIndex, same >= 0 ? same : currentScreen);
 }
 
 function stepScreen(step) {
+  if (IMPROVE && nowShown) return showNow(nowScreen + step);
   const next = currentScreen + step;
   if (groups[currentGroup]?.screens[next]) show(currentGroup, next);
 }
@@ -822,6 +840,7 @@ function setDevice(device) {
   renderPins();
   focusedChange = null;
   renderChanges();
+  if (IMPROVE) renderImprove();
   saveState();
 }
 
@@ -2502,6 +2521,8 @@ function setAnnotating(on) {
     hovered = null;
     closeNote(true);
   }
+  // A note goes on one screen: annotating ends a compare with now.
+  if (on && IMPROVE && comparing) setComparing(false);
   renderNotes();
   saveState();
   document.dispatchEvent(new CustomEvent('studio:annotate'));
@@ -2509,7 +2530,7 @@ function setAnnotating(on) {
 
 function pinNumber(pin) {
   const index = notes.pins.indexOf(pin);
-  return index < 0 ? notes.pins.length + 1 : index + 1;
+  return PIN_BASE + (index < 0 ? notes.pins.length + 1 : index + 1);
 }
 
 // A moment in a video as 01:05.5, for a note pinned to it: the viewer writes these notes too, before
@@ -2811,6 +2832,7 @@ function openGeneral(anchorElement) {
 }
 
 function jumpTo(pin) {
+  if (IMPROVE && jumpToNow(pin)) return;
   const groupIndex = groups.findIndex(function hasPin(group) { return group.screens.some(function isPin(screen) { return screen.label === pin.label; }); });
   if (groupIndex < 0) {
     showToast(pin.label + ' is not in this round.');
@@ -2872,6 +2894,7 @@ function renderPins() {
 // outline the screen only while open.
 function positionPins() {
   positionChanges();
+  if (IMPROVE) positionImprove();
   let stacked = 0;
   for (const { pin, badge, outline } of drawn) {
     const element = liveElement(pin);
@@ -3160,7 +3183,8 @@ function renderSendButtons() {
 // the variant on screen is the pick, so with no notes it reads "Next round from B". null with nothing
 // new. short is the phone bar's: "Send notes", or null when the bar has no Send.
 function sendName(out, short) {
-  if (!out.isFresh) return null;
+  // The Review page sends only with its primary, Make variants, or Rethink it: both take the notes.
+  if (!out.isFresh || (IMPROVE && ROUND === 'now')) return null;
   const count = countNotes(out);
   const implicit = Boolean(out.pick) && out.pick !== notes.pick;
   if (short) return count === 1 ? 'Send note' : count ? 'Send notes' : implicit ? null : 'Send pick';
@@ -3217,6 +3241,7 @@ function placeName(file, capital) {
 // variant on screen has; in a UI round, variants to pick between, or one left, which is Final. A
 // storyboard has no Final to send: its film is made in the Export view.
 function roundState() {
+  if (IMPROVE && ROUND === 'now') return 'review';
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
   if (BOARD?.stage === 'script') return 'script';
   if (BOARD) return Object.values(BOARD.shots).every(function isLocked(shot) { return shot.approved; }) ? 'make' : 'frames';
@@ -3238,7 +3263,7 @@ function blockoutState() {
 // The kind of decision a sent pick carries: the concept or variant picked, a blockout's picture to use,
 // or a storyboard's approval of its script or its frames.
 function pickKind(pick) {
-  return pick.picture ? 'picture' : pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
+  return pick.variants ? 'variants' : pick.rethink ? 'rethink' : pick.picture ? 'picture' : pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
 }
 
 // The pick the step's primary sent, or null while it has not gone. A sent Final is the sent state itself.
@@ -3246,7 +3271,9 @@ function pickKind(pick) {
 function sentDecision() {
   const primary = LOOP.states[roundState()].primary;
   const kind = primary === 'pictureFinal' ? 'picture' : primary;
-  if (!primary || primary === 'final' || !notes.pick?.sent || pickKind(notes.pick) !== kind) return null;
+  // The Review page's decision is Make variants, or Rethink it in its place.
+  const kinds = kind === 'variants' ? ['variants', 'rethink'] : [kind];
+  if (!primary || primary === 'final' || !notes.pick?.sent || !kinds.includes(pickKind(notes.pick))) return null;
   return kind !== 'picture' || notes.pick.variant === groups[currentGroup]?.name ? notes.pick : null;
 }
 
@@ -3284,6 +3311,9 @@ function fillWords(text, variant) {
 // null once it went, which shows a quiet Sent. null before the variants load. A blockout picture goes
 // to Text and logo, or, with no words or logo in the brief, straight to export.
 function primaryAction() {
+  // Now on the canvas, or a Review page with every pin dropped: the action shows, held.
+  const held = IMPROVE ? heldAction() : null;
+  if (held) return held;
   const state = LOOP.states[roundState()];
   if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
   const group = groups[currentGroup];
@@ -3407,7 +3437,7 @@ function renderStep() {
   const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
   // board.js, which loads after this file, counts what is made for the Make sentence.
   const counted = key === 'make' && typeof makeSentence === 'function';
-  const text = fillWords(decision ? state.sent : counted ? makeSentence() : state.now, variant);
+  const text = fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : counted ? makeSentence() : state.now, variant);
   // A screen reader hears the sentence when it changes, so it is written only then.
   const now = document.getElementById('step-now');
   if (now.textContent !== text) now.textContent = text;
@@ -3424,7 +3454,7 @@ function renderStep() {
     button.dataset.sent = String(lead.sent);
     button.dataset.busy = String(Boolean(lead.busy));
     button.dataset.kind = lead.kind ?? '';
-    button.setAttribute('aria-disabled', String(lead.sent || Boolean(lead.busy)));
+    button.setAttribute('aria-disabled', String(lead.sent || Boolean(lead.busy) || Boolean(lead.disabled)));
     button.title = lead.title;
     button.querySelector('.label').textContent = lead[words];
     const hint = button.querySelector('kbd');
@@ -3439,9 +3469,10 @@ function renderStep() {
     own.querySelector('.label').textContent = action.label;
     own.title = action.title + '. You are on ' + placeName(HERE) + ', not the newest round.';
   }
+  if (IMPROVE) renderImproveStep(action, older);
   // In a blockout round with variants Send goes back from here with the variant on screen, so the older
-  // strip needs no Continue of its own.
-  document.getElementById('continue-here').hidden = Boolean(implicitPick());
+  // strip needs no Continue of its own; nor does the Review page, which sends with its primary.
+  document.getElementById('continue-here').hidden = Boolean(implicitPick()) || (IMPROVE && ROUND === 'now');
   const help = document.getElementById('final-help');
   help.textContent = BOARD_EXPORT ? 'Export view: render the film on this Mac and download it' : action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
   // Make the picture counts its seconds while Generate runs.
@@ -3507,6 +3538,7 @@ function byPlace(a, b) {
 }
 
 function nextStep(picked) {
+  if (IMPROVE && picked.pick && (picked.pick.variants || picked.pick.rethink)) return improveNext(picked);
   const next = nextRoundName();
   const hasNotes = countNotes(picked) > 0;
   const tail = hasNotes ? ' In your reply, say what you changed for each note.' : '';
@@ -3557,6 +3589,7 @@ function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
+  if (IMPROVE) lines.push(...reviewLines(picked));
   lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
@@ -3564,6 +3597,7 @@ function agentMessage(picked) {
 // "Pick: B Counter", or on the concepts page "Pick: concept 2 (B Counter)", by its place in the tabs.
 // A storyboard's approvals: "Approve script: round-2 (A Rounds)", "Approve frames: round-3 (A Rounds)".
 function pickLine(pick) {
+  if (pick.variants || pick.rethink) return improvePickLine(pick);
   const name = variantName(pick.variant);
   if (pick.script) return 'Approve script: ' + ROUND + ' (' + name + ')';
   if (pick.frames) return 'Approve frames: ' + ROUND + ' (' + name + ')';
@@ -3583,7 +3617,7 @@ function finalMessage(group, picked) {
   for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
   const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
   const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText);
+  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText + (IMPROVE ? improveFinalLine(group) : ''));
   return lines.join('\n') + '\n';
 }
 
@@ -3596,16 +3630,18 @@ function noteLines(picked) {
   let device = null;
   for (const pin of picked.pins.filter(function isOnFrame(pin) { return !isPromptPin(pin); }).sort(byPlace)) {
     const parts = splitLabel(pin.label);
+    // In Improve mode a note on Now is on the screen as it is today, in now/, for every variant.
+    const onNow = IMPROVE && isNowLabel(pin.label);
     if (parts.name !== variant) {
       variant = parts.name;
       label = null;
-      lines.push('', '## Variant ' + variant);
+      lines.push('', onNow && ROUND !== 'now' ? '## Now, the screen as it is today (notes on it are for every variant)' : '## Variant ' + variant);
     }
     if (pin.label !== label) {
       label = pin.label;
       device = null;
       const shot = BOARD?.shots[pin.label];
-      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.composition ? ', composition ' + shot.composition.file : shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + ROUND + '/' + pin.label + '.*)');
+      lines.push('', shot ? '### Shot ' + shot.n + ', id ' + shot.id + ' (' + ROUND + '/' + parts.name + '.board.json' + (shot.composition ? ', composition ' + shot.composition.file : shot.drawn ? ', frame ' + ROUND + '/' + pin.label + '.*' : ', no frame yet') + ')' : '### Screen ' + parts.screen + ' (file ' + (onNow ? 'now' : ROUND) + '/' + pin.label + '.*)');
     }
     if (pin.device !== device) {
       device = pin.device;
@@ -3836,6 +3872,11 @@ async function copyOut(text, copied) {
 // Sends what outgoing() picks. goBack sends even with no notes: it asks the agent to start the next
 // round from this older one. Any other send from an older round asks first.
 async function sendNotes(goBack, confirmed) {
+  // The Review page sends with Make variants, which carries the notes.
+  if (IMPROVE && ROUND === 'now') {
+    openPrimary();
+    return;
+  }
   closeNote(true);
   const picked = outgoing(goBack);
   const count = countNotes(picked);
@@ -3868,7 +3909,7 @@ function variantName(name) {
 
 // What a sent pick is, in a toast: "your pick of B Counter", "your approval of the script".
 function decisionName(pick) {
-  return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames' }[pickKind(pick)];
+  return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames', variants: 'the pins to fix in 3 variants', rethink: 'your ask for 3 concepts' }[pickKind(pick)];
 }
 
 // The step bar's primary: on an older round it goes to the newest; a storyboard's Next opens its view;
@@ -3890,9 +3931,14 @@ function openStepView(view) {
 // open a confirm: the question, what happens next in plain words, for a final its screens, sizes or
 // files, the notes that go with it, where it goes, and on an older round a warning. byKey, from key F,
 // opens only a primary whose key is F. false when there is nothing to open.
-function openPrimary(byKey) {
+function openPrimary(byKey, kind) {
   const group = groups[currentGroup];
-  const action = primaryAction();
+  const action = kind ? { kind, key: null } : primaryAction();
+  // Now on the canvas: the step's action is for a variant, so F says so.
+  if (action?.disabled) {
+    showToast(action.title);
+    return true;
+  }
   if (!group || !action?.kind || (byKey === true && action.key !== 'F')) return false;
   if (action.kind === 'generate') {
     if (!action.busy) generateImage();
@@ -3914,15 +3960,16 @@ function openPrimary(byKey) {
   const about = result ? resultName(result.file) + ' of ' + variantName(group.name) + ', by ' + result.name + '. ' : '';
   document.getElementById('final-title').textContent = fillWords(words.ask, group.name);
   document.getElementById('final-next').textContent = about + fillWords(words.next, group.name);
-  const files = action.kind === 'final' && WORDS.skill === 'blockout' ? exportFiles(group) : null;
+  // Make variants and Rethink it list the pins they send, as files are for an export.
+  const files = action.kind === 'final' && WORDS.skill === 'blockout' ? exportFiles(group) : IMPROVE && LOOP.primaries[action.kind]?.pins ? keptPinItems() : null;
   const listed = Boolean(files) || (action.kind === 'final' && !BOARD);
-  document.getElementById('final-list-title').hidden = !listed || Boolean(files);
-  document.getElementById('final-list-title').textContent = WORDS.finalScreens;
+  document.getElementById('final-list-title').hidden = !listed || (Boolean(files) && !LOOP.primaries[action.kind]?.pins);
+  document.getElementById('final-list-title').textContent = LOOP.primaries[action.kind]?.pins ?? WORDS.finalScreens;
   document.getElementById('final-screens').hidden = !listed;
   document.getElementById('final-screens').replaceChildren(...(files ?? (listed ? group.screens : [])).map(function makeScreenItem(screen) {
     const item = document.createElement('li');
     item.textContent = files ? screen : CANVAS ? shapeOf(sizeOf(screen.label, 'image')) + (TEXTS[screen.label] ? ', and with its text layer' : '') : labelParts(screen.screen, SCREEN_PATTERN).text;
-    item.title = files ? FOLDER + '/final/' + screen.split(',')[0] : screen.label;
+    item.title = files ? (LOOP.primaries[action.kind]?.pins ? screen : FOLDER + '/final/' + screen.split(',')[0]) : screen.label;
     return item;
   }));
   const count = countNotes(unsentNotes());
@@ -4011,13 +4058,13 @@ async function sendPrimary() {
     expect = { send, next: null };
   }
   else {
-    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : choice.kind === 'picture' ? { picture: choice.result.file } : {}) };
+    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : choice.kind === 'picture' ? { picture: choice.result.file } : LOOP.primaries[choice.kind]?.pins ? { [choice.kind]: true, keep: keptNumbers() } : {}) };
     const picked = { ...fresh, pick, isFresh: true };
     text = choice.kind === 'picture' ? pictureMessage(picked, choice.result) : agentMessage(picked);
     notes.pick = pick;
     const send = markSent(picked);
     what = decisionName(pick);
-    expect = { send, next: choice.kind === 'picture' ? HERE : nextRoundName() + '.html' };
+    expect = { send, next: choice.kind === 'picture' ? HERE : choice.kind === 'rethink' ? 'concepts.html' : nextRoundName() + '.html' };
   }
   saveNotes();
   renderRounds();
@@ -4109,6 +4156,7 @@ function onKey(event) {
   if (!countMenu.hidden && /^[1-4]$/.test(key)) { setImageCount(Number(key)); setGenerateMenu(countMenu, false, true); return true; }
   if ((key === 'ArrowUp' || key === 'ArrowDown') && openGenerateMenu()) { moveMenuFocus([...openGenerateMenu().querySelectorAll('button:not([hidden])')], key === 'ArrowUp' ? -1 : 1); return true; }
   if (key === '?') { toggleHelp(); return true; }
+  if (IMPROVE && improveKey(event)) return true;
   if (key.toLowerCase() === 'f' && !event.shiftKey) return openPrimary(true);
   if (key.toLowerCase() === 'k' && !event.shiftKey) return pickVariant(currentGroup);
   if (key.toLowerCase() === 'c' && event.shiftKey) { setPinsShown(!pinsShown); return true; }
@@ -4383,6 +4431,7 @@ window.addEventListener('message', function onMessage(event) {
       tab.append(button, pick);
       return tab;
     }));
+    if (IMPROVE) addNowTab();
     // A round built again without the picked variant drops the pick.
     if (notes.pick && !groups.some(function isPicked(group) { return group.name === notes.pick.variant; })) notes.pick = null;
     renderPick();
@@ -4390,6 +4439,7 @@ window.addEventListener('message', function onMessage(event) {
     // A reload keeps the view the user chose, and its result, while the round is at the same step.
     if (Object.hasOwn(LOOP.states, start.get('k') ?? '') && VIEWS.includes(start.get('w'))) userView = { state: start.get('k'), view: start.get('w') };
     show(Math.min(currentGroup, groups.length - 1), currentScreen);
+    if (IMPROVE) restoreImprove(start);
     const kept = shownView() === 'result' && start.get('r') ? labelResults(currentLabel()).find(function isKept(result) { return String(resultNumber(result.file)) === start.get('r'); }) : null;
     if (kept && kept !== resultOnCanvas) setResultOnCanvas(kept);
     fit();
@@ -4621,6 +4671,7 @@ window.addEventListener('pagehide', function onPageHide() { if (editor) commitNo
 sayLanded();
 if (outbox) setOutbox(outbox);
 if (MEDIUM) startDesign();
+if (IMPROVE) startImprove();
 // verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
 if (!navigator.webdriver) {
   poll();

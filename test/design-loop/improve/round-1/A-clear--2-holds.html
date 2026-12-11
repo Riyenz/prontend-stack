@@ -1,0 +1,33 @@
+<style>
+.lib { max-width: 960px; margin: 0 auto; padding: 0 24px 48px; }
+.lib-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; color: #334155; font-weight: 700; }
+.lib-bar small { color: #64748b; font-weight: 400; }
+.lib-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.lib-head h1 { font-size: 26px; }
+.lib-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lib-tabs { display: flex; gap: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+.lib-tabs span { padding: 8px 0; color: #475569; }
+.lib-tabs span[aria-current] { color: #0f172a; border-bottom: 2px solid #0f172a; font-weight: 600; }
+.loan { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #eef2f6; }
+.loan-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.loan-dot.late { background: #dc2626; }
+.loan-dot.ready { background: #16a34a; }
+.loan-main { flex: 1; min-width: 0; }
+.loan-title { display: block; font-weight: 600; }
+.loan-by { display: block; color: #64748b; font-size: 13px; }
+.loan-due { flex: none; color: #cbd5e1; font-size: 12px; }
+.lib-fine { margin-top: 24px; color: #cbd5e1; font-size: 11px; }
+.lib-foot { margin-top: 16px; }
+.state { flex: none; font-size: 14px; font-weight: 600; color: #334155; }
+.state.late { color: #b91c1c; }
+.state.ready { color: #15803d; }
+.sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 16px 20px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; }
+.sum p { margin: 0; font-weight: 600; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0; color: #475569; font-size: 14px; }
+</style>
+<main class="lib"><div class="lib-bar">Fernwood Library <small>Card 2290 4418</small></div><div class="lib-head"><h1>Your loans</h1><div class="lib-acts"><button class="button primary">Pay $4.50 fine</button><button class="button">Edit profile</button><button class="button">Sign out</button></div></div>
+<nav class="lib-tabs"><span>Loans (7)</span><span aria-current="page">Holds (3) · 1 ready</span></nav>
+  <div class="loan"><span class="loan-dot ready"></span><span class="loan-main"><span class="loan-title">The Cartographer's Daughter</span><span class="loan-by">Ana Ferreira</span></span><span class="state ready">Ready at Elm St</span></div>
+  <div class="loan"><span class="loan-dot"></span><span class="loan-main"><span class="loan-title">Small Engines, Explained</span><span class="loan-by">Tomas Lind</span></span><span class="state">3rd in line</span></div>
+  <div class="loan"><span class="loan-dot"></span><span class="loan-main"><span class="loan-title">Bread for Beginners</span><span class="loan-by">Hana Yoshida</span></span><span class="state">7th in line</span></div>
+<p class="muted">Holds are kept for 7 days.</p></main>

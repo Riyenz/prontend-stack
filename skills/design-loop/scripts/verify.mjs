@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { findChangedAreas, parentRound, saveAreas } from './changes.mjs'
+import { findChangedAreas, parentRound, saveAreas, saveNowAreas } from './changes.mjs'
 import { launchChromium } from './chromium.mjs'
-import { repackChanges } from './studio.mjs'
+import { isImprove, NOW, nowLabelFor, nowPaths, nowPictures, writeInfo } from './improve.mjs'
+import { repackChanges, repackImprove } from './studio.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -15,7 +17,11 @@ const htmlFile = resolve(process.cwd(), htmlArg)
 const fileUrl = pathToFileURL(htmlFile).href
 const designDir = dirname(htmlFile)
 const round = basename(htmlFile, '.html')
-const shotsDir = join(designDir, `${round}-shots`)
+// In Improve mode now.html's pictures are Now's, taken once into now/render and frozen there: a later
+// check of now.html takes its pictures in a scratch folder and leaves Now's as they are.
+const improve = isImprove(designDir)
+const frozenNow = round === NOW ? nowPictures(designDir) : null
+const shotsDir = round === NOW ? (frozenNow ? mkdtempSync(join(tmpdir(), 'design-loop-now-')) : nowPaths(designDir).render) : join(designDir, `${round}-shots`)
 mkdirSync(shotsDir, { recursive: true })
 const shotName = ({ device, label }) => `${device}-${label.trim().replace(/[^\w.-]+/g, '_')}.png`
 
@@ -122,6 +128,9 @@ try {
 catch {
   problems.push('the screen never sent design-lab:ready (blank or crashed lab page)')
 }
+// The pictures are of the screen alone: Improve mode's review pins and outlines stay off them, as Now's
+// pictures are what every round is compared with.
+await page.addStyleTag({ content: '#review-pins, #review-boxes, #compare-boxes, .compare-tags, .compare-note { display: none !important; }' })
 
 // Every screen of every variant: a variant button, then each of its screen buttons when the round has
 // screens. Tablet is shot only for the changed areas; the layout checks run at desktop and phone.
@@ -211,13 +220,36 @@ async function findChanges() {
   }).filter(Boolean)
   return `changes since ${from}: ${changed.join(', ') || 'none'}${packed ? '' : `. ${round}.html is older than Show changes; build it again with round.mjs`}`
 }
+// Improve mode: each screen against Now's picture of the same screen at the same device. A screen Now
+// does not have is new. The boxes go in changes.json as nowAreas, for the studio's Compare with now.
+async function findNowChanges() {
+  const now = nowPictures(designDir)
+  if (!now) return `changes from now: Now has no pictures yet; build ${NOW}/ with round.mjs and run verify.mjs on ${NOW}.html first`
+  const roundDir = join(designDir, round)
+  const nowShot = ({ label, device }) => shotName({ label: nowLabelFor(label, now.labels) ?? `${label}--not-in-now`, device })
+  const areas = await findChangedAreas(browser, { shots: taken, parentShotsDir: nowPaths(designDir).render, shotName: nowShot })
+  mkdirSync(roundDir, { recursive: true })
+  saveNowAreas(roundDir, areas)
+  repackImprove(designDir, round)
+  const changed = Object.entries(areas).map(([label, devices]) => {
+    const shown = Object.entries(devices).filter(([, boxes]) => boxes.length)
+    if (!shown.length) return `${label} (none)`
+    return shown.some(([, boxes]) => boxes[0].why === 'new') ? `${label} (new screen)` : `${label} (${shown.map(([device, boxes]) => `${device} ${boxes.length}`).join(', ')})`
+  })
+  return `changes from now: ${changed.join(', ')}`
+}
+
 const changesLine = labels.size ? await findChanges() : null
+const nowLine = labels.size && improve && round !== NOW ? await findNowChanges() : null
 if (labels.size) await checkAnnotate()
 await browser.close()
 
-console.log(shots.join('\n'))
+if (round === NOW && frozenNow) rmSync(shotsDir, { recursive: true, force: true })
+else if (round === NOW && labels.size) writeInfo(designDir, { rendered: new Date().toISOString(), labels: [...labels] })
+console.log(round === NOW && frozenNow ? `now: frozen since ${frozenNow.rendered}; its pictures in ${relative(process.cwd(), nowPaths(designDir).render)} stay as they are` : shots.join('\n'))
 console.log(`screens: ${labels.size}  problems: ${problems.length}  slop: ${slop.size}  layout: ${layout.size}`)
 if (changesLine) console.log(changesLine)
+if (nowLine) console.log(nowLine)
 for (const line of problems) console.log(`  ${line}`)
 for (const [line, label] of slop) console.log(`  slop: ${line}  (first in ${label})`)
 for (const [line, label] of layout) console.log(`  layout: ${line}  (first in ${label})`)

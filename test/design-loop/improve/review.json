@@ -1,0 +1,9 @@
+{
+  "pins": [
+    { "pin": 1, "screen": "1-loans", "device": "phone", "note": "Renew all sits below the fold on a phone, so members miss it and pay late fees." },
+    { "pin": 2, "screen": "1-loans", "device": "desktop", "box": [17.3, 22.4, 2.6, 10.3], "note": "Overdue loans are marked only by a small red dot, so members who can't tell red from grey miss them." },
+    { "pin": 3, "screen": "1-loans", "device": "desktop", "box": [78.4, 22.3, 3.8, 70], "note": "Due dates are pale grey and tiny, yet they are what members look for first." },
+    { "pin": 4, "screen": "1-loans", "device": "desktop", "box": [59.2, 7.6, 22.8, 5.5], "note": "Edit profile, Pay fines and Sign out look the same, so paying the fine doesn't stand out." },
+    { "pin": 5, "screen": "1-loans", "note": "The fine owed is in small print below the list, so members find out only at the desk." }
+  ]
+}

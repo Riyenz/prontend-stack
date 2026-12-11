@@ -112,6 +112,7 @@ applyTheme();
     <p class="step-now" id="step-now" role="status"></p>
     <p class="spend-line step-spend" id="step-spend" hidden></p>
     <button type="button" class="step-own" id="step-own" hidden><span class="label"></span></button>
+    <button type="button" class="step-own" id="step-rethink" hidden><span class="label">Rethink it</span></button>
   </div>
   <button type="button" class="step-primary" id="step-primary"><span class="label"></span><svg class="icon next-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 8h10.5M9 3.75 13.25 8 9 12.25"/></svg><svg class="icon sent-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg><kbd>F</kbd></button>
 </div>
@@ -134,6 +135,11 @@ applyTheme();
           <p class="notes-hint" id="changes-hint" hidden></p>
           <div class="changes-list" id="changes-list"></div>
         </div>
+      </section>
+      <section class="panel-section review-section" id="review-section" aria-labelledby="review-title" hidden>
+        <h2 class="section-title"><span id="review-title">Review</span><span class="detail" id="review-count"></span></h2>
+        <p class="notes-hint" id="review-hint"></p>
+        <ol class="review-list" id="review-list"></ol>
       </section>
       <section class="panel-section notes-panel" id="notes-panel">
         <h2 class="section-title">Notes <button type="button" class="text-button" id="pins-toggle" title="Show or hide notes on the screen, Shift+C"><span id="pins-label">Hide on screen</span><kbd>⇧C</kbd></button></h2>
@@ -159,12 +165,19 @@ applyTheme();
     </div>
     <div class="variant-strip">
       <div class="variant-tabs" id="variants" data-design-variants role="group" aria-label="Variants"></div>
+      <span class="detail fixes-line" id="fixes-line" hidden></span>
+      <button type="button" class="tool compare-button" id="compare-button" aria-pressed="false" title="Compare the variant on screen with now, key N" hidden><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="9.5" rx="1.5"/><path d="M8 2v12"/></svg><span class="label">Compare<span class="compare-more"> with now</span></span><kbd>N</kbd></button>
       <span class="detail strip-size" id="strip-size"></span>
     </div>
     <div class="stage" id="stage">
       <div class="device-wrap">
-        <div class="device" id="device"><iframe id="screen" title="Design"></iframe><img class="result-image" id="result-image" alt="" hidden></div>
-        <div class="boxes"><div id="change-boxes"></div><div id="pin-boxes"></div><div class="hover-box" id="hover-box" hidden><span class="hover-label" id="hover-label"></span></div></div>
+        <div class="device" id="device"><iframe id="screen" title="Design"></iframe><img class="result-image" id="result-image" alt="" hidden><img class="now-image" id="now-image" alt="Now, the screen as it is today" hidden><div class="compare-now" id="compare-now" hidden><img id="compare-image" alt="Now, the screen as it is today"></div></div>
+        <div class="boxes"><div id="change-boxes"></div><div id="compare-boxes"></div><div id="review-boxes"></div><div id="pin-boxes"></div><div class="hover-box" id="hover-box" hidden><span class="hover-label" id="hover-label"></span></div></div>
+        <div class="review-pins" id="review-pins"></div>
+        <div class="compare-hold" id="compare-hold" hidden></div>
+        <div class="compare-divider" id="compare-divider" role="slider" tabindex="0" aria-label="Where now ends and the variant begins" aria-valuemin="0" aria-valuemax="100" hidden><span class="compare-grip"></span></div>
+        <p class="compare-tags" id="compare-tags" hidden><span class="compare-tag" id="compare-left">Now</span><span class="compare-tag" id="compare-right"></span></p>
+        <p class="compare-tag compare-note" id="compare-note" hidden></p>
         <div class="pins" id="pins"></div>
         <div class="reframe" id="reframe" hidden>
           <div class="reframe-shade" data-side="left"></div>
@@ -348,7 +361,9 @@ applyTheme();
     <dl>
       <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Previous or next round</dd>
       <dt><kbd>R</kbd></dt><dd>List every round with what changed</dd>
+      <dt class="now-key" hidden><kbd>0</kbd></dt><dd class="now-key" hidden>Now: the screen as it is today, on the same screen</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Show a concept or variant, on the same screen</dd>
+      <dt class="now-key" hidden><kbd>N</kbd></dt><dd class="now-key" hidden>Compare with now: the variant on screen beside the screen as it is today, with what changed outlined. Drag the line between them; on a phone, press and hold the screen to see now</dd>
       <dt class="pick-key"><kbd>K</kbd></dt><dd class="pick-key">Pick the variant on screen to carry forward, or press again to clear it. Send takes the pick to your agent for the next round</dd>
       <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Previous or next screen</dd>
       <dt class="device-only"><kbd>D</kbd><kbd>T</kbd><kbd>P</kbd></dt><dd class="device-only">Desktop, tablet, phone</dd>

@@ -96,7 +96,12 @@ function swipeEnd(event, scale) {
   swipeFrom = null;
   if (editor || Math.abs(across) < SWIPE_MIN || Math.abs(across) < 2 * Math.abs(down)) return;
   const next = currentGroup + (across < 0 ? 1 : -1);
-  if (groups[next]) showVariant(next);
+  // In Improve mode Now comes before the first variant.
+  if (typeof nowShown !== 'undefined' && nowShown) {
+    if (across < 0) showVariant(currentGroup);
+  }
+  else if (groups[next]) showVariant(next);
+  else if (next < 0 && IMPROVE && hasNowTab()) showNow(Math.max(0, nowIndexFor(currentLabel())));
 }
 
 function frameScale() {
