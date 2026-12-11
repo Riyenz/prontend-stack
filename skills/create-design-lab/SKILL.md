@@ -65,6 +65,9 @@ for `design-loop`. Then, from what this repo actually does:
 - **Variants:** the file type, a minimal variant that renders a real page inside the app shell,
   how a variant sets the route so a page opens on one section or tab with its menu item
   selected, and the import aliases that work.
+- **Now:** for design-loop's Improve mode, how a file in `now/` renders the real page file as it
+  is: copy it there unchanged, or import it from its place in the repo, at its real route with the
+  same demo data as the variants, named `Now` or `Now--<screen>`.
 - **Demo data:** the file name, what it must set up (stand-in responses, the signed-in user, the
   selected account or location), and which existing stories or fixtures to start from.
 - **Stand-ins:** each one, what it replaces, and where it comes from.

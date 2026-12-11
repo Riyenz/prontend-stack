@@ -1,0 +1,4 @@
+{
+  "round": "round-1",
+  "fixes": { "A-clear": [1, 2, 3, 5, 6], "B-summary": [1, 2, 3, 5, 6], "C-light": [1, 2, 3, 6] }
+}

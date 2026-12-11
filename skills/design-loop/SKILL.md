@@ -14,7 +14,8 @@ The real screen, built from the repo's own components with
 demo data, fills the rest at its true size, shrunk to fit: desktop is a 1440 x 900 laptop.
 Buttons, tabs and modals work. Keys: ← → round, `r` list rounds, 1 to 9 variant, `k` pick the variant on
 screen, ↑ ↓ screen, `d t p` device, `z` fit or actual size, `c` annotate, `Shift+C` hide notes, `⌘↵` or
-`Ctrl+↵` send notes, `f` the step's primary, `l` light or dark studio, `?` all keys. Each variant tab has a Pick check
+`Ctrl+↵` send notes, `f` the step's primary, `l` light or dark studio, `?` all keys; in
+[Improve mode](#improve-mode) also `0` Now and `n` Compare with now. Each variant tab has a Pick check
 at its right end, the same as `k`; see [The pick](#the-pick). A variant switch keeps the screen with the same name. The user keeps one tab open for the
 whole loop: it moves to each new round by itself.
 
@@ -49,7 +50,8 @@ notes: Use concept B as a `Pick:` line ([The pick](#the-pick)), and Mark B final
 ```
 
 The user decides at 3 points: the concept, the feedback on each round, and "final". Do not start
-the next stage before that decision.
+the next stage before that decision. To make a screen that exists better, [Improve
+mode](#improve-mode) starts from the screen as it is and a review of it, in place of concepts.
 
 ## Before the first round
 
@@ -74,6 +76,10 @@ there that ignores it all):
   status.js           what the agent is doing and where each sent note stands; the status bar reads it
   notes/              each message the user sent from the studio
   notes-media/        images the user pasted, dropped or added to notes, under random names
+  now/                Improve mode: the real page as it is today → now.html, the Review page
+    render/           Now frozen: the screen as first built and its PNGs, kept for the whole loop
+  review.json         Improve mode: your review pins on Now
+  handoff/            Improve mode: handoff.mjs's Now and final PNGs, handoff.md and handoff.html
 ```
 
 Each variant is one file, labelled with its file name. A variant with several screens or states
@@ -258,7 +264,96 @@ PNGs.
 Write the brief, the final PNGs and the path of the final HTML into the repo's tracker (a GitHub
 issue with `gh issue create` when the repo uses GitHub). Images uploaded to a public host need
 the user's yes first. The real build then follows the repo's normal flow. The variant code is a
-starting point, not shippable code.
+starting point, not shippable code. In Improve mode, run `handoff.mjs` first and put its
+`handoff.md` in the tracker; see [Improve mode](#improve-mode).
+
+## Improve mode
+
+For a screen that exists, when the user wants it better, not new. The loop starts from Now, the
+screen as it is in the repo today, and a review of what is wrong with it, in place of concepts.
+`brief.md` says so on one line under its title:
+
+```
+Mode: improve
+```
+
+A brief without that line runs the loop as above. The steps read « Review — Rounds — Final ».
+Do 1. Understand and 2. Requirements as usual, then:
+
+1. **Now.** Put the real page file in `now/` unchanged, one file per screen, named `Now` or
+   `Now--<screen>` with the screen names the rounds will use (`Now--1-loans`), at its real route
+   with the same demo data as the variants. The lab's SKILL.md says how, under Now. Build and
+   check it like a round:
+
+   ```bash
+   node <skill>/scripts/round.mjs .design-lab/<screen>/now
+   node <skill>/scripts/verify.mjs .design-lab/<screen>/now.html
+   ```
+
+   The first build keeps the screen it built in `now/render/`, and the first check keeps its PNGs
+   there. Now is then frozen for the whole loop: a later code change, even one made for this loop,
+   does not move it, and every later build of `now` reuses it and says so. Only when the user asks,
+   `round.mjs .design-lab/<screen>/now --again` builds it from the code as it is, and every compare
+   starts again from there.
+
+2. **Review.** Write `review.json` in the screen folder: numbered pins on what is wrong with Now.
+
+   ```json
+   { "pins": [
+     { "pin": 1, "screen": "1-loans", "device": "phone",
+       "note": "Renew all sits below the fold on a phone, so members miss it and pay late fees." },
+     { "pin": 2, "screen": "1-loans", "device": "desktop", "box": [17, 22, 3, 10],
+       "note": "Overdue loans are marked only by a small red dot, so members who can't tell red from grey miss them." }
+   ] }
+   ```
+
+   - One plain sentence per pin: what is wrong and why it matters to the person who uses the
+     screen. No design words such as hierarchy, affordance or contrast ratio: say what they see and
+     what it costs them.
+   - At most 8 or so, most harmful first. Pin 1 is the worst.
+   - `screen` is Now's screen name without `Now--`, or leave it out when Now has one screen.
+     `device` is where it shows; leave it out for every device. `box` is `[across, down, wide,
+     high]` in percent of that device's frame, read off Now's PNG in `now/render/`; leave it out
+     for the whole screen. A box needs a device.
+
+   Build `now` again so the Review page shows the pins, then open `now.html` as the first build.
+   The user reads the pins on Now, drops one they disagree with, and adds their own with annotate
+   (C), numbered after yours. « Make variants » (F) sends the kept pins: build `round-1` as A, B and
+   C, each fixing them in a different way. « Rethink it » asks for 3 concepts that fix them
+   instead: build them as in [3. Concepts](#3-concepts), and the loop goes on as above, with Now and
+   Compare still there. Either message says which pins the user dropped and which they added: mark
+   each dropped pin `"dropped": true` in `review.json`, and add each of theirs with `"by": "you"`,
+   its words as its `note` and its `Box:` line as its `box`. Log the kept pins in `brief.md`.
+
+3. **Rounds.** Every round's `changes.json` names the pins each variant fixes, as `fixes`:
+
+   ```json
+   { "round": "round-1", "fixes": { "A-clear": [1, 2, 3], "B-summary": [1, 2, 3, 6], "C-light": [1, 3] } }
+   ```
+
+   The studio shows « Fixes 1, 2, 3 · 6 not fixed » over the screen. A later round with no `fixes`
+   keeps each variant's from the round it came from; write them again when a change fixes
+   another pin. Feedback then runs as in [5. Variants and rounds](#5-variants-and-rounds).
+
+   In every round, Now is the first tab, before A (key `0`). It cannot be marked final. A note on
+   Now comes under `## Now`: it is about the screen as it is today, so apply it to every variant.
+   Compare with now (N) splits the variant on screen against Now, the same screen at the same
+   device, Now on the left, with a divider to drag. `verify.mjs` outlines the areas that changed
+   from Now: it keeps them as `nowAreas` in `changes.json` and prints a `changes from now` line,
+   worth the same look as `changes since`. On a phone, holding the screen shows Now. A screen that
+   Now does not have reads « New screen, nothing to compare ».
+
+4. **Final.** After [6. Final](#6-final), write the hand-off:
+
+   ```bash
+   node <skill>/scripts/handoff.mjs .design-lab/<screen>/round-4 B-summary
+   ```
+
+   It writes `handoff/`: a Now and a final PNG per screen and device, and `handoff.md` and
+   `handoff.html`, which list each change from Now with the pin it fixes and the area that
+   changed, then the pins not fixed. It prints a line for a pin marked fixed where nothing changed
+   near it: look at that before the hand-off. Give the path of `handoff.html`, and put
+   `handoff.md` with its PNGs in the tracker as [7. Handoff](#7-handoff) says.
 
 ## Writing a variant
 

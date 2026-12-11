@@ -8,6 +8,8 @@ import { basename, dirname, join } from 'node:path'
 //   "from": "round-2",      the round it was built from
 //   "notes": [...],         the agent's word on each note, written with the brief line
 //   "areas": {...}          the changed boxes verify.mjs finds, by label, then device
+//   "fixes": {...}          in Improve mode, the review pins each variant fixes, by variant: { "A-tidy": [1, 2, 4] }
+//   "nowAreas": {...}       in Improve mode, the boxes changed from Now, as areas, found by verify.mjs
 // }
 //
 // A note is { pin, variant, screen, device, note, status, change, reason, box }: pin is the pin's
@@ -20,7 +22,7 @@ export const STATUSES = ['applied', 'partly', 'not applied']
 const FILE = 'changes.json'
 
 // This round's changes.json as written, or null when there is none or it belongs to another round.
-function readOwn(roundDir) {
+export function readOwn(roundDir) {
   const file = join(roundDir, FILE)
   if (!existsSync(file)) return { data: null, problems: [] }
   let data
@@ -77,14 +79,12 @@ function readNote(entry, index, problems) {
 export function readChanges(roundDir) {
   const { data, problems } = readOwn(roundDir)
   if (!data) return { changes: null, problems }
+  // A file with only Improve mode's fixes and areas changed from Now, such as round 1's, has no changes
+  // from a round before: improve.mjs reads those.
+  if (!text(data.from) && data.notes === undefined && data.areas === undefined) return { changes: null, problems }
   const notes = Array.isArray(data.notes) ? data.notes.map((entry, index) => readNote(entry, index, problems)) : []
   if (data.notes !== undefined && !Array.isArray(data.notes)) problems.push(`${FILE}: notes is not a list`)
-  const areas = {}
-  for (const [label, devices] of Object.entries(Object(data.areas))) {
-    for (const [device, boxes] of Object.entries(Object(devices))) {
-      if (Array.isArray(boxes)) (areas[label] ??= {})[device] = boxes.filter(isBox)
-    }
-  }
+  const areas = readAreas(data.areas)
   // A round edited in the studio before any notes, such as round 1, comes from none.
   if (!text(data.from) && parentRound(roundDir)) problems.push(`${FILE} names no "from" round`)
   return { changes: { from: text(data.from) || null, notes, areas }, problems }
@@ -105,6 +105,23 @@ export function saveAreas(roundDir, from, areas) {
   const data = readOwn(roundDir).data ?? {}
   const saved = { ...data, round: basename(roundDir), from: text(data.from) || from, areas }
   writeFileSync(join(roundDir, FILE), `${JSON.stringify(saved, null, 2)}\n`)
+}
+
+// Keeps what the agent wrote and puts the areas changed from Now beside it, in Improve mode.
+export function saveNowAreas(roundDir, nowAreas) {
+  const data = readOwn(roundDir).data ?? {}
+  writeFileSync(join(roundDir, FILE), `${JSON.stringify({ ...data, round: basename(roundDir), nowAreas }, null, 2)}\n`)
+}
+
+// Reads areas by label, then device, keeping the boxes that are boxes.
+export function readAreas(value) {
+  const areas = {}
+  for (const [label, devices] of Object.entries(Object(value))) {
+    for (const [device, boxes] of Object.entries(Object(devices))) {
+      if (Array.isArray(boxes)) (areas[label] ??= {})[device] = boxes.filter(isBox)
+    }
+  }
+  return areas
 }
 
 const WHOLE = { x: 0, y: 0, w: 100, h: 100 }

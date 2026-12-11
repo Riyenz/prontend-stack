@@ -2,7 +2,7 @@
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
 // old keys, and Final. Then runs theme.test.mjs, light and dark, changes.test.mjs, what changed
 // since the round before, pick.test.mjs, the pick of one concept or variant, serve.test.mjs, the studio
-// server for a phone over Tailscale, and phone.test.mjs, the phone layout.
+// server for a phone over Tailscale, phone.test.mjs, the phone layout, and improve.test.mjs, Improve mode.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -694,5 +694,6 @@ await import('./serve.test.mjs')
 await import('./phone.test.mjs')
 await import('./images.test.mjs')
 await import('./agent-status.test.mjs')
+await import('./improve.test.mjs')
 
 console.log('all checks passed')

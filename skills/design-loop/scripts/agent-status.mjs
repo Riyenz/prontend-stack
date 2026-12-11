@@ -203,7 +203,8 @@ export function finishMaking(dir, round, { built }) {
     const started = status.making?.round === round ? status.making.started : Date.now()
     status.making = null
     if (!built) return
-    for (const send of status.sends) {
+    // The Review page of Improve mode is built from the screen as it was, not from what was sent.
+    if (round !== 'now') for (const send of status.sends) {
       if (send.built || send.at > started || rank(send.round) > rank(round)) continue
       if (!send.notes.some(ref => !send.answers?.[ref])) continue
       send.built = round

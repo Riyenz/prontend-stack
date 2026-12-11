@@ -2,6 +2,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, r
 import { basename, join } from 'node:path'
 import { ensureStatus } from './agent-status.mjs'
 import { readChanges } from './changes.mjs'
+import { NOW, readImprove } from './improve.mjs'
 import { registerLab } from './labs.mjs'
 
 const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
@@ -34,12 +35,15 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // rounds.js as it is, so no open tab moves: a job's build, whose tab shows what it made already.
 // medium is a blockout's kind, { kind, design, colours }: with it the page gets design.css and
 // design.js, the concepts' kind switch, and in a Design, Edit words, Background and Export.
-export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, medium = null, modules = '', quiet = false }) {
+// improve is null, or in Improve mode what improve.mjs's readImprove gives the page: Now's screens, the
+// review pins, the pins each variant fixes and the areas changed from Now; the page then gets improve.css
+// and improve.js. nowShots is Now's pictures, by label and device, for every page but the Review page.
+export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, medium = null, improve = null, nowShots = null, modules = '', quiet = false }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
   const viewer = studioFile('viewer.html')
-    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${studioFile('phone.css')}`)
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -53,6 +57,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
     .replace('__CHANGES__', () => json(changes))
     .replace('__BOARD__', () => json(board))
     .replace('__MEDIUM__', () => json(medium))
+    .replace('__IMPROVE__', () => json(improve))
+    .replace('__NOW_SHOTS__', () => json(nowShots))
     .replace('__SCREEN__', () => json(screen))
   const htmlFile = join(designDir, `${round}.html`)
   const temp = join(designDir, `.${round}.html.tmp`)
@@ -81,6 +87,19 @@ export function repackChanges(designDir, round) {
   if (packed === html) return true
   writeFileSync(htmlFile, packed)
   if (newestRound(designDir) === basename(htmlFile)) writeRounds(designDir, basename(htmlFile))
+  return true
+}
+
+// verify.mjs finds the areas changed from Now after round.mjs built the round, so it puts them in the
+// built file here, as repackChanges does.
+export function repackImprove(designDir, round) {
+  const htmlFile = join(designDir, `${round}.html`)
+  const html = readFileSync(htmlFile, 'utf8')
+  const line = /^const IMPROVE = .*;$/m
+  if (!line.test(html)) return false
+  const { improve } = readImprove(designDir, round)
+  const packed = html.replace(line, () => `const IMPROVE = ${json(improve)};`)
+  if (packed !== html) writeFileSync(htmlFile, packed)
   return true
 }
 
@@ -137,7 +156,7 @@ function roundSummaries(dir) {
   const brief = join(dir, 'brief.md')
   const summaries = {}
   if (!existsSync(brief)) return summaries
-  for (const [, round, text] of readFileSync(brief, 'utf8').matchAll(/^[-*]\s*(concepts|round-\d+):\s*(.+)$/gim)) summaries[round.toLowerCase()] = text.trim()
+  for (const [, round, text] of readFileSync(brief, 'utf8').matchAll(/^[-*]\s*(concepts|now|round-\d+):\s*(.+)$/gim)) summaries[round.toLowerCase()] = text.trim()
   return summaries
 }
 
@@ -162,13 +181,15 @@ function roundStep(htmlFile) {
   return /<meta name="studio-step" content="([\w-]+)">/.exec(head.toString('utf8'))?.[1] ?? null
 }
 
-// Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop.
+// Open round pages poll rounds.js and move to the newest build, so one tab follows the whole loop. In
+// Improve mode the Review page, now.html, comes first.
 function writeRounds(dir, latest) {
   const summaries = roundSummaries(dir)
+  const page = file => file.replace(/\.html$/, '')
   const rounds = readdirSync(dir)
     .filter(file => file.endsWith('.html'))
     // Compare names without « .html », so « concepts » comes before « concepts-2 ».
-    .sort((a, b) => a.replace(/\.html$/, '').localeCompare(b.replace(/\.html$/, ''), undefined, { numeric: true }))
+    .sort((a, b) => (page(b) === NOW) - (page(a) === NOW) || page(a).localeCompare(page(b), undefined, { numeric: true }))
     .map((file) => {
       const texts = textLayers(join(dir, basename(file, '.html')))
       const step = roundStep(join(dir, file))
