@@ -2,20 +2,16 @@
 // with its time, its part of the video, its picture, the narrator's line, the headline with its accent
 // words in the brand colour, the caption and the sound; under it the film's music line, from music.js.
 // Added after board.js in a storyboard round.
-// Every cell has Note, a note on that field of the shot: it opens under the row, as a prompt note does
-// under a prompt, and reaches the agent under "## Notes on the script" with the field to change. A
-// click on a row opens the shot in the shot panel. On a phone the rows are cards.
+// Every cell takes a note on that field of the shot: the mouse over a cell shows its note button, and a
+// tap on a cell opens its note. Words selected in a cell offer Add note, and the note quotes them. The
+// note opens under the cell, and reaches the agent under "## Notes on the script", or for the
+// narrator's line "## Prompt notes", with the field to change. A saved note shows on its cell as its
+// number, which opens it. A click on a row, not on its words, opens the shot in the shot panel. On a
+// phone the rows are cards.
 
 // The table's columns: { kind, head }, kind the prompt kind of a cell's notes.
-const BEAT_COLUMNS = [
-  { kind: 'time', head: 'Time' },
-  { kind: 'part', head: 'Beat' },
-  { kind: 'picture', head: 'Picture' },
-  { kind: 'vo', head: 'Voice' },
-  { kind: 'headline', head: 'Headline' },
-  { kind: 'caption', head: 'Caption' },
-  { kind: 'sound', head: 'Sound' },
-];
+const BEAT_COLUMNS = ['time', 'part', 'picture', 'vo', 'headline', 'caption', 'sound'].map(function columnOf(kind) { return { kind, head: PROMPT_KINDS[kind].column }; });
+const NOTE_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 2.75h9.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5l-3.25 2.5v-2.5h-1a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1z"/></svg>';
 // The parts of a video as board.mjs names them.
 const PART_NAMES = { hook: 'Hook', logo: 'Logo beat', product: 'Product', end: 'End card', other: 'Other' };
 
@@ -56,7 +52,8 @@ function renderScript() {
   markScriptRow();
 }
 
-// A shot's rows: its cells, then a row the width of the table for the notes on any of them.
+// A shot's rows: its cells, then a row with a place under each cell for its open note, shown while
+// one is open.
 function beatRow(shot) {
   const group = element('tbody', 'beats-shot');
   group.dataset.shot = shot.label;
@@ -73,44 +70,62 @@ function beatRow(shot) {
     caption: captionCell(shot),
     sound: soundCell(shot),
   };
-  for (const column of BEAT_COLUMNS) {
-    const cell = element('td', 'beats-cell');
+  const notesRow = element('tr', 'beats-notes');
+  BEAT_COLUMNS.forEach(function addColumn(column, index) {
+    const cell = element('td', 'beats-cell note-source');
     cell.dataset.kind = column.kind;
     cell.dataset.name = column.head;
+    cell.dataset.label = shot.label;
+    cell.dataset.prompt = column.kind;
+    cell.style.setProperty('--column', index);
     const body = element('div', 'beats-body');
     body.append(...cells[column.kind]);
-    cell.append(body, beatNoteButton(shot, column));
+    cell.append(body, makePromptMarks(shot.label, column.kind), cellNoteButton(shot, column));
     row.append(cell);
-  }
-  const open = function openRow(event) {
-    if (event.target.closest('button, a, input, .prompt-text, .prompt-note')) return;
+    const place = element('td');
+    place.style.setProperty('--column', index);
+    place.append(makePromptNotes(shot.label, column.kind, true));
+    notesRow.append(place);
+  });
+  // A finger's tap on a cell opens its note, quoting the words selected in it when the finger came
+  // down, as the tap may clear them; a mouse's click opens the shot, unless it lands on words, which
+  // a click and a drag select.
+  let tapped = null;
+  row.addEventListener('pointerdown', function onPress(event) {
+    const cell = event.pointerType === 'mouse' ? null : event.target.closest('.beats-cell');
+    tapped = cell ? { kind: cell.dataset.prompt, quote: selectedQuote(shot.label, cell.dataset.prompt) } : null;
+  });
+  row.addEventListener('click', function onClick(event) {
+    const tap = tapped;
+    tapped = null;
+    if (event.target.closest('button, a, input, .prompt-note')) return;
+    if (tap) {
+      const quote = selectedQuote(shot.label, tap.kind) || tap.quote;
+      getSelection()?.removeAllRanges();
+      openPromptNote({ label: shot.label, kind: tap.kind, quote, pin: null });
+      return;
+    }
+    if (event.target.closest('.prompt-text, .beats-body p') || !getSelection()?.isCollapsed) return;
     openShotStory(shot.label);
-  };
-  row.addEventListener('click', open);
+  });
   row.addEventListener('keydown', function onKey(event) {
     if (event.target !== row || event.key !== 'Enter') return;
     event.preventDefault();
     openShotStory(shot.label);
   });
-  const notesRow = element('tr', 'beats-notes');
-  const notesCell = element('td');
-  notesCell.colSpan = BEAT_COLUMNS.length;
-  for (const column of BEAT_COLUMNS) notesCell.append(makePromptNotes(shot.label, column.kind));
-  notesRow.append(notesCell);
-  // The row under shows only while a note on the shot's cells is there or open.
-  const shown = function shown() { notesRow.hidden = ![...notesCell.children].some(function hasNotes(list) { return !list.hidden; }); };
-  shown();
-  new MutationObserver(shown).observe(notesCell, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
   group.append(row, notesRow);
   return group;
 }
 
-// The Note of a cell: a note on that field of the shot, quoting the words selected in the cell's text.
-function beatNoteButton(shot, column) {
-  const button = promptNoteButton(function labelOf() { return shot.label; }, column.kind);
-  button.classList.add('beats-note');
-  button.title = 'A note on shot ' + shot.n + '\'s ' + column.head.toLowerCase() + (column.kind === 'vo' ? '. Select words in it first to quote them' : '');
+// A cell's note button, shown while the mouse is over the cell: a note on that field of the shot,
+// quoting the words selected in the cell.
+function cellNoteButton(shot, column) {
+  const button = element('button', 'beats-add');
+  button.type = 'button';
+  button.innerHTML = NOTE_ICON;
+  button.title = 'A note on shot ' + shot.n + '\'s ' + column.head.toLowerCase() + '. Select words in it first to quote them';
   button.setAttribute('aria-label', 'Note on shot ' + shot.n + '\'s ' + column.head.toLowerCase());
+  wirePromptNoteButton(button, function labelOf() { return shot.label; }, column.kind);
   return button;
 }
 

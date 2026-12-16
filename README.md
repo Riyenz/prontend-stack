@@ -418,8 +418,10 @@ pauses when no word times come back;
 line's words changed; the Voice card, the Make view's Voice column and the timeline; the animatic
 playing the take in time from shot 1 and shot 3, a cut playing on past its shot under the next line,
 pause and scrub; and export's `voice-over.mp3`. Then `beats.test.mjs`, which can also run on its own,
-with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, Note on
-a cell and the headline's other options in the message, Say as in the voice text only, and the voice
+with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
+on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
+and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other
+options in the message, Say as in the voice text only, and the voice
 off until the script is approved; the cards on a phone; each check catching its case, their count in
 the step bar and their list; the brand colours in a picture as they look, in Lab, a charcoal or black
 never a near-black teal; the safe zones over a 9:16 frame and a 4:5 one; the phrases under the voice

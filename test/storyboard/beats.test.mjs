@@ -164,10 +164,27 @@ const shoot = (page, name, locator) => shotsDir && (locator ?? page).screenshot(
 const text = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
 const sideways = page => page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth)
 
-// The beat table: a row a shot, its columns, a row opening its shot, Note on a cell.
+// Selects words in a cell, as a drag or a long press does.
+const selectWords = (locator, words) => locator.evaluate((node, wanted) => {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const at = text.data.indexOf(wanted)
+    if (at < 0) continue
+    const range = document.createRange()
+    range.setStart(text, at)
+    range.setEnd(text, at + wanted.length)
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    return
+  }
+  throw new Error(`no "${wanted}" in the cell`)
+}, words)
+const under = (top, bottom) => Math.abs(bottom.y - (top.y + top.height)) < 4 && bottom.x < top.x + top.width && bottom.x + bottom.width > top.x
+
+// The beat table: a row a shot, its columns, a row opening its shot, a note on a cell.
 const script = await open('beats', 'round-1')
 assert.equal(await script.evaluate(() => boardView), 'script', 'a script round opens on the script')
-assert.deepEqual(await script.locator('.beats-table thead th').allTextContents(), ['Time', 'Beat', 'Picture', 'Voice', 'Headline', 'Caption', 'Sound'])
+assert.deepEqual(await script.locator('.beats-table thead th').allTextContents(), ['Time', 'Beat', 'Picture', 'Voice-over', 'Headline', 'Caption', 'Sound'])
 assert.equal(await script.locator('.beats-shot').count(), 5)
 const row = id => script.locator(`.beats-shot[data-shot="A-water--${id}"] .beats-row`)
 const cell = (id, kind) => row(id).locator(`td[data-kind="${kind}"]`)
@@ -202,25 +219,68 @@ assert.deepEqual(await script.evaluate(() => [currentLabel(), imagePanelShown(),
 await row('logo').focus()
 await script.keyboard.press('Enter')
 assert.equal(await script.evaluate(() => currentLabel()), 'A-water--logo')
-// Note on a cell: the note opens under the row and reaches the agent with the field to change.
+// A note on a cell: no Note stands in the table; the mouse over a cell shows its note button, which
+// opens the note right under the cell with the caret in it, so what is typed goes in the note and
+// never to the studio's keys.
+assert.doesNotMatch(await text(script.locator('.beats-table')), /\bNote\b/, 'no Note links stand in the table')
 const before = await script.evaluate(() => notes.pins.length)
-await cell('remind', 'caption').locator('.beats-note').click()
-const editor = script.locator('.beats-shot[data-shot="A-water--remind"] .beats-notes .prompt-note textarea')
-await editor.fill('Drop the caption: the headline says it.')
+const caption = cell('remind', 'caption')
+const opacity = locator => locator.evaluate(node => getComputedStyle(node).opacity)
+assert.equal(await opacity(caption.locator('.beats-add')), '0', 'the note button hides until the mouse is over its cell')
+await caption.hover()
+assert.equal(await opacity(caption.locator('.beats-add')), '1')
+await caption.locator('.beats-add').click()
+const form = script.locator('form.prompt-note')
+assert.ok(under(await caption.boundingBox(), await form.boundingBox()), 'the note opens under its cell')
+assert.equal(await script.evaluate(() => Boolean(document.activeElement?.closest('form.prompt-note'))), true, 'the caret is in the note')
+await script.keyboard.type('Drop the caption: the headline says it.')
 await script.keyboard.press('Enter')
-assert.equal(await script.evaluate(() => notes.pins.length), before + 1)
+assert.deepEqual(await script.evaluate(() => [boardView, notes.pins.length, notes.pins.at(-1).prompt, notes.pins.at(-1).text]), ['script', before + 1, 'caption', 'Drop the caption: the headline says it.'])
+// The saved note is its number on the cell and a row in Notes naming the shot and the column; each
+// shows the other.
+const captionNumber = await script.evaluate(() => String(pinNumber(notes.pins.at(-1))))
+assert.deepEqual(await caption.locator('.prompt-mark').allInnerTexts(), [captionNumber])
+const captionRow = script.locator('#notes-list .prompt-note-row', { hasText: 'Drop the caption' })
+assert.equal(await captionRow.locator('.note-place').innerText(), '3 · Reminder · Caption')
+await caption.locator('.prompt-mark').click()
+assert.deepEqual([await captionRow.getAttribute('aria-current'), await script.evaluate(() => promptEditor?.pin?.text)], ['true', 'Drop the caption: the headline says it.'], 'the mark opens its note and marks its row in Notes')
+await script.keyboard.press('Escape')
+assert.equal(await captionRow.getAttribute('aria-current'), null)
+await captionRow.click()
+await script.waitForFunction(() => document.querySelector('.beats-shot[data-shot="A-water--remind"] .beats-row td[data-kind="caption"]')?.dataset.flash === 'true')
+assert.ok(under(await caption.boundingBox(), await form.boundingBox()), 'the row in Notes opens the note under its cell')
+await script.keyboard.press('Escape')
+// Words selected in a cell: Add note beside them, and the note quotes them, on the narrator's line and
+// on any other cell.
+const shotBefore = await script.evaluate(() => currentLabel())
+const voiceText = cell('water', 'vo').locator('.prompt-text')
+await selectWords(voiceText, 'marks it done')
+const addNote = script.locator('.prompt-quote')
+await addNote.waitFor({ state: 'visible' })
+assert.equal(await addNote.innerText(), 'Add note')
+await addNote.click()
+assert.equal(await script.locator('form.prompt-note .prompt-note-quote').textContent(), 'marks it done')
+assert.ok(under(await cell('water', 'vo').boundingBox(), await form.boundingBox()), 'the quoted note opens under its cell too')
+await script.keyboard.type('Say it slower.')
+await script.keyboard.press('Enter')
+assert.equal(await voiceText.locator('mark').textContent(), 'marks it done', 'the words noted are marked in the line')
+assert.equal(await script.locator('#notes-list .prompt-note-row', { hasText: 'Say it slower.' }).locator('.note-place').innerText(), '4 · Watering · Voice-over')
+await selectWords(cell('remind', 'headline').locator('.beats-headline'), 'a watering')
+await addNote.click()
+await script.keyboard.type('Say plants, not watering.')
+await script.keyboard.press('Enter')
+assert.deepEqual(await script.evaluate(() => notes.pins.slice(-2).map(pin => [pin.label, pin.prompt, pin.quote])), [['A-water--water', 'vo', 'marks it done'], ['A-water--remind', 'headline', 'a watering']])
+assert.equal(await script.evaluate(() => currentLabel()), shotBefore, 'selecting words opens no shot')
 await cell('remind', 'headline').locator('.beats-option', { hasText: 'Water on time' }).click()
 await script.keyboard.press('Enter')
-const message = await script.evaluate(() => scriptNoteLines({ pins: notes.pins }).join('\n'))
+const message = await script.evaluate(() => [...promptNoteLines({ pins: notes.pins }), ...scriptNoteLines({ pins: notes.pins })].join('\n'))
 assert.match(message, /## Notes on the script/)
 assert.match(message, /Shot 3 \(Reminder\) · caption: Drop the caption: the headline says it\.\n {2}Field: "caption" of shot remind in \.storyboard\/beats\/round-1\/A-water\.board\.json\./)
+assert.match(message, /Shot 3 \(Reminder\) · headline, on “a watering”: Say plants, not watering\.\n {2}Field: "super" of shot remind/)
+assert.match(message, /Shot 4 \(Watering\) · narrator line, on “marks it done”: Say it slower\.\n {2}Field: "vo" of shot water in \.storyboard\/beats\/round-1\/A-water\.board\.json\./)
 assert.match(message, /Shot 3 \(Reminder\) · headline: Use “Water on time” as the headline\.\n {2}Field: "super" of shot remind/)
 assert.match(message, /A new headline comes with its three options\.$/)
-for (const button of await script.locator('.beats-note').all()) {
-  const size = await button.boundingBox()
-  assert.ok(size.width >= 44 && size.height >= 44, `Note is ${size.width} x ${size.height}`)
-}
-ok('the beat table: Time, Beat, Picture, Voice, Headline, Caption and Sound, a row a shot; accent words in the brand colour and the other headline options; Said as from Say as, the screen keeping leafy.app; the voice off with "approve the script first"; a row opens its shot; Note on a cell reaches the agent with the field')
+ok('the beat table: Time, Beat, Picture, Voice-over, Headline, Caption and Sound, a row a shot; accent words in the brand colour and the other headline options; Said as from Say as, the screen keeping leafy.app; the voice off with "approve the script first"; a row opens its shot; no Note stands in it: the mouse over a cell shows its note button, the note opens under the cell with the caret in it, its number on the cell and "3 · Reminder · Caption" in Notes, each showing the other; Add note on words selected in a line quotes them; each reaches the agent with the shot, the field and the words')
 
 // Both themes: the table takes the studio's tokens.
 const dark = await open('beats', 'round-1', { theme: 'dark' })
@@ -236,18 +296,34 @@ ok(`both themes: the table's ground ${light.table} in light, ${darkTokens.table}
 
 // On a phone: a card a shot, no sideways scroll, every target 44 px.
 const phone = await open('beats', 'round-1', { width: 390, height: 844 })
-assert.equal(await phone.evaluate(() => getComputedStyle(document.querySelector('.beats-row')).display), 'grid')
+assert.equal(await phone.evaluate(() => getComputedStyle(document.querySelector('.beats-shot')).display), 'grid')
 assert.equal(await phone.evaluate(() => getComputedStyle(document.querySelector('.beats-table thead')).display), 'none')
 assert.ok(await sideways(phone) <= 0, 'no sideways scroll')
 const label = await phone.evaluate(() => getComputedStyle(document.querySelector('.beats-row td[data-kind="vo"]'), '::before').content)
-assert.equal(label, '"Voice"', 'each field named on the card')
-for (const button of await phone.locator('.beats-shot:first-child .beats-note, .beats-option').all()) {
+assert.equal(label, '"Voice-over"', 'each field named on the card')
+// A tap on a cell opens its note right under it, the caret in it; its number then sits on the cell.
+const phoneVoice = phone.locator('.beats-shot[data-shot="A-water--remind"] .beats-row td[data-kind="vo"]')
+await phoneVoice.locator('.prompt-text').tap()
+assert.equal(await phone.evaluate(() => [promptEditor?.label, promptEditor?.kind, document.activeElement?.closest('form.prompt-note') ? 'caret in the note' : document.activeElement?.tagName].join()), 'A-water--remind,vo,caret in the note')
+assert.ok(under(await phoneVoice.boundingBox(), await phone.locator('form.prompt-note').boundingBox()), 'the note opens under the tapped cell')
+await phone.keyboard.type('Shorter.')
+await phone.keyboard.press('Enter')
+const endCaption = phone.locator('.beats-shot[data-shot="A-water--end"] .beats-row td[data-kind="caption"] .beats-caption')
+await endCaption.scrollIntoViewIfNeeded()
+await selectWords(endCaption, 'leafy')
+await phone.locator('.prompt-quote').waitFor({ state: 'visible' })
+await phone.locator('.prompt-quote').tap()
+assert.equal(await phone.locator('form.prompt-note .prompt-note-quote').textContent(), 'leafy')
+await phone.keyboard.press('Escape')
+assert.ok(await sideways(phone) <= 0, 'no sideways scroll')
+for (const button of await phone.locator('.prompt-mark, .beats-option').all()) {
   const size = await button.boundingBox()
   if (size) assert.ok(size.width >= 44 && size.height >= 44, `a target of ${size.width} x ${size.height}`)
 }
+await phoneVoice.scrollIntoViewIfNeeded()
 await shoot(phone, 'beat-cards-phone.png')
 await phone.context().close()
-ok('on a phone: each shot a card with its fields named, no sideways scroll, every target 44 px or more')
+ok('on a phone: each shot a card with its fields named, no sideways scroll; a tap on a cell opens its note under it, Add note quotes words selected, every target 44 px or more')
 
 // ---- Round 2: the checks in the step bar's sentence and their list; the safe zones on the frame.
 const frames = await open('beats', 'round-2', { hash: 'b=board' })
