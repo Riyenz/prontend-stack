@@ -242,8 +242,11 @@ out `size`, `angle` and `move`. The studio's Script view (key V) shows it as a b
 table, the way the reels were planned: a row a shot with its time, its part of the video (Hook,
 Logo beat, Product, End card or Other), its picture, the narrator's line, the headline with its
 accent words in the brand colour, the caption, on or off, and the sound. A click on a row opens the
-shot. Every cell has Note: it comes under `## Notes on the script` with a `Field:` line naming the
-shot's field and board file; change that field in the next round and say in `brief.md` what changed.
+shot. Every cell takes a note: the mouse over a cell shows its note button, a tap on a cell opens its
+note, and **Add note** beside words selected in a cell quotes them. A note on a cell comes under
+`## Notes on the script`, or for the voice-over `## Prompt notes`, as `- Pin 4, Shot 3 (Turn) ·
+headline, on “isang tap”: …` with a `Field:` line naming the shot's field and board file; change that
+field, at those words when it quotes some, in the next round and say in `brief.md` what changed.
 Here the timing is settled: verify says per shot how long the VO takes to say at 2.5 words a second
 and how far it runs past the shot. Cut words or lengthen the shot; never ask the voice to read
 faster. The voice-over waits for the approved script: the timeline's voice button says « approve the
@@ -388,7 +391,7 @@ entry in order; export's `shots.md` lists them all in that order. Never send one
 so in the reply, and leave `notes-media/` as it is.
 
 **Prompt notes.** Each prompt in the Make tab (the narrator line, the picture prompt, the motion
-prompt) is text to read and copy, not a field: Note in its head, or Note on this beside words
+prompt) is text to read and copy, not a field: Note in its head, or Add note beside words
 selected in it, is how the user asks for a change. It comes under `## Prompt notes` as
 `- Pin 2, Shot 1 (Hook) · picture prompt, on “a single bare bulb”: make it two warm pendant
 lights.`, with a `Field:` line that names the shot's field (`start`, `motion` or `vo`) and its

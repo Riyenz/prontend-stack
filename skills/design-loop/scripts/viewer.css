@@ -335,6 +335,11 @@ body[data-image-panel="hidden"] .image-rail { display: flex; flex: 1; flex-direc
 .prompt-note-button { flex: none; padding: 2px 0; font-size: 12px; }
 .prompt-notes { display: grid; gap: 4px; min-width: 0; }
 .prompt-notes[hidden] { display: none; }
+/* A note source's saved notes, each its number; the open one ringed. */
+.prompt-marks { display: flex; flex-wrap: wrap; gap: 4px; user-select: none; -webkit-user-select: none; }
+.prompt-marks[hidden] { display: none; }
+.prompt-mark { display: inline-flex; align-items: center; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.prompt-mark[data-open="true"] .badge { box-shadow: 0 0 0 2px var(--selected); }
 .prompt-note { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
 .prompt-note-quote, .note-quote { display: block; color: var(--text-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; quotes: "\201C" "\201D"; }
 .prompt-note-quote[hidden] { display: none; }
@@ -648,6 +653,7 @@ body[data-result="shown"] #change-boxes { display: none; }
 .notes-list:empty { display: none; }
 .note-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; border: 0; border-radius: 6px; padding: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .note-row:hover { background: var(--chrome-2); }
+.note-row[aria-current] { background: var(--chrome-2); box-shadow: inset 2px 0 0 var(--selected); }
 .note-body { grid-column: 2; min-width: 0; }
 .note-text { display: block; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
 .note-where { display: block; margin-top: 3px; color: var(--text-3); font-size: 11px; line-height: 1.35; }

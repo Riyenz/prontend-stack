@@ -2,7 +2,8 @@
    checks.js. They take viewer.css's and board.css's tokens, light and dark, and write no colour of
    their own; a headline's accent words take the brief's first brand colour, set as --brand-accent,
    for their underline only, so the words keep the text's contrast. The table scrolls inside itself
-   when the view is narrow; on a phone each shot is a card, with every target 44 px or more. */
+   when the view is narrow; on a phone each shot is a card, with every target 44 px or more, its cells
+   among them. */
 
 /* ---- The beat table. */
 .board-script { display: none; flex-direction: column; gap: 12px; }
@@ -16,9 +17,9 @@ body[data-board-view="script"] .board-script { display: flex; }
 .beats-table col[data-kind="picture"] { width: 132px; }
 .beats-table col[data-kind="vo"] { width: 26%; }
 .beats-table thead th { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; }
-.beats-row > td { position: relative; padding: 16px 16px 44px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.beats-row > td { position: relative; padding: 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
 .beats-shot:last-child .beats-row > td, .beats-shot:last-child .beats-notes > td { border-bottom: 0; }
-.beats-row { cursor: pointer; }
+.beats-row { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .beats-row:hover > td, .beats-shot[aria-current="true"] .beats-row > td { background: var(--chrome-2); }
 .beats-shot[data-playing="true"] .beats-row > td:first-child { box-shadow: inset 3px 0 0 var(--selected); }
 .beats-row:focus-visible { outline: 2px solid var(--selected); outline-offset: -2px; }
@@ -44,11 +45,26 @@ body[data-board-view="script"] .board-script { display: flex; }
 .beats-on { padding: 1px 8px; border-radius: 999px; background: var(--chrome-3); color: var(--text); font-size: 11.5px; font-weight: 650; }
 .beats-caption { font-weight: 600; }
 .beats-sound { color: var(--text); }
-/* Note sits at the foot of every cell, its target 44 px though its word is small. */
-.beats-note.text-button { position: absolute; bottom: 0; left: 8px; min-width: 44px; min-height: 44px; padding: 0 8px; }
-.beats-notes > td { padding: 0 16px 14px; border-bottom: 1px solid var(--line); }
-.beats-notes[hidden] { display: none; }
-.beats-notes .prompt-notes { max-width: 640px; }
+/* A cell's note button: at its foot's right end, only while the mouse is over the cell or the button
+   has focus. A finger taps the cell itself. */
+.beats-add { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--chrome); color: var(--text-2); cursor: pointer; opacity: 0; }
+.beats-row > td:hover .beats-add, .beats-add:focus-visible { opacity: 1; }
+.beats-add:hover { background: var(--chrome-3); color: var(--text); }
+@media (hover: none) { .beats-add { display: none; } }
+/* A cell's saved notes show as their numbers under its words; the cell with its note open is ringed. */
+.beats-cell .prompt-marks { margin-top: 8px; }
+.beats-row > td:has(> .prompt-marks[data-open="true"]) { box-shadow: inset 0 0 0 2px var(--selected); }
+.beats-cell[data-flash="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+/* The open note, under its cell, in a row of its own that shows only then. A narrow column's note
+   reaches over the empty places beside it: rightward from the first columns, leftward from the
+   Voice-over's right. */
+.beats-notes:not(:has(.prompt-notes:not([hidden]))) { display: none; }
+.beats-notes > td { padding: 0 16px 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+@media (min-width: 701px) {
+  .beats-shot:has(.beats-notes .prompt-notes:not([hidden])) .beats-row > td { border-bottom-color: transparent; }
+  .beats-notes .prompt-notes { width: max(100%, 360px); }
+  .beats-notes > td:nth-child(n + 5) .prompt-notes { margin-left: min(0px, calc(100% - 360px)); }
+}
 .beats-total { flex: none; margin: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
 
 /* ---- The voice-over's phrases under the board's lane in the timeline, each a block where it is said;
@@ -103,17 +119,21 @@ body[data-annotate="true"] .safe-zone { pointer-events: none; }
   .beats-scroll { overflow: visible; border: 0; background: none; }
   .beats-table, .beats-table tbody, .beats-table tr, .beats-table td { display: block; width: auto; min-width: 0; }
   .beats-table thead, .beats-table colgroup { display: none; }
-  .beats-shot { margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); overflow: hidden; }
-  .beats-row { display: grid !important; grid-template-columns: 96px minmax(0, 1fr); }
-  .beats-row > td { padding: 12px 12px 48px; border-bottom: 1px solid var(--line); }
+  /* The card is the grid, its two rows' cells its items, so a cell's open note comes right under it;
+     the time's, the beat's and the picture's under the three. */
+  .beats-shot { display: grid !important; grid-template-columns: 96px minmax(0, 1fr); margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); overflow: hidden; }
+  .beats-row, .beats-notes { display: contents !important; }
+  .beats-row > td { order: calc(var(--column) * 2); padding: 12px; border-bottom: 1px solid var(--line); }
   .beats-row > td[data-kind="picture"] { grid-row: 1 / span 2; grid-column: 1; padding-right: 0; border-bottom: 0; }
-  .beats-row > td[data-kind="time"], .beats-row > td[data-kind="part"] { grid-column: 2; }
-  .beats-row > td:nth-child(n + 4) { grid-column: 1 / -1; }
+  .beats-row > td[data-kind="time"] { grid-row: 1; grid-column: 2; }
+  .beats-row > td[data-kind="part"] { grid-row: 2; grid-column: 2; }
+  .beats-row > td:nth-child(n + 4), .beats-notes > td { grid-column: 1 / -1; }
   .beats-row > td:nth-child(n + 4)::before { content: attr(data-name); display: block; margin-bottom: 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
   .beats-row > td:last-child { border-bottom: 0; }
   .beats-shot:last-child .beats-row > td { border-bottom: 1px solid var(--line); }
   .beats-shot:last-child .beats-row > td:last-child { border-bottom: 0; }
-  .beats-note.text-button { left: 4px; font-size: 13px; }
+  .beats-notes > td { order: calc(var(--column) * 2 + 1); padding: 0 12px 12px; border-bottom: 1px solid var(--line); }
+  .beats-notes > td:not(:has(.prompt-notes:not([hidden]))) { display: none; }
   .beats-option, .beats-fit-all.text-button, .step-checks.text-button { min-height: 44px; }
   .checks-panel { position: fixed; right: 8px; left: 8px; top: auto; bottom: 8px; width: auto; max-height: 70vh; }
 }

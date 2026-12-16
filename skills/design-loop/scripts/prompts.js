@@ -2,13 +2,15 @@
 // picture prompt, motion prompt, end picture prompt, what to keep out, or the narrator's line. A prompt
 // box shows the prompt as text to select and copy, never to type into: the round's data holds it, and
 // Make the picture and Generate send that. Note, at the right end of the box's head, opens a note under
-// the box. Selecting words in a box offers "Note on this" beside them on a desktop; Note quotes a
-// selection too, which is how a phone quotes. Enter saves the note, Esc drops it. A prompt note is a pin
+// the box. Selecting words in a box, or in a note source such as a beat table's cell, offers "Add note"
+// beside them; Note quotes a selection too. Enter saves the note, Esc drops it. A prompt note is a pin
 // like any other, with { prompt, quote }, on the whole shot or image but drawn on none: the Notes list
 // names the shot and the prompt, a click there opens the box again, and the message names the shot,
-// the prompt and the words. A note on a part of a storyboard's music line is one too, of kind
-// music-<part>, on the board's first shot. Packed before viewer.js, in the same scope, so what it keeps
-// is ready when viewer.js first draws the notes; it reads viewer.js's names only when called.
+// the prompt and the words. A note source shows its saved notes as numbered marks, each opening its
+// note, and a note's row in the Notes list is marked while it is open. A note on a part of a
+// storyboard's music line is one too, of kind music-<part>, on the board's first shot. Packed before
+// viewer.js, in the same scope, so what it keeps is ready when viewer.js first draws the notes; it
+// reads viewer.js's names only when called.
 
 // What each prompt is called, in the Notes list and in the message, and a storyboard shot's field that
 // holds it. A blockout has one prompt, built from the brief and the labels.
@@ -17,14 +19,15 @@ const PROMPT_KINDS = {
   motion: { head: 'Motion prompt', name: 'motion prompt', field: 'motion' },
   end: { head: 'End picture prompt', name: 'end picture prompt', field: 'end' },
   negative: { head: 'What to keep out', name: 'keep-out prompt', field: 'negative' },
-  vo: { head: 'Narrator line', name: 'narrator line', field: 'vo' },
+  vo: { head: 'Narrator line', name: 'narrator line', field: 'vo', column: 'Voice-over', ask: 'What should change in this line?' },
   // The beat table's cells, a note on one field of the shot each; the picture is the frame itself.
-  time: { head: 'Time', name: 'time', field: 'duration', script: true, ask: 'What should change in its time?' },
-  part: { head: 'Beat', name: 'beat', field: 'part', script: true, ask: 'What should change in this beat?' },
-  picture: { head: 'Picture', name: 'picture', field: null, script: true, ask: 'What should change in the picture?' },
-  headline: { head: 'Headline', name: 'headline', field: 'super', script: true, ask: 'What should change in the headline?' },
-  caption: { head: 'Caption', name: 'caption', field: 'caption', script: true, ask: 'What should change in the caption?' },
-  sound: { head: 'Sound', name: 'sound', field: 'sfx', script: true, ask: 'What should change in the sound?' },
+  // column is the table's name for it, which the Notes list shows after the shot.
+  time: { head: 'Time', name: 'time', field: 'duration', script: true, column: 'Time', ask: 'What should change in its time?' },
+  part: { head: 'Beat', name: 'beat', field: 'part', script: true, column: 'Beat', ask: 'What should change in this beat?' },
+  picture: { head: 'Picture', name: 'picture', field: null, script: true, column: 'Picture', ask: 'What should change in the picture?' },
+  headline: { head: 'Headline', name: 'headline', field: 'super', script: true, column: 'Headline', ask: 'What should change in the headline?' },
+  caption: { head: 'Caption', name: 'caption', field: 'caption', script: true, column: 'Caption', ask: 'What should change in the caption?' },
+  sound: { head: 'Sound', name: 'sound', field: 'sfx', script: true, column: 'Sound', ask: 'What should change in the sound?' },
 };
 const BLOCKOUT_PROMPT = { head: 'Prompt', name: 'prompt', field: null };
 // A blockout's text layer has a box per layer for its words, at Text and logo: its kind is 'text:' and
@@ -45,12 +48,16 @@ const promptSources = new WeakMap();
 // The words selected in a box when a Note button was pressed: a tap may clear the selection before
 // the click lands.
 let pressedQuote = null;
+// The Notes list's row of each prompt note, to mark the one open.
+const promptRows = new WeakMap();
 const quoteButton = document.createElement('button');
 quoteButton.type = 'button';
 quoteButton.className = 'prompt-quote';
-quoteButton.textContent = 'Note on this';
+quoteButton.textContent = 'Add note';
 quoteButton.hidden = true;
 document.body.append(quoteButton);
+// The selection when Add note was pressed, as a tap may clear it before the click lands.
+let pressedSelection = null;
 // The editor stays one element, so a panel drawn again keeps what is typed and where the caret is.
 const promptEditorBox = buildPromptEditor();
 
@@ -91,13 +98,13 @@ function cleanQuote(text) {
   return String(text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-// The prompt box with a selection in it: { text, words, rect }, or null.
+// The prompt box or note source with a selection in it: { text, words, rect }, or null.
 function selectedPrompt() {
   const selection = getSelection();
   if (!selection || !selection.rangeCount || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   const node = range.commonAncestorContainer;
-  const text = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest('.prompt-text[data-prompt]');
+  const text = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest('.prompt-text[data-prompt], .note-source[data-prompt]');
   const words = cleanQuote(selection.toString());
   if (!text || !words) return null;
   const rects = range.getClientRects();
@@ -107,6 +114,12 @@ function selectedPrompt() {
 // A quote that is the whole prompt says nothing more than a note on the prompt.
 function quoteIn(text, words) {
   return words && cleanQuote(promptSources.get(text)) !== words ? words : '';
+}
+
+// The words selected in the box or note source of a prompt, as a note's quote, or ''.
+function selectedQuote(label, kind) {
+  const found = selectedPrompt();
+  return found && found.text.dataset.prompt === kind && found.text.dataset.label === label ? quoteIn(found.text, found.words) : '';
 }
 
 // A box's text: the prompt, with the words its notes quote marked.
@@ -177,13 +190,10 @@ function promptNoteButton(getLabel, kind) {
 
 function wirePromptNoteButton(button, getLabel, kind) {
   button.addEventListener('pointerdown', function onPress() {
-    const found = selectedPrompt();
-    pressedQuote = found && found.text.dataset.prompt === kind && found.text.dataset.label === getLabel() ? quoteIn(found.text, found.words) : null;
+    pressedQuote = selectedQuote(getLabel(), kind);
   });
   button.addEventListener('click', function onNote() {
-    const found = selectedPrompt();
-    const fresh = found && found.text.dataset.prompt === kind && found.text.dataset.label === getLabel() ? quoteIn(found.text, found.words) : '';
-    const quote = fresh || pressedQuote || '';
+    const quote = selectedQuote(getLabel(), kind) || pressedQuote || '';
     pressedQuote = null;
     getSelection()?.removeAllRanges();
     openPromptNote({ label: getLabel(), kind, quote, pin: null });
@@ -204,10 +214,12 @@ function promptBox(label, kind, text, name) {
   return box;
 }
 
-// Under a box: its saved notes, then the open note.
-function makePromptNotes(label, kind) {
+// Under a box: its saved notes, then the open note. openOnly holds the open note alone, for a note
+// source whose marks show its saved notes.
+function makePromptNotes(label, kind, openOnly = false) {
   const list = document.createElement('div');
   list.className = 'prompt-notes';
+  if (openOnly) list.dataset.openOnly = 'true';
   setPromptNotes(list, label, kind);
   return list;
 }
@@ -221,7 +233,8 @@ function setPromptNotes(list, label, kind) {
 function fillPromptNotes(list) {
   const { label, prompt: kind } = list.dataset;
   const open = promptEditor && promptEditor.label === label && promptEditor.kind === kind;
-  const rows = promptNotesOn(label, kind).filter(function isClosed(pin) { return !open || promptEditor.pin !== pin; }).map(function rowOf(pin) {
+  const saved = list.dataset.openOnly ? [] : promptNotesOn(label, kind);
+  const rows = saved.filter(function isClosed(pin) { return !open || promptEditor.pin !== pin; }).map(function rowOf(pin) {
     return promptNoteRow(pin, false, function onRow() { openPromptNote({ label, kind, quote: pin.quote, pin }); });
   });
   list.replaceChildren(...rows, ...(open ? [promptEditorBox.box] : []));
@@ -232,12 +245,58 @@ function promptNotesOn(label, kind) {
   return notes.pins.filter(function isOn(pin) { return pin.prompt === kind && pin.label === label; });
 }
 
+// A note source's marks: a numbered badge a saved note on it, as in the Notes list, each opening its
+// note. data-open says a note on it is open.
+function makePromptMarks(label, kind) {
+  const marks = document.createElement('span');
+  marks.className = 'prompt-marks';
+  marks.dataset.label = label ?? '';
+  marks.dataset.prompt = kind;
+  fillPromptMarks(marks);
+  return marks;
+}
+
+function fillPromptMarks(marks) {
+  const { label, prompt: kind } = marks.dataset;
+  marks.dataset.open = String(Boolean(promptEditor && promptEditor.label === label && promptEditor.kind === kind));
+  const pins = promptNotesOn(label, kind);
+  marks.replaceChildren(...pins.map(function markOf(pin) {
+    const mark = document.createElement('button');
+    mark.type = 'button';
+    mark.className = 'prompt-mark';
+    mark.dataset.open = String(promptEditor?.pin === pin);
+    mark.title = 'Note ' + pinNumber(pin) + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text;
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.dataset.sent = String(pin.sent);
+    badge.textContent = String(pinNumber(pin));
+    mark.append(badge);
+    mark.addEventListener('click', function onMark() {
+      openPromptNote({ label, kind, quote: pin.quote, pin });
+      showPromptRow(pin);
+    });
+    return mark;
+  }));
+  marks.hidden = !pins.length;
+}
+
+// The open note's row in the Notes list, scrolled to where it shows.
+function showPromptRow(pin) {
+  const row = [...notesList.querySelectorAll('.prompt-note-row')].find(function isIt(other) { return promptRows.get(other) === pin; });
+  if (row?.checkVisibility()) row.scrollIntoView({ block: 'nearest' });
+}
+
 // Every box and list on the page, drawn again from the notes and the open note. The open note goes in
 // the last list of its prompt it is put in, so lists on screen come last: a prompt shown in two places,
 // one of them hidden, opens its note in the one on screen.
 function renderPromptNotes() {
   const focus = holdPromptFocus();
   for (const box of document.querySelectorAll('.prompt-text[data-prompt]')) markPromptText(box);
+  for (const marks of document.querySelectorAll('.prompt-marks[data-prompt]')) fillPromptMarks(marks);
+  for (const row of notesList.querySelectorAll('.prompt-note-row')) {
+    if (promptEditor?.pin && promptRows.get(row) === promptEditor.pin) row.setAttribute('aria-current', 'true');
+    else row.removeAttribute('aria-current');
+  }
   const lists = [...document.querySelectorAll('.prompt-notes[data-prompt]')];
   for (const list of lists.sort(function shownLast(a, b) { return Number(onScreen(a)) - Number(onScreen(b)); })) fillPromptNotes(list);
   focus();
@@ -316,9 +375,10 @@ function buildPromptEditor() {
 }
 
 // Opens the note under a prompt box, for a new note or a saved one, text what a new one starts with.
-// Another note open is kept.
+// Another note open is kept, with what is typed in it.
 function openPromptNote({ label, kind, quote, pin, text }) {
   closeNote(true);
+  if (promptEditor) commitPromptNote();
   promptEditor = { label, kind, quote: quote ?? '', text: pin?.text ?? text ?? '', pin: pin ?? null, images: [...(pin?.images ?? [])], uploading: 0, sent: Boolean(pin?.sent) };
   const { quote: quoted, field, remove, tray } = promptEditorBox;
   tray.render();
@@ -332,7 +392,7 @@ function openPromptNote({ label, kind, quote, pin, text }) {
   if (!field.isConnected) return;
   field.focus({ preventScroll: true });
   field.setSelectionRange(field.value.length, field.value.length);
-  field.scrollIntoView({ block: 'nearest' });
+  promptEditorBox.box.scrollIntoView({ block: 'nearest' });
 }
 
 // Saves the open note: an empty one saves nothing, and a changed one is not sent yet.
@@ -382,18 +442,22 @@ function revealPrompt(pin) {
   else if (phoneLayout()) setSheet('image');
   else if (!imagePanelShown()) setImagePanel(true, true);
   openPromptNote({ label: pin.label, kind: pin.prompt, quote: pin.quote, pin });
-  const boxes = [...document.querySelectorAll('.prompt-text[data-prompt]')].filter(function isIt(box) { return box.dataset.prompt === pin.prompt && box.dataset.label === pin.label; });
+  // A note source, such as a beat table's cell, before a prompt box that shows the same words.
+  const boxes = [...document.querySelectorAll('.note-source[data-prompt]'), ...document.querySelectorAll('.prompt-text[data-prompt]')].filter(function isIt(box) { return box.dataset.prompt === pin.prompt && box.dataset.label === pin.label; });
   const text = boxes.find(function shown(box) { return box.checkVisibility(); }) ?? boxes[0];
   if (!text) return;
   text.scrollIntoView({ block: 'center' });
+  if (promptEditorBox.box.isConnected) promptEditorBox.box.scrollIntoView({ block: 'nearest' });
   text.dataset.flash = 'true';
   setTimeout(function endFlash() { delete text.dataset.flash; }, QUOTE_FLASH_MS);
 }
 
-// "Shot 1 · Picture prompt", or in a blockout "A Hero · Prompt": where the note is, in the Notes list.
+// "Shot 1 · Picture prompt", "3 · Turn · Voice-over" for a beat table's column, or in a blockout
+// "A Hero · Prompt": where the note is, in the Notes list.
 function promptPlace(pin) {
   if (BOARD && isMusicKind(pin.prompt)) return (BOARD.boards.length > 1 ? variantName(splitLabel(pin.label).name) + ' · ' : '') + promptKind(pin.prompt).head;
   const shot = BOARD?.shots[pin.label];
+  if (shot && PROMPT_KINDS[pin.prompt]?.column) return shot.n + ' · ' + (shot.beat || pretty(shot.id)) + ' · ' + PROMPT_KINDS[pin.prompt].column;
   if (shot) return 'Shot ' + shot.n + ' · ' + (promptKind(pin.prompt).place ?? promptKind(pin.prompt).head);
   const { name, screen } = splitLabel(pin.label);
   return [variantName(name), screen === 'Default' ? '' : pretty(screen), promptKind(pin.prompt).place ?? promptKind(pin.prompt).head].filter(Boolean).join(' · ');
@@ -431,6 +495,7 @@ function promptNoteRow(pin, numbered, onClick) {
   else row.dataset.inline = 'true';
   row.append(body);
   row.addEventListener('click', onClick);
+  promptRows.set(row, pin);
   return row;
 }
 
@@ -493,9 +558,10 @@ function isPromptPin(pin) {
   return Boolean(pin.prompt);
 }
 
-// "Note on this", beside words selected in a box, on a desktop.
+// "Add note", beside words selected in a box or note source: under them, as a phone's own menu for a
+// selection sits over it.
 function placeQuoteButton() {
-  const found = phoneLayout() ? null : selectedPrompt();
+  const found = selectedPrompt();
   quoteButton.hidden = !found;
   if (!found) return;
   const width = quoteButton.offsetWidth;
@@ -519,10 +585,12 @@ function queueQuoteButton() {
 document.addEventListener('selectionchange', queueQuoteButton);
 document.addEventListener('scroll', queueQuoteButton, { capture: true, passive: true });
 window.addEventListener('resize', queueQuoteButton);
-// A press keeps the selection, so the click still finds it.
+// A press keeps the selection, so the click still finds it; a tap may clear it, so it is kept too.
 quoteButton.addEventListener('mousedown', function onPress(event) { event.preventDefault(); });
+quoteButton.addEventListener('pointerdown', function onPress() { pressedSelection = selectedPrompt(); });
 quoteButton.addEventListener('click', function onQuote() {
-  const found = selectedPrompt();
+  const found = selectedPrompt() ?? pressedSelection;
+  pressedSelection = null;
   if (!found) return;
   getSelection().removeAllRanges();
   quoteButton.hidden = true;

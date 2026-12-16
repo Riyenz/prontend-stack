@@ -146,6 +146,7 @@
   .text-button, .section-title .text-button, .note-adds .text-button, .pick-line .text-button, .atlas-actions .text-button, .generate-status .text-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .section-title, .section-toggle { min-height: 44px; }
   .note-row { min-height: 44px; }
+  .prompt-mark { min-width: 44px; min-height: 44px; }
   .crumb { min-height: 44px; padding: 0 12px; }
   .count-switch button { width: 44px; height: 44px; }
   /* No hover on a phone: each result's download stays on, a 32 px disc in a 44 px target. */

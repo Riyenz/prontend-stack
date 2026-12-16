@@ -363,7 +363,7 @@ const voiceBox = promptBox('Narrator line')
 await voiceBox.locator('.prompt-note-button').click()
 assert.equal(await noteForm.count(), 1)
 assert.ok(await voiceBox.locator('form.prompt-note').isVisible(), 'the note opens inline under its prompt')
-assert.equal(await noteForm.locator('textarea').getAttribute('placeholder'), 'What should change in this prompt?')
+assert.equal(await noteForm.locator('textarea').getAttribute('placeholder'), 'What should change in this line?')
 assert.equal(await page.evaluate(() => document.activeElement.closest('form')?.className), 'prompt-note')
 assert.equal(await page.locator('.note-box:visible, dialog[open]').count(), 0, 'no modal')
 await page.keyboard.type('Say it slower.')
@@ -377,13 +377,13 @@ assert.equal(await noteForm.count(), 0)
 assert.deepEqual(await page.evaluate(() => notes.pins.filter(pin => pin.prompt).map(({ label, prompt, quote, text, device }) => ({ label, prompt, quote, text, device }))), [{ label: 'A-tour--end', prompt: 'vo', quote: undefined, text: 'Say it slower, with a smile.', device: 'image' }])
 assert.match(await words(voiceBox.locator('.prompt-note-row')), /Say it slower, with a smile\./)
 
-// The picture prompt: words selected show Note on this beside them; it quotes them.
+// The picture prompt: words selected show Add note beside them; it quotes them.
 await selectWords(pictureText, 'plain cream wall')
 const quoteButton = page.locator('.prompt-quote')
 await quoteButton.waitFor({ state: 'visible' })
-assert.equal(await quoteButton.innerText(), 'Note on this')
+assert.equal(await quoteButton.innerText(), 'Add note')
 const [selectionBox, buttonBox] = [await pictureText.evaluate(() => getSelection().getRangeAt(0).getBoundingClientRect().toJSON()), await quoteButton.boundingBox()]
-assert.ok(Math.abs(buttonBox.y - selectionBox.bottom) < 60 || Math.abs(buttonBox.y + buttonBox.height - selectionBox.top) < 60, 'Note on this sits next to the selection')
+assert.ok(Math.abs(buttonBox.y - selectionBox.bottom) < 60 || Math.abs(buttonBox.y + buttonBox.height - selectionBox.top) < 60, 'Add note sits next to the selection')
 await quoteButton.click()
 assert.equal(await promptBox('Picture prompt').locator('.prompt-note-quote').textContent(), 'plain cream wall')
 if (shotsDir) await shoot(page, 'prompt-note-open-1440.png')
@@ -401,7 +401,7 @@ await page.keyboard.type('Keep the light still.')
 await page.keyboard.press('Enter')
 const promptPins = await page.evaluate(() => notes.pins.filter(pin => pin.prompt).map(({ prompt, quote }) => [prompt, quote ?? null]))
 assert.deepEqual(promptPins, [['vo', null], ['start', 'plain cream wall'], ['motion', 'soft light drifts']])
-ok('Note on each prompt (the narrator line, the picture prompt and the motion prompt) opens the note inline with "What should change in this prompt?"; Esc cancels, Enter saves; Note on this beside words selected, and the head\'s Note, quote them')
+ok('Note on each prompt (the narrator line, the picture prompt and the motion prompt) opens the note inline, the narrator line\'s with "What should change in this line?"; Esc cancels, Enter saves; Add note beside words selected, and the head\'s Note, quote them')
 
 // In Notes: "Shot 4 · Picture prompt", the quote, then the note; a click goes back to the prompt.
 const row = page.locator('#notes-list .prompt-note-row', { hasText: 'pale green' })
@@ -629,7 +629,7 @@ for (const scheme of ['light', 'dark']) {
 ok('both themes: the pills read at 4.5:1 or more; a saved key is one line, "Atlas Cloud · $22.70 left", with ⋮ holding Change key and Remove key; no key or a refused one shows the card')
 
 // ---- A phone at 390 x 844: the Make tab in its sheet, 44 px targets, no sideways scroll, and Note on a
-// prompt opening the note inline with what is selected quoted, with no Note on this button.
+// prompt opening the note inline with what is selected quoted, and Add note beside the selection.
 for (const scheme of ['light', 'dark']) {
   const phone = await open({ colorScheme: scheme, options: PHONE })
   await phone.evaluate(() => {
@@ -652,7 +652,7 @@ for (const scheme of ['light', 'dark']) {
     const motion = phone.locator('.prompt-box', { has: phone.locator('.prompt-title', { hasText: /^Motion prompt$/ }) })
     await selectWords(motion.locator('.prompt-text'), 'soft light drifts')
     await phone.waitForTimeout(200)
-    assert.equal(await phone.locator('.prompt-quote').isVisible(), false, 'no Note on this on a phone')
+    assert.equal(await phone.locator('.prompt-quote').isVisible(), true, 'Add note beside the words selected on a phone too')
     await motion.locator('.prompt-note-button').tap()
     assert.equal(await motion.locator('.prompt-note-quote').textContent(), 'soft light drifts', 'the head\'s Note quotes the selection')
     assert.equal(await motion.locator('form.prompt-note textarea').evaluate(field => getComputedStyle(field).fontSize), '16px')
@@ -663,7 +663,7 @@ for (const scheme of ['light', 'dark']) {
   }
   await phone.context().close()
 }
-ok('a phone at 390 x 844, light and dark: the Make tab with its three states, 44 px targets, no sideways scroll; Note on a prompt quotes the selection, with no Note on this button')
+ok('a phone at 390 x 844, light and dark: the Make tab with its three states, 44 px targets, no sideways scroll; Note on a prompt quotes the selection, and Add note shows beside it')
 
 // ---- The message: a prompt note's line, through the inbox, as Send sends it.
 const sender = await open()
@@ -757,7 +757,7 @@ assert.match(blockoutLines, /Style paragraph in brief\.md/)
 await blockout.locator('#prompt-note').click()
 assert.equal(await blockout.locator('#prompt-notes form.prompt-note').count(), 1, 'the Prompt head\'s Note opens the note under it')
 await blockout.keyboard.press('Escape')
-ok('a blockout round: Note on this and the Prompt head\'s Note open the note under the Image panel\'s prompt; its line names the Style paragraph')
+ok('a blockout round: Add note and the Prompt head\'s Note open the note under the Image panel\'s prompt; its line names the Style paragraph')
 await blockout.context().close()
 
 await browser.close()
