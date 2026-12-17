@@ -735,7 +735,7 @@ await new Promise(done => server.close(done))
 // ---- A blockout round: Note on the Image panel's prompt, the same component.
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, '../blockout/round-1'), join(imageDir, 'round-1'), { recursive: true })
-writeFileSync(join(imageDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A bright, natural photo for a feed post: a cashier clocks in with one tap at a cafe counter.\n')
+writeFileSync(join(imageDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A flat vector illustration for a feed post: a cashier clocks in with one tap at a cafe counter.\n')
 execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), '.blockout/post/round-1'], { cwd: repo, env: quiet, encoding: 'utf8' })
 const blockout = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
 blockout.on('pageerror', error => errors.push(error.message))

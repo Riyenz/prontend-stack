@@ -7,7 +7,7 @@ import { repackChanges } from '../../design-loop/scripts/studio.mjs'
 import { readStyle, toolSettingIn } from './prompt.mjs'
 import { renderPage } from './page.mjs'
 import { blockNetwork, renderSvg } from './render.mjs'
-import { hasRatio, mediumCheck, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
+import { hasRatio, mediumCheck, photoInGraphic, readOutputSizes, readRound, shapeInName, variantOf } from './screens.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
@@ -93,6 +93,10 @@ for (const screen of screens) {
   for (const line of result.warnings) warnings.push(`${line}  (${screen.label})`)
   if (!result.regions.length && !result.problems.length) say('no regions; each part of the image is a <g id> with a grey box and a label')
 }
+
+// A Graphic that asks for a photo, or holds one, is a Photo drawn flat.
+const svgRegions = Object.fromEntries(screens.filter(screen => screen.kind === 'svg' && found.has(screen.label)).map(screen => [screen.label, found.get(screen.label).regions]))
+problems.push(...photoInGraphic(roundDir, screens, svgRegions))
 
 // A page's size, as it lays itself out, against the Output line or the size or ratio its file name gives.
 function checkPageSize(screen, say) {

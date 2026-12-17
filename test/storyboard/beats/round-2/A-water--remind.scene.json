@@ -1,0 +1,83 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "light": {
+    "sun": {
+      "from": [
+        -3,
+        4,
+        3
+      ],
+      "power": 1.8
+    },
+    "fill": 0.6
+  },
+  "camera": {
+    "frame": "screen"
+  },
+  "objects": [
+    {
+      "id": "table",
+      "label": "Table",
+      "shape": "table",
+      "size": [
+        1.2,
+        0.75,
+        0.8
+      ]
+    },
+    {
+      "id": "screen",
+      "label": "Phone",
+      "shape": "phone",
+      "position": [
+        0,
+        0.755,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "can",
+      "label": "Watering can",
+      "shape": "cylinder",
+      "size": [
+        0.07,
+        0.16
+      ],
+      "position": [
+        0.24,
+        0.83,
+        -0.1
+      ]
+    }
+  ],
+  "flat": [
+    {
+      "id": "super",
+      "label": "Super",
+      "box": [
+        80,
+        330,
+        640,
+        200
+      ]
+    },
+    {
+      "id": "caption",
+      "label": "Caption",
+      "box": [
+        340,
+        1330,
+        400,
+        100
+      ]
+    }
+  ]
+}

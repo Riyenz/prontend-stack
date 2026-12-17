@@ -1,0 +1,67 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "camera": {
+    "frame": "mia"
+  },
+  "objects": [
+    {
+      "id": "floor",
+      "label": "Floor",
+      "shape": "plane",
+      "size": [
+        8,
+        8
+      ]
+    },
+    {
+      "id": "back-wall",
+      "label": "Back wall",
+      "shape": "wall",
+      "from": [
+        -4,
+        -1.6
+      ],
+      "to": [
+        4,
+        -1.6
+      ],
+      "height": 3
+    },
+    {
+      "id": "shelf",
+      "label": "Shelf",
+      "shape": "shelves",
+      "size": [
+        2.4,
+        2,
+        0.4
+      ],
+      "position": [
+        0,
+        0,
+        -1.35
+      ]
+    },
+    {
+      "id": "mia",
+      "label": "Mia",
+      "shape": "mannequin",
+      "height": 1.62,
+      "pose": "phone",
+      "position": [
+        0,
+        0,
+        -0.2
+      ]
+    },
+    {
+      "id": "phone",
+      "label": "Phone",
+      "shape": "phone",
+      "hand": "mia"
+    }
+  ]
+}

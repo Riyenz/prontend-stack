@@ -96,10 +96,10 @@ there that ignores it all):
 ```
 
 A board is one variant: `A-shift.board.json` shows as « A Shift ». Its shots are in play order.
-A shot's frame is `<variant>--<shot id>.svg` next to the board, drawn as a blockout (or
-`.scene.json`, a blockout 3D scene), at the Output size. Never edit an old round; copy it
-forward so the user can go back. Clips and VO are kept by shot id, not by round, so a shot keeps
-them while it stays the same.
+A filmed shot's frame is `<variant>--<shot id>.scene.json` next to the board, a blockout 3D scene
+at the Output size (see **3D frames** under [4. Board rounds](#4-board-rounds)); a motion shot's is
+its composition. Never edit an old round; copy it forward so the user can go back. Clips and VO
+are kept by shot id, not by round, so a shot keeps them while it stays the same.
 
 ## 1. Understand
 
@@ -318,9 +318,13 @@ A motion shot's frame is its composition, `motion/<shot id>.html`: no SVG. `roun
 its `poster` moment as the shot's still, and keeps its first and last frames; a filmed shot keeps
 its grey box. A filmed shot with graphics on top has both: its frame, and its composition over it.
 
-**3D frames.** Draw a shot with people, hands or a place as a 3D scene,
-`<variant>--<shot id>.scene.json` ([3D scenes](../blockout/SKILL.md#3d-scenes)). An end card or
-motion graphics can stay a flat SVG. In a scene:
+**3D frames.** A filmed shot's frame is a 3D scene, `<variant>--<shot id>.scene.json`
+([3D scenes](../blockout/SKILL.md#3d-scenes)): people, hands, a place, a product on a counter, an
+end card filmed on a wall. A flat `.svg` frame is only for a filmed shot whose real app screen fills
+the frame, holding `#screen` and `#super` alone. verify fails any other filmed shot drawn as an SVG
+and names the fix: « is filmed, but its frame is a flat SVG with #ana: people and places are a 3D
+scene ». Graphics with no place, such as a logo and offer on a plain colour, are a motion shot. In
+a scene:
 
 - The camera is a framing camera, `{ "frame": "ana" }`, with `turn` and `lens` when the defaults
   are wrong. The build sets its `size` and `angle` from the shot's, so the frame always matches the
@@ -334,6 +338,22 @@ motion graphics can stay a flat SVG. In a scene:
 - Labels are short names, one to three words: « Ana », « Glass door », « Phone · real screen »,
   « Counter ». The start prompt carries the description; a longer label gets a warning.
 - The frame has the plain look, `"checker": "floor"`, unless the scene says otherwise.
+- A split screen, picture in picture or any frame of several views is one scene with `panels`, in
+  place of `camera` and `objects`: each `{ "box": [x, y, width, height], "camera", "objects" }`, a
+  box of the frame in pixels with a camera and a set of its own, later panels over earlier ones,
+  white between them. A panel's `"from": "b-cafe.json"` takes the camera and objects of a set file
+  in the round. Each panel's framing camera takes the shot's size and angle; an id names one region
+  in the whole frame; `flat` bands lie over every panel. In the animatic a split screen plays its
+  frame, not a live set.
+
+  ```json
+  { "size": [1080, 1920], "light": { "sun": { "from": [-3, 5, 4] }, "fill": 0.5 },
+    "panels": [
+      { "box": [0, 0, 1080, 955], "camera": { "frame": "owner-a" }, "objects": [ ... ] },
+      { "box": [0, 965, 1080, 955], "from": "b-cafe.json" }
+    ],
+    "flat": [{ "id": "super", "label": "super, 2 words", "box": [240, 880, 600, 160] }] }
+  ```
 - Stage the action so it reads at a glance: each named subject in frame, recognisable and not
   hidden. Fix every hidden or edge-on warning: move the object, turn the person, or `turn` the
   camera. A person three-quarter on to the camera reads better than one seen from behind; a phone

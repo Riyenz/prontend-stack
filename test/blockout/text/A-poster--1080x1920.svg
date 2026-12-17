@@ -2,7 +2,7 @@
   <rect width="1080" height="1920" fill="#f2f2f2"/>
   <g id="photo">
     <rect width="1080" height="1920" fill="#d9d9d9"/>
-    <text x="400" y="600">photo: cafe counter, morning</text>
+    <text x="400" y="600">art: coffee cup and clock</text>
   </g>
   <g id="headline">
     <rect x="60" y="160" width="960" height="400" fill="#bfbfbf"/>

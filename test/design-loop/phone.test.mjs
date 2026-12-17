@@ -31,7 +31,7 @@ const repo = join(sandbox.root, 'repo')
 const labDir = join(repo, '.blockout/post')
 mkdirSync(labDir, { recursive: true })
 cpSync(join(here, '../blockout/round-1'), join(labDir, 'round-1'), { recursive: true })
-writeFileSync(join(labDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A bright, natural photo for a feed post.\n')
+writeFileSync(join(labDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A flat vector illustration for a feed post.\n')
 cpSync(join(labDir, 'round-1'), join(labDir, 'round-2'), { recursive: true })
 // Two rounds, so the top bar has the round menu; the link opens the latest.
 for (const round of ['round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), `.blockout/post/${round}`], { cwd: repo, env, encoding: 'utf8' })

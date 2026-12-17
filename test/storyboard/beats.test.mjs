@@ -124,8 +124,12 @@ assert.equal(board3.spent, 0.08)
 const fourDir = join(repo, '.storyboard/four')
 cpSync(join(here, 'beats/round-2'), join(fourDir, 'round-2'), { recursive: true })
 writeFileSync(join(fourDir, 'brief.md'), readFileSync(join(here, 'beats/brief.md'), 'utf8').replace('Output: 1080x1920', 'Output: 1080x1350'))
-for (const file of readdirSync(join(fourDir, 'round-2')).filter(name => name.endsWith('.svg'))) {
-  writeFileSync(join(fourDir, 'round-2', file), readFileSync(join(fourDir, 'round-2', file), 'utf8').replaceAll('1920', '1350').replace('y="1600"', 'y="1100"'))
+// Each 3D frame and set at 1080 x 1350, its bands kept inside: the hook's caption moves up from y 1600.
+for (const file of readdirSync(join(fourDir, 'round-2')).filter(name => name.endsWith('.json') && !/\.board\.json$|^changes\.json$|^cast\.json$/.test(name))) {
+  const scene = JSON.parse(readFileSync(join(fourDir, 'round-2', file), 'utf8'))
+  if (scene.size) scene.size = [1080, 1350]
+  for (const band of scene.flat ?? []) band.box[1] = band.box[1] === 1600 ? 1100 : Math.min(band.box[1], 1350 - band.box[3])
+  writeFileSync(join(fourDir, 'round-2', file), JSON.stringify(scene))
 }
 build('four', 'round-2')
 ok('the rounds build: round 2\'s checks in the build\'s warnings; round 3 with every take kept, a failed take, picture and clip among them, and what each cost in what was spent')

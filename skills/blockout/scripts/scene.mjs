@@ -38,8 +38,12 @@ const TYPES = {
 }
 const COMMON = { position: 'vector', rotation: 'vector', shade: 'grey', checker: 'boolean', repeat: 'repeat', mirror: 'mirror', each: 'boolean' }
 
-// Reads a .scene.json file and the file its "from" names, if any, and picks the camera.
-// Returns { scene, problems }.
+// What a panel of a split screen takes, its own or from the scene its "from" names: one camera's
+// view of a set of its own, laid into its box of the frame.
+const PANEL_FIELDS = ['camera', 'cameras', 'objects', 'light', 'checker']
+
+// Reads a .scene.json file and the file its "from" names, if any, and the file each panel's "from"
+// names, and picks the camera, or each panel's. Returns { scene, problems }.
 export function loadScene(file) {
   let scene
   try {
@@ -49,22 +53,57 @@ export function loadScene(file) {
     return { scene: null, problems: [`not valid JSON: ${error.message}`] }
   }
   if (scene?.from !== undefined) {
-    const baseFile = resolve(dirname(file), String(scene.from))
-    if (typeof scene.from !== 'string' || dirname(baseFile) !== dirname(file) || !existsSync(baseFile)) return { scene, problems: [`"from" names a .json file in the same folder; there is no ${scene.from}`] }
-    let base
-    try {
-      base = JSON.parse(readFileSync(baseFile, 'utf8'))
-    }
-    catch (error) {
-      return { scene, problems: [`${basename(baseFile)}, named by "from", is not valid JSON: ${error.message}`] }
-    }
-    if (base?.from !== undefined) return { scene, problems: [`${basename(baseFile)} has a "from" of its own; "from" goes one file deep`] }
+    const { base, problem } = readFrom(file, scene.from)
+    if (problem) return { scene, problems: [problem] }
     const { from, ...own } = scene
     scene = { ...base, ...own }
   }
+  // A panel's "from" gives its set and camera; the panel's own fields go over them.
+  if (Array.isArray(scene?.panels)) {
+    const problems = []
+    scene = {
+      ...scene,
+      panels: scene.panels.map((panel, index) => {
+        if (!isObject(panel) || panel.from === undefined) return panel
+        const { base, problem } = readFrom(file, panel.from)
+        if (problem) problems.push(`panel ${index + 1}: ${problem}`)
+        else if (base?.panels !== undefined) problems.push(`panel ${index + 1}: ${basename(String(panel.from))} has panels of its own; a panel's "from" names one set`)
+        const { from, ...own } = panel
+        return { ...Object.fromEntries(PANEL_FIELDS.filter(field => base?.[field] !== undefined).map(field => [field, base[field]])), ...own }
+      }),
+    }
+    if (problems.length) return { scene, problems }
+  }
   const problems = checkScene(scene)
   if (problems.length) return { scene, problems }
+  if (scene.panels) return { scene: { ...scene, panels: scene.panels.map(panel => ({ ...panel, camera: cameraOf(panel) })) }, problems }
   return { scene: { ...scene, camera: cameraOf(scene) }, problems }
+}
+
+// The scene a "from" names, in the same folder as file and one file deep: { base } or { problem }.
+function readFrom(file, from) {
+  const baseFile = resolve(dirname(file), String(from))
+  if (typeof from !== 'string' || dirname(baseFile) !== dirname(file) || !existsSync(baseFile)) return { problem: `"from" names a .json file in the same folder; there is no ${from}` }
+  let base
+  try {
+    base = JSON.parse(readFileSync(baseFile, 'utf8'))
+  }
+  catch (error) {
+    return { problem: `${basename(baseFile)}, named by "from", is not valid JSON: ${error.message}` }
+  }
+  if (base?.from !== undefined) return { problem: `${basename(baseFile)} has a "from" of its own; "from" goes one file deep` }
+  return { base }
+}
+
+// One panel of a split screen as a scene of its own, at its box's size: its camera and set, and the
+// frame's light and checker unless it has its own.
+export function panelScene(scene, panel) {
+  const size = numbers(panel?.box, 4) ? panel.box.slice(2) : [1, 1]
+  const inner = { size, ...Object.fromEntries(PANEL_FIELDS.filter(field => panel?.[field] !== undefined).map(field => [field, panel[field]])) }
+  for (const field of ['light', 'checker']) {
+    if (inner[field] === undefined && scene[field] !== undefined) inner[field] = scene[field]
+  }
+  return inner
 }
 
 // The camera as position, lookAt and lens or fov: a preset by name, "at" [x, z] with an "eye"
@@ -80,6 +119,7 @@ function cameraOf(scene) {
 // What is wrong with a scene, as lines. Every field is checked against the format, so a colour, a
 // texture or a model file is an unknown field, and a light has no colour to give.
 export function checkScene(scene) {
+  if (isObject(scene) && scene.panels !== undefined) return checkPanels(scene)
   const problems = []
   for (const field of unknown(scene, ['size', 'camera', 'cameras', 'checker', 'light', 'objects', 'flat', 'from'])) problems.push(`"${field}" is not a scene field; a blockout is grey shapes in white light`)
   if (!numbers(scene?.size, 2) || !scene.size.every(side => Number.isInteger(side) && side > 0)) problems.push('"size" must be [width, height] in whole pixels')
@@ -127,6 +167,41 @@ export function checkScene(scene) {
   for (const [name, camera] of [...Object.entries(isObject(scene.cameras) ? scene.cameras : {}).map(([key, value]) => [`camera "${key}"`, value]), ['"camera"', scene.camera]]) {
     if (isObject(camera) && camera.frame !== undefined && !shapes.has(camera.frame)) problems.push(`${name} frames "${camera.frame}", which is no object's id`)
   }
+  return problems
+}
+
+// A split screen, picture in picture or any frame of several views: "panels" lists each view, a box
+// of the frame in pixels with a camera and a set of its own, later panels over earlier ones. Each panel
+// is checked as a scene at its box's size, and an id names one region in the whole frame.
+function checkPanels(scene) {
+  const problems = []
+  for (const field of unknown(scene, ['size', 'panels', 'flat', 'checker', 'light', 'from'])) {
+    problems.push(PANEL_FIELDS.includes(field) ? `"${field}" goes in each panel when the scene has "panels"` : `"${field}" is not a scene field; a blockout is grey shapes in white light`)
+  }
+  const sized = numbers(scene.size, 2) && scene.size.every(side => Number.isInteger(side) && side > 0)
+  if (!sized) problems.push('"size" must be [width, height] in whole pixels')
+  if (!Array.isArray(scene.panels) || !scene.panels.length) {
+    problems.push('"panels" lists the views of the frame: { "box": [x, y, width, height], "camera", "objects" }, a box in pixels each')
+    return problems
+  }
+  const owners = new Map()
+  for (const [index, panel] of scene.panels.entries()) {
+    const name = `panel ${index + 1}`
+    if (!isObject(panel)) {
+      problems.push(`${name} is { "box": [x, y, width, height], "camera", "objects" }`)
+      continue
+    }
+    for (const field of unknown(panel, ['box', 'from', ...PANEL_FIELDS])) problems.push(`${name}: "${field}" is not a field of a panel; it takes "box", "camera", "cameras", "objects", "light", "checker" and "from"`)
+    const [x, y, w, h] = numbers(panel.box, 4) ? panel.box : []
+    if (!numbers(panel.box, 4) || !panel.box.every(Number.isInteger) || w <= 0 || h <= 0 || x < 0 || y < 0 || (sized && (x + w > scene.size[0] || y + h > scene.size[1]))) problems.push(`${name}: "box" is [x, y, width, height] in whole pixels, inside the frame`)
+    problems.push(...checkScene(panelScene(scene, panel)).filter(line => !line.startsWith('"size"')).map(line => `${name}: ${line}`))
+    for (const object of Array.isArray(panel.objects) ? panel.objects : []) {
+      if (typeof object?.id !== 'string') continue
+      if (owners.has(object.id) && owners.get(object.id) !== index) problems.push(`${name}: #${object.id}: the id is used in panel ${owners.get(object.id) + 1} too; each id names one region of the frame`)
+      else owners.set(object.id, index)
+    }
+  }
+  problems.push(...checkFlat(scene, new Set(owners.keys())))
   return problems
 }
 
@@ -230,9 +305,11 @@ function checkOpenings(wall) {
 }
 
 // The regions of a scene: one per object, holding every copy that "repeat" and "mirror" make, or
-// one per copy, named <id>-1, <id>-2 and on, when "each" is true.
+// one per copy, named <id>-1, <id>-2 and on, when "each" is true. A split screen's are its panels' in
+// turn, each with the number of its panel from 0, then its bands.
 export function regionsOf(scene) {
   const flat = (scene.flat ?? []).map(band => ({ id: band.id, label: band.label, flat: band.box }))
+  if (scene.panels) return [...scene.panels.flatMap((panel, index) => regionsOf({ objects: panel.objects }).map(region => ({ ...region, panel: index }))), ...flat]
   return [...scene.objects.flatMap((object) => {
     const steps = object.repeat ? Array.from({ length: object.repeat.count }, (_, index) => object.repeat.step.map(step => step * index)) : [[0, 0, 0]]
     const axes = { x: [[1, 1, 1], [-1, 1, 1]], z: [[1, 1, 1], [1, 1, -1]], xz: [[1, 1, 1], [-1, 1, 1], [1, 1, -1], [-1, 1, -1]] }
@@ -279,11 +356,27 @@ export function importMap(entries = ['draw.mjs'], { minified = false } = {}) {
 // then one region per object, whose shape is the part of it the camera sees, and each flat band,
 // dashed. Shapes never overlap, so a pin always lands on the object in front. An object the camera
 // does not see has no region and gives a warning: a shot of a shared room leaves some of it out.
+// A scene with panels is drawn a panel at a time, each from its own camera into its box, later
+// panels over earlier ones, on a white frame that shows between them; its bands lie over them all.
 // screens lays a real screenshot on devices by object id; clear and keepOff keep the labels off
 // marks drawn over the image and off regions, as drawScene says. Also returns camera, the view it
-// was drawn from, and labels, each label's box by region id.
+// was drawn from, or for panels cameras, each panel's, and labels, each label's box by region id.
 export async function sceneToSvg(browser, scene, { screens = {}, clear = null, keepOff = [] } = {}) {
   const [width, height] = scene.size
+  const label = { size: Math.max(16, Math.round(width / 56)), family: 'system-ui, sans-serif' }
+  label.halo = Math.round(label.size / 4)
+  const corners = ([x, y, w, h]) => [x, y, x + w, y + h]
+  const bands = scene.panels ? (scene.flat ?? []).map(band => corners(band.box)) : []
+  // Each view: the scene it draws, where its box sits in the frame, and what lies over it there.
+  const views = scene.panels
+    ? scene.panels.map((panel, index) => {
+        const [x, y, w, h] = panel.box
+        const cover = [...scene.panels.slice(index + 1).map(other => corners(other.box)), ...bands]
+          .map(([left, top, right, bottom]) => [left - x, top - y, right - x, bottom - y])
+          .filter(([left, top, right, bottom]) => right > 0 && bottom > 0 && left < w && top < h)
+        return { scene: panelScene(scene, panel), regions: regionsOf({ objects: panel.objects }), at: [x, y], name: `panel ${index + 1}: `, cover }
+      })
+    : [{ scene, regions: regionsOf(scene), at: [0, 0], name: '', cover: [] }]
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
   const requests = []
   await context.route(url => !/^(data|blob|about):/.test(url.href), (route) => {
@@ -295,49 +388,74 @@ export async function sceneToSvg(browser, scene, { screens = {}, clear = null, k
   page.on('pageerror', error => errors.push(error.message))
   await page.setContent(`<!doctype html><html><body style="margin:0"><script type="importmap">${JSON.stringify(importMap()).replace(/</g, '\\u003c')}</script>
 <script type="module">import { drawScene } from 'blockout/draw.mjs'; window.drawScene = drawScene;</script></body></html>`)
-  const regions = regionsOf(scene)
-  const label = { size: Math.max(16, Math.round(width / 56)), family: 'system-ui, sans-serif' }
-  label.halo = Math.round(label.size / 4)
-  let drawn
+  const drawnViews = []
   try {
     await page.waitForFunction(() => window.drawScene, null, { timeout: 30000 })
-    drawn = await page.evaluate(input => window.drawScene(input), { scene, regions, block: BLOCK, label, screens, clear, keepOff })
+    for (const view of views) {
+      // The marks to keep off, in the view's own pixels.
+      const [x, y] = view.at
+      const local = clear && (x || y) ? { boxes: (clear.boxes ?? []).map(([left, top, right, bottom]) => [left - x, top - y, right - x, bottom - y]), lines: (clear.lines ?? []).map(line => line.map(([px, py]) => [px - x, py - y])) } : clear
+      drawnViews.push(await page.evaluate(input => window.drawScene(input), { scene: view.scene, regions: view.regions, block: BLOCK, label, screens, clear: local, keepOff, cover: view.cover }))
+    }
   }
   catch (error) {
-    drawn = { error: errors[0] ?? error.message.split('\n')[0] }
+    drawnViews.push({ error: errors[0] ?? error.message.split('\n')[0] })
   }
   await context.close()
-  if (drawn.error) return { problems: [`Three.js could not draw the scene: ${drawn.error}`], warnings: [] }
+  const failed = drawnViews.findIndex(drawn => drawn.error)
+  if (failed >= 0) return { problems: [`${views[failed].name}Three.js could not draw the scene: ${drawnViews[failed].error}`], warnings: [] }
   const problems = requests.map(url => `network: ${url}`)
-  if (drawn.coloured) problems.push(`the render has ${drawn.coloured} pixels in colour; a blockout is grey`)
-  const seen = new Set(regions.filter((region, index) => drawn.regions[index].d).map(region => region.of ?? region.id))
-  // An object out of frame, or in frame but mostly behind another; a screen seen edge-on. Copies of
-  // one object, each a region, may hide each other.
-  const behind = new Map(drawn.hidden.filter(entry => entry.by && regions.find(region => region.id === entry.id && !region.of)).map(entry => [entry.id, entry]))
-  const warnings = [...scene.objects, ...(scene.flat ?? [])].filter(object => !seen.has(object.id)).map(object => behind.has(object.id)
-    ? `#${object.id}: it is in frame but hidden behind #${behind.get(object.id).by}; move one of them, or turn the camera with "turn"`
-    : `#${object.id}: the camera does not see it, so it has no region in this shot`)
-  for (const { id, share, by } of behind.values()) {
-    if (seen.has(id) && share >= 0.5) warnings.push(`#${id}: ${Math.round(share * 100)}% of it is hidden behind #${by}; move one of them, or turn the camera with "turn"`)
+  const warnings = []
+  const entries = []
+  for (const [index, view] of views.entries()) {
+    const drawn = drawnViews[index]
+    const { regions, name } = view
+    if (drawn.coloured) problems.push(`${name}the render has ${drawn.coloured} pixels in colour; a blockout is grey`)
+    const seen = new Set(regions.filter((region, at) => drawn.regions[at].d).map(region => region.of ?? region.id))
+    // An object out of frame, or in frame but mostly behind another; a screen seen edge-on. Copies of
+    // one object, each a region, may hide each other.
+    const behind = new Map(drawn.hidden.filter(entry => entry.by && regions.find(region => region.id === entry.id && !region.of)).map(entry => [entry.id, entry]))
+    const listed = [...view.scene.objects, ...(scene.panels ? [] : scene.flat ?? [])]
+    warnings.push(...listed.filter(object => !seen.has(object.id)).map(object => behind.has(object.id)
+      ? `${name}#${object.id}: it is in frame but hidden behind #${behind.get(object.id).by}; move one of them, or turn the camera with "turn"`
+      : `${name}#${object.id}: the camera does not see it, so it has no region in this shot`))
+    for (const { id, share, by } of behind.values()) {
+      if (seen.has(id) && share >= 0.5) warnings.push(`${name}#${id}: ${Math.round(share * 100)}% of it is hidden behind #${by}; move one of them, or turn the camera with "turn"`)
+    }
+    // A device seen edge-on shows as a sliver; one with a real screenshot must also face the camera.
+    for (const { id, degrees } of drawn.turned) {
+      if (!seen.has(id)) continue
+      if (degrees >= 65 && degrees <= 115) warnings.push(`${name}#${id}: it is turned ${degrees}° from the camera, so it shows as a sliver; turn its screen towards the camera`)
+      else if (degrees > 115 && screens[id]) warnings.push(`${name}#${id}: its real screen faces away from the camera; turn it towards the camera`)
+    }
+    for (const id of drawn.inside) warnings.push(`${name}the camera stands inside #${id}, so it sees through it; move the camera, or turn it round its subject with "turn"`)
+    if (!seen.size) problems.push(`${name}the camera sees none of the objects; turn it towards them`)
+    // Back to front, as an SVG layers: the room (planes, walls, ceilings) first, then the farthest
+    // object first; a later panel's over an earlier one's. Each moved from its panel to the frame.
+    const [x, y] = view.at
+    const move = point => [point[0] + x, point[1] + y]
+    entries.push(...regions.map((region, at) => ({ region, ...drawn.regions[at] }))
+      .filter(entry => entry.d)
+      .sort((a, b) => b.back - a.back || b.distance - a.distance)
+      .map(entry => !x && !y ? entry : {
+        ...entry,
+        d: entry.d.replace(/M(-?[\d.]+) (-?[\d.]+)/g, (all, px, py) => `M${Number(px) + x} ${Number(py) + y}`),
+        anchor: entry.anchor && move(entry.anchor),
+        box: entry.box && [entry.box[0] + x, entry.box[1] + y, entry.box[2] + x, entry.box[3] + y],
+        leader: entry.leader?.map(move),
+      }))
   }
-  // A device seen edge-on shows as a sliver; one with a real screenshot must also face the camera.
-  for (const { id, degrees } of drawn.turned) {
-    if (!seen.has(id)) continue
-    if (degrees >= 65 && degrees <= 115) warnings.push(`#${id}: it is turned ${degrees}° from the camera, so it shows as a sliver; turn its screen towards the camera`)
-    else if (degrees > 115 && screens[id]) warnings.push(`#${id}: its real screen faces away from the camera; turn it towards the camera`)
+  // A split screen's bands lie over every panel, each its label in its middle.
+  for (const band of scene.panels ? scene.flat ?? [] : []) {
+    const [x, y, w, h] = band.box
+    entries.push({ region: { id: band.id, label: band.label, flat: band.box }, d: `M${x} ${y}h${w}v${h}h${-w}z`, anchor: [Math.round(x + w / 2), Math.round(y + h / 2)] })
   }
-  for (const id of drawn.inside) warnings.push(`the camera stands inside #${id}, so it sees through it; move the camera, or turn it round its subject with "turn"`)
-  if (!seen.size) problems.push('the camera sees none of the objects; turn it towards them')
   const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-  // Back to front, as an SVG layers: the room (planes, walls, ceilings) first, then the farthest object first.
-  const order = regions.map((region, index) => ({ region, ...drawn.regions[index] }))
-    .filter(entry => entry.d)
-    .sort((a, b) => b.back - a.back || b.distance - a.distance)
   // A label moved off its region has a leader: a thin line in the labels' grey and halo to a dot on
   // the region, named by data-region. Leaders lie under every label, so a label's halo hides a leader
   // that must pass behind it. Clicks go through them, and the clean PNG hides them with the labels.
   const line = Math.max(1.5, Math.round(label.size / 6) / 2)
-  const leaders = order.filter(entry => entry.leader).map(({ region, leader: [from, to] }) => {
+  const leaders = entries.filter(entry => entry.leader).map(({ region, leader: [from, to] }) => {
     const d = `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`
     const own = `class="leader" data-region="${region.id}" pointer-events="none"`
     return `  <path ${own} d="${d}" fill="none" stroke="#ffffff" stroke-width="${line + label.halo}" stroke-linecap="round"/>
@@ -347,15 +465,18 @@ export async function sceneToSvg(browser, scene, { screens = {}, clear = null, k
   })
   // A flat band shows as a dashed outline for people; the clean PNG hides it with the labels.
   const band = region => region.flat ? `\n    <rect class="band" x="${region.flat[0]}" y="${region.flat[1]}" width="${region.flat[2]}" height="${region.flat[3]}" fill="#ffffff" fill-opacity="0.3" stroke="#333333" stroke-width="${line}" stroke-dasharray="${line * 5} ${line * 4}" pointer-events="none"/>` : ''
-  const groups = order.map(({ region, d, anchor }) => `  <g id="${region.id}">
+  const groups = entries.map(({ region, d, anchor }) => `  <g id="${region.id}">
     <path d="${d}" fill="#808080" fill-opacity="0"/>${band(region)}
     <text x="${anchor[0]}" y="${anchor[1]}" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="${label.halo}" stroke-linejoin="round" paint-order="stroke">${escape(region.label)}</text>
   </g>`)
+  const images = views.map((view, index) => `  <image class="render" href="${drawnViews[index].image}"${scene.panels ? ` x="${view.at[0]}" y="${view.at[1]}"` : ''} width="${view.scene.size[0]}" height="${view.scene.size[1]}"/>`)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="${label.family}" font-size="${label.size}" fill="#333333">
-  <image class="render" href="${drawn.image}" width="${width}" height="${height}"/>
+${scene.panels ? `  <rect width="${width}" height="${height}" fill="#ffffff"/>\n` : ''}${images.join('\n')}
 ${leaders.join('')}${groups.join('\n')}
 </svg>
 `
-  const labels = Object.fromEntries(regions.map((region, index) => [region.id, drawn.regions[index].box]).filter(([, box]) => box))
-  return { svg, problems, warnings, ms: drawn.ms, camera: drawn.camera, labels }
+  const labels = Object.fromEntries(entries.filter(entry => entry.box).map(entry => [entry.region.id, entry.box]))
+  const ms = { render: drawnViews.reduce((sum, drawn) => sum + drawn.ms.render, 0), regions: drawnViews.reduce((sum, drawn) => sum + drawn.ms.regions, 0) }
+  if (scene.panels) return { svg, problems, warnings, ms, camera: null, cameras: drawnViews.map(drawn => drawn.camera), labels }
+  return { svg, problems, warnings, ms, camera: drawnViews[0].camera, labels }
 }

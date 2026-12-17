@@ -1,0 +1,55 @@
+{
+  "size": [
+    1920,
+    1080
+  ],
+  "light": {
+    "sun": {
+      "from": [
+        4,
+        3,
+        2
+      ],
+      "power": 2
+    },
+    "fill": 0.6
+  },
+  "camera": {
+    "frame": "mara"
+  },
+  "objects": [
+    {
+      "id": "street",
+      "label": "Street",
+      "shape": "plane",
+      "size": [
+        12,
+        30
+      ]
+    },
+    {
+      "id": "mara",
+      "label": "Mara",
+      "shape": "mannequin",
+      "height": 1.65,
+      "pose": "sitting",
+      "position": [
+        0,
+        0.35,
+        0
+      ]
+    }
+  ],
+  "flat": [
+    {
+      "id": "super",
+      "label": "Super",
+      "box": [
+        560,
+        860,
+        800,
+        160
+      ]
+    }
+  ]
+}

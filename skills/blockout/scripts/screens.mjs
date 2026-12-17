@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { assetUrls, inlinePage, measurePage } from './page.mjs'
+import { readStyle } from './prompt.mjs'
 import { loadScene, sceneToSvg } from './scene.mjs'
 
 const SCREEN_SEPARATOR = '--'
@@ -24,7 +25,8 @@ export const KINDS = {
 // screen is an .html page, kind 'html', whose size is the page's own, measured in Chromium. file is
 // the SVG or page to draw, size its viewBox's or page's width and height (null without one), problems
 // what keeps it from building, and warnings what a person should know. A scene also has ms, the time
-// its render took, camera, the view it was drawn from, which its scene then holds too, and labels,
+// its render took, camera, the view it was drawn from, which its scene then holds too (a split
+// screen's panels each hold their own, and camera is null), and labels,
 // each label's box. prepare(label,
 // scene), when given, says how to draw a scene: { scene, screens, clear, keepOff } for sceneToSvg,
 // with problems and warnings of its own.
@@ -66,12 +68,14 @@ export async function readRound(roundDir, { prepare = null } = {}) {
       screen.problems.push(...(prepared.problems ?? []))
       screen.warnings.push(...(prepared.warnings ?? []))
       if (prepared.scene) screen.scene = prepared.scene
-      const { svg, problems, warnings, ms, camera, labels } = await sceneToSvg(browser, screen.scene, prepared)
+      const { svg, problems, warnings, ms, camera, cameras, labels } = await sceneToSvg(browser, screen.scene, prepared)
       screen.problems.push(...problems)
       screen.warnings.push(...warnings)
       Object.assign(screen, { ms, camera, labels })
-      // The scene keeps the camera it was drawn from: a framing camera becomes the place it was put.
+      // The scene keeps the camera it was drawn from, each panel its own: a framing camera becomes the
+      // place it was put.
       if (camera) screen.scene = { ...screen.scene, camera }
+      if (cameras) screen.scene = { ...screen.scene, panels: screen.scene.panels.map((panel, index) => ({ ...panel, camera: cameras[index] })) }
       if (!svg) continue
       screen.svg = svg
       screen.file = join(buildDir, `${screen.label}.svg`)
@@ -157,6 +161,33 @@ export function mediumCheck(roundDir, screens) {
   const matching = Object.entries(KINDS).find(([, other]) => others.length === 1 && other.files === others[0])
   const instead = matching ? `, or change the Medium line to Medium: ${matching[0]} for a ${matching[1].name}` : ''
   return { problem: `medium: brief.md says Medium: ${medium}, a ${kind.name}, but ${folder} holds ${others.map(called).join(' and ')} files. Build ${called(kind.files)} ${what}${instead}`, warning: null }
+}
+
+// Words that ask for a photo: "photo", "photograph", "photorealistic", but not "no photo" or "not a photo".
+const PHOTO_WORDS = /(?<!\b(?:no|not|not a|never|without|nor|than)\s)\bphoto(?:s|graphs?|graphy|graphic|realistic)?\b/i
+
+// A Graphic is flat art. People, places and things in a real space are a Photo, a 3D scene, so a Graphic
+// whose Style paragraph asks for a photo, or one with a region that is a photo, as "photo: owner at the
+// counter", is the wrong kind. regions holds each SVG's regions by label, [{ id, label }], as
+// inspectSvg reads them. Returns a line per finding, each with the fix: verify.mjs fails on them and
+// round.mjs prints them. [] under any other Medium line.
+export function photoInGraphic(roundDir, screens, regions = {}) {
+  const imageDir = dirname(roundDir)
+  if (readMedium(imageDir) !== 'SVG') return []
+  const fix = `People, places and things in a real space are a Photo: change the Medium line to Medium: 3D and build .scene.json ${basename(roundDir) === 'concepts' ? 'concepts' : 'variants'}, with a flat band where words go`
+  const lines = []
+  const said = new Set()
+  for (const variant of new Set(screens.map(screen => variantOf(screen.label)))) {
+    const style = readStyle(imageDir, variant) ?? ''
+    const word = PHOTO_WORDS.exec(style)?.[0]
+    if (!word || said.has(style)) continue
+    said.add(style)
+    lines.push(`medium: the Style paragraph${readStyle(imageDir, '') === style ? '' : ` for ${variant}`} asks for a ${word.toLowerCase()}, but brief.md says Medium: SVG, a Graphic of flat art. ${fix}`)
+  }
+  for (const [label, found] of Object.entries(regions)) {
+    for (const region of found.filter(item => PHOTO_WORDS.test(item.label))) lines.push(`medium: ${label}: #${region.id} is a photo, "${region.label.slice(0, 60)}", in a Graphic of flat art. ${fix}`)
+  }
+  return lines
 }
 
 // The page inside the studio's frame. It holds every screen and draws one at a time straight into the

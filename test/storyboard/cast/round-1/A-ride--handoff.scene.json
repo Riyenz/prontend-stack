@@ -1,0 +1,93 @@
+{
+  "size": [
+    1920,
+    1080
+  ],
+  "light": {
+    "sun": {
+      "from": [
+        -3,
+        4,
+        4
+      ],
+      "power": 1.8
+    },
+    "fill": 0.6
+  },
+  "camera": {
+    "frame": "bike"
+  },
+  "objects": [
+    {
+      "id": "floor",
+      "label": "Floor",
+      "shape": "plane",
+      "size": [
+        10,
+        8
+      ]
+    },
+    {
+      "id": "wall",
+      "label": "Workshop",
+      "shape": "wall",
+      "from": [
+        -5,
+        -2
+      ],
+      "to": [
+        5,
+        -2
+      ],
+      "height": 3.2
+    },
+    {
+      "id": "mara",
+      "label": "Mara",
+      "shape": "mannequin",
+      "height": 1.65,
+      "pose": "standing",
+      "position": [
+        -1.3,
+        0,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        40,
+        0
+      ]
+    },
+    {
+      "id": "theo",
+      "label": "Theo",
+      "shape": "mannequin",
+      "pose": "standing",
+      "position": [
+        1.3,
+        0,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        -40,
+        0
+      ]
+    },
+    {
+      "id": "bike",
+      "label": "Bike",
+      "shape": "box",
+      "size": [
+        1.7,
+        0.95,
+        0.12
+      ],
+      "position": [
+        0,
+        0.48,
+        -0.2
+      ]
+    }
+  ]
+}

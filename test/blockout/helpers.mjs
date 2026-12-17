@@ -136,19 +136,24 @@ export async function download(page, action) {
 export const renderOf = svgFile => /href="(data:image\/png;base64,[^"]+)"/.exec(readFileSync(svgFile, 'utf8'))[1]
 
 // The grey (0 to 255) of a render at each [x, y], averaged over the 5 x 5 pixels round it, and
-// whether any pixel of the render has colour.
-export async function readRender(page, svgFile, points) {
-  return page.evaluate(async ({ source, points }) => {
+// whether any pixel of the render has colour. With frame, of the whole SVG as drawn, such as a split
+// screen's panels and the white between them, not only its first render.
+export async function readRender(page, svgFile, points, { frame = false } = {}) {
+  const svg = readFileSync(svgFile, 'utf8')
+  const size = frame ? /viewBox="0 0 (\d+) (\d+)"/.exec(svg).slice(1).map(Number) : null
+  const source = frame ? `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` : renderOf(svgFile)
+  return page.evaluate(async ({ source, size, points }) => {
     const image = new Image()
     image.src = source
     await image.decode()
-    const draw = new OffscreenCanvas(image.width, image.height).getContext('2d')
-    draw.drawImage(image, 0, 0)
-    const { data } = draw.getImageData(0, 0, image.width, image.height)
+    const [width, height] = size ?? [image.width, image.height]
+    const draw = new OffscreenCanvas(width, height).getContext('2d')
+    draw.drawImage(image, 0, 0, width, height)
+    const { data } = draw.getImageData(0, 0, width, height)
     const grey = ([x, y]) => {
       let sum = 0
       for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) sum += data[((Math.round(y) + dy) * image.width + Math.round(x) + dx) * 4]
+        for (let dx = -2; dx <= 2; dx++) sum += data[((Math.round(y) + dy) * width + Math.round(x) + dx) * 4]
       }
       return sum / 25
     }
@@ -157,7 +162,7 @@ export async function readRender(page, svgFile, points) {
       if (Math.abs(data[at] - data[at + 1]) > 2 || Math.abs(data[at + 1] - data[at + 2]) > 2) coloured++
     }
     return { greys: points.map(grey), coloured }
-  }, { source: renderOf(svgFile), points })
+  }, { source, size, points })
 }
 
 // Each region of a built scene SVG and the box round its pixels, [left, top, right, bottom].

@@ -1,0 +1,28 @@
+{
+  "from": "card.json",
+  "camera": {
+    "frame": "card"
+  },
+  "flat": [
+    {
+      "id": "super",
+      "label": "Super",
+      "box": [
+        190,
+        900,
+        700,
+        220
+      ]
+    },
+    {
+      "id": "caption",
+      "label": "Caption",
+      "box": [
+        340,
+        1240,
+        400,
+        100
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@ export function liveView(canvas) {
   const sets = new Map()
   let size = [0, 0]
   let passes = null
+  let shown = ''
 
   // Fits the drawing to the canvas's size on screen, at up to twice its pixels.
   function fit() {
@@ -44,12 +45,17 @@ export function liveView(canvas) {
 
   // Draws key's scene at t, from 0 to 1, through its move (kind and speed, as camera.mjs reads them),
   // turned by look { yaw, pitch } in degrees round the point the camera looks at.
+  // A view the canvas already shows is not drawn again, so a still camera, as in a static shot,
+  // draws its set once while the shot plays.
   async function draw(key, input, { kind, speed, t, look = null }) {
     const built = await prepare(key, input)
     fit()
-    const composer = passesFor(key, built)
     const view = cameraAt(built.view, kind, speed, t)
     if (look && (look.yaw || look.pitch)) Object.assign(view, turned(view, look))
+    const drawing = JSON.stringify([key, size, view])
+    if (drawing === shown) return
+    shown = drawing
+    const composer = passesFor(key, built)
     built.camera.aspect = size[0] / size[1]
     aim(built.camera, view)
     renderer.toneMappingExposure = built.light.exposure ?? 1

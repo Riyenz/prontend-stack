@@ -7,7 +7,7 @@ import { generatedFor } from './generated.mjs'
 import { renderPage } from './page.mjs'
 import { promptFor, readReferences, shape } from './prompt.mjs'
 import { renderSvg } from './render.mjs'
-import { mediumCheck, readColours, readKind, readRound, screenPage, variantOf } from './screens.mjs'
+import { mediumCheck, photoInGraphic, readColours, readKind, readRound, screenPage, variantOf } from './screens.mjs'
 import { textWarnings } from './text.mjs'
 
 // --quiet builds the round for a tab that already shows it, as after an edit in the studio: no open tab
@@ -64,6 +64,7 @@ const mediumInfo = { kind: kind?.kind ?? null, design, colours: design ? readCol
 const browser = await launchChromium()
 let prompts = null
 let generated = null
+const svgRegions = {}
 if (design) {
   // A Design is the final image: each page drawn at its exact size into <round>-shots/, nothing to prompt
   // or generate.
@@ -83,6 +84,7 @@ else {
   for (const [index, screen] of screens.entries()) {
     if (!quiet) makingProgress(imageDir, index, screens.length)
     const { regions } = await renderSvg(browser, screen)
+    if (screen.kind === 'svg') svgRegions[screen.label] = regions
     const references = readReferences(imageDir, variantOf(screen.label)).map(file => ({ kind: 'note', file }))
     prompts[screen.label] = { text: promptFor(imageDir, variantOf(screen.label), screen, regions), size: shape(screen.size), ...(references.length ? { references } : {}) }
   }
@@ -106,3 +108,5 @@ for (const screen of screens) {
 }
 for (const line of [...warnings, ...textWarnings(imageDir, round)]) console.log(`  ${line}`)
 if (medium) console.log(`  ${medium}`)
+// A Graphic that asks for a photo, or holds one: verify.mjs fails on it.
+for (const line of design ? [] : photoInGraphic(roundDir, screens, svgRegions)) console.log(`  ${line}`)

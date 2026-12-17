@@ -1,0 +1,18 @@
+{
+  "from": "flat.json",
+  "camera": {
+    "frame": "mia"
+  },
+  "flat": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "box": [
+        340,
+        1600,
+        400,
+        110
+      ]
+    }
+  ]
+}

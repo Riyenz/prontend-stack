@@ -114,7 +114,8 @@ Find out, from the user or the repo, and write in `brief.md`:
   - **Photo**: people, places or things in a real space, such as a room, a table, a street, a
     product on a surface, or a person at a desk. Camera angle, depth and light decide these images.
   - **Graphic**: flat art an image model draws, such as a flat illustration, a drawn poster or an
-    infographic drawn as a picture.
+    infographic drawn as a picture. It holds no photo: a person, a place or a thing in a real
+    space makes it a Photo, and verify fails a Graphic whose Style paragraph or labels ask for one.
   - **Mixed**, such as a photo with a headline over it: a Photo. Hold the headline's space with a
     `flat` band over the scene, or a clear area named in a label, and say in the Style paragraph
     to keep it plain, so the prompt asks for it. The words go on later as a text layer.
@@ -157,8 +158,9 @@ Medium line, the `Colours:` line and the brand's fonts and logo.
 Build 3 concepts in `concepts/`, in the medium of the Medium line. They differ in composition, not
 in style: what is where, what is biggest, and where the eye goes first.
 
-- `Medium: SVG`: 3 SVGs, such as a person against a product, a big headline against a big photo,
-  centred against split. [Writing a blockout](#writing-a-blockout) shows how.
+- `Medium: SVG`: 3 SVGs of flat art, such as one big drawn icon against a row of small ones, a big
+  headline against a big drawing, centred against split. [Writing a blockout](#writing-a-blockout)
+  shows how.
 - `Medium: 3D`: 3 `.scene.json` files of the same place that differ in camera (lens, height,
   angle) and in placement: who is where, and what is nearest the camera.
   [3D scenes](#3d-scenes) has the format. A small table scene, the owner at a laptop with the
@@ -553,13 +555,13 @@ An SVG blockout, for `Medium: SVG`:
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" font-family="system-ui, sans-serif" font-size="28" fill="#4d4d4d">
   <rect width="1080" height="1350" fill="#f2f2f2"/>
-  <g id="photo">
+  <g id="art">
     <rect width="1080" height="760" fill="#d9d9d9"/>
-    <text x="40" y="64">photo: cashier at a cafe counter, morning light</text>
+    <text x="40" y="64">art: big clock face, morning sun, flat shapes</text>
   </g>
   <g id="phone">
     <rect x="680" y="420" width="320" height="640" rx="44" fill="#9a9a9a"/>
-    <text x="704" y="470">phone, held up</text>
+    <text x="704" y="470">phone, flat drawing</text>
     <g id="phone-screen">
       <rect x="704" y="500" width="272" height="520" rx="20" fill="#e6e6e6"/>
       <text x="724" y="544">app: clock-in button</text>
@@ -579,8 +581,8 @@ An SVG blockout, for `Medium: SVG`:
   name the user and you say: `headline`, `phone`, `person`, `logo`, `cta`. A region may sit inside
   another (`phone-screen` in `phone`); every `<g>` is a region, so a `<g>` with no id is an error.
 - Layering is document order: the background first, then each thing in front of it.
-- A label describes what goes in the region: `headline, 6 words`, `photo: cashier tapping phone
-  to clock in`, `button, 2 words`. The prompt names each region by its label, so write it as you
+- A label describes what goes in the region: `headline, 6 words`, `art: clock face with a tick`,
+  `button, 2 words`. The prompt names each region by its label, so write it as you
   would describe the thing to the image model. The real words to draw, if any, go in the Style
   paragraph.
 - Flat greys only: the look goes in the Style paragraph. A darker grey sits in front of a lighter one.
@@ -698,6 +700,26 @@ starts from, one level deep: put the room in `room.json`, then each variant is
 such as where a headline or a super goes: `{ "id": "super", "label": "super, 2 words", "box": [x,
 y, width, height] }` in pixels. Each is a region with a dashed outline; the clean PNG has none.
 
+**Panels.** A split screen, picture in picture or any image of several views is one scene with
+`panels` in place of `camera`, `cameras` and `objects`: each `{ "box": [x, y, width, height],
+"camera", "objects" }`, a box of the image in pixels with a camera and a set of its own, and
+`light` or `checker` when it differs from the image's. Each panel is drawn from its own camera at
+its box's size; later panels lie over earlier ones, white shows between them, and no region or
+label of a panel goes under a later one. A panel's `"from": "cafe.json"` takes the camera and
+objects of a `.json` in the same folder, its own fields over them. An id names one region in the
+whole image, and `flat` bands lie over every panel. The prompt names each panel's camera by where
+its box sits: « A split screen of two panels, each its own shot. The top panel: ... ».
+
+```json
+{ "size": [1080, 1350],
+  "panels": [
+    { "box": [0, 0, 1080, 670], "from": "kitchen.json" },
+    { "box": [0, 680, 1080, 670], "camera": { "at": [0, 3], "eye": 1.5, "lookAt": [0, 1, 0], "lens": 35 },
+      "objects": [{ "id": "owner", "label": "owner at her counter", "shape": "mannequin", "position": [0, 0, 0] }] }
+  ],
+  "flat": [{ "id": "headline", "label": "headline, 4 words", "box": [80, 600, 920, 150] }] }
+```
+
 **Camera.** `at` [x, z] on the floor plan with `eye` the height (default 1.6), or `position`
 [x, y, z]; `lookAt` [x, y, z]; `lens` in mm on a full-frame camera (default 28: 18 is wide, 50 is
 normal, 85 is close), or `fov` in degrees. `camera` is one camera, or the name of a preset in
@@ -770,7 +792,10 @@ colour, an image, a network request. For a Design: a page whose size is not the 
 twice, no `--bg`. Fix every problem, and every `layout:`, `copy:`, `prompt:` and `medium:` line,
 before the user sees the round. `verify.mjs` fails a round whose files are not the kind the Medium
 line names, and its `medium:` line says the fix; `round.mjs` only warns, so an older lab still
-builds. Both warn when `brief.md` has no Medium line. `verify.mjs`
+builds. Both warn when `brief.md` has no Medium line. Under `Medium: SVG`, `verify.mjs` also fails
+a Style paragraph that asks for a photo and a region labelled as one, such as `photo: owner at her
+counter`: people, places and things in a real space are a Photo, and the `medium:` line says to
+change the Medium line to `Medium: 3D`. `verify.mjs`
 also draws the round this one came from again, compares each image with its own there, and stores the changed
 boxes for the studio's Show changes; an image whose size changed counts as changed all over. It uses
 design-loop's Playwright. Look at a PNG only to judge the composition; the user looks at the studio.

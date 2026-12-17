@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { panelScene } from './scene.mjs'
 
 // The prompt that goes to an image model, such as Gemini Image or GPT Image, with the clean PNG of
 // one screen. Three plain paragraphs: what the image is and how it looks, from the Style paragraph of
@@ -98,9 +99,23 @@ function regionLine(region, size) {
 // Where each region sits, back to front, with sizes as parts of the image; for a 3D scene, the camera
 // and the lights first. The storyboard's start-frame prompts use it too.
 export function layout(size, regions, scene) {
-  const view = scene ? `${camera(scene)} ${lights(scene)} ` : ''
   const items = regions.map(region => regionLine(region, size))
-  return `${view}From back to front, with sizes as parts of the image: ${items.join('; ') || 'nothing'}.`
+  return `${scene ? `${views(scene)} ` : ''}From back to front, with sizes as parts of the image: ${items.join('; ') || 'nothing'}.`
+}
+
+// The camera and the lights of a scene, or of each panel of a split screen, named by where its box
+// sits: "A split screen of two panels, each its own shot. The top panel: ...". A panel the full
+// height is named across only, "the left panel"; one the full width, down only.
+function views(scene) {
+  if (!scene.panels) return `${camera(scene)} ${lights(scene)}`
+  const panels = scene.panels.map((panel) => {
+    const inner = panelScene(scene, panel)
+    const [x, y, w, h] = panel.box
+    const where = place({ x, y, w, h }, scene.size)
+    const name = where === 'the whole image' ? 'full-frame' : where.replace(/^full width, (?:at the |across the )/, '').replace(h >= scene.size[1] * 0.95 ? /^middle / : /^$/, '')
+    return `The ${name} panel: ${camera(inner)} ${lights(inner)}`
+  })
+  return `A split screen of ${COUNTS[scene.panels.length] ?? scene.panels.length} panels, each its own shot. ${panels.join(' ')}`
 }
 
 // How the image model uses the clean PNG.
@@ -111,7 +126,8 @@ export function rules(scene) {
     'Draw no text, labels or numbers from the reference.',
   ]
   if (scene && scene.checker !== false) lines.push('The checker is a scale grid, not a material: draw no checker tiles.')
-  if (scene?.objects.some(object => object.shape === 'mannequin')) lines.push('The mannequin stands in for a real person in the same pose.')
+  const objects = scene?.panels ? scene.panels.flatMap(panel => panel.objects) : scene?.objects ?? []
+  if (objects.some(object => object.shape === 'mannequin')) lines.push('The mannequin stands in for a real person in the same pose.')
   return lines.join(' ')
 }
 

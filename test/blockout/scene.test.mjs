@@ -472,5 +472,73 @@ assert.ok(hidden.includes('#shown: its real screen faces away from the camera; t
 for (const id of ['person', 'table', 'shopfront', 'door']) assert.ok(!hidden.some(line => line.startsWith(`#${id}:`)), `#${id} does not warn: ${hidden.join('\n')}`)
 console.log('ok  3D hidden: a mug behind the person and a cup mostly behind, a phone edge-on, a real screen facing away warn; a door on its shopfront and a table behind the person do not')
 
+// A split screen: two panels side by side, each its own camera and set, one framed from a shot size
+// and one from a set file, with a white gap between them and a band across both. Picture in
+// picture: a later panel lies over an earlier one, whose regions and labels keep out from under it.
+const shop = (owner, counter) => [
+  { id: `${owner}-floor`, label: 'floor', shape: 'plane', size: [8, 8] },
+  { id: `${owner}-wall`, label: 'back wall', shape: 'wall', from: [-4, -1.5], to: [4, -1.5], height: 3 },
+  { id: counter, label: 'counter', shape: 'counter', size: [1.6, 1, 0.6], position: [0, 0, -0.8] },
+  { id: owner, label: 'owner with a phone', shape: 'mannequin', pose: 'phone', position: [0, 0, 0] },
+]
+const left = [0, 0, 795, 900]
+const right = [805, 0, 795, 900]
+const split = {
+  size,
+  light: { sun: { from: [1, 2, 3] }, fill: 0.6 },
+  panels: [
+    { box: left, camera: { frame: 'owner-a', size: 'MS', angle: 'eye level' }, objects: shop('owner-a', 'counter-a') },
+    { box: right, from: 'b-shop.json' },
+  ],
+  flat: [{ id: 'super', label: 'super: Same morning', box: [560, 760, 480, 100] }],
+}
+const inset = [1080, 60, 460, 300]
+build('panels', {
+  'b-shop.json': { camera: { position: [0.6, 1.5, 3.2], lookAt: [0, 1.1, 0], lens: 35 }, objects: shop('owner-b', 'counter-b') },
+  'A-split.scene.json': split,
+  'B-inset.scene.json': {
+    size,
+    panels: [
+      { box: [0, 0, 1600, 900], camera: { position: [0, 1.6, 5], lookAt: [0, 1, 0], lens: 35 }, objects: shop('owner-a', 'counter-a') },
+      { box: inset, camera: { frame: 'phone', size: 'CU' }, objects: [{ id: 'desk', label: 'desk', shape: 'box', size: [1.2, 0.04, 0.6], position: [0, 0.73, 0] }, { id: 'phone', label: 'phone on the desk', shape: 'phone', position: [0, 0.76, 0], rotation: [-80, 0, 0] }] },
+    ],
+  },
+})
+const panelsVerified = run('verify.mjs', '.blockout/panels/round-1')
+assert.equal(panelsVerified.code, 0, panelsVerified.out)
+assert.match(panelsVerified.out, /screens: 2 {2}regions: \d+ {2}problems: 0/)
+const splitBoxes = regionBoxes(built('panels', 'A-split'))
+const within = (box, [x, y, w, h]) => box[0] >= x && box[1] >= y && box[2] <= x + w && box[3] <= y + h
+for (const id of ['owner-a', 'counter-a', 'owner-a-wall']) assert.ok(within(splitBoxes[id], left), `#${id} stays in the left panel: ${splitBoxes[id]}`)
+for (const id of ['owner-b', 'counter-b', 'owner-b-wall']) assert.ok(within(splitBoxes[id], right), `#${id}, from b-shop.json, stays in the right panel: ${splitBoxes[id]}`)
+assert.ok(tall(splitBoxes['owner-a']) > 700, `MS frames owner A from the waist up in a tall panel: ${tall(splitBoxes['owner-a'])} px of 900`)
+assert.deepEqual(splitBoxes.super, [560, 760, 1040, 860], 'the band lies across both panels')
+const frameGreys = async (svgFile, points) => (await readRender(page, svgFile, points, { frame: true })).greys
+const [gap, inLeft] = await frameGreys(built('panels', 'A-split'), [[800, 200], [400, 200]])
+assert.ok(gap > 252 && inLeft < 245, `the gap between the panels is white (${gap}), the panel is not (${inLeft})`)
+assert.match(promptsOf(join(repo, '.blockout/panels/round-1.html'))['A-split'], /A split screen of two panels, each its own shot\. The left panel: The camera has a \d+ mm .*\. The right panel: The camera has a 35 mm wide lens, 1\.5 m above the floor/)
+const insetRegions = await labelsIn(built('panels', 'B-inset'))
+const [ix, iy, iw, ih] = inset
+const cell = 4 // the size of a region's blocks, as scene.mjs draws them
+const under = [ix + cell, iy + cell, ix + iw - cell, iy + ih - cell]
+for (const region of insetRegions.filter(found => found.id.startsWith('owner-a') || found.id === 'counter-a')) {
+  assert.ok(!covers(region.rects, under), `#${region.id} of the full-frame panel owns no pixels under the inset`)
+  assert.ok(!overlaps(region.box, [ix, iy, ix + iw, iy + ih]), `#${region.id}'s label keeps out from under the inset: ${region.box.map(Math.round)}`)
+}
+assert.ok(within(regionBoxes(built('panels', 'B-inset')).phone, inset), 'the phone is drawn in the inset')
+console.log('ok  3D panels: a split screen draws each panel from its own camera into its box, one framed from MS and one from a set file, a white gap between, a band across both, and a prompt per panel; an inset panel keeps the regions and labels under it out')
+
+// Panel faults: a camera beside "panels", a box off the frame, one id in two panels.
+const panelFaults = {
+  'camera-beside': [{ ...split, camera: split.panels[0].camera }, '"camera" goes in each panel when the scene has "panels"'],
+  'box-off': [{ ...split, panels: [split.panels[0], { ...split.panels[0], box: [805, 0, 900, 900], objects: shop('owner-b', 'counter-b') }] }, 'panel 2: "box" is [x, y, width, height] in whole pixels, inside the frame'],
+  'same-id': [{ ...split, panels: [split.panels[0], { ...split.panels[0], box: right }] }, 'panel 2: #owner-a: the id is used in panel 1 too; each id names one region of the frame'],
+}
+for (const [name, [content, expected]] of Object.entries(panelFaults)) {
+  const out = build(`panel-${name}`, { 'b-shop.json': {}, 'A-split.scene.json': content }, { code: 1 })
+  assert.ok(out.includes(expected), `panel fault "${name}": expected "${expected}" in:\n${out}`)
+}
+console.log(`ok  3D panel faults: ${Object.keys(panelFaults).join(', ')} each fail the build and name the fix`)
+
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

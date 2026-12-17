@@ -104,21 +104,25 @@ async function frameColour(page) {
 const near = (colour, expected) => colour.every((value, channel) => Math.abs(value - expected[channel]) <= 40)
 const fixtureColour = colour => Object.keys(COLOURS).find(name => near(colour, COLOURS[name])) ?? null
 
-// What the page shows while it plays: the slate, the picture and clip layers, the switch and the colour.
+// What the page shows while it plays: the slate, the picture and clip layers and the switch.
+const layers = page => page.evaluate(() => ({
+  label: playing?.label ?? null,
+  slate: document.querySelector('.board-slate').textContent,
+  still: document.querySelector('.board-still').hidden ? null : document.querySelector('.board-still img').getAttribute('src'),
+  move: document.querySelector('.board-still img').style.transform,
+  clip: document.querySelector('.board-clip:not([hidden])')?.getAttribute('src') ?? null,
+  mode: resultMode,
+  pressed: document.getElementById('show-result').getAttribute('aria-pressed'),
+}))
+
+// The layers and the colour of the frame.
 async function state(page) {
-  const shown = await page.evaluate(() => ({
-    label: playing?.label ?? null,
-    slate: document.querySelector('.board-slate').textContent,
-    still: document.querySelector('.board-still').hidden ? null : document.querySelector('.board-still img').getAttribute('src'),
-    move: document.querySelector('.board-still img').style.transform,
-    clip: document.querySelector('.board-clip:not([hidden])')?.getAttribute('src') ?? null,
-    mode: resultMode,
-    pressed: document.getElementById('show-result').getAttribute('aria-pressed'),
-  }))
-  return { ...shown, colour: fixtureColour(await frameColour(page)) }
+  return { ...await layers(page), colour: fixtureColour(await frameColour(page)) }
 }
 
-// Plays from the middle of a shot for a moment, reads what shows, and pauses.
+// Plays from the middle of a shot for a moment, reads what shows, and pauses; the colour is read from
+// the frame Pause holds, since a screenshot of a 3D set drawn live takes long enough for the board to
+// play on past the shot.
 async function playShotMiddle(page, shot, phone) {
   await page.evaluate((label) => {
     stopPlaying()
@@ -129,10 +133,10 @@ async function playShotMiddle(page, shot, phone) {
   await page.click('#board-play')
   await page.waitForFunction(label => playing?.label === label, shot.label)
   await page.waitForTimeout(phone ? 500 : 350)
-  const shown = await state(page)
+  const shown = await layers(page)
   await page.click('#board-play')
   assert.equal(await page.evaluate(() => playing), null)
-  return shown
+  return { ...shown, colour: fixtureColour(await frameColour(page)) }
 }
 
 const ON_RESULT = [
