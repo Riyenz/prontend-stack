@@ -1,0 +1,6 @@
+{
+  "from": "card.json",
+  "camera": {
+    "frame": "card"
+  }
+}

@@ -37,6 +37,19 @@ cpSync(join(here, 'beats'), videoDir, { recursive: true })
 const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }
 const build = round => execFileSync(process.execPath, [join(scripts, 'round.mjs'), `.storyboard/beats/${round}`], { cwd: repo, env: quiet, encoding: 'utf8' })
 const builtBoard = round => JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(videoDir, `${round}.html`), 'utf8'))[1])
+// Round 3 once the studio's helper has built it again as check wants: a build draws the Leafy reel's
+// five 3D frames, about 10 s, so this waits up to 30 s. Returns the board.
+async function rebuiltWhen(check) {
+  for (let tries = 0; tries < 300; tries++) {
+    try {
+      const board = builtBoard('round-3')
+      if (check(board)) return board
+    }
+    catch {}
+    await new Promise(done => setTimeout(done, 100))
+  }
+  return builtBoard('round-3')
+}
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
 const money = amount => '$' + (amount < 0.1 ? (Math.round(amount * 1000) / 1000).toFixed(3) : (Math.round(amount * 100) / 100).toFixed(2))
 
@@ -229,11 +242,7 @@ assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0
 const withElevenLabs = await leftToMake()
 assert.ok(Math.abs(withSuno - withElevenLabs - 2 * (0.132 - 0.0475)) < 0.02, `the Make sentence prices the music by the model: $${withSuno} with Suno v6, $${withElevenLabs} with ElevenLabs`)
 // The studio keeps it with the video, in models.json, and builds the round again with it, quietly.
-const pickedMusic = () => {
-  try { return builtBoard('round-3').picks.music }
-  catch { return null }
-}
-for (let tries = 0; pickedMusic() !== 'elevenlabs/music-v2.5/text-to-music' && tries < 150; tries++) await new Promise(done => setTimeout(done, 100))
+await rebuiltWhen(board => board.picks.music === 'elevenlabs/music-v2.5/text-to-music')
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'elevenlabs/music-v2.5/text-to-music')
 await reopen(page)
 assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
@@ -290,7 +299,7 @@ assert.equal(ledgerJob(take1.prediction).billed ?? ledgerJob(take1.prediction).e
 assert.deepEqual(take1.line, LINE)
 assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
 // Its takes made with ElevenLabs, the video opens on it in a browser that never picked a model.
-for (let tries = 0; builtBoard('round-3').music.model !== 'elevenlabs/music-v2.5/text-to-music' && tries < 100; tries++) await new Promise(done => setTimeout(done, 100))
+await rebuiltWhen(board => board.music.model === 'elevenlabs/music-v2.5/text-to-music')
 const fresh = await open()
 assert.equal(await card(fresh).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'a video made with another model keeps it')
 assert.equal(await words(card(fresh).locator('#music-make')), 'Make another · $0.048')
@@ -334,8 +343,9 @@ assert.equal(await page.evaluate(() => BOARD.music.level), 'loud')
 ok('Use this on take 2 rings it, marks it Playing in the film and plays it under the film, kept in music/use.json; Music under the voice is Normal, Loud is kept the same way')
 
 // A file of your own: kept as the next take, evened as one made is, and played under the film.
+// The take lands when music.mjs has built the round again, its five 3D frames drawn: about 10 s.
 await page.locator('input.music-own-input').setInputFiles(join(media, 'mine.wav'))
-await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 3, null, { timeout: 20000 })
+await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 3, null, { timeout: 60000 })
 await kept(use => use.use === 3)
 assert.equal(await words(card(page).locator('.music-tile[data-chosen="true"] .music-about')), 'Take 3 20 s · mine.wav')
 assert.deepEqual(Object.entries(readJson(join(musicDir, 'take-3.json'))).filter(([key]) => ['n', 'model', 'own', 'original', 'price', 'seconds'].includes(key)), [['n', 3], ['model', 'own'], ['original', 'mine.wav'], ['seconds', 20], ['price', 0], ['own', true]])
@@ -346,11 +356,7 @@ await kept(use => use.use === 2)
 ok('Use my own file: kept as take 3, 20 s, played under the film at once; the upload is not kept twice')
 
 // Every take kept: the three made and the one that failed, after the helper built the round again.
-let rebuilt = builtBoard('round-3')
-for (let tries = 0; tries < 100 && rebuilt.music.use !== 2; tries++) {
-  await new Promise(done => setTimeout(done, 50))
-  rebuilt = builtBoard('round-3')
-}
+const rebuilt = await rebuiltWhen(board => board.music.use === 2)
 assert.deepEqual(rebuilt.music.takes.map(take => [take.n, take.file]), [[1, 'take-1.mp3'], [2, 'take-2.mp3'], [3, 'take-3.mp3']])
 assert.deepEqual(rebuilt.music.attempts.map(item => [item.name, Boolean(item.error)]).sort(), [['Failed take', true], ['Take 1', false], ['Take 2', false], ['Take 3 · mine.wav', false]])
 assert.deepEqual([rebuilt.music.use, rebuilt.music.level], [2, 'loud'])
@@ -452,7 +458,7 @@ assert.equal(await phone.evaluate(() => document.activeElement.closest('#make-sh
 await sheetMusic.locator('.make-model').selectOption('minimax/music-3.0')
 assert.equal(await words(sheetMusic.locator('.make-all')), 'Make 2 takes of the music · $0.30')
 assert.equal(await card(phone).locator('.make-model').inputValue(), 'minimax/music-3.0', 'the card follows')
-for (let tries = 0; pickedMusic() !== 'minimax/music-3.0' && tries < 150; tries++) await new Promise(done => setTimeout(done, 100))
+await rebuiltWhen(board => board.picks.music === 'minimax/music-3.0')
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'minimax/music-3.0')
 const sheetSmall = await sheetMusic.locator('button, select').evaluateAll(controls => controls.filter(control => control.checkVisibility()).map(control => [control.className || control.tagName, Math.round(control.getBoundingClientRect().height), Math.round(control.getBoundingClientRect().width)]).filter(([, height, width]) => height < 44 || width < 44))
 assert.deepEqual(sheetSmall, [], 'every target in the sheet\'s music is 44 px or more')
@@ -469,7 +475,7 @@ build('round-3')
 const fallback = await open()
 await card(fallback).locator('.music-none-button').click()
 await kept(use => use.use === null)
-for (let tries = 0; tries < 100 && builtBoard('round-3').music.use !== null; tries++) await new Promise(done => setTimeout(done, 50))
+await rebuiltWhen(board => board.music.use === null)
 await fallback.reload()
 await fallback.waitForSelector('body[data-ready="true"]')
 assert.equal(await fallback.evaluate(() => BOARD.music.brief), 'music/bed.wav')

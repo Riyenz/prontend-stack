@@ -1,0 +1,53 @@
+{
+  "size": [
+    270,
+    480
+  ],
+  "objects": [
+    {
+      "id": "floor",
+      "label": "Floor",
+      "shape": "plane",
+      "size": [
+        6,
+        6
+      ]
+    },
+    {
+      "id": "wall",
+      "label": "Wall",
+      "shape": "wall",
+      "from": [
+        -3,
+        -1.2
+      ],
+      "to": [
+        3,
+        -1.2
+      ],
+      "height": 3,
+      "openings": [
+        {
+          "at": 3,
+          "width": 1,
+          "height": 2.2
+        }
+      ]
+    },
+    {
+      "id": "counter",
+      "label": "Counter",
+      "shape": "counter",
+      "size": [
+        1.6,
+        1,
+        0.6
+      ],
+      "position": [
+        0,
+        0,
+        -0.3
+      ]
+    }
+  ]
+}

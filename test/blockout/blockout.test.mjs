@@ -17,7 +17,7 @@ import { checkClean, checkPrompt, checkSameImage, download, DRAWN_TOLERANCE, her
 const imageDir = join(repo, '.blockout/post')
 cpSync(join(here, 'round-1'), join(imageDir, 'round-1'), { recursive: true })
 // The Style paragraph runs over two lines; B-split has its own.
-const style = 'A bright, natural photo for a feed post: a cashier clocks in with one tap at a cafe counter. Morning light, 35 mm, unposed, emerald accents.'
+const style = 'A flat vector illustration for a feed post: a phone clocks in with one tap under a big clock face. Morning colours, soft shadows, emerald accents.'
 const styleB = 'A flat vector illustration of the same moment in two colours, night blue and emerald.'
 writeFileSync(join(imageDir, 'brief.md'), `# Clock-in post\n\nOutput: 1080x1350, 1080x1920\nMedium: SVG\n\nStyle: ${style.replace('. Morning', '.\nMorning')}\n\nStyle B-split: ${styleB}\n\n- round-1: Photo on top, phone on the right.\n`)
 
@@ -194,20 +194,30 @@ const mediumRound = (name, brief, folder, files) => {
   return [built, run('verify.mjs', `.blockout/${name}/${folder}`)]
 }
 const svgFile = join(here, 'round-1/B-split--1080x1350.svg')
+// A Graphic with a photo in it: people, places and things in a real space are a Photo.
+const photoSvg = join(repo, 'photo-region.svg')
+writeFileSync(photoSvg, good.replace('</svg>', '<g id="owner"><rect x="40" y="1180" width="600" height="140" fill="#cccccc"/><text x="60" y="1260">photo: owner at her counter</text></g></svg>'))
+const photoFix = 'People, places and things in a real space are a Photo: change the Medium line to Medium: 3D and build .scene.json'
 const mediumLines = {
   'svg-in-3d': [mediumRound('svg-in-3d', 'Output: 1080x1350\nMedium: 3D\n', 'concepts', { 'A-split.svg': svgFile }), 1, 'medium: brief.md says Medium: 3D, a Photo, but concepts/ holds SVG files. Build .scene.json concepts, or change the Medium line to Medium: SVG for a Graphic'],
   'scene-in-svg': [mediumRound('scene-in-svg', 'Output: 1600x900\nMedium: SVG\n', 'round-1', { 'A-desk.scene.json': join(here, 'scene/A-desk.scene.json') }), 1, 'medium: brief.md says Medium: SVG, a Graphic, but round-1/ holds .scene.json files. Build SVG variants, or change the Medium line to Medium: 3D for a Photo'],
   'no-medium': [mediumRound('no-medium', 'Output: 1080x1350\n', 'round-1', { 'A-split.svg': svgFile }), 0, 'medium: brief.md has no Medium line. Add "Medium: 3D" for a Photo, "Medium: SVG" for a Graphic or "Medium: HTML" for a Design'],
+  'photo-style': [mediumRound('photo-style', 'Output: 1080x1350\nMedium: SVG\n\nStyle: A bright photo of an owner at her cafe counter.\n', 'round-1', { 'A-split.svg': svgFile }), 1, `medium: the Style paragraph asks for a photo, but brief.md says Medium: SVG, a Graphic of flat art. ${photoFix} variants, with a flat band where words go`],
+  'photo-region': [mediumRound('photo-region', 'Output: 1080x1350\nMedium: SVG\n\nStyle: A flat illustration in two colours, not a photo.\n', 'concepts', { 'A-split.svg': photoSvg }), 1, `medium: A-split: #owner is a photo, "photo: owner at her counter", in a Graphic of flat art. ${photoFix} concepts, with a flat band where words go`],
+  'flat-art': [mediumRound('flat-art', 'Output: 1080x1350\nMedium: SVG\n\nStyle: A flat illustration in two colours, not a photo.\n', 'round-1', { 'A-split.svg': svgFile }), 0, null],
 }
 for (const [name, [[built, verified], code, expected]] of Object.entries(mediumLines)) {
   assert.equal(verified.code, code, `medium "${name}": verify.mjs exits ${code}:\n${verified.out}`)
-  for (const { out } of [built, verified]) assert.ok(out.split('\n').includes(`  ${expected}`), `medium "${name}": expected "${expected}" in:\n${out}`)
+  for (const { out } of [built, verified]) {
+    if (expected) assert.ok(out.split('\n').includes(`  ${expected}`), `medium "${name}": expected "${expected}" in:\n${out}`)
+    else assert.doesNotMatch(out, /medium:/, `medium "${name}": a Graphic of flat art passes:\n${out}`)
+  }
 }
 mkdirSync(join(repo, '.blockout/empty/round-1'), { recursive: true })
 const empty = run('round.mjs', '.blockout/empty/round-1')
 assert.equal(empty.code, 1, empty.out)
 assert.ok(empty.out.includes('No .svg, .scene.json or .html files in .blockout/empty/round-1.'), empty.out)
-console.log(`ok  verify.mjs fails files that are not the Medium line's kind, round.mjs warns and builds them, and both warn on no Medium line:\n    ${Object.values(mediumLines).map(([, , line]) => line).join('\n    ')}\n    an empty round: ${empty.out.trim()}`)
+console.log(`ok  verify.mjs fails files that are not the Medium line's kind and a Graphic that asks for or holds a photo, round.mjs warns and builds them, and both warn on no Medium line:\n    ${Object.values(mediumLines).map(([, , line]) => line).filter(Boolean).join('\n    ')}\n    an empty round: ${empty.out.trim()}`)
 
 // Export: the chosen variant's PNGs at their exact sizes, and the layout prompt.md is written from.
 assert.match(run('export.mjs', '.blockout/post/round-1').out, /Name the variant to export: A-stack, B-split/)

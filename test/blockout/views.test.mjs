@@ -20,7 +20,7 @@ import { here, repo, run, shotsDir } from './helpers.mjs'
 
 const ok = text => console.log(`ok  ${text}`)
 const B = 'B-split--1080x1350'
-const BRIEF = '# New Year post\n\nOutput: 1080x1350, 1080x1920\nMedium: SVG\n\nText: headline "Bawas oras sa DTR", set later.\nLogo: the dark lockup, placed later.\n\nStyle: A bright photo of a cafe table in the morning.\n'
+const BRIEF = '# New Year post\n\nOutput: 1080x1350, 1080x1920\nMedium: SVG\n\nText: headline "Bawas oras sa DTR", set later.\nLogo: the dark lockup, placed later.\n\nStyle: A flat vector illustration of a cafe table in the morning.\n'
 const dir = join(repo, '.blockout', 'views')
 const folder = '.blockout/views'
 

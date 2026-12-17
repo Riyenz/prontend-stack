@@ -154,7 +154,7 @@ export async function analyseRound(roundDir, browser) {
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
-      for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot)} with the motion kit` : `Draw ${board.variant}--${shot.id}.svg`}`)
+      for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot)} with the motion kit` : `Draw ${board.variant}--${shot.id}.scene.json, a 3D scene${shot.realUI ? `, or ${board.variant}--${shot.id}.svg when the real screen fills the frame` : ''}`}`)
     }
     for (const shot of timed.filter(shot => shot.kind === 'footage+motion' && frames.has(`${board.variant}--${shot.id}`) && !compositions.get(`${board.variant}--${shot.id}`)?.found)) problems.push(`${board.variant}--${shot.id}: is filmed with graphics on top, but ${compositionFile(shot)} is not there. Write its motion layer with the motion kit`)
     if (stage === 'round') checkJoins(board.variant, timed, { say: line => problems.push(line), warn: line => warnings.push(line) })
@@ -192,6 +192,13 @@ export async function analyseRound(roundDir, browser) {
         }
       }
       const scene = frame?.kind === 'scene' && frame.file ? frame.scene : null
+      // A filmed shot is a photo of people or a place, so its frame is a 3D scene; only a real screen
+      // on its own, with the super over it, stays a flat SVG. A split screen is one scene of panels.
+      const flatOnly = ['screen', 'super']
+      if (shot.kind !== 'motion' && frame?.kind === 'svg' && frame.file && !(shot.realUI && regions.length && regions.every(region => flatOnly.includes(region.id)))) {
+        const named = regions.filter(region => !flatOnly.includes(region.id)).map(region => `#${region.id}`).slice(0, 4)
+        say(`is filmed, but its frame is a flat SVG${named.length ? ` with ${named.join(', ')}` : ''}: people and places are a 3D scene. Draw ${label}.scene.json in place of ${label}.svg; a split screen is one scene with "panels", each with its own camera and set`)
+      }
       if (shot.realUI) {
         const url = screenshotUrl(videoDir, shot.realUI)
         if (!url) say(`realUI names ${shot.realUI}, which is not a PNG, JPEG or WebP file in the video folder`)
@@ -241,7 +248,8 @@ export async function analyseRound(roundDir, browser) {
       // Each take with the key of the picture it started from, as build.mjs keys the round's pictures.
       const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips).map(clip => (clip.still ? { ...clip, stillKey: pictureKey(videoDir, clip.still) } : clip))
       const avoid = scene ? [] : regions.flatMap(region => region.texts ?? []).map(box => [box.x, box.y, box.x + box.w, box.y + box.h])
-      const lens = frame?.camera?.lens ?? lensOf(frame?.camera, size)
+      const view = frame?.camera ?? scene?.panels?.[0].camera
+      const lens = view?.lens ?? lensOf(view, size)
       const marks = shotMarks(shot.kind === 'motion' ? { ...shot, move: '' } : shot, index + 1, size, { lens, avoid })
       // A label is for people, who need a name; the start prompt carries the description.
       for (const region of regions.filter(item => (item.label.match(/[\p{L}\p{N}']+/gu) ?? []).length > 3 || item.label.length > 24)) {
@@ -302,7 +310,8 @@ export async function analyseRound(roundDir, browser) {
         sketchThumb: shot.kind === 'footage+motion' && motion?.still ? await thumbnail(browser, svg, size, { labels: !drawn }) : null,
         overlay: overlaySvg(marks, size, shot.realUI ? regions.find(region => region.id === 'screen')?.box : null),
         // The set a 3D frame was drawn from, for the studio to play the camera move live.
-        set: scene ? { scene, regions: regionsOf(scene), screens: shot.realUI && pictures[shot.realUI] ? { screen: shot.realUI } : {} } : null,
+        // A split screen has no one camera to move, so it plays as its frame, as a flat one does.
+        set: scene && !scene.panels ? { scene, regions: regionsOf(scene), screens: shot.realUI && pictures[shot.realUI] ? { screen: shot.realUI } : {} } : null,
       }
       screens.push({ label, svg })
     }
@@ -426,22 +435,28 @@ function newestPicture(videoDir, label) {
 function sceneForShot(scene, { shot, number }, { size, videoDir }) {
   const problems = []
   const warnings = []
-  let camera = scene.camera
-  if (camera.frame !== undefined) {
-    camera = { ...camera, ...(shot.size && { size: shot.size }), ...(shot.angle && { angle: shot.angle }) }
-    if (shot.size && !shotSize(shot.size)) warnings.push(`the shot size "${shot.size}" is not one the camera knows (${Object.keys(SHOT_SIZES).join(', ')}), so it frames a medium shot`)
+  // Each camera of a split screen frames its panel's subject at the shot's size and angle.
+  const shotCamera = (camera, name = '') => {
+    if (camera.frame === undefined) {
+      warnings.push(`${name}the camera is placed by hand, so the shot's size and angle do not move it. Frame the subject with "camera": { "frame": "<id>" }`)
+      return camera
+    }
+    return { ...camera, ...(shot.size && { size: shot.size }), ...(shot.angle && { angle: shot.angle }) }
   }
-  else warnings.push('the camera is placed by hand, so the shot\'s size and angle do not move it. Frame the subject with "camera": { "frame": "<id>" }')
+  if (shot.size && !shotSize(shot.size) && [scene, ...(scene.panels ?? [])].some(view => view.camera?.frame !== undefined)) warnings.push(`the shot size "${shot.size}" is not one the camera knows (${Object.keys(SHOT_SIZES).join(', ')}), so it frames a medium shot`)
+  const framed = scene.panels
+    ? { panels: scene.panels.map((panel, index) => ({ ...panel, camera: shotCamera(panel.camera, `panel ${index + 1}: `) })) }
+    : { camera: shotCamera(scene.camera) }
   const screens = {}
   if (shot.realUI) {
-    const device = scene.objects.find(object => object.id === 'screen')
+    const device = (scene.panels ? scene.panels.flatMap(panel => panel.objects) : scene.objects).find(object => object.id === 'screen')
     const url = screenshotUrl(videoDir, shot.realUI)
     if (!['phone', 'laptop'].includes(device?.shape)) problems.push('a real UI shot needs a phone or laptop with the id "screen", so the screenshot goes on its screen')
     else if (url) screens.screen = url
   }
-  const { clear } = shotMarks(shot, number, size, { lens: lensOf(camera, size) })
+  const { clear } = shotMarks(shot, number, size, { lens: lensOf(framed.camera ?? framed.panels[0].camera, size) })
   // A storyboard frame has the plain look unless it says otherwise: grey surfaces apart, a faint floor.
-  return { scene: { ...scene, camera, checker: scene.checker ?? 'floor' }, screens, clear, keepOff: ['screen'], problems, warnings }
+  return { scene: { ...scene, ...framed, checker: scene.checker ?? 'floor' }, screens, clear, keepOff: ['screen'], problems, warnings }
 }
 
 // The still the shot's newest clip started from, when an earlier round made it: { src, round,

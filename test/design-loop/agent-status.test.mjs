@@ -291,7 +291,7 @@ cpSync(join(here, '../storyboard/video'), video, { recursive: true, filter: sour
 run(join(skills, 'storyboard/scripts/round.mjs'), ['.storyboard/video/round-2'])
 const image = join(repo, '.blockout/post')
 cpSync(join(here, '../blockout/round-1'), join(image, 'round-1'), { recursive: true })
-writeFileSync(join(image, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A bright, natural photo for a feed post.\n')
+writeFileSync(join(image, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A flat vector illustration for a feed post.\n')
 run(join(skills, 'blockout/scripts/round.mjs'), ['.blockout/post/round-1'])
 jobStarted(video, { id: 'left', kind: 'clip', round: 'round-2', label: 'A-tour--hook' })
 const started = sandbox.serve(['start'])

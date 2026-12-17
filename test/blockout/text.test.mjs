@@ -50,7 +50,7 @@ Text: headline "Clock in with one tap", caption "Every shift, on time", call to 
 Logo: the white logo, brand/logo.svg, placed later.
 Brand: night #182830, white text. Test Sans for the headline and caption.
 
-Style: A bright photo of a cafe counter in the morning.
+Style: A flat vector illustration of a coffee cup and a clock in the morning.
 
 - round-1: Headline on top, caption over the photo, logo at the bottom left.
 `)

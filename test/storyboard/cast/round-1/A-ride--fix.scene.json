@@ -1,0 +1,62 @@
+{
+  "size": [
+    1920,
+    1080
+  ],
+  "light": {
+    "sun": {
+      "from": [
+        -3,
+        4,
+        4
+      ],
+      "power": 1.8
+    },
+    "fill": 0.6
+  },
+  "camera": {
+    "frame": "wheel"
+  },
+  "objects": [
+    {
+      "id": "bench",
+      "label": "Workbench",
+      "shape": "table",
+      "size": [
+        2,
+        0.9,
+        0.9
+      ]
+    },
+    {
+      "id": "wheel",
+      "label": "Wheel",
+      "shape": "cylinder",
+      "size": [
+        0.33,
+        0.04
+      ],
+      "position": [
+        0,
+        0.92,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "hands",
+      "label": "Theo",
+      "shape": "mannequin",
+      "pose": "leaning",
+      "position": [
+        0,
+        0,
+        -0.75
+      ]
+    }
+  ]
+}

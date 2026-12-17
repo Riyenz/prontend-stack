@@ -193,8 +193,11 @@ const board2 = JSON.parse(readFileSync(boardFile, 'utf8'))
 board2.shots.find(shot => shot.id === 'water').vo = 'One tap. Done.'
 board2.shots.find(shot => shot.id === 'end').subtitles = false
 writeFileSync(boardFile, JSON.stringify(board2))
-const hookSvg = join(videoDir, 'round-2/A-water--hook.svg')
-writeFileSync(hookSvg, readFileSync(hookSvg, 'utf8').replace('<rect x="340" y="1600"', '<rect x="340" y="1420"').replace('y="1670">Caption', 'y="1490">Caption'))
+// The hook's caption moves up from y 1600 into where the subtitles go.
+const hookFile = join(videoDir, 'round-2/A-water--hook.scene.json')
+const hookScene = JSON.parse(readFileSync(hookFile, 'utf8'))
+hookScene.flat.find(band => band.id === 'caption').box[1] = 1420
+writeFileSync(hookFile, JSON.stringify(hookScene))
 assert.deepEqual(readBoards(join(videoDir, 'round-2'))[0].shots.map(shot => shot.subtitles), [true, true, true, true, false])
 
 const quiet = { ...process.env, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' }

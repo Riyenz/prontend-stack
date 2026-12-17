@@ -250,8 +250,10 @@ function screenMaterial(image, [width, height]) {
 // the labels' { size, family, halo }, as the SVG draws them: font size, font family and halo width in
 // pixels. clear: { boxes: [[left, top, right, bottom]], lines: [[[x, y], ...]] } in pixels, marks
 // drawn over the image that the labels keep off. keepOff: region ids that labels keep off, their own
-// included, as they do the person.
-export async function drawScene({ scene, regions, block, label, screens = {}, clear = null, keepOff = [] }) {
+// included, as they do the person. cover: [[left, top, right, bottom]] in pixels, where something
+// lies over this drawing, such as a later panel of a split screen: no region owns those pixels and
+// no label goes there.
+export async function drawScene({ scene, regions, block, label, screens = {}, clear = null, keepOff = [], cover = [] }) {
   const started = performance.now()
   const [width, height] = scene.size
   const canvas = document.createElement('canvas')
@@ -285,6 +287,7 @@ export async function drawScene({ scene, regions, block, label, screens = {}, cl
   // A band laid flat on the image is in front of everything under it; the last band listed is on top.
   const bands = regions.map((region, index) => region.flat ? { number: index + 1, box: region.flat } : null).filter(Boolean).reverse()
   const owner = (x, y) => {
+    if (cover.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)) return 0
     const band = bands.find(({ box: [left, top, w, h] }) => x >= left && x < left + w && y >= top && y < top + h)
     if (band) return band.number
     const at = ((height - 1 - y) * width + x) * 4
@@ -342,7 +345,7 @@ export async function drawScene({ scene, regions, block, label, screens = {}, cl
     width,
     height,
     owner: grid,
-    clear,
+    clear: cover.length ? { boxes: [...(clear?.boxes ?? []), ...cover], lines: clear?.lines ?? [] } : clear,
     labels: sizes.map(({ width: w, height: h }, index) => ({ size: [w + 2 * halo + label.size * 0.8, h + 2 * halo + label.size * 0.3], subject: SUBJECTS.has(regions[index].object?.shape) || keepOff.includes(regions[index].id) })),
   })
   const found = rects.map((list, index) => {

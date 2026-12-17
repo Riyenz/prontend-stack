@@ -25,7 +25,7 @@
 import { ledgerJob } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -201,6 +201,66 @@ const byFrom = await run('verify.mjs', ['.storyboard/older/round-5.html'])
 assert.equal(byFrom.code, 0, byFrom.out)
 assert.doesNotMatch(byFrom.out, /changed since/)
 ok('lock: a round built from an older round, with "from": "round-3" in its changes.json, is checked against round 3, so round 4\'s changes do not lock it')
+
+// ---- A filmed shot's frame is a 3D scene. In a copy of the lab: the hook drawn as a flat SVG of Ana
+// fails verify and names the fix, while the real screen that fills the live shot's frame stays an
+// SVG. Then the hook as a split screen, one scene with "panels", Ana and Mia each in a set of their
+// own, framed from the shot's size: verify passes, and the shot plays its flat frame, not a live set.
+const flatDir = join(repo, '.storyboard/flat')
+cpSync(videoDir, flatDir, { recursive: true })
+const flatRound = join(flatDir, 'round-2')
+const hookScene = JSON.parse(readFileSync(join(flatRound, 'A-tour--hook.scene.json'), 'utf8'))
+rmSync(join(flatRound, 'A-tour--hook.scene.json'))
+writeFileSync(join(flatRound, 'A-tour--hook.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="system-ui, sans-serif" font-size="34" fill="#4d4d4d">
+  <rect width="1920" height="1080" fill="#f2f2f2"/>
+  <g id="counter"><rect x="0" y="700" width="1920" height="380" fill="#d9d9d9"/><text x="40" y="760">Counter</text></g>
+  <g id="ana"><rect x="760" y="160" width="400" height="760" fill="#bfbfbf"/><text x="800" y="220">Ana behind the counter</text></g>
+</svg>
+`)
+assert.equal((await run('round.mjs', ['.storyboard/flat/round-2'])).code, 0)
+const drawnFlat = await run('verify.mjs', ['.storyboard/flat/round-2.html'])
+assert.equal(drawnFlat.code, 1, drawnFlat.out)
+assert.match(drawnFlat.out, /A-tour--hook: is filmed, but its frame is a flat SVG with #counter, #ana: people and places are a 3D scene\. Draw A-tour--hook\.scene\.json in place of A-tour--hook\.svg; a split screen is one scene with "panels", each with its own camera and set/)
+assert.doesNotMatch(drawnFlat.out, /A-tour--live: is filmed/, 'a real screen that fills the frame stays an SVG')
+rmSync(join(flatRound, 'A-tour--hook.svg'))
+const [ana] = hookScene.objects.filter(object => object.id === 'ana')
+const mia = { ...ana, id: 'mia', label: 'Mia', joints: undefined }
+const set = (prefix, person) => [
+  ...hookScene.objects.filter(object => object.shape !== 'mannequin' && !object.hand).map(object => ({ ...object, id: `${prefix}-${object.id}` })),
+  person,
+]
+const splitHook = () => writeFileSync(join(flatRound, 'A-tour--hook.scene.json'), JSON.stringify({
+  size: hookScene.size,
+  light: hookScene.light,
+  panels: [
+    { box: [0, 0, 955, 1080], camera: { frame: 'ana' }, objects: set('a', ana) },
+    { box: [965, 0, 955, 1080], camera: { frame: 'mia' }, objects: set('b', mia) },
+  ],
+}))
+splitHook()
+assert.equal((await run('round.mjs', ['.storyboard/flat/round-2'])).code, 0)
+const drawnSplit = await run('verify.mjs', ['.storyboard/flat/round-2.html'])
+assert.equal(drawnSplit.code, 0, drawnSplit.out)
+assert.match(drawnSplit.out, /problems: 0/)
+const splitBoard = JSON.parse(/^const BOARD = (.*);$/m.exec(readFileSync(join(flatDir, 'round-2.html'), 'utf8'))[1])
+assert.equal(splitBoard.shots['A-tour--hook'].set, null, 'a split screen plays its flat frame')
+// Each person in its own panel, cut at the waist by the shot's MS; at WS, the whole figure shows.
+const personBoxes = () => {
+  const svg = readFileSync(join(flatDir, '.build/round-2/A-tour--hook.svg'), 'utf8')
+  return Object.fromEntries(['ana', 'mia'].map((id) => {
+    const rects = [...new RegExp(`<g id="${id}">\\s*<path d="([^"]*)"`).exec(svg)[1].matchAll(/M(\d+) (\d+)h(\d+)v(\d+)/g)].map(match => match.slice(1).map(Number))
+    return [id, [Math.min(...rects.map(([x]) => x)), Math.min(...rects.map(([, y]) => y)), Math.max(...rects.map(([x, , w]) => x + w)), Math.max(...rects.map(([, y, , h]) => y + h))]]
+  }))
+}
+const medium = personBoxes()
+assert.ok(medium.ana[2] <= 955 && medium.mia[0] >= 965, `Ana in the left panel, Mia in the right: ${JSON.stringify(medium)}`)
+assert.ok(medium.ana[3] >= 1076 && medium.mia[3] >= 1076, `MS cuts each person at the waist, at the frame's foot: ${JSON.stringify(medium)}`)
+const flatBoardFile = join(flatRound, 'A-tour.board.json')
+writeFileSync(flatBoardFile, readFileSync(flatBoardFile, 'utf8').replace('"size": "MS"', '"size": "WS"'))
+assert.equal((await run('round.mjs', ['.storyboard/flat/round-2'])).code, 0)
+const wide = personBoxes()
+assert.ok(wide.ana[3] < 1060 && wide.ana[2] - wide.ana[0] < (medium.ana[2] - medium.ana[0]) * 0.6, `WS shows Ana whole and further off: ${JSON.stringify(wide.ana)} for ${JSON.stringify(medium.ana)} at MS`)
+ok('3D frames: a filmed shot drawn as a flat SVG fails verify and names the fix, a real screen that fills the frame does not; a split screen of two panels verifies, each person framed from the shot\'s size in its own panel, played as its flat frame')
 
 // ---- The studio: the timeline, approve, a note at a moment, the animatic, the script view.
 const browser = await launchChromium()

@@ -1,0 +1,89 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "camera": {
+    "frame": "mia"
+  },
+  "objects": [
+    {
+      "id": "floor",
+      "label": "Floor",
+      "shape": "plane",
+      "size": [
+        8,
+        8
+      ]
+    },
+    {
+      "id": "back-wall",
+      "label": "Back wall",
+      "shape": "wall",
+      "from": [
+        -4,
+        -1.6
+      ],
+      "to": [
+        4,
+        -1.6
+      ],
+      "height": 3
+    },
+    {
+      "id": "counter",
+      "label": "Counter",
+      "shape": "counter",
+      "size": [
+        2.4,
+        1,
+        0.6
+      ],
+      "position": [
+        0,
+        0,
+        0.7
+      ]
+    },
+    {
+      "id": "mia",
+      "label": "Mia",
+      "shape": "mannequin",
+      "height": 1.62,
+      "pose": "standing",
+      "joints": {
+        "right-shoulder": [
+          40,
+          6,
+          10
+        ],
+        "right-elbow": 80
+      },
+      "position": [
+        0,
+        0,
+        -0.2
+      ]
+    },
+    {
+      "id": "sheet",
+      "label": "Timesheet",
+      "shape": "box",
+      "size": [
+        0.21,
+        0.28,
+        0.005
+      ],
+      "position": [
+        0.12,
+        1.15,
+        0.12
+      ],
+      "rotation": [
+        -20,
+        0,
+        -8
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "from": "shop.json",
+  "camera": {
+    "frame": "counter"
+  }
+}

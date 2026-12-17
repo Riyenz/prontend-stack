@@ -1,0 +1,88 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "light": {
+    "sun": {
+      "from": [
+        -3,
+        4,
+        3
+      ],
+      "power": 1.8
+    },
+    "fill": 0.6
+  },
+  "objects": [
+    {
+      "id": "floor",
+      "label": "Floor",
+      "shape": "plane",
+      "size": [
+        8,
+        8
+      ]
+    },
+    {
+      "id": "wall",
+      "label": "Wall",
+      "shape": "wall",
+      "from": [
+        -4,
+        -1.4
+      ],
+      "to": [
+        4,
+        -1.4
+      ],
+      "height": 3
+    },
+    {
+      "id": "shelf",
+      "label": "Shelf",
+      "shape": "shelves",
+      "size": [
+        1.2,
+        1.1,
+        0.4
+      ],
+      "boards": 2,
+      "position": [
+        0.9,
+        0,
+        -1.1
+      ]
+    },
+    {
+      "id": "fern",
+      "label": "Fern",
+      "shape": "sphere",
+      "size": [
+        0.22
+      ],
+      "position": [
+        0.9,
+        1.32,
+        -1.1
+      ]
+    },
+    {
+      "id": "mia",
+      "label": "Mia",
+      "shape": "mannequin",
+      "height": 1.62,
+      "pose": "standing",
+      "position": [
+        -0.3,
+        0,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        20,
+        0
+      ]
+    }
+  ]
+}
