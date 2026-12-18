@@ -419,6 +419,17 @@ exits 1 when the server does not run, and the file opens instead. In the reply, 
 in their open tab and give the path in case they closed it. On macOS `open` shows the file;
 elsewhere give the path.
 
+Started by an Orca bot, record the chat you are in before the first build of a screen: `orca bot
+chats` lists your chats, and the line marked `(this chat)` starts with its id. Build each round with it:
+
+```bash
+PRONTEND_CHAT=<id> node <skill>/scripts/round.mjs .design-lab/<screen>/round-1
+```
+
+The build keeps it in the lab's `status.js` as the chat that made the piece, and a later build without
+it keeps the one recorded. Each message the studio sends you through Orca names it, as `chat`, so the
+notes can come back to this chat.
+
 Then start the inbox in the background, unless the last one still waits:
 
 ```bash
@@ -439,10 +450,12 @@ the notes when it runs, else the studio copies them and the user pastes them.
 The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
 as the lab's builder (`PRONTEND_AGENT=bot:Scout` names it outright), so the status bar reads
 « Scout is waiting for notes ». With no inbox waiting, a round file reaches the studio server
-at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server sends the
-notes to that bot in Orca (« Your agent isn't waiting, so notes go to Scout in Orca »). Only when
-nothing answers does the studio copy the message, and say « Couldn't reach your agent. The message
-is copied: paste it in its chat. » A helper that misses one call is asked again for about 10 s
+at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server wakes that
+bot through its Orca link (« Your agent isn't waiting, so notes go to Scout in Orca »), as
+[On the phone](#on-the-phone) says. When the bot has no link or Orca does not take the call, the studio
+copies the message and says why, such as « Scout has no Orca link yet, so the message is copied:
+paste it in Scout's chat. »; when nothing answers, « Couldn't reach your agent. The message is copied:
+paste it in its chat. » A helper that misses one call is asked again for about 10 s
 before the studio lets it go, and it is taken back as soon as it answers.
 
 In a blockout round the studio's Generate also goes through the inbox: it runs the blockout
@@ -503,12 +516,19 @@ round's path. The link holds a secret: write it only in your reply to the user. 
 exits 1; give the path alone. `start` refuses with one line when Tailscale is not up on the Mac.
 
 On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
-sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to the bot that builds
-the lab, as `labs.json` records it, never to another bot; for a lab no bot built, to the `orcaTo` in
-`~/.cache/prontend/config.json`, such as `{"orcaTo": "bot:Scout"}`, read at each send. Its body is
-the studio's message with two more lines, `Lab folder:` and `Repo:`: apply it as
-[studio notes](#studio-notes) to that lab, in that repo. With no `orcaTo` set, no bot is guessed: the
-studio says so, with how to set one, and copies the notes for the user to paste. Generate from the
+wakes the bot that builds the lab, as `labs.json` records it, never another bot; for a lab no bot
+built, the `orcaTo` in `~/.cache/prontend/config.json`, such as `{"orcaTo": "bot:Scout"}`, read at each
+send. It POSTs to the webhook of the bot's automation in Orca, the link the user pastes once under
+Wake the agent, the last section of the status bar's queue, on the Mac. The server keeps each link in
+the Keychain item `prontend-orca-webhook` whose account is the bot, and never writes it anywhere else;
+a page learns only whether a bot is linked. The body is JSON: `source` `prontend-studio`, `kind`
+`note`, or `ready-to-post` for Ready to post's Approve and send, `bot`, `piece` (the lab folder),
+`chat` when a build recorded one, and `text`, the studio's message with two more lines, `Lab folder:`
+and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that repo. A 2xx answer within
+10 s counts as sent. With no link, or any other answer, the studio copies the notes for the user to
+paste and says why in the status bar. Test under Wake the agent sends `kind` `test`, which asks
+nothing of you. With no `orcaTo` set, no bot is guessed: the studio says so, with how to set one, and
+copies the notes for the user to paste. Generate from the
 phone runs on the Mac with its key; the key can only be saved on the Mac.
 
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).

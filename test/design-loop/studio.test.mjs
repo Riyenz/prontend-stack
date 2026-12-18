@@ -2,7 +2,8 @@
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
 // old keys, and Final. Then runs theme.test.mjs, light and dark, changes.test.mjs, what changed
 // since the round before, pick.test.mjs, the pick of one concept or variant, serve.test.mjs, the studio
-// server for a phone over Tailscale, phone.test.mjs, the phone layout, improve.test.mjs, Improve mode,
+// server for a phone over Tailscale, phone.test.mjs, the phone layout, wake.test.mjs, Wake the agent's
+// links to each bot's Orca webhook, improve.test.mjs, Improve mode,
 // inbox.test.mjs, how inbox.mjs ends, and captions.test.mjs, the captions of Ready to post.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -695,6 +696,7 @@ await import('./serve.test.mjs')
 await import('./phone.test.mjs')
 await import('./images.test.mjs')
 await import('./agent-status.test.mjs')
+await import('./wake.test.mjs')
 await import('./improve.test.mjs')
 await import('./inbox.test.mjs')
 await import('./captions.test.mjs')

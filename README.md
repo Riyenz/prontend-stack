@@ -30,10 +30,10 @@ general note for the whole round if you like. Then press ⌘↵, or click Send n
 notes, for another round. When your agent waits for notes, they go straight to it. Claude Code waits this way,
 through a small helper it starts after each build. A helper that misses one call is asked again for
 about 10 s before the studio lets it go, and taken back once it answers. When no agent waits and the
-studio server runs (see On the phone), the notes go to it, and it hands them in Orca to the bot that
-built the round. Only when nothing answers does the studio copy the message, and it says so: «
-Couldn't reach your agent. The message is copied: paste it in its chat. » The line under the notes
-says which of these it is. After each send the step bar says who it went to and what is being built,
+studio server runs (see On the phone), the notes go to it, and it wakes the bot that built the round
+through that bot's Orca link (see Wake the agent). When the bot has no link, or Orca does not take the
+call, the studio copies the message and says why, such as « Scout has no Orca link yet, so the
+message is copied: paste it in Scout's chat. » The line under the notes says which of these it is. After each send the step bar says who it went to and what is being built,
 « Sent to Scout at 16:28 · building round 4… », the tab moves to the new round when it lands with «
 Round 4 is ready », and after 3 minutes with none it says so. Notes stay in your browser, saved per round, so a
 reload keeps them. Send notes shows only while there is something new to send.
@@ -213,12 +213,22 @@ is the sentence, whole on a tap, with the checks; ⋯ holds Idea and light or da
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
-pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, in Orca to the bot that built the round, as
-`labs.json` records it, or to the bot set for a round no bot built, when the `orca` CLI is there (set
-it in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, read at each send, or with
+pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, it wakes through Orca the bot that built the round, as
+`labs.json` records it, or the bot set for a round no bot built (set it in
+`~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, read at each send, or with
 `PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Scout` on a build names the bot outright), else it shows the
 notes to copy. With no bot set, it says so and how to set one, and copies the notes; it never guesses a
-bot. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
+bot.
+
+Wake the agent, the last section of the status bar's queue, links each bot to the webhook of its
+automation in Orca: paste the link from the automation's card once, on the Mac, and Save. The server
+keeps each link in the macOS Keychain, one item per bot under the service `prontend-orca-webhook`,
+never in a file, a log or a page: the browser learns only whether a bot is linked. A linked bot shows
+Test, which sends a test message, and Remove. Each send then POSTs JSON to the link: `source`
+`prontend-studio`, `kind` `note`, `ready-to-post` or `test`, `bot`, `piece` (the lab folder), `chat`
+when the build recorded one, and `text`, the message the studio would show to copy. A 2xx answer within
+10 s is sent; anything else and the notes are copied, and the queue says why. Build a round with
+`PRONTEND_CHAT=<id>`, the id `orca bot chats` marks `(this chat)`, and each message names that chat. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
 `serve.mjs open <lab folder>` opens the latest round from it. Every Make and Generate runs in this server,
 from a round file and from the phone, whether or not an agent's `inbox.mjs` waits for notes; a job it
 was running when it stopped tells its page so, with Try again, and nothing runs twice. The Atlas Cloud key

@@ -1,31 +1,33 @@
-import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { accessSync, closeSync, constants, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { createServer, request as httpRequest } from 'node:http'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { endRunningJobs, recordSend, withoutSendId } from './agent-status.mjs'
+import { endRunningJobs, recordSend } from './agent-status.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
+import { botName, isLinked, messageKind, messageText, recipient, wake, wakeBody, wakeRoute } from './wake.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
 // address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
 // so an open tab follows new rounds, status.js, what the agent and the jobs are doing, and the images
-// and clips are files; inbox.js says whether an agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
-// bot that builds the lab (labs.json's builder), or to config.json's orcaTo for a lab no bot built; else back
-// to the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
+// and clips are files; inbox.js says whether an agent waits; under api/, Send, Pick, Final and Ready to
+// post go to the waiting agent's inbox.mjs, else wake the bot that builds the lab (labs.json's builder),
+// or config.json's orcaTo for a lab no bot built, through the bot's Orca link (wake.mjs); else back to
+// the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
 // agent's helper waits: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
-// the network off. The key itself is saved and
-// removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
-// takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
-// and Atlas Cloud key from them, with the key in the lab's studio.js, and hands them the rendered film to
-// save. A media file asked for with ?download=<name> comes as an attachment, to save rather than play.
+// the network off; api/wake is Wake the agent, each bot's Orca link. The key and the links are saved
+// and removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
+// takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate,
+// Atlas Cloud key and Orca link from them, with the key in the lab's studio.js, and hands them the
+// rendered film to save. A media file asked for with ?download=<name> comes as an attachment, to save rather than play.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
@@ -527,8 +529,8 @@ function saveAs(request, file) {
 // final>, the rendered film, for Download film to save, as Chrome saves no file a page opened from a
 // file links to; GET file/<lab>/final/<png or zip>, a Design's export, the same way; POST file/<lab>/notes, Send
 // as from a served page, when no inbox.mjs answers it; POST file/<lab>/<job>, a Make or Generate; and
-// POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
-// them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
+// POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, and file/<lab>/wake/<status, link,
+// remove or test>, the bots' Orca links, as a served page on 127.0.0.1 has them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
 // lab's key from its studio.js. The answer is for that page alone: it allows Origin null, never *.
 async function fileRoute(request, response, parts, { token }) {
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' }
@@ -545,6 +547,7 @@ async function fileRoute(request, response, parts, { token }) {
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
   if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
   if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove', 'limit'].includes(extra)) return atlasRoute(request, extra, reply)
+  if (action === 'wake' && request.method === 'POST') return wakeRoute(request, extra, reply, { lab, mac: true })
   if (action === 'film' && (request.method === 'GET' || request.method === 'HEAD') && FILMS.includes(extra)) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="film-${extra}.mp4"` }, lab.dir, ['final', `film-${extra}.mp4`])
   // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
   if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
@@ -561,19 +564,14 @@ async function fileRoute(request, response, parts, { token }) {
 }
 
 // Who a lab's notes reach now: waiting, whether its agent's inbox.mjs waits; agent, that agent's name, or
-// the bot that builds the lab; orca, the name notes go to in Orca when none waits, or null with no orca
-// or no bot; and orcaUnset, true when orca is here but no bot is set to get them, so the page can say how.
+// the bot that builds the lab; orca, the bot's name when its Orca link wakes it, else null; unlinked, the
+// bot's name when it has no link yet; and orcaUnset, true when orca is here but no bot is set to get the
+// notes, so the page can say how.
 async function labStatus(lab) {
   const inbox = await waitingInbox(lab.dir)
-  const cli = orcaCli()
-  const to = cli ? recipient(lab) : null
-  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: to ? recipientName(to) : null, ...(cli && !to ? { orcaUnset: true } : {}) }
-}
-
-// The bot that builds the lab, else config.json's orcaTo, read now, so one set there counts from the next
-// note on; else null. One bot's notes never go to another, and none is guessed.
-function recipient(lab) {
-  return typeof lab.builder?.to === 'string' ? lab.builder.to : readConfig().orcaTo
+  const to = recipient(lab)
+  const linked = Boolean(to) && isLinked(to)
+  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: linked ? botName(to) : null, ...(to && !linked ? { unlinked: botName(to) } : {}), ...(!to && orcaCli() ? { orcaUnset: true } : {}) }
 }
 
 function redirect(response, headers, location) {
@@ -637,6 +635,9 @@ async function api(request, reply, json, lab, path) {
   // The key goes into this Mac's Keychain from a page on the Mac alone, never over Tailscale: in the
   // POST body, to security on stdin, as from the file page, and never logged or sent back.
   if (path.length === 2 && first === 'atlas') return onMac(request) ? atlasRoute(request, second, reply) : reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
+  // Wake the agent: a bot's Orca link is saved and removed from a page on the Mac alone, as the key is;
+  // a phone sees whether each bot is linked and may test it.
+  if (path.length === 2 && first === 'wake') return wakeRoute(request, second, reply, { lab, mac: onMac(request) })
   return reply(404, 'not found')
 }
 
@@ -689,11 +690,12 @@ async function drawStill(request, reply, json, lab) {
   }
 }
 
-// Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
-// studio made. It goes to the agent's inbox.mjs while one waits, as from the file; else to the chat in
-// Orca of the bot that builds the lab, or of config.json's orcaTo; else the page shows it to copy. The
-// answer says which: { via: 'agent', to }, { via: 'orca', to } or { via: 'none' }, to by name when known,
-// and none with orcaUnset when orca is here but no bot is set to get the notes.
+// Send, Pick, Final and Ready to post from a served page, or a file page through file/: { round, text },
+// the message the studio made. It goes to the agent's inbox.mjs while one waits, as from the file; else
+// it wakes the bot that builds the lab, or config.json's orcaTo, through its Orca link (wake.mjs); else
+// the page shows it to copy. The answer says which: { via: 'agent', to }, { via: 'orca', to }, or
+// { via: 'none' } with why: 'unlinked' when the bot has no link, 'failed' with failure, what went wrong
+// in a few words, when the call did not take, or orcaUnset when orca is here but no bot is set.
 async function deliverNotes(request, reply, json, lab) {
   const body = await readBody(request, 1 << 20)
   let note = null
@@ -710,11 +712,15 @@ async function deliverNotes(request, reply, json, lab) {
   }
   const to = recipient(lab)
   if (!to) return json({ via: 'none', ...(orcaCli() ? { orcaUnset: true } : {}) })
-  if (await sendToOrca(lab, note.round, note.text, to)) {
-    recordSend(lab.dir, note.text, { via: 'orca', to: recipientName(to) })
-    return json({ via: 'orca', to: recipientName(to) })
+  const woke = await wake(to, wakeBody(lab, to, messageKind(note.text), messageText(lab, note.text)))
+  const where = `${relative(lab.repo, lab.dir)} ${note.round}`
+  if (woke.woke) {
+    console.log(`${new Date().toISOString()} woke ${to} through its Orca link with ${where}`)
+    recordSend(lab.dir, note.text, { via: 'orca', to: botName(to) })
+    return json({ via: 'orca', to: botName(to) })
   }
-  return json({ via: 'none' })
+  console.log(`${new Date().toISOString()} ${where} for ${to} goes back to the page to copy: ${woke.why === 'unlinked' ? 'no Orca link' : woke.failure}`)
+  return json({ via: 'none', to: botName(to), why: woke.why, ...(woke.failure ? { failure: woke.failure } : {}) })
 }
 
 // inbox.js while an inbox.mjs waits and still listens: { port, token, agent }, else null. One that
@@ -757,40 +763,6 @@ function postToInbox({ port, token }, text) {
 function orcaCli() {
   const named = process.env.ORCA_CLI_COMMAND
   return named && existsSync(named) ? named : onPath('orca')
-}
-
-// "Scout" for bot:Scout.
-function recipientName(to) {
-  return to.slice(to.indexOf(':') + 1) || to
-}
-
-// The message as the studio made it, with the lab's folder and repo on this Mac after its Round: line,
-// so the agent can start the next round there, handed to the bot's chat with orca. The body goes in a
-// file only this user can read, deleted once sent. The send carries no agent's identity from the
-// session that started the server.
-async function sendToOrca(lab, round, text, to) {
-  const cli = orcaCli()
-  if (!cli) return false
-  const lines = withoutSendId(text).replace(/\n$/, '').split('\n')
-  const at = lines.findIndex(line => line.startsWith('Round: '))
-  lines.splice(at < 0 ? lines.length : at + 1, 0, `Lab folder: ${lab.dir}`, `Repo: ${lab.repo}`)
-  const dir = mkdtempSync(join(tmpdir(), 'prontend-notes-'))
-  const bodyFile = join(dir, 'notes.md')
-  writeFileSync(bodyFile, `${lines.join('\n')}\n`, { mode: 0o600 })
-  const env = { ...process.env }
-  for (const name of ['ORCA_AGENT_SESSION_ID', 'ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_SESSION_SPAWN_TOKEN']) delete env[name]
-  try {
-    await new Promise((done, fail) => execFile(cli, ['orchestration', 'send', '--to', to, '--type', 'handoff', '--subject', `Studio notes: ${basename(lab.dir)} ${round}`, '--body-file', bodyFile], { env, timeout: 30000 }, error => (error ? fail(error) : done())))
-    console.log(`${new Date().toISOString()} sent ${relative(lab.repo, lab.dir)} ${round} to ${to} in Orca`)
-    return true
-  }
-  catch (error) {
-    console.error(`${new Date().toISOString()} orca could not send to ${to}: ${String(error.stderr || error.message).trim()}`)
-    return false
-  }
-  finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
 }
 
 const [command, argument] = process.argv.slice(2)

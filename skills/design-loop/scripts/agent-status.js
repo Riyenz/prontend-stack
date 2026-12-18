@@ -1,8 +1,8 @@
 // The status bar at the foot of Prontend Studio, the same on every view and on a phone: one live line
 // for the agent, and a count of what is queued. A click opens the queue: Now, what the agent is doing,
 // since when, and the notes it has; Queued, the notes it has not taken yet and the jobs still running;
-// Done recently, notes in a round, answered or not done, and jobs that ended. Each sent note shows where
-// it stands as a chip.
+// Done recently, notes in a round, answered or not done, and jobs that ended; and Wake the agent,
+// wake.js, the Orca link of each bot the studio sends to. Each sent note shows where it stands as a chip.
 // It reads the lab's status.js, which inbox.mjs, the studio server, the round builds and the agent's
 // status.mjs write, polled with rounds.js; inbox.js says whether the agent listens. Loaded before
 // viewer.js, so viewer.js may call it as it starts: it reads viewer.js's names only inside its functions.
@@ -181,7 +181,8 @@ function unseenAnswer(now) {
 // from before the studio tracked notes, or before the record came in.
 function localLine(now, name) {
   if (!outbox || (outbox.send && sendRecord(outbox.send))) return null;
-  if (outbox.via === 'copy') return { state: 'copied', text: 'Copied at ' + clockTime(outbox.at) + '. Paste it in your agent\'s chat' + (outbox.next ? ': this tab moves on when ' + placeName(outbox.next) + (outbox.next === HERE ? ' is built again.' : ' is built.') : '.') };
+  // Why it was copied; once the bot is linked, "has no Orca link yet" is old news.
+  if (outbox.via === 'copy') return { state: 'copied', text: 'Copied at ' + clockTime(outbox.at) + (outbox.why && !(outbox.unlinked && sendsTo() !== 'copy') ? ': ' + outbox.why : '') + '. Paste it in ' + (outbox.why ? outbox.to + '\'s' : 'your agent\'s') + ' chat' + (outbox.next ? ': this tab moves on when ' + placeName(outbox.next) + (outbox.next === HERE ? ' is built again.' : ' is built.') : '.') };
   if (outbox.from !== HERE && outbox.next !== HERE) return null;
   if (now - outbox.at > QUIET_MS) return { state: 'quiet', text: 'No word from ' + name + ' for ' + agoWords(now - outbox.at) };
   return { state: 'sent', text: 'Sent to ' + (outbox.via === 'orca' ? outbox.to + ' in Orca' : outbox.to) + ' at ' + clockTime(outbox.at) };
@@ -217,6 +218,7 @@ function barState(now) {
   if (local) return { ...local, more: jobs };
   if (agentWaiting()) return { state: 'waiting', text: name + ' is waiting for notes.', more: jobs };
   if (sendsTo() === 'copy' && orcaUnset()) return { state: 'away', text: name + ' isn\'t listening right now, and no Orca bot is set to get notes, so Send copies them to paste in its chat.', more: jobs };
+  if (sendsTo() === 'copy' && unlinkedBot()) return { state: 'away', text: name + ' isn\'t listening right now and has no Orca link yet, so Send copies your notes to paste in its chat.', more: jobs };
   return { state: 'away', text: name + ' isn\'t listening right now. ' + (sendsTo() === 'copy' ? 'Send copies your notes to paste in its chat.' : 'Your notes are saved and wait for it.'), more: jobs };
 }
 
@@ -269,6 +271,7 @@ function setQueueOpen(open) {
     try { localStorage.setItem(SEEN_KEY(), String(Date.now())); }
     catch {}
     shownQueue = '';
+    if (typeof loadWake === 'function') loadWake();
   }
   renderAgentBar();
 }

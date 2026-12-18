@@ -812,6 +812,10 @@ Open it only for the first build of an image: the open tab moves to each new rou
 `serve.mjs open` opens the latest round from the studio server at 127.0.0.1, where Send and
 Generate always have the server to go to; it exits 1 when the server does not run, and the file
 opens instead.
+Started by an Orca bot, build each round with `PRONTEND_CHAT=<id>`, the id of the line `orca bot
+chats` marks `(this chat)`, as design-loop's [Build, check, open](../design-loop/SKILL.md#build-check-open)
+says: the studio's messages through Orca then name this chat.
+
 Then start the inbox in the background, as design-loop does after each build:
 
 ```bash
@@ -827,6 +831,6 @@ says: the user watches the studio's status bar, not your chat.
 
 On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .blockout/<image>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's
-path. An Orca message titled `Studio notes: <image> <round>` holds notes sent from the studio: apply
-them to that lab, in the repo its `Repo:` line names. Design-loop's
+path. A message from Prontend Studio that wakes you through Orca holds notes sent from the studio:
+apply them to that lab, in the repo its `Repo:` line names. Design-loop's
 [On the phone](../design-loop/SKILL.md#on-the-phone) says more.

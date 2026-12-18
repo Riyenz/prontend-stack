@@ -3172,7 +3172,7 @@ function setChangesFolded(folded, save) {
 // served or from a file; else, the last resort, the message is copied for the user to paste.
 function renderSendButtons() {
   const to = sendsTo();
-  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: 'Sends to ' + agentName() + ', who is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: orcaUnset() ? 'No Orca bot is set to get this lab\'s notes yet, so Send copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach anyone, so Send copies the message for you to paste in your agent\'s chat.' }[to];
+  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: 'Sends to ' + agentName() + ', who is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: copyWords('Send') }[to];
   document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
   document.body.dataset.reach = to;
   const out = outgoing(false);
@@ -3242,6 +3242,20 @@ function orcaUnset() {
   return Boolean((SERVED ? inbox : studioAnswer)?.orcaUnset);
 }
 const SET_ORCA_BOT = 'To send notes in Orca, set "orcaTo" in ~/.cache/prontend/config.json to the bot, such as "bot:Scout".';
+
+// The bot that gets this lab's notes when it has no Orca link yet, by name, as the studio server says;
+// else null. Send then copies them, and says so.
+function unlinkedBot() {
+  return (SERVED ? inbox : studioAnswer)?.unlinked ?? null;
+}
+
+// Why the next send is copied, and that it is, for Send's line and the Final confirm: what is Send or
+// this.
+function copyWords(what) {
+  if (orcaUnset()) return 'No Orca bot is set to get this lab\'s notes yet, so ' + what + ' copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT;
+  if (unlinkedBot()) return capitalize(unlinkedBot()) + ' has no Orca link yet, so ' + what + ' copies the message for you to paste in its chat. Link it under Wake the agent, in the status bar.';
+  return 'Couldn\'t reach anyone, so ' + what + ' copies the message for you to paste in your agent\'s chat.';
+}
 
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -3830,8 +3844,8 @@ async function deliver(message, amount, after, expect) {
   const sent = SERVED ? await deliverServed(text) : await deliverFromFile(text);
   if (sent.via === 'agent') showToast('Sent ' + amount + ' to ' + sent.to + '.' + after);
   else if (sent.via === 'orca') showToast('Sent ' + amount + ' to ' + sent.to + ' in Orca.' + after);
-  else await copyOut(message, (sent.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet, so the message is copied: paste it in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach your agent. The message is copied: paste it in its chat.') + after, sent.orcaUnset);
-  setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), at: Date.now() });
+  else await copyOut(message, (sent.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet, so the message is copied: paste it in your agent\'s chat. ' + SET_ORCA_BOT : sent.why ? sent.why + ', so the message is copied: paste it in ' + sent.to + '\'s chat.' : 'Couldn\'t reach your agent. The message is copied: paste it in its chat.') + after, sent);
+  setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), ...(sent.why ? { why: sent.why, unlinked: sent.unlinked } : {}), at: Date.now() });
   renderSendButtons();
 }
 
@@ -3843,7 +3857,15 @@ async function deliverFromFile(text) {
   if (inbox && await postToAgent(text)) return { via: 'agent', to: name };
   const answer = await askStudio('notes', { round: ROUND, text });
   if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
-  return { via: 'copy', orcaUnset: Boolean(answer?.orcaUnset) };
+  return copied(answer);
+}
+
+// A send the studio handed back to copy, and why in a few plain words when it says: the bot has no Orca
+// link, or the call to it failed; or no bot is set.
+function copied(answer) {
+  if (answer?.orcaUnset) return { via: 'copy', orcaUnset: true };
+  const why = answer?.why === 'unlinked' ? capitalize(answer.to) + ' has no Orca link yet' : answer?.why === 'failed' && answer.failure ? answer.failure : '';
+  return why ? { via: 'copy', to: answer.to, why, unlinked: answer.why === 'unlinked' } : { via: 'copy' };
 }
 
 // Served: the server hands the message to the waiting agent, or to Orca, and says which, or that no bot
@@ -3853,7 +3875,7 @@ async function deliverServed(text) {
     const response = await studioFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
     const answer = response.ok ? await response.json() : null;
     if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
-    if (answer?.orcaUnset) return { via: 'copy', orcaUnset: true };
+    return copied(answer);
   }
   catch {}
   return { via: 'copy' };
@@ -3882,16 +3904,17 @@ async function checkStudio() {
 }
 
 // Puts a message on the clipboard and says so, or shows it to copy when the browser blocks the clipboard.
-// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen. unset, for
-// notes copied because no bot is set to get them in Orca, has the sheet say so and how to set one.
-async function copyOut(text, copied, unset) {
+// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen. sent, the
+// studio's answer as copied() reads it, has the sheet say why: no bot is set to get the notes in Orca,
+// and how to set one, or why the bot's Orca link didn't wake it.
+async function copyOut(text, said, sent) {
   if (!phoneLayout() && await writeClipboard(text)) {
-    showToast(copied);
+    showToast(said);
     return;
   }
   copyText.value = text;
   copyDialog.hidden = false;
-  document.dispatchEvent(new CustomEvent('studio:copy', { detail: { orcaUnset: Boolean(unset) } }));
+  document.dispatchEvent(new CustomEvent('studio:copy', { detail: { orcaUnset: Boolean(sent?.orcaUnset), why: sent?.why ?? '' } }));
   copyText.focus();
   copyText.select();
 }
@@ -4035,7 +4058,7 @@ function setConfirmReach(verb) {
   const older = document.getElementById('final-older');
   older.hidden = !isOlderRound();
   older.textContent = 'You\'re on ' + placeName(HERE) + '. ' + placeName(newestRound(), true) + ' is newer. Send from ' + placeName(HERE) + ' anyway?';
-  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: orcaUnset() ? 'No Orca bot is set to get this lab\'s notes yet, so this copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach anyone, so this copies the message for you to paste in your agent\'s chat.' }[to];
+  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: copyWords('this') }[to];
   document.getElementById('final-confirm').textContent = isOlderRound() ? verb + ' anyway' : verb + (to === 'copy' ? ' and copy' : ' and send');
 }
 
