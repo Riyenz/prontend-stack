@@ -17,6 +17,9 @@ import { join } from 'node:path'
 //   making  { round, started, at, done, total, unit }: a round being built, as far as its build can tell.
 //   jobs    [{ id, kind, label, round, variant, person, text, started, at, state, ended }]: the
 //           studio's Make and Generate jobs, state 'running', 'done' or 'failed'.
+//   chat    { id, bot, at }: the Orca chat that builds the piece, as its agent gave it to a round
+//           build in PRONTEND_CHAT, and the bot it is a chat of, or null when the build could not
+//           tell. The studio sends it with each message that wakes that bot, so it lands there.
 export const STATUS_FILE = 'status.js'
 const LOCK = '.status.lock'
 const KEEP_SENDS = 20
@@ -212,6 +215,16 @@ export function finishMaking(dir, round, { built }) {
       send.builtAt = Date.now()
     }
     status.now = null
+  })
+}
+
+// A round build records the Orca chat its agent works in, from PRONTEND_CHAT: an id as \`orca bot chats\`
+// prints it. A build without one keeps the chat recorded before.
+export function recordChat(dir, id, bot) {
+  const chat = String(id ?? '').trim()
+  if (!/^[\w.:-]{1,128}$/.test(chat)) return null
+  return updateStatus(dir, (status) => {
+    status.chat = { id: chat, bot: typeof bot === 'string' ? bot : null, at: Date.now() }
   })
 }
 

@@ -1,5 +1,5 @@
 // The status bar at the foot of Prontend Studio and its queue, and where each sent note stands, with
-// mock tailscale and orca CLIs and the agent's own inbox.mjs and status.mjs. It checks: status.mjs sets
+// mock tailscale and orca CLIs, a fake Orca webhook and the agent's own inbox.mjs and status.mjs. It checks: status.mjs sets
 // the agent's line, answers a note and says when there is no such note; a message's send is read from
 // its Send id line; from a file, the bar says the agent isn't listening, then waiting once inbox.mjs
 // listens, with a beat in inbox.js; a note sent is the agent's once inbox.mjs takes it, and stays so
@@ -297,6 +297,8 @@ cpSync(join(here, '../blockout/round-1'), join(image, 'round-1'), { recursive: t
 writeFileSync(join(image, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A flat vector illustration for a feed post.\n')
 run(join(skills, 'blockout/scripts/round.mjs'), ['.blockout/post/round-1'])
 jobStarted(video, { id: 'left', kind: 'clip', round: 'round-2', label: 'A-tour--hook' })
+// Scout's Orca link wakes it with notes no inbox.mjs takes.
+const scoutLink = sandbox.link('bot:Scout')
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 assert.deepEqual([readStatus(video).jobs[0].state, readStatus(video).jobs[0].text], ['failed', 'The studio on this Mac stopped before this finished.'], 'the server ends a job a stopped server left running')
@@ -335,7 +337,7 @@ await sendGeneral(desk, 'Hold the hook a beat longer.')
 await barIs(desk, 'sent', /^Your note is waiting for Scout in Orca$/)
 assert.deepEqual(await chips(desk), ['Sent'])
 assert.equal(readStatus(video).sends.at(-1).via, 'orca')
-assert.ok(sandbox.orcaRuns().at(-1).args.join(' ').includes('--to bot:Scout'), 'the note went to Scout in Orca')
+assert.equal(sandbox.hooks.callsTo(scoutLink).at(-1)?.body.bot, 'bot:Scout', 'the note woke Scout through its Orca link')
 videoStatus('holding the hook for 1.5 s')
 await barIs(desk, 'working', /^Scout has your note and is working on it: holding the hook for 1\.5 s · 1 min$/)
 assert.deepEqual(await chips(desk), ['Working on it'])

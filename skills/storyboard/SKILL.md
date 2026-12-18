@@ -1114,13 +1114,15 @@ files from beside the round only from the video folder's media folders (`clips/`
 problem. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:`, `layout:` and `check:` line, before the user sees the round, or keep a check in the
 shot's `allow` with why. The inbox works as in design-loop
-([Build, check, open](../design-loop/SKILL.md#build-check-open)).
+([Build, check, open](../design-loop/SKILL.md#build-check-open)). Started by an Orca bot, build each
+round with `PRONTEND_CHAT=<id>`, the id of the line `orca bot chats` marks `(this chat)`, as it says
+there: the studio's messages through Orca then name this chat.
 
 On the phone: the frame takes the height, and a tap on it plays or pauses. Under it a row of play,
 the time and ⋯ (Sound, Music, Note at and the length), then one strip of the selected concept's or board's
 shots, which scrolls sideways; the tabs or a swipe pick the board. After each build, run
 `node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's
-path. An Orca message titled `Studio notes: <video> <round>` holds notes sent from the studio: apply
-them to that lab, in the repo its `Repo:` line names. Design-loop's
+path. A message from Prontend Studio that wakes you through Orca holds notes sent from the studio:
+apply them to that lab, in the repo its `Repo:` line names. Design-loop's
 [On the phone](../design-loop/SKILL.md#on-the-phone) says more.

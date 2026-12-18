@@ -33,7 +33,7 @@ export function labId(dir) {
 // Called by every round build, so the server serves the lab from then on. dir is the lab, as the round
 // files sit in it; repo the repo it is in, folder the lab from the repo. builder is the Orca bot that
 // builds it, so notes the server sends to Orca go to that bot: the one running this build, else the one
-// before. A build never fails on it.
+// before. Returns it, or null. A build never fails on it.
 export function registerLab({ dir, repo, folder }) {
   try {
     const labs = readJson('labs.json', {}).labs ?? {}
@@ -42,8 +42,9 @@ export function registerLab({ dir, repo, folder }) {
     labs[id] = { dir, repo, folder, built: new Date().toISOString(), ...(builder ? { builder } : {}) }
     writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
     writeStudioScript(dir)
+    return builder
   }
-  catch {}
+  catch { return null }
 }
 
 // inbox.mjs, started by a bot, makes it the lab's builder too: the agent that waits is the one to tell.

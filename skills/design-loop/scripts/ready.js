@@ -172,7 +172,7 @@ function readyLine() {
     const record = sendRecord(readySent.send);
     const answer = Object.values(record?.answers ?? {}).sort(function newest(a, b) { return b.at - a.at; })[0];
     if (answer) return answer.state === 'not-done' ? { chip: 'Not done', state: 'not-done', text: answer.text } : { chip: agent + ' has it', state: '', text: answer.text };
-    if (readySent.via === 'copy') return { chip: 'Copied ' + clockTime(readySent.at), state: 'sent', text: 'Paste it in ' + agent + '\'s chat. Its reply shows here.' };
+    if (readySent.via === 'copy') return { chip: 'Copied ' + clockTime(readySent.at), state: 'sent', text: (readySent.why ? readySent.why + '. ' : '') + 'Paste it in ' + agent + '\'s chat. Its reply shows here.' };
     if (record?.took) return { chip: agent + ' has it', state: '', text: 'Waiting for ' + agent + '\'s reply.' };
     return { chip: 'Sent ' + clockTime(readySent.at), state: 'sent', text: 'Waiting for ' + agent + '\'s reply.' };
   }
@@ -595,7 +595,7 @@ async function approveAndSend() {
   }
   const send = markSent({ pins: [], general: null, pick: null });
   await deliver(readyMessage(variant, captions, result), 'the posts of ' + variantName(variant), '', { send, next: null });
-  readySent = { send, at: Date.now(), round: ROUND, variant, via: outbox?.via ?? 'copy', to: outbox?.to ?? agentName() };
+  readySent = { send, at: Date.now(), round: ROUND, variant, via: outbox?.via ?? 'copy', to: outbox?.to ?? agentName(), ...(outbox?.why ? { why: outbox.why } : {}) };
   storeReady('sent', readySent);
   renderReady();
   renderStep();

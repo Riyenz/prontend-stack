@@ -1,8 +1,9 @@
 // A stand-in for macOS's security, for the Atlas Cloud key tests, so they never touch the real
 // Keychain. It keeps its items in MOCK_SECURITY_DIR/items.json and logs each run, its arguments and
 // what came on stdin, to MOCK_SECURITY_DIR/runs.jsonl: the command lines the helper spawned, for the
-// test to search for the key. It knows what atlas.mjs uses: find-generic-password, delete-generic-password
-// and -i with add-generic-password on stdin, the password as -w or as hex with -X.
+// test to search for the key. It knows what atlas.mjs and wake.mjs use: find-generic-password,
+// delete-generic-password and -i with add-generic-password on stdin, the password as -w or as hex with
+// -X; an account, -a, narrows find and delete to that account's item.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -22,7 +23,7 @@ const flags = (list) => {
   }
   return found
 }
-const match = ({ s, l }) => item => (s !== undefined ? item.service === s : item.label === l)
+const match = ({ s, l, a }) => item => (s !== undefined ? item.service === s : item.label === l) && (a === undefined || item.account === a)
 
 function command(list) {
   const given = flags(list)

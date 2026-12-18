@@ -8,9 +8,11 @@ import { join } from 'node:path'
 import { ledgerFile } from '../skills/blockout/scripts/atlas.mjs'
 
 process.env.PRONTEND_CACHE ||= mkdtempSync(join(tmpdir(), 'prontend-cache-'))
-// A build or inbox.mjs run by an Orca bot records the bot as the lab's builder: the tests run as none.
+// A build or inbox.mjs run by an Orca bot records the bot as the lab's builder, and a build its chat:
+// the tests run as none.
 delete process.env.PRONTEND_AGENT
 delete process.env.ORCA_BOT_TOOLS_TOKEN
+delete process.env.PRONTEND_CHAT
 
 // The jobs in the gate's ledger, the fake's own in this cache, in the order they were sent: each { id,
 // kind, model, estimate, billed or failed }. Their records, marked fake, cost 0; the ledger keeps what

@@ -1,15 +1,15 @@
-// Reference images in notes, with mock tailscale, orca, security and launchctl CLIs, never the real
-// ones. The studio server: an upload needs the token, the Host and the Origin, as every request does,
+// Reference images in notes, with mock tailscale, orca, security and launchctl CLIs and a fake Orca
+// webhook, never the real ones. The studio server: an upload needs the token, the Host and the Origin, as every request does,
 // or a file page's key; it takes PNG, JPEG, WebP and GIF by their first bytes, turns a HEIC photo into a
 // JPEG, refuses SVG, a text file named .png and anything over 10 MB, keeps each in the lab's
 // notes-media/ under a random name, and serves it back as an image alone. The studio, on a blockout
 // round served at 1440 x 900, light: images pasted, dropped and added with Add image, in a pin's note,
 // the general note and a prompt note; the 6-image limit; a removed image; the larger view, which Esc
-// closes and leaves the note open; Send to the mocked orca, whose message lists each image's path on
+// closes and leaves the note open; Send to Nova's fake Orca link, whose message lists each image's path on
 // this Mac under its note's words; the thumbnails after sending, which can no longer be removed. A
 // design-loop round opened from its file, dark, adds an image through the server's file route. On a
 // phone at 390 x 844, light and dark: Add image opens the picker, 44 px targets, no sideways scroll, and
-// with no orca the copy sheet's message lists the paths too. studio.test.mjs runs it after
+// with no Orca link the copy sheet's message lists the paths too. studio.test.mjs runs it after
 // phone.test.mjs.
 // Run: node test/design-loop/images.test.mjs [folder for screenshots]
 import '../fake-env.mjs'
@@ -85,8 +85,9 @@ writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({
 const screenDir = join(repo, '.design-lab/billing')
 cpSync(join(here, 'round-1'), join(screenDir, 'round-1'), { recursive: true })
 execFileSync(process.execPath, [join(skills, 'design-loop/scripts/round.mjs'), '.design-lab/billing/round-1'], { cwd: repo, env, encoding: 'utf8' })
-// Notes of a lab no bot built go to the bot config.json names, here the mocked orca's.
+// Notes of a lab no bot built go to the bot config.json names, here through its fake Orca link.
 sandbox.configure({ orcaTo: 'bot:Nova' })
+const novaLink = sandbox.link('bot:Nova')
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()
@@ -295,10 +296,10 @@ await page.waitForFunction(() => notes.pins.some(pin => pin.prompt && pin.images
 assert.equal(await thumbs(page).count(), 5, 'the Notes list shows every note\'s images')
 ok('the general note and a prompt note take images too')
 
-// Send: to the mocked orca, with each image's path under its note's words.
+// Send: to Nova's Orca link, with each image's path under its note's words.
 await page.keyboard.press('Meta+Enter')
 await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Sent'), null, { timeout: 10000 })
-const message = sandbox.orcaRuns().at(-1).body
+const message = sandbox.hooks.callsTo(novaLink).at(-1).body.text
 const lines = message.split('\n')
 const pinLine = lines.findIndex(line => line.startsWith('- Pin 1') && line.endsWith('Match the light in these.'))
 assert.ok(pinLine > 0, message)
@@ -318,7 +319,7 @@ await page.click('#notes-list .note-row:has(.badge:text-is("1"))')
 await loaded(page, '.note-box', 3)
 assert.deepEqual([await page.locator('.note-box .note-image-remove').count(), await page.locator('.note-box .note-image-add').isVisible()], [0, false], 'a sent note\'s images stay; none can be removed')
 await page.keyboard.press('Escape')
-ok('Send: the message to orca lists each image\'s path on this Mac under its note\'s words; sent notes keep their thumbnails')
+ok('Send: the message to Nova\'s Orca link lists each image\'s path on this Mac under its note\'s words; sent notes keep their thumbnails')
 
 // A design-loop round from its file, dark: an image through the file route.
 const filePage = await open(pathToFileURL(join(screenDir, 'round-1.html')).href, { colorScheme: 'dark' })
@@ -334,11 +335,12 @@ await shot(filePage, 'note-images-file-dark.png')
 await filePage.locator('#note-text').press('Enter')
 await filePage.keyboard.press('Meta+Enter')
 await filePage.waitForFunction(() => /^Sent|^Couldn't/.test(document.getElementById('toast').textContent), null, { timeout: 10000 })
-const fileMessage = sandbox.orcaRuns().at(-1).body
+const fileMessage = sandbox.hooks.callsTo(novaLink).at(-1).body.text
 assert.match(fileMessage, new RegExp(`Use this layout\\.\\n {2}Reference image 1: ${join(screenDir, 'notes-media')}/[0-9a-f]{24}\\.png\\n`))
 ok('a design-loop round opened from its file, dark: an image through the server\'s file route, its path in the message')
 
-// ---- The phone, light and dark: Add image opens the picker; with no orca, the copy sheet has the paths.
+// ---- The phone, light and dark: Add image opens the picker; with no Orca link, the copy sheet has the paths.
+sandbox.unlink('bot:Nova')
 assert.equal(sandbox.serve(['start'], sandbox.noOrca()).code, 0)
 for (const colorScheme of ['light', 'dark']) {
   const phone = await open(phoneLink, { options: PHONE, colorScheme })
@@ -372,7 +374,7 @@ for (const colorScheme of ['light', 'dark']) {
   await shot(phone, `phone-copy-images-${colorScheme}.png`)
   await phone.context().close()
 }
-ok('390x844, light and dark: Add image opens the picker for 2 photos, 44 px targets, no sideways scroll; with no agent or orca the copy sheet lists their paths')
+ok('390x844, light and dark: Add image opens the picker for 2 photos, 44 px targets, no sideways scroll; with no agent or Orca link the copy sheet lists their paths')
 
 assert.deepEqual(errors, [])
 await browser.close()
