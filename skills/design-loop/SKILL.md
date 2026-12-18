@@ -519,7 +519,9 @@ On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With non
 wakes the bot that builds the lab, as `labs.json` records it, never another bot; for a lab no bot
 built, the `orcaTo` in `~/.cache/prontend/config.json`, such as `{"orcaTo": "bot:Scout"}`, read at each
 send. It POSTs to the webhook of the bot's automation in Orca, the link the user pastes once under
-Wake the agent, the last section of the status bar's queue, on the Mac. The server keeps each link in
+Wake the agent, on the Mac: the last section of the status bar's queue, or the studio's page for it,
+whose link `serve.mjs status` prints last, `http://127.0.0.1:4807/<token>/wake`. When a send was
+copied because a bot has no link, give the user that link. The server keeps each link in
 the Keychain item `prontend-orca-webhook` whose account is the bot, and never writes it anywhere else;
 a page learns only whether a bot is linked. The body is JSON: `source` `prontend-studio`, `kind`
 `note`, or `ready-to-post` for Ready to post's Approve and send, `bot`, `piece` (the lab folder),

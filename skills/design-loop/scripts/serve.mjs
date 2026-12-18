@@ -10,7 +10,7 @@ import { endRunningJobs, recordSend } from './agent-status.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
-import { botName, isLinked, messageKind, messageText, recipient, wake, wakeBody, wakeRoute } from './wake.mjs'
+import { botName, isLinked, messageKind, messageText, recipient, wake, wakeBody, wakePage, wakeRoute } from './wake.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
@@ -23,7 +23,8 @@ import { botName, isLinked, messageKind, messageText, recipient, wake, wakeBody,
 // agent's helper waits: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
-// the network off; api/wake is Wake the agent, each bot's Orca link. The key and the links are saved
+// the network off; api/wake is Wake the agent, each bot's Orca link, which wake, a page of its own, has
+// for every bot too. The key and the links are saved
 // and removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate,
 // Atlas Cloud key and Orca link from them, with the key in the lab's studio.js, and hands them the
@@ -356,6 +357,7 @@ async function status(folder) {
   const keeper = job?.pid === state.pid ? ' launchd keeps it running, and starts it at login, until stop.' : ` launchd does not run it, so it stops when the session that started it ends: run node ${SELF} start.`
   if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${keeper}${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
   for (const lab of labs) console.log(`${folder ? '' : `  ${lab.folder} in ${lab.repo}\n    `}${phoneBase(fresh, token)}/${lab.id}/${encodeURIComponent(lab.latest)}`)
+  if (!folder) console.log(`Wake the agent, each bot's Orca link, pasted on this Mac:\n  http://127.0.0.1:${state.port}/${token}/wake`)
 }
 
 // The latest round of a lab from the server on this Mac: a served page always has the server to send its
@@ -497,6 +499,14 @@ async function handle(request, response, { token, knownHost }) {
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
   if (labPart === 'health') return json({ pid: process.pid })
+  // Wake the agent on a page of its own, for every bot, whatever round each lab has: the page, and its
+  // POSTs to wake/<action>. A link is saved and removed from the Mac alone.
+  if (labPart === 'wake') {
+    if (!rest.length && reading) return reply(200, wakePage({ mac: onMac(request) }), 'text/html')
+    if (rest.length === 1 && !rest[0] && reading) return redirect(response, headers, `/${token}/wake`)
+    if (rest.length === 1 && request.method === 'POST') return wakeRoute(request, rest[0], reply, { lab: null, mac: onMac(request) })
+    return reply(404, 'not found')
+  }
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')

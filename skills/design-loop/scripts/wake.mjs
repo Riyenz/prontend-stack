@@ -1,5 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readStatus, withoutSendId } from './agent-status.mjs'
 import { readConfig, readLabs } from './labs.mjs'
 
@@ -121,8 +123,10 @@ export function messageText(lab, text) {
   return `${lines.join('\n')}\n`
 }
 
-// What Orca gets: the chat goes with it when the piece recorded the one of this bot.
+// What Orca gets: the chat goes with it when the piece recorded the one of this bot. A test from the
+// studio's own page is of no piece: lab null.
 export function wakeBody(lab, to, kind, text) {
+  if (!lab) return { source: 'prontend-studio', kind, bot: to, text }
   const chat = readStatus(lab.dir).chat
   const ours = typeof chat?.id === 'string' && (!chat.bot || chat.bot === to)
   return { source: 'prontend-studio', kind, bot: to, piece: lab.dir, ...(ours ? { chat: chat.id } : {}), text }
@@ -160,10 +164,11 @@ export function wakeBots(here) {
 
 const TEST_TEXT = name => `A test from Prontend Studio: Test under Wake the agent sent this, to check that the studio's link wakes ${name}. There is nothing to do.\n`
 
-// Wake the agent's settings, for one lab's page: status, the bots and whether each is linked; link
-// { bot, link }, which saves it in the Keychain; remove { bot }; and test { bot }, a call of kind test.
-// link and remove only from this Mac, mac. Each answer is 200 with JSON, so the browser logs no failed
-// request: { bots }, { sent: true }, or { error } in plain words with no link in it.
+// Wake the agent's settings, for one lab's page, or for the studio's own page with lab null: status, the
+// bots and whether each is linked; link { bot, link }, which saves it in the Keychain; remove { bot };
+// and test { bot }, a call of kind test. link and remove only from this Mac, mac. Each answer is 200 with
+// JSON, so the browser logs no failed request: { bots }, { sent: true }, or { error } in plain words with
+// no link in it.
 export async function wakeRoute(request, action, reply, { lab, mac }) {
   const answer = json => reply(200, JSON.stringify(json), 'application/json')
   if (!['status', 'link', 'remove', 'test'].includes(action)) return reply(404, JSON.stringify({ error: 'not found' }), 'application/json')
@@ -176,7 +181,7 @@ export async function wakeRoute(request, action, reply, { lab, mac }) {
   let asked = {}
   try { asked = JSON.parse(body || '{}') ?? {} }
   catch {}
-  const here = recipient(lab)
+  const here = lab ? recipient(lab) : null
   const bots = wakeBots(here)
   if (action === 'status') return answer({ bots })
   const bot = bots.find(item => item.to === asked.bot)
@@ -200,6 +205,19 @@ export async function wakeRoute(request, action, reply, { lab, mac }) {
   }
   log(`${action === 'remove' ? 'removed the Orca link of' : 'linked'} ${bot.to}`)
   return answer({ bots: wakeBots(here) })
+}
+
+const SCRIPTS = dirname(fileURLToPath(import.meta.url))
+const script = name => readFileSync(join(SCRIPTS, name), 'utf8')
+
+// The studio's own page for Wake the agent, at <token>/wake: the section as a round's status bar has it,
+// built now from this checkout's wake.html, viewer.css, agent-status.css and wake.js, so it works
+// whatever round each lab has. mac says whether the page may save and remove a link.
+export function wakePage({ mac }) {
+  return script('wake.html')
+    .replace('__STYLE__', () => `${script('viewer.css')}\n${script('agent-status.css')}`)
+    .replace('__WAKE_PAGE__', () => JSON.stringify({ mac: mac === true }))
+    .replace('__SCRIPT__', () => script('wake.js'))
 }
 
 function log(line) {

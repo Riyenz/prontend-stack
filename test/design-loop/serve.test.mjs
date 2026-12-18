@@ -498,6 +498,22 @@ await post(at('api/notes'), { round: 'round-1', text: message })
 assert.equal('chat' in sandbox.hooks.callsTo(scoutLink).at(-1).body, false, 'a chat recorded for another bot is left out')
 console.log('ok  a lab built by bot:Scout with PRONTEND_CHAT records both; Send from the phone or its file wakes Scout\'s link with the chat, not config.json\'s bot:Nova; a later build keeps the chat')
 
+// ---- Wake the agent on a page of its own, <token>/wake: every bot the studio sends to, whatever round
+// each lab has; it saves and removes a link on the Mac alone, and its Test is of no piece.
+const own = `/${token}/wake`
+const ownPage = await keep(ask(own))
+assert.deepEqual([ownPage.status, ownPage.headers['content-type'], ownPage.headers['referrer-policy']], [200, 'text/html; charset=utf-8', 'no-referrer'])
+assert.ok(ownPage.body.includes('<title>Wake the agent · Prontend Studio</title>') && ownPage.body.includes('const WAKE_PAGE = {"mac":true};'), 'on the Mac the page may save and remove a link')
+assert.ok((await keep(ask(own, overTailscale(TAILSCALE_NAME)))).body.includes('const WAKE_PAGE = {"mac":false};'), 'over Tailscale it may not')
+assert.equal((await keep(ask(`${own}/`))).headers.location, own)
+assert.equal((await keep(ask(`/${wrong}/wake`))).status, 404, 'a wrong token gets nothing')
+assert.equal((await keep(post(`${own}/status`, {}, { Origin: 'https://evil.example' }))).status, 403, 'nor a page from elsewhere')
+assert.deepEqual(JSON.parse((await keep(post(`${own}/status`, {}))).body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: true, here: false }, { to: 'bot:Scout', name: 'Scout', linked: true, here: false }] }, 'config.json\'s bot, then each lab\'s')
+assert.deepEqual(JSON.parse((await keep(ask(`${own}/link`, { method: 'POST', body: JSON.stringify({ bot: 'bot:Scout', link: scoutLink }), ...overTailscale(TAILSCALE_NAME) }))).body), { error: 'Link it on your Mac.' })
+assert.deepEqual(JSON.parse((await keep(post(`${own}/test`, { bot: 'bot:Scout' }))).body), { sent: true })
+assert.deepEqual(Object.keys(sandbox.hooks.callsTo(scoutLink).at(-1).body), ['source', 'kind', 'bot', 'text'], 'a test from the page names no piece and no chat')
+console.log('ok  <token>/wake, a page of its own, lists every bot the studio sends to; it links on the Mac alone, refuses a page from elsewhere, and its Test names no piece')
+
 // ---- The links are secrets: in no answer, served page, status.js, inbox.js, studio.js, log, URL or
 // cache file, config.json and labs.json included.
 assert.ok([novaLink, scoutLink].every(link => JSON.stringify(sandbox.keychainItems()).includes(new URL(link).pathname)), 'the search finds a link where it is: in the Keychain')
@@ -508,6 +524,7 @@ for (const link of [novaLink, scoutLink, goneLink]) {
   for (const name of readdirSync(sandbox.cache).filter(file => file !== 'serve.log')) assert.ok(!readFileSync(join(sandbox.cache, name), 'utf8').includes(secret), `${name} does not hold a link`)
   for (const name of readdirSync(labDir).filter(file => /\.(?:html|js|json|md)$/.test(file))) assert.ok(!readFileSync(join(labDir, name), 'utf8').includes(secret), `the lab's ${name} does not hold a link`)
   for (const served of ['round-1.html', 'inbox.js', 'status.js', 'rounds.js']) assert.ok(!(await ask(at(served))).body.includes(secret), `the served ${served} does not hold a link`)
+  assert.ok(!(await ask(own)).body.includes(secret), 'the page <token>/wake does not hold a link')
 }
 assert.deepEqual(sandbox.orcaRuns(), [], 'the server never ran orca: a bot is woken through its link alone')
 console.log('ok  no link is in an answer, a served page, the lab\'s files, serve.log or the cache, config.json and labs.json included; orca never ran')
