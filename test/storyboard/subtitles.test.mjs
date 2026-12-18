@@ -439,10 +439,20 @@ async function supersOn(page) {
   }
   return out
 }
+// Measured playing, on the first phrase once a word of it is marked and it has risen in. A page's first
+// play draws the hook's 3D set for the first time, which in the tests' software GL holds the page about
+// a second while the voice plays on past the phrase; on a Mac's GPU, about 50 ms. So the set is drawn
+// by a play before the one measured.
 async function placed(page, name) {
-  await page.evaluate((at) => { stopPlaying(); playhead = at; startPlaying() }, subtitles.chunks[0].start + 0.45)
-  await page.waitForFunction(() => document.querySelector('.board-subs-line')?.childElementCount)
-  await page.waitForTimeout(200)
+  const first = subtitles.chunks[0]
+  const play = () => page.evaluate((at) => { stopPlaying(); playhead = at; startPlaying() }, first.start + 0.45)
+  await play()
+  await page.waitForFunction(() => liveCanvas.dataset.shown === 'true')
+  await play()
+  await page.waitForFunction((words) => {
+    const line = document.querySelector('.board-subs-line')
+    return [...line.children].map(word => word.textContent).join(' ') === words && line.querySelector('[data-said="true"]') && !line.getAnimations().length
+  }, texts([first])[0], { polling: 'raf', timeout: 10000 }).catch(() => assert.fail(`${name}: playing, "${texts([first])[0]}" never showed with a word marked`))
   const footage = await measure(page)
   await shoot(page, name)
   await page.keyboard.press('Space')
