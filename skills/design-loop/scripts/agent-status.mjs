@@ -9,7 +9,7 @@ import { join } from 'node:path'
 //   sends   [{ id, round, at, via, to, notes, took, working, built, answers }], oldest first. id is the
 //           message's "Send id:" line; round the round it was sent from; at when it reached an inbox or
 //           the studio server; via 'agent', taken by a waiting inbox.mjs, or 'orca', handed to the
-//           agent's chat; notes its refs, 'general', 'pin 3', 'pick', 'final' or 'request'; took when
+//           agent's chat; notes its refs, 'general', 'pin 3', 'pick', 'final', 'post' or 'request'; took when
 //           the agent had it; working when the agent last said it works on it; built the round built
 //           after it; answers by ref, { state: 'answered' or 'not-done', text, at }.
 //   now     { text, at, since }: the agent's own line, when it last said it, and since when it says it.
@@ -95,6 +95,7 @@ export function readSend(text) {
   }
   if (/^(?:Pick|Approve script|Approve frames|Use picture): /m.test(text)) notes.push('pick')
   if (/^Variant: /m.test(text)) notes.push('final')
+  if (/^Ready to post: /m.test(text)) notes.push('post')
   return { id, round: /^Round: ([\w.-]+)/m.exec(text)?.[1] ?? null, notes: notes.length ? notes : ['request'] }
 }
 
@@ -145,12 +146,12 @@ export function agentDone(dir) {
   })
 }
 
-// 'general', 'pick', 'final', 'pin 3' from what an agent types: general, pin 3, 3, or all.
+// 'general', 'pick', 'final', 'post', 'pin 3' from what an agent types: general, pin 3, 3, post, or all.
 export function noteRef(given) {
   const text = String(given ?? '').trim().toLowerCase()
   const number = /^(?:pin\s*)?(\d+)$/.exec(text)?.[1]
   if (number) return `pin ${Number(number)}`
-  return ['general', 'pick', 'final', 'request', 'all'].includes(text) ? text : null
+  return ['general', 'pick', 'final', 'post', 'request', 'all'].includes(text) ? text : null
 }
 
 // The agent answers a note, or says it did not do it, in one line: the newest send that holds it. all
@@ -175,7 +176,7 @@ export function answerNote(dir, given, state, text, { agent = null } = {}) {
   const sends = readStatus(dir).sends
   const known = sends.at(-1)?.notes ?? []
   if (!status) return { error: 'Could not write status.js.' }
-  return { error: ref ? `No sent note "${given}" to answer.${known.length ? ` The newest send has: ${known.join(', ')}.` : ' The studio has no send on record.'}` : `"${given}" is not a note: name general, pick, final, a pin's number such as 3, or all.` }
+  return { error: ref ? `No sent note "${given}" to answer.${known.length ? ` The newest send has: ${known.join(', ')}.` : ' The studio has no send on record.'}` : `"${given}" is not a note: name general, pick, final, post, a pin's number such as 3, or all.` }
 }
 
 // Where a round comes in the loop: concepts 0, round-<n> n.

@@ -481,8 +481,10 @@ node <skill>/scripts/status.mjs .design-lab/<screen> --done
 - At each new step, say the new one. Plain words for the user, a few words, no file names.
 - `--answered <note> '<one line>'` for a note you answer with no new round, such as a question or a
   check. `--not-done <note> '<reason>'` for a note you did not apply. `<note>` is `general`, `pick`,
-  `final`, a pin's number such as `3`, or `all` for every note of the newest send. Answer in the
-  status, not only in your chat: the user watches the studio.
+  `final`, `post`, a pin's number such as `3`, or `all` for every note of the newest send. `post` is
+  a blockout Design's or a storyboard's Ready to post: answer it once the posts are up or scheduled,
+  as [Ready to post](references/ready-to-post.md) says. Answer in the status, not only in your chat:
+  the user watches the studio.
 - `--done` clears your line when you stop with nothing to build. A build clears it by itself.
 
 ### On the phone
