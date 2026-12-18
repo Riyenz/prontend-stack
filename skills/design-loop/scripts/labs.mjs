@@ -58,8 +58,8 @@ export function setBuilder(dir, builder) {
   catch {}
 }
 
-// The Orca bot this process works for, { to: 'bot:Yvann', name: 'Yvann' }, or null for anyone else.
-// PRONTEND_AGENT names it outright, as bot:Yvann or Yvann. Else a bot's agent, which Orca starts with
+// The Orca bot this process works for, { to: 'bot:Scout', name: 'Scout' }, or null for anyone else.
+// PRONTEND_AGENT names it outright, as bot:Scout or Scout. Else a bot's agent, which Orca starts with
 // ORCA_BOT_TOOLS_TOKEN in the bot's home, ~/.orca/bots/<dir> (PRONTEND_BOTS in tests), whose bot.json
 // has its name: this process's folder, the shell's, or an ancestor's, as a shell may have cd'd away.
 export function runningAgent() {

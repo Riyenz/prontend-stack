@@ -14,7 +14,7 @@ import { startJob } from './job.mjs'
 // presses Render in the studio's Export step, or asks.
 
 const job = startJob(`Usage: node render.mjs <video folder> --round <n> --variant <board> --quality draft|final [--picture <label>=<file>]... [--json]
-  e.g. node render.mjs .storyboard/clocktap-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true } })
+  e.g. node render.mjs .storyboard/acme-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true } })
 const { options, videoDir, round, say, fail, cancel } = job
 if (!options.variant || !QUALITIES[options.quality]) fail('Name the board with --variant and the render with --quality draft or --quality final.')
 const roundDir = join(videoDir, round)

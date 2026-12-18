@@ -324,7 +324,7 @@ and the studio has no Final before it.
          "font": "Sora", "weight": 700, "size": 64, "color": "#FFFFFF", "align": "left", "valign": "top",
          "lineHeight": 1.1, "letterSpacing": -0.02, "lines": 3,
          "shade": { "kind": "gradient", "color": "#0F2028", "opacity": 0.75 } },
-       { "id": "logo", "region": "#logo", "logo": "marketing/brand/mark-dark.svg", "text": "ClockTap",
+       { "id": "logo", "region": "#logo", "logo": "marketing/brand/mark-dark.svg", "text": "Acme",
          "font": "Sora", "weight": 700, "size": 38, "color": "#FFFFFF", "valign": "middle" }
      ]
    }

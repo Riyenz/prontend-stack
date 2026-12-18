@@ -30,7 +30,7 @@ const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--varian
   Makes one take of every narrator line of the board: the round's only board, or the one --variant names,
   with the voice model --model names, else the one picked for the video in the studio.
   --use <n> plays take n of the board instead, an earlier take. It costs nothing.
-  e.g. node voice.mjs .storyboard/clocktap-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, model: { type: 'string' }, use: { type: 'string' } })
+  e.g. node voice.mjs .storyboard/acme-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, model: { type: 'string' }, use: { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 
 const htmlFile = join(videoDir, `${round}.html`)

@@ -6,7 +6,7 @@ import { buildRound } from './build.mjs'
 // Builds one storyboard round into Prontend Studio, in one HTML file next to the round folder.
 const roundArg = process.argv[2]
 if (!roundArg) {
-  console.error(`Usage: node ${process.argv[1]} <round folder>, e.g. .storyboard/clocktap-demo/round-1`)
+  console.error(`Usage: node ${process.argv[1]} <round folder>, e.g. .storyboard/acme-demo/round-1`)
   process.exit(1)
 }
 const roundDir = resolve(process.cwd(), roundArg)

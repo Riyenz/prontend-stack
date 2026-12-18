@@ -3219,7 +3219,7 @@ function sendsTo() {
 }
 
 // The agent's name, as the helper or the studio server knows it: the Orca bot that built the lab, such
-// as "Yvann"; else as status.js last named it; else "your agent".
+// as "Scout"; else as status.js last named it; else "your agent".
 function agentName() {
   return inbox?.agent || studioAnswer?.agent || agentStatus?.agent || 'your agent';
 }

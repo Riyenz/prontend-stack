@@ -107,21 +107,21 @@ Ask what you cannot read from the repo, a few questions at a time, and write the
 `brief.md`:
 
 ```
-# ClockTap app demo, 30 s
+# Acme app demo, 30 s
 
 Type: app demo
 Output: 1920x1080
 Length: 30 s
 Audience: owners of small shops and cafes in the Philippines, watching on Facebook with the sound off at first
 Message: Staff clock in with one tap at work, and the owner sees who is in, live.
-CTA: Start free at clocktap.app
+CTA: Start free at acme.example
 Voiceover: yes, English, warm and unhurried
 
 Look: A bright, natural documentary photo of everyday work in Manila: soft morning window light, …
 
 Voice: Say this warmly and clearly, like a friendly young Filipina barista telling a friend about an app she likes, at a calm, unhurried pace.
 
-Say clocktap.app: clocktap dot app
+Say acme.example: acme dot example
 
 Subject Phone: a black phone in a clear case, its screen dark.
 

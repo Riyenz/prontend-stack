@@ -19,7 +19,7 @@ import { studioFiles } from './studio-files.mjs'
 
 const htmlArg = process.argv[2]
 if (!htmlArg) {
-  console.error(`Usage: node ${process.argv[1]} <round html or folder>, e.g. .storyboard/clocktap-demo/round-2.html`)
+  console.error(`Usage: node ${process.argv[1]} <round html or folder>, e.g. .storyboard/acme-demo/round-2.html`)
   process.exit(1)
 }
 const roundDir = resolve(process.cwd(), htmlArg).replace(/\.html$/, '')

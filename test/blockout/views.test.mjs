@@ -5,7 +5,7 @@
 // words with a Note, its font, colour and logo, and the check in plain words, and the picture's prompt,
 // Generate and Results folded under The picture. T and B stick within Text and logo; Export moves to
 // Final, on With text. A note on a layer's words is on the text layer, and the hint under Annotate says
-// so. After a send to Yvann, a new round that lands at Text and logo opens on With text, and one that
+// so. After a send to Scout, a new round that lands at Text and logo opens on With text, and one that
 // lands at Rounds on the blockout, whatever the last round showed. The phone: the same views, the text
 // layer first in the Image sheet, 44 px targets, light and dark. blockout.test.mjs runs it; it also runs
 // on its own. Run: node test/blockout/views.test.mjs [folder for screenshots]
@@ -237,13 +237,13 @@ async function checkTextPanel(page) {
   ok(`Text and logo opens on With text, with the text layer first in the Image panel and the picture folded; T and B stick in the step; Export moves to Final on With text; a note on the words names the layer\n\n----- message -----\n${message}----- end -----\n`)
 }
 
-// ---- After a send to Yvann, a new round lands: at Text and logo on With text, at Rounds on the blockout.
+// ---- After a send to Scout, a new round lands: at Text and logo on With text, at Rounds on the blockout.
 const inboxOf = (env = {}) => {
   const child = spawn(process.execPath, [join(here, '../../skills/design-loop/scripts/inbox.mjs'), folder], { cwd: repo, env: { ...process.env, ...env } })
   return { child, exit: new Promise(done => child.on('exit', done)) }
 }
 {
-  const helper = inboxOf({ PRONTEND_AGENT: 'bot:Yvann' })
+  const helper = inboxOf({ PRONTEND_AGENT: 'bot:Scout' })
   const page = await open('round-1.html', { live: true, hash: '#v=2' })
   await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
   await press(page, 'b')
@@ -253,7 +253,7 @@ const inboxOf = (env = {}) => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('ControlOrMeta+Enter')
   await helper.exit
-  await page.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has' && /^Yvann has your notes · \d+ min$/.test(document.getElementById('agent-text').textContent))
+  await page.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has' && /^Scout has your notes · \d+ min$/.test(document.getElementById('agent-text').textContent))
   await shot(page, 'views-sent-building.png')
   cpSync(join(dir, 'round-1'), join(dir, 'round-2'), { recursive: true, filter: source => !source.includes('A-stack') })
   rmSync(join(dir, 'round-2', `${B}.text.json`))
@@ -273,7 +273,7 @@ const inboxOf = (env = {}) => {
   assert.equal(await step(page), 'Rounds')
   assert.equal(await view(page), 'blockout', 'round 3 lands at Rounds with no picture, on the blockout')
   await page.context().close()
-  ok('after a send to Yvann, round 2 lands at Text and logo on With text and round 3 at Rounds on the blockout, whatever the round before showed')
+  ok('after a send to Scout, round 2 lands at Text and logo on With text and round 3 at Rounds on the blockout, whatever the round before showed')
 }
 
 // ---- The phone: the same views, the text layer first in the Image sheet, 44 px targets, light and dark.

@@ -67,8 +67,8 @@ const [estimated] = timeShots([{ id: 'a', vo: 'Sixteen words that run on and on 
 assert.equal(voMeter(estimated), '16 words · 6.4 s · shot is 5 s · 1.4 s over')
 const [heard] = timeShots([{ id: 'a', vo: 'One tap and she is in.', duration: 3 }], { a: 1.9 })
 assert.equal(voMeter(heard), '6 words · read in 1.9 s · shot is 3 s · fits')
-assert.equal(spokenLine({ vo: 'Try ClockTap free.' }, brief), 'Try Clock Tap free.')
-assert.equal(spokenLine({ vo: 'Try ClockTap free.', say: 'Try it free.' }, brief), 'Try it free.')
+assert.equal(spokenLine({ vo: 'Try Acme free.' }, brief), 'Try Ack me free.')
+assert.equal(spokenLine({ vo: 'Try Acme free.', say: 'Try it free.' }, brief), 'Try it free.')
 assert.deepEqual(movesIn(cameraClause('The camera pushes in slowly as Ana pans her phone left.')), ['push-in'])
 const shot = { id: 'x', duration: 3, action: 'Ana taps.', move: 'push-in, slow', still: 'generate', start: 'A cafe counter in 16:9', motion: 'The camera pushes in and pans left as Ana taps for 3 seconds.', super: 'One tap' }
 const checked = checkShot({ ...timeShots([shot])[0] }, { stage: 'round', drawn: true, regions: [{ id: 'super' }], brief, model: findVideoModel(DEFAULT_VIDEO_MODEL) })
@@ -151,7 +151,7 @@ assert.equal(board2.shots['A-tour--tap-in'].realScreen, true)
 assert.equal(board2.shots['A-tour--tap-in'].prompts.start, null)
 assert.match(verified2.out, /prompt: the shot starts from a real app screen, which a picture model would redraw and bend, so it is never sent to one.*make the shot motion graphics.*\(A-tour--tap-in\)/)
 assert.equal(board2.shots['A-tour--hook'].still, 'generate', 'a start prompt asks for a drawn still')
-assert.equal(board2.shots['A-tour--end'].spoken, 'Try Clock Tap free.')
+assert.equal(board2.shots['A-tour--end'].spoken, 'Try Ack me free.')
 // The 3D sets: the frame camera placed from the shot's size and angle, the real app screen on the
 // phone, the flat frames flat, and the live view in the round.
 const hook2 = board2.shots['A-tour--hook']
@@ -425,7 +425,7 @@ const audio = mock.requests.filter(request => request.path === '/api/v1/model/ge
 assert.equal(audio.length, 1, 'one take for every line')
 assert.ok(audio[0].model === 'google/gemini-2.5-pro-tts' && audio[0].voice === 'Leda')
 assert.equal(audio[0].text, takeText(brief.voice.direction, spoken3))
-assert.equal(audio[0].text.split('\n').at(-1), 'Try Clock Tap free.', 'the spoken URL')
+assert.equal(audio[0].text.split('\n').at(-1), 'Try Ack me free.', 'the spoken URL')
 const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-clip-1.json'), 'utf8'))
 assert.deepEqual([record.fake, record.estimate], [true, 0], 'a job the fake made costs nothing in its record')
 assert.equal(ledgerJob(record.prediction).estimate, 0.45, 'the ledger keeps its estimate')

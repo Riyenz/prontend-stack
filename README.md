@@ -34,7 +34,7 @@ studio server runs (see On the phone), the notes go to it, and it hands them in 
 built the round. Only when nothing answers does the studio copy the message, and it says so: «
 Couldn't reach your agent. The message is copied: paste it in its chat. » The line under the notes
 says which of these it is. After each send the step bar says who it went to and what is being built,
-« Sent to Yvann at 16:28 · building round 4… », the tab moves to the new round when it lands with «
+« Sent to Scout at 16:28 · building round 4… », the tab moves to the new round when it lands with «
 Round 4 is ready », and after 3 minutes with none it says so. Notes stay in your browser, saved per round, so a
 reload keeps them. Send notes shows only while there is something new to send.
 
@@ -216,7 +216,7 @@ annotate mode pins a note. A storyboard shows the frame across the height, a tap
 pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, in Orca to the bot that built the round, as
 `labs.json` records it, or to `bot:Pxel` for a round no bot built, when the `orca` CLI is there (set
 another default in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
-`PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Yvann` on a build names the bot outright), else it shows the
+`PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Scout` on a build names the bot outright), else it shows the
 notes to copy. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
 `serve.mjs open <lab folder>` opens the latest round from it. Every Make and Generate runs in this server,
 from a round file and from the phone, whether or not an agent's `inbox.mjs` waits for notes; a job it

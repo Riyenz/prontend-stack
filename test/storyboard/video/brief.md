@@ -4,14 +4,14 @@ Type: app demo
 Output: 1920x1080
 Length: 12 s
 Message: Staff clock in with one tap; the owner sees it live.
-CTA: Try ClockTap free
+CTA: Try Acme free
 Voiceover: yes
 
 Look: A bright, natural photo of a small Manila cafe in the morning: warm window light from the left, muted greens and cream, 35 mm lens, shallow depth of field, unposed and real.
 
 Voice: Say this warmly and clearly, like a friendly young cafe owner, at a calm, unhurried pace.
 
-Say ClockTap: Clock Tap
+Say Acme: Ack me
 
 Subject Ana: a cashier in her 20s, black hair in a low bun, a green apron over a white shirt.
 

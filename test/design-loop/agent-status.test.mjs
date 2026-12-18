@@ -35,8 +35,8 @@ const ok = text => console.log(`ok  ${text}`)
 const MINUTE = 60000
 
 const sandbox = await studioSandbox()
-// Every build and helper runs as the Orca bot Yvann, as an agent's would.
-const env = { ...sandbox.env, PRONTEND_AGENT: 'bot:Yvann' }
+// Every build and helper runs as the Orca bot Scout, as an agent's would.
+const env = { ...sandbox.env, PRONTEND_AGENT: 'bot:Scout' }
 const repo = join(sandbox.root, 'repo')
 mkdirSync(join(repo, '.claude/skills/design-lab'), { recursive: true })
 writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({ build: `node ${JSON.stringify(join(here, 'lab/build.mjs'))} {round} {dist}` }))
@@ -121,11 +121,11 @@ async function sendGeneral(page, text) {
 }
 
 const page = await open(pathToFileURL(join(lab, 'round-1.html')).href)
-// status.mjs ran as Yvann, so the page knows the agent's name before any inbox says it.
-await barIs(page, 'away', /^Yvann isn't listening right now\. Send copies your notes to paste in its chat\.$/)
+// status.mjs ran as Scout, so the page knows the agent's name before any inbox says it.
+await barIs(page, 'away', /^Scout isn't listening right now\. Send copies your notes to paste in its chat\.$/)
 assert.equal(await page.locator('#send-status').count(), 0, 'no line under Send: status lives in the bar')
 let inbox = startInbox()
-await barIs(page, 'waiting', /^Yvann is waiting for notes\.$/)
+await barIs(page, 'waiting', /^Scout is waiting for notes\.$/)
 assert.ok(Date.now() - readInbox().beat < 15000, 'inbox.mjs writes its beat into inbox.js')
 assert.equal(await moving(page), 'false', 'nothing moves while the agent waits')
 ok('from a file: not listening, then waiting once inbox.mjs listens, with a beat in inbox.js')
@@ -136,22 +136,22 @@ assert.equal(taken.code, 0)
 assert.ok(taken.out.includes('The total reads small next to the subtotal.') && !taken.out.includes('Send id:'), `the agent reads the notes, with no send id:\n${taken.out}`)
 const sendId = await page.evaluate(() => notes.general.send)
 assert.match(sendId, /^[0-9a-f]{12}$/, 'the page stamps the note with its send')
-await barIs(page, 'has', /^Yvann has your note · 1 min$/)
+await barIs(page, 'has', /^Scout has your note · 1 min$/)
 assert.equal(await moving(page), 'true', 'the mark moves while the agent has the note')
-assert.deepEqual(await chips(page), ['Yvann has it'])
+assert.deepEqual(await chips(page), ['Scout has it'])
 const first = readStatus(lab).sends[0]
 assert.deepEqual([first.id, first.round, first.via, first.notes, first.took > 0, first.built], [sendId, 'round-1', 'agent', ['general'], true, null])
-// The agent starts listening again before it did anything with the note, as Yvann did: the bar still
+// The agent starts listening again before it did anything with the note, as Scout did: the bar still
 // says it has the note, never that it waits for notes.
 inbox = startInbox()
 await page.waitForFunction(() => document.body.dataset.agent === 'waiting')
 await page.waitForTimeout(500)
-assert.deepEqual((await barOf(page)).slice(0, 2), ['has', 'Yvann has your note · 1 min'], 'a listening inbox does not hide a note the agent has')
-ok('a sent note is Yvann\'s once inbox.mjs takes it, and stays so while the agent listens again: never "waiting for notes" beside it')
+assert.deepEqual((await barOf(page)).slice(0, 2), ['has', 'Scout has your note · 1 min'], 'a listening inbox does not hide a note the agent has')
+ok('a sent note is Scout\'s once inbox.mjs takes it, and stays so while the agent listens again: never "waiting for notes" beside it')
 
 said = status('retiming the subtitles to the voice')
 assert.equal(said.out, 'Status for .design-lab/billing: retiming the subtitles to the voice (on 1 note)\n')
-await barIs(page, 'working', /^Yvann has your note and is working on it: retiming the subtitles to the voice · 1 min$/)
+await barIs(page, 'working', /^Scout has your note and is working on it: retiming the subtitles to the voice · 1 min$/)
 assert.deepEqual(await chips(page), ['Working on it'])
 await page.click('#agent-line')
 await page.waitForSelector('#agent-queue:not([hidden])')
@@ -180,24 +180,24 @@ updateStatus(lab, (info) => {
   for (const send of info.sends) Object.assign(send, { at: send.at - 16 * MINUTE, took: send.took - 16 * MINUTE, working: send.working - 16 * MINUTE })
   Object.assign(info.now, { at: info.now.at - 16 * MINUTE, since: info.now.since - 16 * MINUTE })
 })
-await barIs(page, 'quiet', /^No word from Yvann for 16 min$/)
+await barIs(page, 'quiet', /^No word from Scout for 16 min$/)
 assert.equal(await moving(page), 'false')
 ok('no word for 16 min with a note open: gone quiet')
 
 // A round being made, then built: the note is in it.
 startMaking(lab, 'round-2', { total: 5, unit: 'shots' })
 makingProgress(lab, 2, 5)
-await barIs(page, 'making', /^Yvann is making round 2 · 2 of 5 shots$/)
+await barIs(page, 'making', /^Scout is making round 2 · 2 of 5 shots$/)
 assert.equal(await moving(page), 'true')
 cpSync(join(lab, 'round-1'), join(lab, 'round-2'), { recursive: true })
 build('round-2')
 await page.waitForURL(/round-2\.html/, { timeout: 8000 })
 await page.waitForSelector('body[data-ready="true"]')
 assert.deepEqual([readStatus(lab).sends[0].built, readStatus(lab).now, readStatus(lab).making], ['round-2', null, null], 'the build marks the note and clears the line')
-await barIs(page, 'waiting', /^Yvann is waiting for notes\.$/)
+await barIs(page, 'waiting', /^Scout is waiting for notes\.$/)
 await page.click('#agent-line')
 assert.deepEqual(await page.locator('#queue-done .queue-what').allTextContents(), ['General note: The total reads small next to the subtotal. · round 1 In round 2'])
-assert.equal(await page.locator('#queue-now .queue-what').first().textContent(), 'Yvann is waiting for notes', 'with no note open, Now says the agent waits')
+assert.equal(await page.locator('#queue-now .queue-what').first().textContent(), 'Scout is waiting for notes', 'with no note open, Now says the agent waits')
 await page.click('#agent-line')
 const older = await open(pathToFileURL(join(lab, 'round-1.html')).href, { beside: page })
 await barIs(older, 'ready', /^Round 2 is ready$/)
@@ -213,15 +213,15 @@ await sendGeneral(page, 'Is the total in bold?')
 await inbox.exit
 said = status('--answered', 'general', 'Yes, the total is bold at 16 px.')
 assert.equal(said.out, 'Status for .design-lab/billing: general of round-2 answered: Yes, the total is bold at 16 px.\n')
-await barIs(page, 'answered', /^Yvann answered your note$/)
+await barIs(page, 'answered', /^Scout answered your note$/)
 assert.deepEqual(await chips(page), ['Answered'])
-assert.equal(await page.locator('#notes-list .note-reply').textContent(), 'Yvann: Yes, the total is bold at 16 px.')
+assert.equal(await page.locator('#notes-list .note-reply').textContent(), 'Scout: Yes, the total is bold at 16 px.')
 assert.equal(await page.locator('#agent-action').textContent(), 'See the answer')
 await page.click('#agent-action')
 await page.waitForSelector('#agent-queue:not([hidden])')
-assert.deepEqual(await page.locator('#queue-done .queue-about').first().textContent(), 'Yvann: Yes, the total is bold at 16 px.')
+assert.deepEqual(await page.locator('#queue-done .queue-about').first().textContent(), 'Scout: Yes, the total is bold at 16 px.')
 await page.keyboard.press('Escape')
-await barIs(page, 'away', /^Yvann isn't listening right now\./)
+await barIs(page, 'away', /^Scout isn't listening right now\./)
 ok('an answered note shows its reply under it; the bar says so until the queue is opened')
 
 // A note the agent did not apply says why.
@@ -241,7 +241,7 @@ ok('a note not done shows why')
 // A beat that stopped: an inbox.js left by a helper that no longer listens.
 const listener = createServer(socket => socket.destroy())
 await new Promise(done => listener.listen(0, '127.0.0.1', done))
-const fakeInbox = beat => writeFileSync(join(lab, 'inbox.js'), `designLabInbox(${JSON.stringify({ port: listener.address().port, token: 'still-here', agent: 'Yvann', beat })})\n`)
+const fakeInbox = beat => writeFileSync(join(lab, 'inbox.js'), `designLabInbox(${JSON.stringify({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat })})\n`)
 fakeInbox(Date.now() - 60000)
 await page.waitForTimeout(2000)
 assert.equal((await barOf(page))[0] === 'waiting', false, 'a stale beat is not listening')
@@ -301,19 +301,19 @@ const link = started.out.split('\n').find(line => line.includes(`http://${TAILSC
 const videoStatus = (...args) => spawnSync(process.execPath, [join(scripts, 'status.mjs'), '.storyboard/video', ...args], { cwd: repo, env, encoding: 'utf8' })
 
 const phone = await open(link, { device: PHONE })
-await barIs(phone, 'away', /^Yvann isn't listening right now\. Your notes are saved and wait for it\.$/)
+await barIs(phone, 'away', /^Scout isn't listening right now\. Your notes are saved and wait for it\.$/)
 const served = (inboxJs) => writeFileSync(join(video, 'inbox.js'), `designLabInbox(${JSON.stringify(inboxJs)})\n`)
-served({ port: listener.address().port, token: 'still-here', agent: 'Yvann', beat: Date.now() - 60000 })
+served({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat: Date.now() - 60000 })
 await phone.waitForTimeout(2500)
 assert.equal((await barOf(phone))[0], 'away', 'served, a stale beat is not listening')
-served({ port: listener.address().port, token: 'still-here', agent: 'Yvann', beat: Date.now() })
-await barIs(phone, 'waiting', /^Yvann is waiting for notes\.$/)
+served({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat: Date.now() })
+await barIs(phone, 'waiting', /^Scout is waiting for notes\.$/)
 served(null)
-await barIs(phone, 'away', /^Yvann isn't listening/)
+await barIs(phone, 'away', /^Scout isn't listening/)
 videoStatus('drawing the hook again')
-await barIs(phone, 'working', /^Yvann is working on it: drawing the hook again · 1 min$/)
+await barIs(phone, 'working', /^Scout is working on it: drawing the hook again · 1 min$/)
 videoStatus('--done')
-await barIs(phone, 'away', /^Yvann isn't listening/)
+await barIs(phone, 'away', /^Scout isn't listening/)
 const box = await phone.locator('#agent-bar').boundingBox()
 const foot = await phone.locator('#phone-bar').boundingBox()
 assert.ok(box.height >= 44 && Math.abs(box.y + box.height - foot.y) < 1, `on a phone the bar sits on the bar at the foot, 44 px high: ${JSON.stringify([box, foot])}`)
@@ -325,18 +325,18 @@ await phone.locator('#queue-close').tap()
 assert.equal(await phone.locator('#agent-queue').isHidden(), true)
 ok('served on a phone, the bar follows inbox.js and status.js live with no reload; a stale beat is not listening; the queue is a sheet')
 
-// A note sent with no inbox goes to Yvann in Orca and waits there, until the agent says it has it.
+// A note sent with no inbox goes to Scout in Orca and waits there, until the agent says it has it.
 const desk = await open(link.replace(TAILSCALE_NAME, '127.0.0.1'))
 await desk.waitForFunction(() => document.body.dataset.reach === 'orca')
 await sendGeneral(desk, 'Hold the hook a beat longer.')
-await barIs(desk, 'sent', /^Your note is waiting for Yvann in Orca$/)
+await barIs(desk, 'sent', /^Your note is waiting for Scout in Orca$/)
 assert.deepEqual(await chips(desk), ['Sent'])
 assert.equal(readStatus(video).sends.at(-1).via, 'orca')
-assert.ok(sandbox.orcaRuns().at(-1).args.join(' ').includes('--to bot:Yvann'), 'the note went to Yvann in Orca')
+assert.ok(sandbox.orcaRuns().at(-1).args.join(' ').includes('--to bot:Scout'), 'the note went to Scout in Orca')
 videoStatus('holding the hook for 1.5 s')
-await barIs(desk, 'working', /^Yvann has your note and is working on it: holding the hook for 1\.5 s · 1 min$/)
+await barIs(desk, 'working', /^Scout has your note and is working on it: holding the hook for 1\.5 s · 1 min$/)
 assert.deepEqual(await chips(desk), ['Working on it'])
-ok('a note sent to Yvann in Orca is Sent until the agent says it works on it')
+ok('a note sent to Scout in Orca is Sent until the agent says it works on it')
 
 // The bar is in the same place on every storyboard view, and on a blockout.
 const places = []
@@ -356,11 +356,11 @@ ok('the bar is in one place on Board, Script, Make, Export and a blockout')
 
 if (shotsDir) {
   const send = 'shots0000001'
-  const quietInbox = beat => served(beat ? { port: listener.address().port, token: 'still-here', agent: 'Yvann', beat } : null)
+  const quietInbox = beat => served(beat ? { port: listener.address().port, token: 'still-here', agent: 'Scout', beat } : null)
   // A note answered yesterday: the agent is free again, and the note says how it ended.
   const settled = () => updateStatus(video, (info) => {
     const at = Date.now() - 25 * 60 * MINUTE
-    Object.assign(info, { sends: [{ id: send, round: 'round-2', at, via: 'agent', to: 'Yvann', notes: ['general'], took: at, working: at, built: null, answers: { general: { state: 'answered', text: 'Done: the subtitle starts with the voice now.', at } } }], now: null, making: null, jobs: [] })
+    Object.assign(info, { sends: [{ id: send, round: 'round-2', at, via: 'agent', to: 'Scout', notes: ['general'], took: at, working: at, built: null, answers: { general: { state: 'answered', text: 'Done: the subtitle starts with the voice now.', at } } }], now: null, making: null, jobs: [] })
   })
   const withNote = view => view.evaluate((id) => {
     notes.general = { text: 'The subtitle comes in late against the voice on the Board tab.', sent: true, send: id, ref: 'general' }
@@ -375,7 +375,7 @@ if (shotsDir) {
       quietInbox(Date.now())
       updateStatus(video, (info) => {
         const at = Date.now() - 3 * MINUTE
-        info.sends = [{ id: send, round: 'round-2', at, via: 'agent', to: 'Yvann', notes: ['general'], took: at, working: at, built: null, answers: {} }]
+        info.sends = [{ id: send, round: 'round-2', at, via: 'agent', to: 'Scout', notes: ['general'], took: at, working: at, built: null, answers: {} }]
         info.now = { text: 'retiming the subtitles to the voice', at, since: at }
         info.jobs = [{ id: 'j1', kind: 'clip', round: 'round-2', label: 'A-tour--hook', text: 'Waiting for the video model: a 5 s clip', started: at, at: Date.now(), state: 'running' }]
       })
