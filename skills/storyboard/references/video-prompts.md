@@ -66,4 +66,4 @@ one-second pause between lines:", then each line as spoken on a row of its own. 
 else" it may read the direction aloud. A real take held pauses of 0.4 to 0.6 s between lines, and
 breaths inside a line up to 0.45 s, which is why the cutting places each break by where it should
 fall, not by the longest pauses alone. Spell out what must be said differently from how it is
-written with a Say line: `Say clocktap.app: clocktap dot app`.
+written with a Say line: `Say acme.example: acme dot example`.

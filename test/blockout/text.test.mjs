@@ -540,7 +540,7 @@ for (const width of [1080, 960, 820]) {
   assert.deepEqual([narrow.rows > 1, narrow.overlaps, narrow.sideways], [true, [], false], `${width} px: the bar wraps, with nothing overlapping`)
 }
 const folderName = await bar.locator('.screen-name').textContent()
-await bar.locator('.screen-name').evaluate((name) => { name.textContent = 'clocktap-spring-launch-hero-for-the-instagram-feed-and-the-story' })
+await bar.locator('.screen-name').evaluate((name) => { name.textContent = 'acme-app-spring-launch-hero-for-the-instagram-feed-and-the-story' })
 assert.deepEqual(await atWidth(1440), { rows: 1, overlaps: [], sideways: false, keys: true, wordmark: true, cut: true }, 'a long folder name gives way with an ellipsis, and the bar keeps one row')
 await bar.locator('.screen-name').evaluate((name, text) => { name.textContent = text }, folderName)
 await atWidth(1440)

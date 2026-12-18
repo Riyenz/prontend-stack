@@ -284,7 +284,7 @@ export function readBrief(videoDir) {
   }
 }
 
-// The "Say as:" list: under that line, one item a word, "- clocktap.app: clocktap dot app", how the
+// The "Say as:" list: under that line, one item a word, "- acme.example: acme dot example", how the
 // voice says a web address, a number or a name. Only the voice reads it; the script keeps the word.
 function sayAsList(text) {
   const lines = text.split('\n')

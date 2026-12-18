@@ -29,7 +29,7 @@ import { clipRate, clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, videoReques
 
 const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> [--model <id>] [--still <file in generated/>] [--sound on|off] [--json]
   --use <file> plays that take of the shot instead, an earlier one. It costs nothing.
-  e.g. node clip.mjs .storyboard/clocktap-demo --round 2 --shot A-shift--door`, { shot: { type: 'string' }, model: { type: 'string' }, still: { type: 'string' }, sound: { type: 'string' }, use: { type: 'string' } })
+  e.g. node clip.mjs .storyboard/acme-demo --round 2 --shot A-shift--door`, { shot: { type: 'string' }, model: { type: 'string' }, still: { type: 'string' }, sound: { type: 'string' }, use: { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 if (!options.shot) fail('Name the shot with --shot.')
 if (options.sound !== undefined && !['on', 'off'].includes(options.sound)) fail('--sound is on or off.')

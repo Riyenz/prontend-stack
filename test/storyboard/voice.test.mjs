@@ -110,7 +110,7 @@ ok('a take cut by hand: its voice/ records with a take field read as one take of
 // Round 2 gets lines for the cutting to work at: an unusually short line, "Live.", and a breath
 // inside the last line; and a first shot of 1.2 s, shorter than its line, for the animatic to play
 // that line on past it. Round 3 is round 2 with every shot approved, the Make step.
-const LINES = { 'hook': 'Seven a.m. The cafe opens.', 'tap-in': 'Ana clocks in with one tap.', 'live': 'Live.', 'end': 'Try ClockTap free, today.' }
+const LINES = { 'hook': 'Seven a.m. The cafe opens.', 'tap-in': 'Ana clocks in with one tap.', 'live': 'Live.', 'end': 'Try Acme free, today.' }
 const setShots = (file, change) => {
   const json = JSON.parse(readFileSync(file, 'utf8'))
   for (const shot of json.shots) change(shot)
@@ -129,14 +129,14 @@ execFileSync(process.execPath, [join(scripts, 'verify.mjs'), '.storyboard/video/
 const sideDir = join(repo, '.storyboard/side')
 cpSync(videoDir, sideDir, { recursive: true })
 const brief = readBrief(videoDir)
-const SPOKEN = ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Clock Tap free, today.']
+const SPOKEN = ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Ack me free, today.']
 const media = join(repo, 'media')
 mkdirSync(media)
 
 // ---- One take: one request with every line in order; its words timed by the speech-to-text on Atlas
 // Cloud, once, and cut after each line's last word, the short one too, though the breath in the last
 // line is longer than the break before it.
-const breath = sayLines(join(media, 'breath.wav'), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Clock Tap free, [[slnc 600]] today.'], [600, 550, 120])
+const breath = sayLines(join(media, 'breath.wav'), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Ack me free, [[slnc 600]] today.'], [600, 550, 120])
 const mock = await startMediaMock({ audio: breath.wav, words: breath.words })
 const env = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20' }
 const first = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
@@ -160,7 +160,7 @@ const take1Estimate = Math.round((ledgerJob(take1.prediction).estimate + ledgerJ
 assert.deepEqual([take1.fake, take1.estimate, take1.words.estimate], [true, 0, 0])
 assert.ok(take1Estimate > ledgerJob(take1.prediction).estimate, 'the word times are priced in the take')
 // Each line's words, timed from the start of its cut, as the timeline draws them.
-assert.deepEqual(take1.lines.map(line => line.words.map(word => word.word).join(' ')), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Clock Tap free, today.'])
+assert.deepEqual(take1.lines.map(line => line.words.map(word => word.word).join(' ')), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'Live.', 'Try Ack me free, today.'])
 assert.ok(take1.lines.every(line => line.words.every(word => word.start >= 0 && word.end <= line.seconds + 0.2)), 'word times from the cut\'s start')
 assert.deepEqual(take1.lines.map(line => line.file), ['hook-take1.mp3', 'tap-in-take1.mp3', 'live-take1.mp3', 'end-take1.mp3'])
 assert.deepEqual(readdirSync(join(videoDir, 'voice-takes')).sort(), ['take-1.json', 'take-1.mp3', 'use.json'])
@@ -185,7 +185,7 @@ ok(`one take: one request with the 4 lines in order and one for its word times; 
 
 // ---- Lines that run on: after the first, each line runs into the next with no pause, so each of those
 // breaks is cut at the quietest point where the two words meet, and the result says so.
-const runOn = sayLines(join(media, 'run-on.wav'), ['Seven a.m. The cafe opens', 'Ana clocks in with one tap', 'Live', 'Try Clock Tap free today.'], [700, 0, 0])
+const runOn = sayLines(join(media, 'run-on.wav'), ['Seven a.m. The cafe opens', 'Ana clocks in with one tap', 'Live', 'Try Ack me free today.'], [700, 0, 0])
 mock.state.audio = runOn.wav
 mock.state.words = runOn.words
 const second = await run('voice.mjs', ['.storyboard/video', '--round', '3', '--json'], env)
@@ -221,7 +221,7 @@ ok('a new take replaces every line\'s cut at once and plays; take 1 stays, and -
 cpSync(join(videoDir, 'round-3'), join(videoDir, 'round-4'), { recursive: true, filter: source => !source.endsWith('changes.json') })
 const board4File = join(videoDir, 'round-4/A-tour.board.json')
 const shots4 = JSON.parse(readFileSync(board4File, 'utf8'))
-Object.assign(shots4.shots[3], { vo: 'Try ClockTap free this week.', approved: false })
+Object.assign(shots4.shots[3], { vo: 'Try Acme free this week.', approved: false })
 writeFileSync(board4File, JSON.stringify(shots4, null, 2))
 execFileSync(process.execPath, [join(scripts, 'round.mjs'), '.storyboard/video/round-4'], { cwd: repo, env: quiet, encoding: 'utf8' })
 const board4 = builtBoard('round-4')
@@ -519,7 +519,7 @@ ok('export: final/voice-over.mp3 is the take, each shot\'s cut beside it, shots.
 // breath in it. The share of the characters puts the first break in that breath, a second and more
 // from where the line ends; the words put it in the pause after "opens".
 const sideTake = number => JSON.parse(readFileSync(join(sideDir, 'voice-takes', `take-${number}.json`), 'utf8'))
-const farLines = ['Seven a.m. The cafe opens.', 'Ana clocks in [[slnc 700]] with one tap.', 'Live.', 'Try Clock Tap free, today.']
+const farLines = ['Seven a.m. The cafe opens.', 'Ana clocks in [[slnc 700]] with one tap.', 'Live.', 'Try Ack me free, today.']
 const far = sayLines(join(media, 'far.wav'), farLines, [450, 450, 450], [330, 95])
 mock.state.audio = far.wav
 mock.state.words = far.words

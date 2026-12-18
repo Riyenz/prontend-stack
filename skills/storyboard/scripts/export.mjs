@@ -21,7 +21,7 @@ import { findVideoModel } from './video-models.mjs'
 
 const [roundArg, variantArg] = process.argv.slice(2)
 if (!roundArg) {
-  console.error(`Usage: node ${process.argv[1]} <final round folder> [variant], e.g. .storyboard/clocktap-demo/round-4 A-tour`)
+  console.error(`Usage: node ${process.argv[1]} <final round folder> [variant], e.g. .storyboard/acme-demo/round-4 A-tour`)
   process.exit(1)
 }
 const roundDir = resolve(process.cwd(), roundArg)

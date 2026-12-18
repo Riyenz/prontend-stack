@@ -41,7 +41,7 @@ export const writtenWords = line => String(line ?? '').split(/\s+/).filter(word 
 
 // Which heard words each written word is, by a global alignment of the two lists: [from, to],
 // indexes into heard, or null. A written word may be heard in two or three pieces, as "nasa" heard
-// "na sa" or "ClockTap" heard "clock top", so a word matches the run of heard words it is most alike.
+// "na sa" or "Acme" heard "ack me", so a word matches the run of heard words it is most alike.
 function matchWritten(written, heard) {
   const SKIP = -0.4
   const PIECES = 3

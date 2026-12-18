@@ -434,8 +434,8 @@ const round = value => Math.round(value * 1000) / 1000
 
 // ---- The words heard, timed from the said words placed on the sound: heard [{ word, start, end }],
 // said [{ word, start, end }] as placeWords gives them. The two are matched in blocks, a run of up to
-// SAID said words to one of up to HEARD heard words, as "na ang" heard "ng", "Clock Tap dot app"
-// heard "clocktop.app." or "ClockTap" heard "clock top", by how alike their letters are with numbers
+// SAID said words to one of up to HEARD heard words, as "na ang" heard "ng", "acme dot example"
+// heard "acme.example." or "Acme" heard "ack me", by how alike their letters are with numbers
 // spelled out, a word more on either side only while it makes them more alike; words between two
 // blocks that match nothing are a block of their own. A block's heard words take the time of its said
 // words, letter by letter (timeBlock). A heard word with no said word takes no time, where the words

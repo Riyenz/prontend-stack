@@ -119,7 +119,7 @@ assert.deepEqual([timeOf('$3.99').start, timeOf('$3.99').end], [said[7].start, s
 // missed in a pause keeps the pause.
 const timesOf = (line, heard) => timeWritten(line, heard).map(word => [word.text, word.start, word.end])
 assert.deepEqual(timesOf('kahit nasa biyahe ka.', [{ word: 'kahit', start: 0, end: 0.2 }, { word: 'nasubiahi', start: 0.3, end: 1.3 }, { word: 'ka.', start: 1.4, end: 1.6 }]), [['kahit', 0, 0.2], ['nasa', 0.3, 0.7], ['biyahe', 0.7, 1.3], ['ka.', 1.4, 1.6]], '"nasa biyahe" heard "nasubiahi"')
-assert.deepEqual(timesOf('Sa ClockTap, kita mo.', [{ word: 'saclocktap,', start: 0.1, end: 1.1 }, { word: 'kita', start: 1.3, end: 1.5 }, { word: 'mo.', start: 1.5, end: 1.7 }]).slice(0, 2), [['Sa', 0.1, 0.3], ['ClockTap,', 0.3, 1.1]], '"Sa ClockTap" heard "saclocktap"')
+assert.deepEqual(timesOf('Sa Acme, kita mo.', [{ word: 'saacme,', start: 0.1, end: 1.1 }, { word: 'kita', start: 1.3, end: 1.5 }, { word: 'mo.', start: 1.5, end: 1.7 }]).slice(0, 2), [['Sa', 0.1, 0.433], ['Acme,', 0.433, 1.1]], '"Sa Acme" heard "saacme"')
 assert.deepEqual(timesOf('Water them now.', [{ word: 'water', start: 0.1, end: 0.4 }, { word: 'now.', start: 0.9, end: 1.2 }]), [['Water', 0.1, 0.4], ['them', 0.4, 0.9], ['now.', 0.9, 1.2]], '"them" missed between two words heard')
 ok('the words as written, leafy.app and $3.99, each over the time of the words the voice says for it')
 

@@ -180,11 +180,11 @@ const inboxOf = (env = {}) => {
   child.stdout.on('data', (chunk) => { out += chunk })
   return { child, out: () => out, exit: new Promise(done => child.on('exit', done)) }
 }
-const helper = inboxOf({ PRONTEND_AGENT: 'bot:Yvann' })
+const helper = inboxOf({ PRONTEND_AGENT: 'bot:Scout' })
 const live = await open('.blockout/steps/round-1.html', { live: true })
 await live.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
-assert.equal(await live.locator('#send-button').getAttribute('title'), 'Sends to Yvann, who is waiting for notes.', 'Send names the agent')
-assert.equal(await live.locator('#agent-text').textContent(), 'Yvann is waiting for notes.', 'and so does the status bar')
+assert.equal(await live.locator('#send-button').getAttribute('title'), 'Sends to Scout, who is waiting for notes.', 'Send names the agent')
+assert.equal(await live.locator('#agent-text').textContent(), 'Scout is waiting for notes.', 'and so does the status bar')
 await live.click('#general-button')
 await live.locator('#note-text').fill('Warmer light on the table.')
 await live.keyboard.press('Enter')
@@ -192,11 +192,11 @@ assert.equal(await live.locator('#send-button .label').textContent(), 'Send 1 no
 // One failed call to the helper is a blip: it still answers, so the notes go to it.
 await live.route(/127\.0\.0\.1:\d+\/notes/, route => route.abort(), { times: 1 })
 await live.keyboard.press('ControlOrMeta+Enter')
-await toastSays(live, 'Sent 1 note and your pick of A Stack to Yvann.')
+await toastSays(live, 'Sent 1 note and your pick of A Stack to Scout.')
 assert.equal(await helper.exit, 0)
 assert.ok(helper.out().includes('Pick: A Stack') && helper.out().includes('Warmer light on the table.'), helper.out())
 await live.waitForFunction(() => document.getElementById('agent-bar').dataset.state === 'has', null, { timeout: 8000 })
-assert.match(await live.locator('#agent-text').textContent(), /^Yvann has your notes · \d+ min$/, 'the helper took the notes: the status bar says Yvann has them')
+assert.match(await live.locator('#agent-text').textContent(), /^Scout has your notes · \d+ min$/, 'the helper took the notes: the status bar says Scout has them')
 assert.equal(await live.locator('#agent-bar').getAttribute('data-moving'), 'true', 'with its mark moving')
 await shot(live, 'steps-sent-building.png')
 cpSync(join(stepsDir, 'round-1'), join(stepsDir, 'round-2'), { recursive: true, filter: source => !source.includes('B-split') })
@@ -205,7 +205,7 @@ await live.waitForURL(/round-2\.html/, { timeout: 8000 })
 await live.waitForSelector('body[data-ready="true"]')
 await toastSays(live, 'Round 2 is ready.')
 assert.equal(await live.locator('#agent-bar').getAttribute('data-moving'), 'false', 'the mark stops once the round is in')
-ok('a send to a waiting agent, after one failed call: the toast names Yvann, and the status bar says Yvann has the notes, with a moving mark; the tab moves when round 2 lands, and says Round 2 is ready')
+ok('a send to a waiting agent, after one failed call: the toast names Scout, and the status bar says Scout has the notes, with a moving mark; the tab moves when round 2 lands, and says Round 2 is ready')
 
 // A note open holds the tab: the toast offers Open round 3, and the tab stays until then.
 await live.click('#general-button')
@@ -224,11 +224,11 @@ ok('while a note holds the tab, the toast says Round 3 is ready with Open round 
 // A send this tab made, that no record holds, with no word for over 15 minutes: the status bar says so.
 await live.evaluate(() => {
   const key = Object.keys(sessionStorage).find(name => name.startsWith('prontend-studio:outbox:'))
-  sessionStorage.setItem(key ?? 'prontend-studio:outbox:.blockout/steps', JSON.stringify({ doing: 'building round 4', next: 'round-4.html', from: 'round-3.html', via: 'agent', to: 'Yvann', at: Date.now() - 16 * 60 * 1000 }))
+  sessionStorage.setItem(key ?? 'prontend-studio:outbox:.blockout/steps', JSON.stringify({ doing: 'building round 4', next: 'round-4.html', from: 'round-3.html', via: 'agent', to: 'Scout', at: Date.now() - 16 * 60 * 1000 }))
 })
 await live.reload()
 await live.waitForSelector('body[data-ready="true"]')
-assert.deepEqual([await live.locator('#agent-bar').getAttribute('data-state'), await live.locator('#agent-text').textContent()], ['quiet', 'No word from Yvann for 16 min'])
+assert.deepEqual([await live.locator('#agent-bar').getAttribute('data-state'), await live.locator('#agent-text').textContent()], ['quiet', 'No word from Scout for 16 min'])
 ok('after 15 minutes with no word the status bar says so')
 
 // Round 2 built again while round 3 is open: the tab stays on round 3, with no toast.
@@ -304,7 +304,7 @@ await watch.waitForFunction(() => document.body.dataset.agent === 'away', null, 
 assert.match(await watch.locator('#send-button').getAttribute('title'), /^Couldn't reach anyone/)
 await watch.unroute(cut)
 await watch.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 15000 })
-assert.equal(await watch.locator('#send-button').getAttribute('title'), 'Sends to Yvann, who is waiting for notes.', 'the lab still knows its agent by name')
+assert.equal(await watch.locator('#send-button').getAttribute('title'), 'Sends to Scout, who is waiting for notes.', 'the lab still knows its agent by name')
 second.child.kill('SIGTERM')
 await second.exit
 await watch.context().close()

@@ -437,10 +437,10 @@ notes, start it again. Where nothing wakes you, skip it: the studio server takes
 the notes when it runs, else the studio copies them and the user pastes them.
 
 The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
-as the lab's builder (`PRONTEND_AGENT=bot:Yvann` names it outright), so the status bar reads
-« Yvann is waiting for notes ». With no inbox waiting, a round file reaches the studio server
+as the lab's builder (`PRONTEND_AGENT=bot:Scout` names it outright), so the status bar reads
+« Scout is waiting for notes ». With no inbox waiting, a round file reaches the studio server
 at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server sends the
-notes to that bot in Orca (« Your agent isn't waiting, so notes go to Yvann in Orca »). Only when
+notes to that bot in Orca (« Your agent isn't waiting, so notes go to Scout in Orca »). Only when
 nothing answers does the studio copy the message, and say « Couldn't reach your agent. The message
 is copied: paste it in its chat. » A helper that misses one call is asked again for about 10 s
 before the studio lets it go, and it is taken back as soon as it answers.
@@ -456,16 +456,16 @@ the blockout skill's [Generate](../blockout/SKILL.md#generate) says.
 One status bar sits at the foot of every studio view, on the Mac and on the phone. It says what the
 agent is doing now and what is queued, and a click opens the queue: Now (your line and the notes you
 have), Queued (notes not taken yet, and Make jobs with their progress) and Done recently. Each sent note carries a chip in place of
-"sent": Sent, Yvann has it, Working on it, In round 4 (a click opens it), Answered (the reply shows
+"sent": Sent, Scout has it, Working on it, In round 4 (a click opens it), Answered (the reply shows
 under the note) or Not done (with the reason). It reads the lab's `status.js` and follows it live,
 from the file or the studio server, with no reload.
 
-Most of it is automatic. Send saves the note (Sent). `inbox.mjs` records the notes it takes (Yvann
-has it) and, while it waits, writes a heartbeat into `inbox.js` every 10 s: the bar says « Yvann is
-waiting for notes » only while the beat is fresh and no note is open, else « Yvann isn't listening
-right now ». A round build records « Yvann is making round 4 » with its progress, and once built it
+Most of it is automatic. Send saves the note (Sent). `inbox.mjs` records the notes it takes (Scout
+has it) and, while it waits, writes a heartbeat into `inbox.js` every 10 s: the bar says « Scout is
+waiting for notes » only while the beat is fresh and no note is open, else « Scout isn't listening
+right now ». A round build records « Scout is making round 4 » with its progress, and once built it
 marks every note taken before it as In round 4. Notes open for 15 minutes with no word read « No
-word from Yvann for 15 min ».
+word from Scout for 15 min ».
 
 What only you know, you say with `status.mjs`, from the repo root:
 
@@ -476,7 +476,7 @@ node <skill>/scripts/status.mjs .design-lab/<screen> --not-done general 'Needs t
 node <skill>/scripts/status.mjs .design-lab/<screen> --done
 ```
 
-- Right after notes come, say what you do first: the bar reads « Yvann has your note and is working
+- Right after notes come, say what you do first: the bar reads « Scout has your note and is working
   on it: moving the total under the rows · 3 min ».
 - At each new step, say the new one. Plain words for the user, a few words, no file names.
 - `--answered <note> '<one line>'` for a note you answer with no new round, such as a question or a

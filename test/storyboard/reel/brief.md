@@ -4,7 +4,7 @@ Type: social ad reel
 Output: 1080x1920
 Length: 20 s
 Message: Staff clock in with one tap; the owner sees every branch live.
-CTA: Try ClockTap free
+CTA: Try Acme free
 Voiceover: yes
 
 Look: A bright, natural photo of a small Manila cafe in the morning: warm window light from the left, muted greens and cream, 35 mm lens, shallow depth of field, unposed and real.

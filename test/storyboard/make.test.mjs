@@ -60,7 +60,7 @@ const media = join(repo, 'media')
 mkdirSync(media)
 await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24', '-t', '4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(media, 'clip.mp4')])
 // The voice-over as the voice model reads it in one take: the board's lines spoken with say.
-const voiceOver = sayTake(join(media, 'take.wav'), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'The owner sees it live.', 'Try Clock Tap free.'])
+const voiceOver = sayTake(join(media, 'take.wav'), ['Seven a.m. The cafe opens.', 'Ana clocks in with one tap.', 'The owner sees it live.', 'Try Ack me free.'])
 const cleanFrame = readFileSync(join(videoDir, 'round-2-shots/A-tour--live.clean.png'))
 const mock = await startMediaMock({ video: readFileSync(join(media, 'clip.mp4')), audio: voiceOver, image: cleanFrame, lastFrame: cleanFrame })
 // A job as the page holds it, for the states a test sets by hand.
