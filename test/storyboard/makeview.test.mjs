@@ -7,7 +7,8 @@
 // what is missing only, and for the rows selected, and the Voice head's one take of every line; the confirm for a batch over $1; Cancel all and a cell's own Cancel; jobs
 // running 4 at a time, the rest waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
 // need a chosen picture; the totals and the step bar's Make sentence; the step bar's Next: Export →,
-// only on Make once everything is made. Then the phone's list of cards and its Make all sheet at
+// only on Make once everything is made; Play, and Space, playing the film on the board from its start.
+// Then the phone's list of cards and its Make all sheet at
 // 390 x 844, and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
 // Run: node test/storyboard/makeview.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -245,6 +246,71 @@ assert.equal(await frames.locator('.make-row').count(), 4)
 await frames.context().close()
 ok('a frames round opens on the board, and M opens its Make view')
 
+// ---- Play at the top of the Make view: the Board view's player, on Result, plays the film from its
+// start with its sound, from whichever shot and view were on screen. There Space pauses and plays on; the Make
+// step goes back. Space on Make does what Play does, even on a button in focus, but a checkbox keeps it.
+// On a phone Play sits beside Make all.
+{
+  const viewer = await open({ agent: false })
+  const now = () => viewer.evaluate(() => ({ view: document.body.dataset.boardView, playing: document.body.dataset.playing, result: document.getElementById('show-result').getAttribute('aria-pressed'), shot: currentLabel(), at: playhead, said: speechSynthesis.said.map(line => line.text) }))
+  const play = viewer.locator('#make-view .make-top .make-play')
+  assert.equal(await words(play), '▶ Play')
+  assert.equal(await play.getAttribute('title'), 'Play the film from its start on the board, with its voice and music, key Space')
+  assert.deepEqual(await viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim()), 'A Tour · Make ▶ Play', 'one button and no other words')
+  const [box, title, music] = await Promise.all([play.boundingBox(), viewer.locator('.make-title').boundingBox(), viewer.locator('#make-view .make-top + *').boundingBox()])
+  assert.ok(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2)) < 2 && box.y + box.height <= music.y && box.x + box.width <= 1440, `Play in the title's row, above the music and the shots: ${JSON.stringify([box, title, music])}`)
+  // Blockout picked on the board, and shot 3 on screen.
+  await viewer.keyboard.press('m')
+  await viewer.keyboard.press('b')
+  await viewer.keyboard.press('m')
+  await viewer.keyboard.press('ArrowDown')
+  await viewer.keyboard.press('ArrowDown')
+  const before = await now()
+  assert.deepEqual([before.view, before.result, before.shot, before.said], ['make', 'false', 'A-tour--live', []], 'on Make, Blockout picked, shot 3 on screen, nothing heard yet')
+  await shoot(viewer, 'make-play-1440.png')
+  await play.click()
+  const started = await now()
+  assert.deepEqual([started.view, started.playing, started.result, started.shot, started.said], ['board', 'true', 'true', 'A-tour--hook', ['Seven a.m. The cafe opens.']], 'the board plays on Result from shot 1, its line heard at once')
+  assert.ok(started.at < 0.5, `from the start of the film: ${started.at}`)
+  assert.equal(await viewer.locator('#stepper [data-view="board"]').getAttribute('aria-pressed'), 'true')
+  await viewer.waitForFunction(() => playhead > 1)
+  await shoot(viewer, 'make-play-playing-1440.png')
+  await viewer.keyboard.press(' ')
+  const paused = await now()
+  assert.equal(paused.playing, 'false', 'Space pauses')
+  await viewer.keyboard.press(' ')
+  const resumed = await now()
+  assert.deepEqual([resumed.playing, resumed.at >= paused.at], ['true', true], 'and plays on from where it paused')
+  await viewer.keyboard.press(' ')
+  await viewer.click('#stepper [data-view="make"]')
+  assert.deepEqual([(await now()).view, (await now()).playing], ['make', 'false'], 'the Make step goes back')
+  await viewer.keyboard.press(' ')
+  const spaced = await now()
+  assert.deepEqual([spaced.view, spaced.playing, spaced.result, spaced.shot], ['board', 'true', 'true', 'A-tour--hook'], 'Space on Make, the Make step in focus, plays the film as Play does')
+  assert.ok(spaced.at < 0.5, `from the start again: ${spaced.at}`)
+  await viewer.keyboard.press(' ')
+  await viewer.keyboard.press('m')
+  const tick = row(viewer, 'end').locator('.make-check input')
+  await tick.focus()
+  await viewer.keyboard.press(' ')
+  assert.deepEqual([await tick.isChecked(), (await now()).view, (await now()).playing], [true, 'make', 'false'], 'Space on a checkbox ticks it, and plays nothing')
+  await viewer.context().close()
+
+  const phone = await open({ options: PHONE, agent: false })
+  const phonePlay = phone.locator('#make-view .make-top .make-play')
+  const [playBox, allBox] = await Promise.all([phonePlay.boundingBox(), phone.locator('.make-open-sheet').boundingBox()])
+  assert.ok(Math.abs(playBox.y - allBox.y) < 2 && playBox.x + playBox.width <= allBox.x && allBox.x + allBox.width <= 378, `Play beside Make all, on screen: ${JSON.stringify([playBox, allBox])}`)
+  assert.equal(await words(phonePlay), '▶ Play')
+  await phoneFits(phone, 'Play on a phone')
+  await shoot(phone, 'make-play-phone.png')
+  await phonePlay.tap()
+  assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing, document.getElementById('show-result').getAttribute('aria-pressed')]), ['board', 'true', 'true'])
+  await phone.waitForFunction(() => playhead > 1)
+  await shoot(phone, 'make-play-playing-phone.png')
+  await phone.context().close()
+  ok('Play at the top of the Make view plays the film on the board, on Result, from its start with its sound; Space there pauses and plays on, and the Make step goes back; Space on Make plays as Play does, a checkbox keeps it; on a phone Play sits beside Make all')
+}
+
 // ---- On a phone: a list of shot cards with three compact rows each, Make all in a sheet, and a tap on
 // a card's head opening the shot's Make tab. 44 px targets, no sideways scroll, light and dark.
 async function phoneFits(target, where) {
@@ -407,6 +473,10 @@ assert.equal(await page.locator('#make-confirm-go').textContent(), 'Make 2 clips
 await shoot(page, 'make-confirm-1440-light.png')
 await page.keyboard.press('Escape')
 assert.deepEqual([await page.locator('#make-confirm').isVisible(), await page.evaluate(() => jobs.size)], [false, 0], 'Esc makes nothing')
+await allButton(page, 'clip').click()
+await page.locator('#make-confirm .actions .button:not(#make-confirm-go)').focus()
+await page.keyboard.press(' ')
+assert.deepEqual([await page.locator('#make-confirm').isVisible(), await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing === 'true', jobs.size])], [false, ['make', false, 0]], 'Space on the confirm\'s Cancel cancels, and plays nothing behind it')
 await allButton(page, 'clip').click()
 await page.click('#make-confirm-go')
 assert.deepEqual(await jobStates(), ['1 clip running clip', '4 clip running clip'])

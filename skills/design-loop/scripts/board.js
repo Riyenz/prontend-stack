@@ -626,7 +626,7 @@ const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
 const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: the whole film, to render on this Mac and download. Key F too']] : [];
 const subtitlesHelp = BOARD.stage === 'concepts' ? [] : [[['U'], 'Subtitles in the animatic, on or off']];
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead'], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead' + (BOARD_VIEWS.includes('make') ? '. On Make, play the film from its start' : '')], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
@@ -2755,6 +2755,15 @@ function togglePlay() {
   else startPlaying();
 }
 
+// The Make view's Play, and Space there: the Board view, on Result, plays the film from its start with
+// its voice and music. The press that calls it is the one that lets the sound start.
+function playFilm() {
+  setView('board');
+  if (!resultMode) setResultMode(true);
+  seek(currentBoard(), 0);
+  startPlaying();
+}
+
 // Plays the board from the playhead; until, in seconds, stops it there and puts the playhead back.
 // sketch plays the sketches and their camera moves, never the clips. Looking round a set ends: the
 // camera snaps back to the shot's framing.
@@ -2989,6 +2998,8 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
+  // On Make, Space is its Play; with Make all's confirm open it stays the dialog's.
+  if (key === ' ' && boardView === 'make' && !confirming) { playFilm(); return true; }
   if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }

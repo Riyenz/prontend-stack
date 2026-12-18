@@ -8,6 +8,9 @@ body[data-board-view="make"] .board-centre > .stage, body[data-board-view="make"
 body[data-board-view="make"] .make-view { display: flex; }
 .make-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
 .make-title { margin: 0; font-size: 15px; font-weight: 650; }
+/* Play, which plays the film on the board, and on a phone Make all beside it. */
+.make-top-actions { display: flex; flex: none; gap: 8px; }
+.make-play { min-width: 84px; justify-content: center; }
 .make-scroll { flex: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
 .make-table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
 .make-table th { font-weight: inherit; text-align: left; }
