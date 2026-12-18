@@ -550,7 +550,7 @@ function musicNoteLines(picked) {
     lines.push('- Pin ' + pinNumber(pin) + ', ' + promptPlace(pin) + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     lines.push('  Field: "' + kind.field + '" in ' + FOLDER + '/' + ROUND + '/' + splitLabel(pin.label).name + '.board.json.');
   }
-  lines.push('', 'Apply each to that part of the board\'s music line in the next round, and say in brief.md what changed. Music made from the old line stays as it is; make new music only when the user presses Make on the music card.');
+  lines.push('', 'Apply each to that part of the board\'s music line in the next round, and say in brief.md what changed. Music made from the old line stays as it is; make new music only when the user presses Make all or Make again on the music card.');
   return lines;
 }
 

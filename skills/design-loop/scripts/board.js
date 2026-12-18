@@ -33,7 +33,8 @@ catch {}
 // take of the voice-over by "<variant> voice", one for all the board's lines: { key,
 // label, kind, model, path, body, what, doing, expected, offline, land, batch, state, starting,
 // started, text, controller, landed, quiet }, state running or waiting in line, starting while a
-// running one waits for the studio's first word, batch the Make all that started it, if one did.
+// running one waits for the studio's first word, batch 'all' when Make all started it (make.js). A job
+// leaving the line, made or not, says so with studio:job-end, { job, made }, which Make all follows.
 // jobEnds holds how one that didn't work ended, { text }, until the next job of that shot and
 // kind. spentHere adds up what came back while the page is open, at its cost.
 const MAX_JOBS = 4;
@@ -307,11 +308,12 @@ function followedShot(shot) {
   return shot.follows ? BOARD.shots[shot.follows] ?? null : null;
 }
 
-// Why a shot's picture cannot be made yet, beyond its sketch: { line }, or null. A look not approved
-// yet never stops it.
+// Why a shot's picture cannot be made yet, beyond its sketch: { line, follows }, or null, follows when
+// it waits for the picture of the shot it continues from, which Make all makes first. A look not
+// approved yet never stops it.
 function pictureWaits(shot) {
   const followed = followedShot(shot);
-  if (followed && !chosenPicture(followed)) return { line: 'Make shot ' + followed.n + '\'s picture first: this shot continues from it, so it goes with the sketch.' };
+  if (followed && !chosenPicture(followed)) return { line: 'Make shot ' + followed.n + '\'s picture first: this shot continues from it, so it goes with the sketch.', follows: true };
   if (GENERATED && !modelFor(shot.label)) return { line: 'No picture model on Atlas Cloud takes the ' + imagesSent(shot.label) + ' images this shot sends. Take a person or the shot before out of it.' };
   return null;
 }
@@ -343,12 +345,14 @@ function pickOldPicture(shot) {
 }
 
 // Picks a made picture as its shot's chosen one; on the canvas at once when that shot is on screen.
+// studio:picked tells Make all, whose clip may wait for the pick.
 function pickPicture(result) {
   if (result.label === currentLabel()) setResultOnCanvas(result);
   else {
     lastResult[result.label] = result.file;
     renderResults();
   }
+  document.dispatchEvent(new CustomEvent('studio:picked', { detail: { label: result.label } }));
 }
 
 // The notes a shot carries of one kind: approve, unlock or model.
@@ -1021,7 +1025,7 @@ function pictureStep(shot) {
   const job = jobStep(shot, 'picture', done);
   if (job) return job;
   const waits = pictureWaits(shot);
-  if (waits) return stepOf('blocked', { done, line: waits.line, waits: true });
+  if (waits) return stepOf('blocked', { done, line: waits.line, waits: true, follows: Boolean(waits.follows) });
   if (done) return stepOf('made', { done, pill: 'Chosen ✓' });
   if (shot.oldPicture || (shot.attempts?.picture ?? []).some(function isMade(attempt) { return !attempt.error; })) return stepOf('todo', { pill: 'Made · pick one', tone: 'accent' });
   return stepOf('todo');
@@ -1735,9 +1739,14 @@ function startJob(spec) {
     return;
   }
   jobs.set(key, { ...spec, key, state: 'waiting', started: 0, text: '', controller: new AbortController(), landed: 0 });
-  stopPlaying();
+  // A press stops the film; Make all, which starts a clip as its picture comes back, lets it play on.
+  if (spec.batch !== 'all') stopPlaying();
   pumpJobs();
-  renderBoard();
+  if (!playing) renderBoard();
+}
+
+function jobLeft(job, made) {
+  document.dispatchEvent(new CustomEvent('studio:job-end', { detail: { job, made } }));
 }
 
 // Whether a make that costs total can go out: with no key the Connect Atlas Cloud card shows instead,
@@ -1772,6 +1781,7 @@ function cancelJob(key) {
     return;
   }
   jobs.delete(key);
+  jobLeft(job, false);
   showToast('Took the ' + job.what + ' out of the line.');
   renderBoard();
 }
@@ -1815,6 +1825,7 @@ async function runJob(job) {
     if (QUOTA_USED.test(ended?.text ?? '')) emptyTheLine();
   }
   else showToast(job.done ?? 'Made the ' + job.what + '.');
+  jobLeft(job, job.landed > 0 && ended?.trouble !== 'cancelled');
   pumpJobs();
   if (!playing) renderBoard();
   if (charged) checkAtlas();
@@ -1826,7 +1837,10 @@ async function runJob(job) {
 const QUOTA_USED = /weekly quota|quota reached|weekly limit is used up/i;
 function emptyTheLine() {
   const waiting = [...jobs.values()].filter(function isWaiting(job) { return job.state === 'waiting'; });
-  for (const job of waiting) jobs.delete(job.key);
+  for (const job of waiting) {
+    jobs.delete(job.key);
+    jobLeft(job, false);
+  }
   if (waiting.length) showToast('Took ' + (waiting.length === 1 ? 'the ' + waiting[0].what : waiting.length + ' jobs') + ' out of the line: your Atlas key\'s weekly limit is used up. It resets ' + resetsWords() + '.');
 }
 
@@ -2998,8 +3012,8 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
-  // On Make, Space is its Play; with Make all's confirm open it stays the dialog's.
-  if (key === ' ' && boardView === 'make' && !confirming) { playFilm(); return true; }
+  // On Make, Space is its Play.
+  if (key === ' ' && boardView === 'make') { playFilm(); return true; }
   if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }

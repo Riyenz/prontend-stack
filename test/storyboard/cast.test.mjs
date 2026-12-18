@@ -190,7 +190,9 @@ assert.equal(await words(cell(page, 'hook', 'picture').locator('.board-main')), 
 assert.equal(await words(cell(page, 'hook', 'picture').locator('.make-looks-line')), 'Mara\'s look isn\'t approved yet, so she may look different from shot to shot. Approve her look')
 assert.equal(await words(cell(page, 'fix', 'picture').locator('.make-looks-line')), 'Theo\'s look isn\'t approved yet, so he may look different from shot to shot. Approve his look')
 assert.deepEqual(await page.locator('.make-head[data-column="picture"] .make-looks-line').allTextContents(), ['Mara\'s and Theo\'s looks aren\'t approved yet, so they may look different from shot to shot. Approve their looks'], 'once in the column')
-assert.match(await words(page.locator('.make-all[data-action="picture"]')), /^Make pictures for 3 shots · /, 'Make all makes the pictures of the 3 shots that can start, shot 3 waiting for shot 2')
+const left = await page.evaluate(() => { const left = leftToMake(); return { pictures: left.pictures.map(shot => shot.n), cost: money(left.cost) } })
+assert.deepEqual(left.pictures, [1, 2, 3, 4], 'shot 3\'s picture counts, though it waits for shot 2\'s')
+assert.equal(await words(page.locator('#make-view .make-all-button')), `Make all · about ${left.cost}`, 'Make all makes the 4 pictures, shot 3\'s once shot 2\'s is made')
 assert.equal(await page.locator('.make-done', { hasText: 'look approved in the Cast' }).count(), 0)
 assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first', 'a clip never waits on a look: it starts from the chosen picture')
 await cell(page, 'hook', 'picture').locator('.board-looks-link').click()
@@ -229,8 +231,8 @@ assert.equal(lookRequests.length, 2)
 assert.ok(lookRequests.every(body => body.model === 'google/nano-banana-2.1/edit' && imagesOf(body).length === 1 && /^People: Mara, a woman in her 30s, round face, short dark curls/m.test(body.prompt)), JSON.stringify(lookRequests[0]))
 assert.deepEqual(uploads(), ['cast-mara.png'])
 assert.ok(existsSync(join(videoDir, 'cast/mara-1.png')) && existsSync(join(videoDir, 'cast/mara-2.json')))
-// The clips wait on a picture: the Clip column says so once.
-assert.deepEqual(await page.locator('.make-head[data-column="clip"] .make-done').allTextContents(), ['The others need a picture chosen first.'])
+// The clips wait on a picture: each clip cell says so, and the Clip head has only its Model.
+assert.equal(await page.locator('.make-head[data-column="clip"] .make-done').count(), 0)
 if (shotsDir) {
   await page.locator('#cast').scrollIntoViewIfNeeded()
   await shoot(page, 'cast-strip-options-1440.png')

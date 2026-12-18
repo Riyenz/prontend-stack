@@ -3,13 +3,16 @@
 // a picture and an old preview, shot 3 the real app screen, an old final and a newer preview, shot 4
 // nothing; the old previews and finals are takes, each named by its model. It opens on the Make
 // view by itself, and by key and by its tab from the others; each cell's states, its Make button and
-// price; each column head's Model, which prices its Make all and its cells; Make all per column for
-// what is missing only, and for the rows selected, and the Voice head's one take of every line; the confirm for a batch over $1; Cancel all and a cell's own Cancel; jobs
-// running 4 at a time, the rest waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
-// need a chosen picture; the totals and the step bar's Make sentence; the step bar's Next: Ready to post →,
-// only on Make once everything is made; Play, and Space, playing the film on the board from its start.
-// Then the phone's list of cards and its Make all sheet at
-// 390 x 844, and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
+// price, Make again once made; each column head's Model and How many, which price its cells and Make
+// all, and no make button in a head; Make all in the title row, the step bar's sum, for the rows
+// checked; one press, with no confirm, that fails, that is stopped, and that makes everything left and
+// nothing made already, the clip waiting for its picture and, with How many 2, for a pick; other
+// makes, Cancel and Play while it runs; jobs running 4 at a time, the rest waiting in line, landing in
+// their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; the
+// totals and the step bar's Make sentence; the step bar's Next: Ready to post →, only on Make once
+// everything is made, when Play is the primary; Play, and Space, playing the film on the board from
+// its start. Then the phone's list of cards, Make all beside Play and the Models sheet at 390 x 844,
+// and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
 // Run: node test/storyboard/makeview.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -135,8 +138,16 @@ const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir,
 const row = (target, id) => target.locator(`.make-row[data-shot="A-tour--${id}"]`)
 const cell = (target, id, kind) => row(target, id).locator(`.make-cell[data-kind="${kind}"]`)
 const pill = (target, id, kind) => cell(target, id, kind).locator('.make-pill').textContent()
-const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
-const allButton = (target, action) => target.locator(`.make-all[data-action="${action}"]`)
+// What a node says, as on screen. A job's progress draws the table again, so a cell read as it is
+// replaced is read again from the page.
+async function words(locator) {
+  for (;;) {
+    const text = await locator.evaluate(node => node.isConnected ? node.innerText.replace(/\s+/g, ' ').trim() : null)
+    if (text !== null) return text
+  }
+}
+const makeAllButton = target => target.locator('#make-view .make-top .make-all-button')
+const makeAllState = target => target.locator('#make-view .make-top .make-all-state')
 const toast = target => target.locator('#toast').textContent()
 const IDS = ['hook', 'tap-in', 'live', 'end']
 const pills = (target, kind) => Promise.all(IDS.map(id => pill(target, id, kind)))
@@ -175,7 +186,7 @@ assert.equal(await words(cell(page, 'end', 'picture').locator('.board-main')), `
 assert.deepEqual(await pills(page, 'clip'), ['Not made', 'Chosen ✓', 'Chosen ✓', 'Not made'])
 const buttonsIn = locator => locator.locator('.board-main').evaluateAll(buttons => buttons.map(button => button.innerText.replace(/\s+/g, ' ').trim()))
 assert.deepEqual(await buttonsIn(cell(page, 'hook', 'clip')), [`Make clip · ${money(price.clip.hook)}`], 'one Make for a clip')
-assert.deepEqual(await buttonsIn(cell(page, 'live', 'clip')), [`Make another · ${money(price.clip.live)}`])
+assert.deepEqual(await buttonsIn(cell(page, 'live', 'clip')), [`Make again · ${money(price.clip.live)}`], 'once made, Make again')
 assert.deepEqual(await cell(page, 'live', 'clip').locator('.make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.getAttribute('aria-pressed')])), [['live-draft-1.mp4', 'false'], ['live-final-1.mp4', 'true']], 'a poster a take, the one that plays ringed')
 assert.equal(await page.locator('.make-cell[data-kind="clip"] .make-pass').count(), 0, 'no P or F on a poster')
 // The takes list names each take's model, and marks the one that plays.
@@ -184,30 +195,39 @@ assert.deepEqual(await page.locator('#takes-panel .takes-item').evaluateAll(item
 await page.keyboard.press('Escape')
 assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
 assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
-ok('the cells: Not made with Make and its price, but for a voice; Chosen ✓ with the pictures and the takes, the chosen one ringed, each take with its model in the takes list; one Make clip, or Make another; Uses the app screen; Choose a picture first')
+ok('the cells: Not made with Make and its price, but for a voice; Chosen ✓ with the pictures and the takes, the chosen one ringed, each take with its model in the takes list; one Make clip, or Make again; Uses the app screen; Choose a picture first')
 
-// ---- Make all counts only what is missing: shots 2 and 3 have a clip; shot 4 has no picture to start
-// one from. The Voice head makes one take of every line. Each head has its Model.
+// ---- The heads keep their Model, and How many for the pictures, and make nothing: Make all, in the
+// title row, makes what is left. Each Model option is priced as Make all would make its column on it:
+// the clips of shots 1 and 4, shot 4's once its picture is made.
 const sumOf = (table, ids) => ids.reduce((total, id) => total + table[id], 0)
-assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`)
-assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(price.picture.end)}`)
-assert.equal(await words(allButton(page, 'clip')), `Make clips for 1 shot · ${money(price.clip.hook)}`)
+assert.equal(await page.locator('#make-view .make-head button.board-main').count(), 0, 'no make button in a head')
+assert.equal(await page.locator('#make-view .make-head', { hasText: /Make the voice-over|Make pictures for|Make clips for/ }).count(), 0)
+assert.equal(await page.locator('#make-view .make-head[data-column="voice"] .make-actions').count(), 0, 'nothing under the Voice head before there is a take')
 assert.deepEqual(await Promise.all(['voice', 'picture', 'clip'].map(column => page.locator(`.make-head[data-column="${column}"] .board-setting .board-label`).allTextContents())), [['Model'], ['Model', 'How many'], ['Model']], 'a Model in each head, and How many for the pictures')
 const options = column => page.locator(`.make-head[data-column="${column}"] select.make-model option`).allTextContents()
-assert.deepEqual(await options('voice'), [`Gemini 2.5 Pro TTS · ${money(price.take)}`], 'the voice\'s one model, priced as its Make')
+assert.deepEqual(await options('voice'), [`Gemini 2.5 Pro TTS · ${money(price.take)}`], 'the voice\'s one model, priced as a take')
 assert.deepEqual((await options('clip')).map(option => option.replace(/ · \$[\d.]+$/, '')), ['Kling 3.0 Std', 'Kling 3.0 Pro', 'Seedance 2.0', 'Veo 3.1', 'Wan 3.0 Prime', 'MiniMax H3 Max'], 'every clip model the studio makes with')
-assert.equal((await options('clip'))[0], `Kling 3.0 Std · ${money(price.clip.hook)}`, 'each priced as the column\'s Make all on it')
-await page.locator('.make-count button', { hasText: '2' }).click()
-assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(2 * price.picture.end)}`, 'How many moves the price')
-assert.equal(await words(cell(page, 'end', 'picture').locator('.board-main')), `Make 2 · ${money(2 * price.picture.end)}`)
-await page.locator('.make-count button', { hasText: '1' }).click()
-ok('Make all for what is missing only: the voice-over in one take, pictures for the 1 shot with none, a clip for the 1 shot with a chosen picture and no clip; a Model in each head, each option priced; How many moves the price')
-
-// ---- The totals, and the step bar's Make sentence counting the same.
+assert.equal((await options('clip'))[0], `Kling 3.0 Std · ${money(sumOf(price.clip, ['hook', 'end']))}`, 'each priced as Make all makes the column on it')
 const leftCost = price.take + price.picture.end + sumOf(price.clip, ['hook', 'end'])
+await page.locator('.make-count button', { hasText: '2' }).click()
+assert.equal(await words(cell(page, 'end', 'picture').locator('.board-main')), `Make 2 · ${money(2 * price.picture.end)}`, 'How many moves the price')
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost + price.picture.end)}`, 'and Make all\'s')
+await page.locator('.make-count button', { hasText: '1' }).click()
+ok('the heads: a Model each, priced as Make all makes the column on it, and How many for the pictures, which moves the prices; no make button in a head')
+
+// ---- The totals, the step bar's Make sentence and Make all, all the same sum. Make all is the title
+// row's primary, beside Play.
 assert.equal(await page.locator('#make-totals').textContent(), `Spent ${money(SPENT)} so far · about ${money(leftCost)} left to make everything`)
 assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then check its posts in Ready to post.`)
-ok(`the totals: "${await page.locator('#make-totals').textContent()}", and the step bar's sentence counts the same`)
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost)}`)
+assert.equal(/about (\$[\d.]+)\./.exec(await page.locator('#step-now').textContent())[1], /about (\$[\d.]+)$/.exec(await words(makeAllButton(page)))[1], 'Make all says the step bar\'s estimate')
+assert.equal(Math.abs(Number(await makeAllButton(page).getAttribute('data-price')) - leftCost) < 1e-9, true)
+assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['▶ Play', false], [`Make all · about ${money(leftCost)}`, true]], 'Play, then Make all, the primary')
+assert.equal(await makeAllButton(page).getAttribute('title'), 'Make the voice-over, 1 picture and 2 clips. Each clip starts as soon as its picture is made; with How many over 1, once you pick the picture')
+assert.equal(await page.locator('#music-make').count(), 0, 'no first Make on the music: this board has no music line')
+await shoot(page, 'make-all-before-1440.png')
+ok(`the totals: "${await page.locator('#make-totals').textContent()}", the step bar's sentence and "Make all · about ${money(leftCost)}", the title row's primary, count the same`)
 
 // ---- With shots left to make, the step bar has no Next on Make; F opens Ready to post, no confirm.
 assert.equal(await page.locator('#step-primary').isVisible(), false, 'no Next while shots are left to make')
@@ -256,7 +276,7 @@ ok('a frames round opens on the board, and M opens its Make view')
   const play = viewer.locator('#make-view .make-top .make-play')
   assert.equal(await words(play), '▶ Play')
   assert.equal(await play.getAttribute('title'), 'Play the film from its start on the board, with its voice and music, key Space')
-  assert.deepEqual(await viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim()), 'A Tour · Make ▶ Play', 'one button and no other words')
+  assert.deepEqual(await viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim()), `A Tour · Make ▶ Play Make all · about ${money(leftCost)}`, 'Play and Make all, and no other words')
   const [box, title, music] = await Promise.all([play.boundingBox(), viewer.locator('.make-title').boundingBox(), viewer.locator('#make-view .make-top + *').boundingBox()])
   assert.ok(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2)) < 2 && box.y + box.height <= music.y && box.x + box.width <= 1440, `Play in the title's row, above the music and the shots: ${JSON.stringify([box, title, music])}`)
   // Blockout picked on the board, and shot 3 on screen.
@@ -298,8 +318,9 @@ ok('a frames round opens on the board, and M opens its Make view')
 
   const phone = await open({ options: PHONE, agent: false })
   const phonePlay = phone.locator('#make-view .make-top .make-play')
-  const [playBox, allBox] = await Promise.all([phonePlay.boundingBox(), phone.locator('.make-open-sheet').boundingBox()])
+  const [playBox, allBox] = await Promise.all([phonePlay.boundingBox(), makeAllButton(phone).boundingBox()])
   assert.ok(Math.abs(playBox.y - allBox.y) < 2 && playBox.x + playBox.width <= allBox.x && allBox.x + allBox.width <= 378, `Play beside Make all, on screen: ${JSON.stringify([playBox, allBox])}`)
+  assert.equal(await words(makeAllButton(phone)), `Make all · about ${money(leftCost)}`)
   assert.equal(await words(phonePlay), '▶ Play')
   await phoneFits(phone, 'Play on a phone')
   await shoot(phone, 'make-play-phone.png')
@@ -311,8 +332,9 @@ ok('a frames round opens on the board, and M opens its Make view')
   ok('Play at the top of the Make view plays the film on the board, on Result, from its start with its sound; Space there pauses and plays on, and the Make step goes back; Space on Make plays as Play does, a checkbox keeps it; on a phone Play sits beside Make all')
 }
 
-// ---- On a phone: a list of shot cards with three compact rows each, Make all in a sheet, and a tap on
-// a card's head opening the shot's Make tab. 44 px targets, no sideways scroll, light and dark.
+// ---- On a phone: a list of shot cards with three compact rows each, Make all beside Play, the
+// Models in a sheet, and a tap on a card's head opening the shot's Make tab. 44 px targets, no
+// sideways scroll, light and dark.
 async function phoneFits(target, where) {
   assert.ok(await target.evaluate(() => document.documentElement.scrollWidth) <= 390, `${where}: no sideways scroll`)
   const small = await target.evaluate(() => [...document.querySelectorAll('#make-view button, #make-view input, #make-view select, #make-view label, #make-sheet button, #make-sheet select')].filter(node => node.checkVisibility()).map((node) => {
@@ -333,11 +355,15 @@ for (const theme of ['light', 'dark']) {
   assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script, Make and Post: ${JSON.stringify([roundName, views])}`)
   assert.equal(await phone.locator('#round-current').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the round\'s name is whole')
   await phoneFits(phone, `${theme} list`)
+  assert.equal(await makeAllButton(phone).isVisible(), true, 'Make all at the top')
   await shoot(phone, `make-view-phone-${theme}.png`)
+  assert.equal(await words(phone.locator('.make-open-sheet')), 'Models')
   await phone.locator('.make-open-sheet').tap()
   assert.equal(await phone.evaluate(() => document.body.dataset.sheet), 'make')
   await phone.waitForFunction(() => getComputedStyle(document.getElementById('make-sheet')).transform === 'none' || /, 0\)$/.test(getComputedStyle(document.getElementById('make-sheet')).transform))
-  assert.deepEqual(await phone.locator('#make-sheet .make-all').evaluateAll(buttons => buttons.map(button => button.dataset.action)), ['voice', 'picture', 'clip'], 'each Make all with something to make')
+  assert.equal(await phone.locator('#make-sheet h2').textContent(), 'Models')
+  assert.equal(await phone.locator('#make-sheet .board-main').count(), 0, 'no make button: Make all makes')
+  assert.equal(await phone.locator('#make-sheet select.make-model').count(), 3, 'a Model for the voice, the pictures and the clips')
   assert.deepEqual(await phone.locator('#make-sheet h3').allTextContents(), ['Music', 'Voice', 'Picture', 'Clip'], 'the music first, then each column')
   assert.match(await phone.locator('#make-sheet .make-totals').textContent(), /^Spent \$\d+\.\d\d so far · /)
   const sheet = await phone.locator('#make-sheet').boundingBox()
@@ -349,7 +375,7 @@ for (const theme of ['light', 'dark']) {
   await row(phone, 'end').locator('.make-shot-open').tap()
   assert.deepEqual([await phone.evaluate(() => document.body.dataset.sheet), await phone.evaluate(() => currentLabel()), await phone.locator('#board-tab-make').getAttribute('aria-selected')], ['image', 'A-tour--end', 'true'], 'a tap on a card opens its shot\'s Make tab')
   await phone.context().close()
-  ok(`phone, ${theme}: a card a shot with its Voice, Picture and Clip rows; Make all opens a sheet with each column's buttons and the totals; a tap on a card opens its Make tab; 44 px targets, no sideways scroll`)
+  ok(`phone, ${theme}: a card a shot with its Voice, Picture and Clip rows; Make all at the top; Models opens a sheet with each column's Model and the totals; a tap on a card opens its Make tab; 44 px targets, no sideways scroll`)
 }
 
 // ---- A row's head opens that shot's Make tab in the shot panel.
@@ -375,133 +401,143 @@ await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null
 assert.equal(await cell(page, 'hook', 'picture').locator('.make-thumb[aria-pressed="true"]').getAttribute('data-file'), 'round-3-A-tour--hook-1.png', 'the choice is kept for the round')
 ok('a picture chosen from its cell: ringed, on the canvas in the Board view, the one the clip starts from, and kept after a reload')
 
-// ---- Rows selected: Make all reads "for N selected", for those rows alone.
+// ---- Rows checked: Make all says how many, and makes what is left for them, with the voice-over,
+// which is the whole film's. Clear lets go of them.
 await row(page, 'hook').locator('.make-check input').check()
-await row(page, 'end').locator('.make-check input').check()
-assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`, 'the take is of every line, selected or not')
-assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 selected · ${money(price.picture.end)}`)
-assert.equal(await words(allButton(page, 'clip')), `Make clips for 1 selected · ${money(price.clip.hook)}`)
+assert.equal(await words(makeAllButton(page)), `Make 1 checked · about ${money(price.take + price.clip.hook)}`)
 assert.equal(await page.locator('.make-head-shot input').evaluate(box => box.indeterminate), true)
-assert.equal(await words(page.locator('.make-selected')), '2 selected · Clear')
+assert.equal(await words(page.locator('.make-selected')), '1 checked · Clear')
 await page.locator('.make-selected .text-button').click()
-assert.equal(await words(allButton(page, 'picture')), `Make pictures for 1 shot · ${money(price.picture.end)}`)
-ok('rows selected: each Make all reads "for N selected" and counts those rows alone, but the voice-over, one take of every line; Clear lets go of them')
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost)}`)
+ok('rows checked: "Make 1 checked", for what is left of them and the voice-over; Clear lets go of them')
 
-// ---- Didn't work: Atlas Cloud's error in a line on every voice cell, and the head's button again.
+// ---- One press that doesn't work: the voice-over, shot 4's picture and shot 1's clip start at once
+// and fail, so shot 4's clip never starts; Atlas Cloud's error in a line on every voice cell, and Make
+// all is back for what is still left.
+const jobStates = () => page.evaluate(() => [...jobs.values()].map(job => `${BOARD.shots[job.label]?.n ?? job.label} ${job.kind} ${job.state}${job.batch ? ' ' + job.batch : ''}`).sort())
+const runOver = () => page.waitForFunction(() => makeRun === null && jobs.size === 0, null, { timeout: 60000 })
 mock.state.mode = 'failed'
-await allButton(page, 'voice').click()
-await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--hook"] .make-cell[data-kind="voice"] .make-pill')?.textContent === 'Didn\'t work', null, { timeout: 20000 })
+await makeAllButton(page).click()
+assert.deepEqual(await jobStates(), ['1 clip running all', '4 picture running all', 'A-tour voice running all'])
+await runOver()
 assert.deepEqual(await pills(page, 'voice'), ['Didn\'t work', 'Didn\'t work', 'Didn\'t work', 'Didn\'t work'])
 assert.match(await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent(), /couldn't make/)
-assert.equal(await words(allButton(page, 'voice')), `Make the voice-over · ${money(price.take)}`)
-ok(`didn't work: every voice cell's pill, "${await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent()}", and the head's Make the voice-over again`)
+assert.deepEqual([await pill(page, 'end', 'picture'), await pill(page, 'hook', 'clip'), await pill(page, 'end', 'clip')], ['Didn\'t work', 'Didn\'t work', 'Not made'])
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost)}`)
+ok(`one press that didn't work: three jobs at once, each "Didn't work" in its cells, "${await cell(page, 'hook', 'voice').locator('.make-line[data-tone="error"]').textContent()}", shot 4's clip never started, and Make all back for what is left`)
 
-// ---- Mid-batch: the voice-over, three pictures and a clip pressed; 4 run side by side, the 5th
-// waits in line.
+// ---- Stop: while Make all runs, the button says how far it is, with Stop, which stops all it started.
 mock.state.mode = 'hold'
-await page.evaluate(() => { window.samePage = true })
-let loads = 0
-page.on('load', () => { loads += 1 })
-const jobStates = () => page.evaluate(() => [...jobs.values()].map(job => `${BOARD.shots[job.label]?.n ?? job.label} ${job.kind} ${job.state}${job.batch ? ' ' + job.batch : ''}`).sort())
-await allButton(page, 'voice').click()
-await allButton(page, 'picture').click()
-await cell(page, 'hook', 'picture').locator('.board-main').click()
-await cell(page, 'tap-in', 'picture').locator('.board-main').click()
-await allButton(page, 'clip').click()
-assert.deepEqual(await jobStates(), ['1 clip waiting clip', '1 picture running', '2 picture running', '4 picture running picture', 'A-tour voice running voice'])
-assert.deepEqual(await pills(page, 'voice'), ['Making…', 'Making…', 'Making…', 'Making…'], 'every line is in the one take being made')
-assert.deepEqual([await pill(page, 'end', 'picture'), await pill(page, 'hook', 'clip')], ['Making…', 'Waiting in line'])
-assert.equal(await cell(page, 'hook', 'clip').locator('.board-progress-line').textContent(), 'Waiting in line · it starts when one of the 4 being made ends')
-assert.equal(await allButton(page, 'voice').count(), 0, 'nothing left to press while the voice-over is being made')
-assert.equal(await words(page.locator('.make-batch[data-action="voice"]')), 'Making the voice-over · Cancel')
-await page.waitForFunction(() => [...jobs.values()].filter(job => job.state === 'running').every(job => /processing/.test(job.text)), null, { timeout: 20000 })
-await page.waitForFunction(() => [...document.querySelectorAll('.make-cell .board-progress-stage')].some(line => line.textContent === 'Making'))
-await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
-await shoot(page, 'make-view-mid-batch-1440-light.png')
-await page.keyboard.press('l')
-assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
-const darkBackground = await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor)
-await shoot(page, 'make-view-mid-batch-1440-dark.png')
-await page.keyboard.press('l')
-assert.notEqual(await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor), darkBackground, 'the table follows the theme')
-ok('mid-batch: the voice-over, three pictures and a clip pressed; 4 run side by side, each cell with its bar, the step Atlas Cloud is at and Cancel; every voice cell in the one take; the 5th says Waiting in line; light and dark')
+await makeAllButton(page).click()
+assert.equal(await makeAllState(page).textContent(), 'Making · 0 of 4 done')
+assert.equal(await makeAllButton(page).count(), 0, 'the button is its state while it runs')
+await page.locator('.make-all-stop').click()
+await runOver()
+assert.equal(await toast(page), 'Stopped Make all.')
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost)}`)
+ok('Stop: "Making · 0 of 4 done" in the button\'s place, and Stop ends all it started, with one line')
 
-// ---- A cell's own Cancel takes its job out of the line or stops it; the Voice head's Cancel stops the
-// take.
-await cell(page, 'hook', 'clip').locator('.board-progress-cancel').click()
-assert.equal(await pill(page, 'hook', 'clip'), 'Not made')
-assert.match(await toast(page), /^Took the clip of shot 1 out of the line\.$/)
-for (const id of ['hook', 'tap-in']) await cell(page, id, 'picture').locator('.board-progress-cancel').click()
-await page.waitForFunction(() => jobs.size === 2)
-await page.locator('.make-batch[data-action="voice"] .text-button').click()
-await page.waitForFunction(() => jobs.size === 1)
-assert.deepEqual(await pills(page, 'voice'), ['Not made', 'Not made', 'Not made', 'Not made'])
-assert.equal(await toast(page), 'Cancelled the voice-over.')
-assert.deepEqual(await jobStates(), ['4 picture running picture'], 'the picture of another column keeps going')
-ok('a cell\'s Cancel takes its job out of the line or stops it; the Voice head\'s Cancel stops the take of every line with one line, and the picture keeps going')
-
-// ---- What comes back lands in its cell, with no reload: the picture, then the take, cut into every
-// voice cell.
-mock.state.mode = 'ok'
-await page.waitForFunction(() => document.querySelector('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="picture"] .make-pill')?.textContent === 'Chosen ✓', null, { timeout: 30000 })
-assert.equal(await cell(page, 'end', 'picture').locator('.make-thumb[aria-pressed="true"]').count(), 1, 'the new picture is chosen')
-assert.deepEqual(await buttonsIn(cell(page, 'end', 'clip')), [`Make clip · ${money(price.clip.end)}`], 'shot 4 can make its clip now')
-await allButton(page, 'voice').click()
-await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
-assert.deepEqual(await pills(page, 'voice'), ['Made ✓', 'Made ✓', 'Made ✓', 'Made ✓'])
-assert.deepEqual(await page.locator('.make-cell[data-kind="voice"] .board-take').evaluateAll(rows => rows.map(item => /^▶ \d\.\d s · Leda$/.test(item.innerText.replace(/\s+/g, ' ').trim()))), [true, true, true, true], 'each cell its cut with a play button')
-assert.equal(await words(allButton(page, 'voice')), `New take of the whole voice-over · ${money(price.take)}`)
-assert.deepEqual([loads, await page.evaluate(() => window.samePage)], [0, true], 'nothing reloads the tab')
-ok('what comes back lands in its cell at once, the tab never reloading: shot 4\'s picture, chosen, which lets its clip be made, then the take, its cut in every voice cell')
-
-// ---- The Clip head's Model: MiniMax H3 Max picked prices the column and its cells on it, and is kept
-// with the video. A batch over $1 asks first: clips for shots 1 and 4, on it.
+// ---- One press, with no confirm though it is over $1, on MiniMax H3 Max, which the Clip head's Model
+// keeps with the video, and How many 2: the voice-over, shot 4's 2 pictures and shot 1's clip start at
+// once; shot 4's clip waits for its picture. What is made already, shots 2 and 3's clips and shot 1's
+// pictures, is not made again.
 const MINIMAX = 'minimax/h3-max/image-to-video'
 await page.locator('.make-head[data-column="clip"] select.make-model').selectOption(MINIMAX)
-const onMinimax = await page.evaluate(id => ['hook', 'end'].reduce((total, label) => total + clipPrice(BOARD.shots['A-tour--' + label], BOARD.models.find(model => model.id === id)), 0), MINIMAX)
-assert.ok(onMinimax > 1)
-assert.equal(await words(allButton(page, 'clip')), `Make clips for 2 shots · ${money(onMinimax)}`, 'Make all priced on the model picked')
-assert.match(await buttonsIn(cell(page, 'hook', 'clip')).then(list => list[0]), /^Make clip · \$1\.\d\d$/, 'and each cell')
-await page.waitForFunction(() => jobs.size === 0)
 for (const end = Date.now() + 15000; !existsSync(join(videoDir, 'models.json')) || JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).clip !== MINIMAX;) {
   if (Date.now() > end) throw new Error('the clip model was not kept in models.json')
   await new Promise(done => setTimeout(done, 50))
 }
-await allButton(page, 'clip').click()
-assert.equal(await page.locator('#make-confirm-title').textContent(), `Make 2 clips for ${money(onMinimax)}?`)
-assert.equal(await page.locator('#make-confirm-go').textContent(), 'Make 2 clips')
-await shoot(page, 'make-confirm-1440-light.png')
-await page.keyboard.press('Escape')
-assert.deepEqual([await page.locator('#make-confirm').isVisible(), await page.evaluate(() => jobs.size)], [false, 0], 'Esc makes nothing')
-await allButton(page, 'clip').click()
-await page.locator('#make-confirm .actions .button:not(#make-confirm-go)').focus()
+const onMinimax = await page.evaluate(id => ['hook', 'end'].reduce((total, label) => total + clipPrice(BOARD.shots['A-tour--' + label], BOARD.models.find(model => model.id === id)), 0), MINIMAX)
+assert.match(await buttonsIn(cell(page, 'hook', 'clip')).then(list => list[0]), /^Make clip · \$1\.\d\d$/, 'each cell priced on the model picked')
+await page.locator('.make-count button', { hasText: '2' }).click()
+const total = price.take + 2 * price.picture.end + onMinimax
+assert.ok(total > 1)
+assert.equal(await words(makeAllButton(page)), `Make all · about ${money(total)}`, 'Make all priced on the model and How many picked')
+await page.evaluate(() => { window.samePage = true })
+let loads = 0
+page.on('load', () => { loads += 1 })
+await makeAllButton(page).click()
+assert.equal(await page.locator('#make-confirm').count(), 0, 'no confirm')
+assert.deepEqual(await jobStates(), ['1 clip running all', '4 picture running all', 'A-tour voice running all'], 'what is left, and nothing made already')
+assert.equal(await makeAllState(page).textContent(), 'Making · 0 of 4 done')
+assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Make all starts it once its picture is made')
+// Anything else still makes meanwhile: shot 2's picture made again, and shot 1's, which waits in line
+// as 4 are being made.
+assert.deepEqual(await buttonsIn(cell(page, 'tap-in', 'picture')), [`Make again · ${money(2 * price.picture['tap-in'])}`])
+await cell(page, 'tap-in', 'picture').locator('.board-main').click()
+await cell(page, 'hook', 'picture').locator('.board-main').click()
+assert.deepEqual(await jobStates(), ['1 clip running all', '1 picture waiting', '2 picture running', '4 picture running all', 'A-tour voice running all'])
+assert.deepEqual(await pills(page, 'voice'), ['Making…', 'Making…', 'Making…', 'Making…'], 'every line is in the one take being made')
+assert.deepEqual([await pill(page, 'end', 'picture'), await pill(page, 'hook', 'picture')], ['Making…', 'Waiting in line'])
+assert.equal(await cell(page, 'hook', 'picture').locator('.board-progress-line').textContent(), 'Waiting in line · it starts when one of the 4 being made ends')
+assert.equal(await words(page.locator('.make-batch[data-action="voice"]')), 'Making the voice-over · Cancel')
+await page.waitForFunction(() => [...jobs.values()].filter(job => job.state === 'running').every(job => /processing/.test(job.text)), null, { timeout: 20000 })
+await page.waitForFunction(() => [...document.querySelectorAll('.make-cell .board-progress-stage')].some(line => line.textContent === 'Making'))
+await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
+await shoot(page, 'make-all-making-1440-light.png')
+await page.keyboard.press('l')
+assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
+const darkBackground = await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor)
+await shoot(page, 'make-all-making-1440-dark.png')
+await page.keyboard.press('l')
+assert.notEqual(await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor), darkBackground, 'the table follows the theme')
+// Play still plays the film meanwhile.
+await page.locator('#make-view .make-play').click()
+assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing, jobs.size]), ['board', 'true', 5], 'Play plays while everything is being made')
 await page.keyboard.press(' ')
-assert.deepEqual([await page.locator('#make-confirm').isVisible(), await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing === 'true', jobs.size])], [false, ['make', false, 0]], 'Space on the confirm\'s Cancel cancels, and plays nothing behind it')
-await allButton(page, 'clip').click()
-await page.click('#make-confirm-go')
-assert.deepEqual(await jobStates(), ['1 clip running clip', '4 clip running clip'])
-await page.waitForFunction(() => jobs.size === 0, null, { timeout: 90000 })
+await page.keyboard.press('m')
+ok('one press, no confirm though over $1: the voice-over, shot 4\'s 2 pictures and shot 1\'s clip on MiniMax H3 Max at once, nothing made already; shot 4\'s clip waits for its picture; "Making · 0 of 4 done"; a picture made again and another waiting in line meanwhile, and Play playing; light and dark')
+
+// ---- A cell's own Cancel takes its job out of the line or stops it; Make all keeps going.
+await cell(page, 'hook', 'picture').locator('.board-progress-cancel').click()
+assert.match(await toast(page), /^Took the 2 pictures of shot 1 out of the line\.$/)
+await cell(page, 'tap-in', 'picture').locator('.board-progress-cancel').click()
+await page.waitForFunction(() => jobs.size === 3)
+assert.deepEqual(await jobStates(), ['1 clip running all', '4 picture running all', 'A-tour voice running all'], 'Make all keeps going')
+ok('a cell\'s Cancel takes its job out of the line or stops it, and Make all keeps going')
+
+// ---- What comes back lands in its cell, with no reload: the take, cut into every voice cell, shot
+// 1's clip and shot 4's two pictures. Two pictures: shot 4's clip waits for a pick, which starts it.
+mock.state.mode = 'ok'
+await page.waitForFunction(() => makeRun?.picks.has('A-tour--end') && jobs.size === 0, null, { timeout: 60000 })
+assert.equal(await makeAllState(page).textContent(), '3 of 4 done · Pick a picture for shot 4')
+assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Pick a picture to make its clip')
+const endPictures = await cell(page, 'end', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.dataset.file))
+assert.equal(endPictures.length, 2)
+assert.deepEqual(await pills(page, 'voice'), ['Made ✓', 'Made ✓', 'Made ✓', 'Made ✓'])
+assert.deepEqual(await page.locator('.make-cell[data-kind="voice"] .board-take').evaluateAll(rows => rows.map(item => /^▶ \d\.\d s · Leda$/.test(item.innerText.replace(/\s+/g, ' ').trim()))), [true, true, true, true], 'each cell its cut with a play button')
+assert.deepEqual(await page.locator('.make-head[data-column="voice"] .board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('quiet')])), [[`Make again · ${money(price.take)}`, true]], 'the voice-over made: Make again, quiet, under its head')
+await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
+await shoot(page, 'make-all-pick-1440.png')
+const picked = endPictures.at(-1)
+await cell(page, 'end', 'picture').locator(`.make-thumb[data-file="${picked}"]`).click()
+assert.deepEqual(await jobStates(), ['4 clip running all'], 'the pick starts the clip')
+assert.equal(await makeAllState(page).textContent(), 'Making · 3 of 4 done')
+await runOver()
 assert.deepEqual(await pills(page, 'clip'), ['Chosen ✓', 'Chosen ✓', 'Chosen ✓', 'Chosen ✓'])
 const hookClip = JSON.parse(readFileSync(join(videoDir, 'clips/hook-clip-1.json'), 'utf8'))
 assert.equal(hookClip.start.file, 'round-3-A-tour--hook-1.png', 'shot 1\'s clip started from the picture chosen in its cell')
 assert.deepEqual([hookClip.model, hookClip.name], [MINIMAX, 'MiniMax H3 Max'], 'made on the model picked')
+assert.equal(JSON.parse(readFileSync(join(videoDir, 'clips/end-clip-1.json'), 'utf8')).start.file, picked, 'shot 4\'s clip from the picture picked, made after it')
 assert.match(await page.locator('#make-totals').textContent(), /^Spent \$\d+\.\d\d so far · everything is made$/)
 assert.equal(await page.evaluate(() => spentHere), 0, 'what came back from the fake adds nothing to what was spent')
 assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Check its posts in Ready to post, where the film renders.')
-assert.equal(loads, 0)
-// Everything made: the Make step is done, and Next: Ready to post → shows on Make; it opens Ready to post, the step
-// now current, and nothing else.
+assert.deepEqual([loads, await page.evaluate(() => window.samePage)], [0, true], 'nothing reloads the tab')
+// Everything made: Make all goes, Play is the primary, the Make step is done, and Next: Ready to post →
+// shows on Make; it opens Ready to post, the step now current, and nothing else.
+assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['▶ Play', true]], 'Play, the primary, alone')
 const stepState = view => page.locator(`#stepper li:has([data-view="${view}"])`).getAttribute('data-state')
 assert.deepEqual([await page.locator('#step-primary .label').textContent(), await stepState('make'), await stepState('export')], ['Next: Ready to post', 'done', 'current'])
-await shoot(page, 'make-view-next-export-1440.png')
+await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
+await shoot(page, 'make-all-made-1440.png')
 await page.click('#step-primary')
 assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), (await page.locator('#step-primary .label').textContent()).startsWith('Approve and send to '), await page.evaluate(() => jobs.size)], ['export', true, 0], 'Next opens Ready to post, whose primary is Approve and send, and starts nothing')
 await page.keyboard.press('m')
-ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}", the Make step done and Next: Ready to post → on Make, which opens it, with Approve and send as its primary`)
+ok(`what comes back lands at once, the tab never reloading: the take in every voice cell, with Make again under its head; shot 4's two pictures, its clip waiting for a pick, "3 of 4 done · Pick a picture for shot 4"; the pick starts it, from that picture; then "${await page.locator('#make-totals').textContent()}", Make all gone, Play the primary, and Next: Ready to post → on Make, which opens it`)
 
 // ---- Another picture chosen after the clip: the clip is from an earlier picture. It is marked, with
 // that picture small and its poster dimmed, and still counts: the shot has its clip, so Make all and the
-// step bar leave it out and Make another is not the button to press. The animatic plays the old clip,
+// step bar leave it out and Make again is not the button to press. The animatic plays the old clip,
 // marked on the timeline, until a new one exists; the old take stays, with Use.
 await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-2.png"]').click()
 const hookClipCell = cell(page, 'hook', 'clip')
@@ -510,8 +546,8 @@ assert.equal(await pill(page, 'hook', 'clip'), 'Earlier picture')
 assert.equal(await hookClipCell.locator('.make-poster').getAttribute('data-earlier'), 'true')
 assert.equal(await words(hookClipCell.locator('.make-earlier')), 'Made from an earlier picture')
 assert.ok(await hookClipCell.locator('.make-earlier img').evaluate(image => image.getAttribute('src') === resultByFile('round-3-A-tour--hook-1.png').src), 'the earlier picture, small')
-assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make another · ${hookPrice}`, false]], 'Make another, but not the button to press')
-assert.equal(await allButton(page, 'clip').count(), 0, 'Make all has no clip to make')
+assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make again · ${hookPrice}`, false]], 'Make again, but not the button to press')
+assert.equal(await makeAllButton(page).count(), 0, 'Make all has no clip to make')
 assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Check its posts in Ready to post, where the film renders.', 'a take from an earlier picture is the shot\'s clip')
 assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-clip-1.mp4', 'the animatic plays the old clip until a new one exists')
 await shoot(page, 'make-view-earlier-picture-1440.png')
@@ -558,7 +594,7 @@ for (const end = Date.now() + 15000; !existsSync(join(videoDir, 'clips/use.json'
   if (Date.now() > end) throw new Error('the take was not kept in use.json')
   await new Promise(done => setTimeout(done, 50))
 }
-ok('another picture chosen after the clip: "Made from an earlier picture" with it small and the poster dimmed, and the shot still has its clip: 4 of 4 in the step bar, nothing in Make all, Make another not the button to press; the animatic plays the old clip, marked on the timeline, until the clip from the new picture lands, chosen; the old take stays in the list, marked, with Use; back on its picture, a click on its poster chooses it again')
+ok('another picture chosen after the clip: "Made from an earlier picture" with it small and the poster dimmed, and the shot still has its clip: 4 of 4 in the step bar, no Make all, Make again not the button to press; the animatic plays the old clip, marked on the timeline, until the clip from the new picture lands, chosen; the old take stays in the list, marked, with Use; back on its picture, a click on its poster chooses it again')
 await page.context().close()
 
 assert.deepEqual(errors, [], 'no page errors')

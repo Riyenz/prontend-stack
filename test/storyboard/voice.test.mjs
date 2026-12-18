@@ -357,11 +357,11 @@ assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'voice-takes/use.json'),
 assert.equal(requests().length, 2, 'picking a take sends nothing to Atlas Cloud')
 ok('the take menu: picking take 2 plays its cuts at once and the studio server keeps it in use.json, for nothing; back to take 1 the same way')
 
-// The Make view: the Voice column's head makes the one take; each cell plays its shot's cut.
+// The Make view: the Voice column's head makes the one take again; each cell plays its shot's cut.
 await page.keyboard.press('m')
 const head = page.locator('.make-head[data-column="voice"]')
 assert.equal(await head.locator('.make-hint').textContent(), 'The narrator reads every line in one take.')
-assert.equal(await words(head.locator('.make-all')), `New take of the whole voice-over · ${price}`)
+assert.equal(await words(head.locator('.make-again')), `Make again · ${price}`)
 const cell = id => page.locator(`.make-row[data-shot="A-tour--${id}"] .make-cell[data-kind="voice"]`)
 for (const [index, id] of ['hook', 'tap-in', 'live', 'end'].entries()) {
   assert.equal(await words(cell(id).locator('.board-take')), `▶ ${Math.round(take1.lines[index].seconds * 10) / 10} s · Leda`)
@@ -455,8 +455,8 @@ assert.equal(await voiceCard(changed).locator('.board-step-state').textContent()
 assert.match(await words(voiceCard(changed).locator('.board-take')), /^▶ 0\.\d s · Leda Play the whole take$/, 'an unchanged line still plays its cut')
 await shoot(changed, 'voice-card-words-changed.png', voiceCard(changed))
 await changed.keyboard.press('m')
-assert.match(await words(changed.locator('.make-head[data-column="voice"] .make-all')), /^New take of the whole voice-over · \$0\.\d+$/)
-assert.doesNotMatch(await changed.locator('.make-head[data-column="voice"] .make-all').getAttribute('class'), /\bquiet\b/)
+assert.match(await words(changed.locator('.make-head[data-column="voice"] .make-again')), /^Make again · \$0\.\d+$/)
+assert.doesNotMatch(await changed.locator('.make-head[data-column="voice"] .make-again').getAttribute('class'), /\bquiet\b/)
 assert.equal(await changed.locator('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="voice"] .make-line').textContent(), 'Words changed since this take.')
 await shoot(changed, 'make-view-words-changed.png')
 ok('words changed: Words changed on every line\'s card with "Words changed since this take." and a filled New take of the whole voice-over; the changed line plays only the whole take; "Voice-over · one take" on the timeline')

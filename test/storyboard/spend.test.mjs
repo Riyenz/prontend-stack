@@ -1,10 +1,11 @@
 // The week's Atlas spend near each Make, with the studio server on the fake Atlas. The studio reads the
 // week from the gate's ledger and the weekly limit from its settings. In the Make step the step bar's
 // sentence ends with one quiet line, "This week $6.40 of $10 · this costs $0.04", the price of the Make
-// under the pointer; on a phone, where the step bar folds away, the line sits under each card's Make and
-// each Make all in the sheet. A Make that would go past the limit says so in a line right under it, on
-// the card or under its Make all, while the step bar stays quiet; its button keeps its words and adds
-// anyway, « Make clips for 1 shot anyway », and it still makes. The limit is set under ⋮, on the Mac.
+// under the pointer; on a phone, where the step bar folds away, the line sits under each card's Make. A
+// Make that would go past the limit says so in a line right under it, on its card, while the step bar
+// stays quiet; its button keeps its words and adds anyway, « Make the picture anyway », and it still
+// makes. Make all past the limit does not start: a line by it says what is left of the week and what
+// does not fit. The limit is set under ⋮, on the Mac.
 // A Make that Atlas Cloud refuses with 429 for the key's weekly quota says when the key resets, keeps
 // Try again and is sent once. With the fake off, a lab in a temporary folder is never sent, and its card says why. Desktop at
 // 1440 x 900 and a phone at 390 x 844, light and dark. storyboard.test.mjs runs it after
@@ -115,14 +116,15 @@ for (const scheme of ['light', 'dark']) {
   await stepLine(page).waitFor()
   const first = Number(await page.locator('#make-view [data-price]:visible').first().getAttribute('data-price'))
   assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(first)}`, 'the week, the limit and the first Make\'s price')
-  const clips = page.locator('.make-all[data-action="clip"]')
+  const clips = page.locator('.make-row[data-shot="A-tour--live"] .make-cell[data-kind="clip"] .board-main')
   await clips.hover()
   assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await clips.getAttribute('data-price')))}`, 'the price of the Make under the pointer')
+  await page.locator('#make-view .make-all-button').hover()
+  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await page.locator('#make-view .make-all-button').getAttribute('data-price')))}`, 'Make all\'s too')
   assert.equal(await stepLine(page).getAttribute('data-over'), null, 'the step bar\'s line is always quiet')
   const [line, strip] = await Promise.all([stepLine(page).boundingBox(), page.locator('#step-strip').boundingBox()])
   assert.ok(line.y >= strip.y && line.y + line.height <= strip.y + strip.height, 'in the step bar')
   assert.equal(await page.locator('.spend-line:visible').count(), 1, 'one line on a desktop: the step bar\'s')
-  assert.ok(await page.locator('#make-view .make-all + .spend-note').count() > 0, 'a line under each Make all, hidden while the week fits')
   await shoot(page, `spend-1440-${scheme}.png`)
   await page.context().close()
 }
@@ -155,18 +157,22 @@ assert.deepEqual(await page.locator('.spend-line:visible').allTextContents(), [`
 assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:visible', { has: page.locator('.label', { hasText: / anyway$/ }) }).count()).fill(OVER), 'a warning under each Make that would go past, and no other line')
 assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent.endsWith(' anyway')))), 'each right after its button')
 await shoot(page, 'spend-over-1440-light.png')
-// Make all: the warning under its own button, the one that would go past the limit.
+// Make all past the limit does not start: its button keeps its words, and a press says in one line
+// what is left of the week and what does not fit, in the order Make all starts things.
 await toView(page, 'make')
-const clipsAll = page.locator('#make-view .make-all[data-action="clip"]')
-await clipsAll.waitFor()
-assert.equal(await label(clipsAll), 'Make clips for 1 shot anyway', 'Make all keeps its words')
-assert.match(await clipsAll.innerText(), /^Make clips for 1 shot anyway\s*· \$\d\.\d\d$/, 'with its price inside')
-const clipsWarning = page.locator('#make-view .make-all[data-action="clip"] + .spend-note')
-assert.equal(await clipsWarning.textContent(), OVER)
-await underButton(clipsAll, clipsWarning)
-await clipsAll.hover()
-assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(Number(await clipsAll.getAttribute('data-price')))}`, 'the step bar stays quiet')
-assert.equal(await page.locator('#step-strip .spend-line[data-over="true"]').count(), 0)
+const makeAll = page.locator('#make-view .make-all-button')
+await makeAll.waitFor()
+assert.match(await makeAll.innerText(), /^Make all\s*· about \$\d\.\d\d$/, 'no anyway: it would not start')
+const allPrice = Number(await makeAll.getAttribute('data-price'))
+await makeAll.hover()
+assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(allPrice)}`, 'the step bar stays quiet')
+assert.equal(await page.locator('#make-view .make-all-limit').count(), 0, 'no line before a press')
+const sentBefore = calls()
+await makeAll.click()
+const limitLine = page.locator('#make-view .make-all-limit')
+// $0.02 is less than any of them: the voice-over, the 3 pictures and the 4 clips.
+assert.equal(await limitLine.textContent(), `$0.02 is left of this week's $10 Atlas limit, and Make all needs about ${cost(allPrice)}: the voice-over, 3 pictures and 4 clips don't fit.`)
+assert.deepEqual([await page.evaluate(() => [jobs.size, makeRun]), calls()], [[0, null], sentBefore], 'nothing started, nothing sent')
 await shoot(page, 'spend-over-make-1440-light.png')
 await showCard(page, 'A-tour--end')
 const before = submits()
@@ -175,7 +181,7 @@ await page.waitForFunction(() => document.getElementById('toast').textContent ==
 assert.ok(submits() > before, 'Make the picture anyway sent it')
 // The studio's week holds the picture now, at the gate's estimate, with its check.
 await page.waitForFunction(() => atlasKey.week.spent > 10.04 && weekSpent() === atlasKey.week.spent)
-ok(`past the limit: "${OVER}", and each button keeps its words and adds anyway, "Make the picture anyway", "Make clips for 1 shot anyway", with the price inside; a Make that fits stays as it was; it still makes, and the week counts it`)
+ok(`past the limit: "${OVER}", and each button keeps its words and adds anyway, "Make the picture anyway", with the price inside; a Make that fits stays as it was; it still makes, and the week counts it; Make all does not start, and says "${await limitLine.textContent()}"`)
 
 // ---- Atlas Cloud refuses: the key's weekly quota is used up. The card says when it resets; Try again
 // stays; one request, and no other after it.
@@ -228,19 +234,15 @@ ok('the weekly limit under ⋮: the field opens on $10 and says when the week st
 // Saved back at $10, for the phone.
 setLimit(10)
 
-// ---- A phone at 390 x 844: the step bar folds away, so the line is under each Make, on the card and in
-// the Make all sheet. 44 px targets, no sideways scroll.
+// ---- A phone at 390 x 844: the step bar folds away, so the line is under each Make on its card. The
+// Models sheet has 44 px targets, and no sideways scroll.
 for (const scheme of ['light', 'dark']) {
   const phone = await open({ colorScheme: scheme, options: PHONE })
   assert.equal(await stepLine(phone).isVisible(), false, 'the step bar is folded')
   await phone.locator('.make-open-sheet').tap()
   await phone.waitForFunction(() => document.body.dataset.sheet === 'make')
   await phone.waitForFunction(() => getComputedStyle(document.getElementById('make-sheet')).transform === 'none' || /, 0\)$/.test(getComputedStyle(document.getElementById('make-sheet')).transform))
-  await phone.locator('#make-sheet .make-sheet-group[data-column="picture"] .spend-line').scrollIntoViewIfNeeded()
-  const lines = await phone.locator('#make-sheet .spend-line:visible').allTextContents()
-  assert.equal(lines.length, await phone.locator('#make-sheet .make-all').count(), 'a line under each Make all')
-  for (const button of await phone.locator('#make-sheet .make-all').all()) assert.equal(await button.evaluate(node => node.nextElementSibling.classList.contains('spend-note')), true)
-  assert.ok(lines.every(text => WEEK_WORDS.test(text)), lines.join('\n'))
+  assert.equal(await phone.locator('#make-sheet .board-main').count(), 0, 'nothing to make in the Models sheet')
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no sideways scroll')
   const small = await phone.evaluate(() => [...document.querySelectorAll('#make-sheet button, #make-sheet select')].filter(node => node.checkVisibility()).map(node => [node.textContent.trim().slice(0, 24), Math.round(node.getBoundingClientRect().height)]).filter(([, height]) => height < 44))
   assert.deepEqual(small, [], 'every target in the sheet is 44 px or more')
@@ -262,7 +264,7 @@ for (const scheme of ['light', 'dark']) {
   await shoot(phone, `spend-card-390-${scheme}.png`)
   await phone.context().close()
 }
-ok('a phone at 390 x 844, light and dark: the step bar folded, the line under each Make all in the sheet and under the card\'s Make, 44 px targets, no sideways scroll')
+ok('a phone at 390 x 844, light and dark: the step bar folded, the line under the card\'s Make, the Models sheet with 44 px targets, no sideways scroll')
 
 // ---- With the fake off, a lab in a temporary folder is never paid for: the studio says so on the card,
 // and nothing is sent. The key here is the fake's and the address this Mac's, so nothing could go out.

@@ -660,47 +660,62 @@ These cost money. Run nothing that costs money unless the user presses its butto
 asks you in words: never make a picture, a voice-over, a clip or the music on your own, to try a
 prompt, to fill a gap before export or to check your work. They work in any board round. In the Make step the studio
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a clip
-and says what is left and about what it costs. A shot has its clip when a take is chosen, of its
-motion prompt as it is, from any model or round: the step bar, the Make view's cells and Make all,
-Ready to post and the phone all count by that one rule.
+and says what is left and about what it costs, and the Make view's **Make all** makes all of it with
+one press. A shot has its clip when a take is chosen, of its motion prompt as it is, from any model or
+round: the step bar, the Make view's cells and Make all, Ready to post and the phone all count by that
+one rule.
 
 **The Make view** (key M, or Make next to Board and Script) opens with the [music card](#music), then
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
 a table of the board on screen: a row a shot, its sketch, number, name and length at its head, and
-three columns. Each column's head has a **Model** picker: the model its Make all and every shot's Make
-in it use, each option with its name and its price, as the buttons price it. The pick is kept with the
+three columns. Each column's head has a **Model** picker, and Picture's How many: the model Make all
+and every shot's Make in it use, each option with its name and what Make all would make the column
+for on it. The pick is kept with the
 video in `models.json`, so the Mac and the phone show the same, and the takes made before keep the
 model they were made on. Voice offers Gemini 2.5 Pro TTS; Picture the picture models of blockout's
 [Generate](../blockout/SKILL.md#generate); Clip Kling 3.0 Std, the default, Kling 3.0 Pro, Seedance
 2.0, Veo 3.1, Wan 3.0 Prime and MiniMax H3 Max; the [music card](#music) its four. Voice: the state of the
 shot's line in the voice-over, a play row for its cut once made, « Not needed » for a shot with no
-line, and « Words changed since this take. » when a line changed; the column's head makes the one take
-of every line.
+line, and « Words changed since this take. » when a line changed; once there is a take, the column's
+head has « Make again · $0.07 », a new take of every line.
 Picture: the state, « Chosen ✓ » with a picture chosen, « Made · pick one » with takes and none
-chosen, the pictures made as small thumbnails, the chosen one ringed, and Make; a click on a
-thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
+chosen, the pictures made as small thumbnails, the chosen one ringed, and Make, « Make again » once one
+is chosen; a click on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
 start image says « Uses the app screen ». Clip, « The shot moving, made from its picture. »: the
 state, « Chosen ✓ » with a take that plays, the takes as small posters, the chosen one ringed, and one
-button, « Make clip · $0.36 », or « Make another · $0.36 » once there is a take, priced on the picked
+button, « Make clip · $0.36 », or « Make again · $0.36 » once there is a take, priced on the picked
 model; a click on a poster chooses that take and plays it. A shot with no picture yet says « Choose a
-picture first ». A clip made from another picture than the one chosen now is marked « Made from an
+picture first », or while Make all makes its picture « Make all starts it once its picture is made ». A clip made from another picture than the one chosen now is marked « Made from an
 earlier picture », with that picture small and its poster dimmed, and still counts as the shot's
-clip: Make another makes one from the new picture, and the animatic plays the old clip, marked «
+clip: Make again makes one from the new picture, and the animatic plays the old clip, marked «
 Earlier picture » on the timeline's card, until the new one lands. A picture a round carries over
 from the round before, copied under the new round's name, is the same picture: a take made from it
 there is not marked. A click on a row's head opens that shot's Make tab in the
-shot panel. The Voice head has « Make the voice-over · $0.07 », or « New take of the whole
-voice-over » once there is one. The other heads have **Make all**, for what is missing only: « Make
-pictures for 5 shots » with How many beside the model, and « Make clips for 4 shots », counting
-only the shots with a chosen picture and no clip. With rows ticked, they read « for 3 selected » and
-make only those. A batch over $1 asks first, « Make 4 clips for $1.44? ». Cancel all stops a batch, and each cell keeps its own Cancel. Under the table: « Spent
-$1.20 so far · about $2.40 left to make everything », counted from every picture, clip, take and look
-the video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
-cards, and Make all opens a sheet: the music first, then Voice, Picture and Clip, each with its Model
-and its Make, and the music and the pictures with How many. **Play**, at the top of the view (on a
-phone beside Make all), or Space there, opens the Board view on Result and plays the film from its
-start with its voice and music, the latest of everything made; there Space pauses, and the Make step
-goes back.
+shot panel. Under the table: « Spent $1.20 so far · about $2.40 left to make everything », counted
+from every picture, clip, take and look the video has, failed ones too, at what Atlas Cloud billed,
+else the estimate.
+
+**Make all**, the filled button in the view's title row beside Play, « Make all · about $0.81 », makes
+everything left with one press and no confirm: the music, the voice-over, the pictures and the clips,
+the same list and sum as the step bar's sentence. Motion graphics cost nothing here: they render with
+the film. With rows checked it reads « Make 2 checked » and makes their pictures and clips, with the
+music and the voice-over, which are the whole film's. What is made already is never made again, and
+what is being made already is not paid for twice. The music, the voice-over and the pictures start
+at once, up to 4 jobs at a time and the rest in line; each clip starts by itself as soon as its
+picture is made, from that picture, and a clip that continues another once that clip is made. With
+How many over 1, a shot's clip waits and its cell says « Pick a picture to make its clip »; a click on
+one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
+done · Pick a picture for shot 4 », with **Stop**, which stops what it started and keeps what came
+back. Every job shows in its cell and in the status bar's queue, and anything else can be made, made
+again, cancelled or played meanwhile. Once nothing is left the button goes and Play is the primary.
+When it would pass this week's Atlas limit (the spend ledger, below), a press does not start: a
+line under it says « $1.80 is left of this week's $10 Atlas limit, and Make all needs about $2.40: 2
+clips don't fit. » Make all makes no look in the Cast: a shot whose person has no approved look says
+so in its cell, and its picture describes them in words. Each cell keeps its own button, to make that
+one thing again. On a phone the rows are cards, Make all sits beside Play, and **Models** opens a
+sheet of each column's Model, with How many for the music and the pictures. **Play**, or Space on the
+Make view, opens the Board view on Result and plays the film from its start with its voice and music,
+the latest of everything made; there Space pauses, and the Make step goes back.
 
 **Every take kept.** Every picture, clip and take of the voice-over is kept, failed ones included: a
 failed one keeps a `.json` named by its time, `<prefix>failed-<time>.json`, with `error` in plain
@@ -780,9 +795,9 @@ and the shot panel's, with the switch: on Result the clip's first frame, a foota
 graphics over it, else the picture, else the sketch; on Blockout the sketch. A clip
 made from an older motion prompt stays listed but no longer plays.
 
-**Make the voice-over** (the Voice head of the Make view, a shot's Voice step, or « Voice-over · one
-take · $0.07 » on the timeline) reads every narrator line of the board in one take, so the lines share
-one tone, pace and level. Lines made one at a time sound like different reads. It is one request to
+**The voice-over** (made by Make all, then Make again in the Voice head of the Make view, a shot's
+Voice step, or « Voice-over · one take · $0.07 » on the timeline) reads every narrator line of the
+board in one take, so the lines share one tone, pace and level. Lines made one at a time sound like different reads. It is one request to
 Gemini 2.5 Pro TTS, voice Leda unless the brief names another, at $0.08 for 1,000 characters: the
 Voice paragraph once, then "Read the lines after the colon in order as one continuous voiceover,
 nothing else, with a one-second pause between lines:" and the spoken lines, one a row in shot order.
@@ -930,7 +945,9 @@ runs again by itself, so nothing is paid for twice. Jobs run side by side, one p
 one voice-over per board, 4 at most; the rest wait in line and start by themselves. What comes back
 lands in its card and its cell at once, and the tab never reloads for it. When the studio server was
 never set up on this Mac, the button copies a message with the command instead, and Make all copies
-one with a command a shot. The user pressed the button, so run them, and start the server:
+one with every command it would run, in order: the music, the voice-over, the pictures, then each
+clip once its shot's picture is made and chosen. The user pressed the button, so run them, and start
+the server:
 
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door [--model <id>] [--still <file in generated/>] [--sound on|off]
@@ -958,8 +975,9 @@ Every paid job, from the studio or a script, goes in this Mac's spend ledger,
 `~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
 each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
 costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
-Mac; a Make past it keeps its words and adds « anyway », « Make clips for 2 shots anyway · $0.50 », and
-says so in a line right under it. When Atlas Cloud refuses a job because the key's
+Mac; a cell's Make past it keeps its words and adds « anyway », « Make again anyway · $0.36 », and says
+so in a line right under it. Make all past it does not start, and says what is left and what does not
+fit. When Atlas Cloud refuses a job because the key's
 weekly limit is used up, the card says when it resets: don't run the script again before then. A lab
 in a temporary folder is never paid for: make the lab in the project folder.
 
@@ -967,7 +985,8 @@ in a temporary folder is never paid for: make the lab in the project folder.
 
 **The music card**, first in the Make view, above the shots (on a phone the first card), makes the
 film's music from the board's music line: its parts with Note, the model with its price for the
-film's length, How many (1 to 3) and « Make · $0.13 ». Each take is the film's length and a second
+film's length and How many (1 to 3). Make all makes its first takes with the rest of the film; once
+there are takes the card has « Make again · $0.13 » for more. Each take is the film's length and a second
 more, instrumental, so it covers the fade at the end:
 
 | Model | Id | Price |
@@ -979,7 +998,7 @@ more, instrumental, so it covers the fade at the end:
 
 The card opens on Suno v6, or for a video that already has music on the model it was made with: the
 take that plays, else the newest. A model picked in the card stays picked for that video, in
-`models.json` with the other steps' picks, and Make,
+`models.json` with the other steps' picks, and Make all, Make again,
 the step bar's Make sentence and the totals price it. `music.mjs` without `--model` makes with the
 same one.
 

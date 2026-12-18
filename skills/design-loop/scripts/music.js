@@ -1,12 +1,13 @@
 // The film's background music, added after takes.js and before make.js in a storyboard round. The
 // script writes a music line: its mood, tempo, instruments, where it lifts and what to avoid, a row under
-// the beat table with Note on each part. The Make view's first card makes the bed from it on Atlas
-// Cloud: a model, How many and a priced Make, the takes landing in place as small players, each with
-// Use this, the first made chosen by itself, a file of the user's own, and how loud it sits under the voice. The animatic plays the
-// chosen bed from 0:00 under the voice, evened by its gain and dipping while the narrator speaks, as
-// close as a volume comes to the carve the exported film makes. BOARD.music holds the takes, the one
-// chosen, the level and the levels' values from board.mjs.
-// Nothing here costs money without a press of Make.
+// the beat table with Note on each part. The Make view's first card has its bed, made from it on Atlas
+// Cloud by the view's Make all: a model and How many, the takes landing in place as small players, each
+// with Use this, the first made chosen by itself, Make again for more, a file of the user's own, and
+// how loud it sits under the voice. The animatic plays the chosen bed from 0:00 under the voice,
+// evened by its gain and dipping while the narrator speaks, as close as a volume comes to the carve
+// the exported film makes. BOARD.music holds the takes, the one chosen, the level and the levels'
+// values from board.mjs.
+// Nothing here costs money without a press of Make all or Make again.
 
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
@@ -389,8 +390,8 @@ function musicSettings(board, focus) {
   return settings;
 }
 
-// The model with its price, How many, Make with the total, a file of your own, and every take made;
-// while takes are made, the job's progress in Make's place.
+// The model with its price, How many, a file of your own, and every take made; once there is a take,
+// Make again with the total. Make all makes the first. While takes are made, the job's progress.
 function musicMakePart(board, step) {
   const part = element('div', 'music-make');
   // With no line, the card's other side says so.
@@ -402,11 +403,10 @@ function musicMakePart(board, step) {
   }
   const buttons = element('div', 'music-buttons');
   let spend = null;
-  if (board.music) {
-    const label = BOARD.music.takes.length ? (musicCount === 1 ? 'Make another' : 'Make ' + musicCount + ' more') : musicCount === 1 ? 'Make' : 'Make ' + musicCount + ' takes';
-    const make = priceButton(label, musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'music make', function onMake() { makeMusic(board); });
+  if (board.music && BOARD.music.takes.length) {
+    const make = priceButton('Make again', musicPrice(board), 'quiet', 'music make', function onMake() { makeMusic(board); });
     make.id = 'music-make';
-    make.title = musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
+    make.title = (musicCount === 1 ? 'Another take' : musicCount + ' more takes') + ' with ' + musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
     buttons.append(make);
     spend = spendNote(make);
   }
@@ -423,20 +423,12 @@ function musicMakePart(board, step) {
   return part;
 }
 
-// The phone's Make all sheet: the music's group, first.
+// The phone's Models sheet: the music's Model and How many, first.
 function musicSheetGroup() {
   const board = currentBoard();
   const group = element('section', 'make-sheet-group');
   group.dataset.column = 'music';
-  group.append(element('h3', '', 'Music'));
-  const job = musicJob(board);
-  if (job) group.append(progressRow(job));
-  else if (board.music) {
-    const make = priceButton(musicCount === 1 ? 'Make the music' : 'Make ' + musicCount + ' takes of the music', musicPrice(board), BOARD.music.takes.length ? 'quiet' : '', 'sheet music', function onMake() { makeMusic(board); });
-    make.classList.add('make-all');
-    group.append(musicSettings(board, 'sheet music'), make, spendNote(make));
-  }
-  else group.append(element('p', 'make-done', 'The script has no music line yet.'));
+  group.append(element('h3', '', 'Music'), board.music ? musicSettings(board, 'sheet music') : element('p', 'make-done', 'The script has no music line yet.'));
   return group;
 }
 
