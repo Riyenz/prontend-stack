@@ -266,7 +266,7 @@ console.log('ok  another origin, a file:// page (Origin null) and another Host a
 const fromFile = { Origin: 'null' }
 const fileAt = (action, key = labKey, lab = labId) => `/file/${lab}/${action}?key=${encodeURIComponent(key)}`
 const fileStatus = await ask(fileAt('status'), { headers: fromFile })
-assert.deepEqual([fileStatus.status, fileStatus.headers['access-control-allow-origin'], JSON.parse(fileStatus.body)], [200, 'null', { waiting: false, agent: null, orca: 'Pxel' }], 'status for the file page')
+assert.deepEqual([fileStatus.status, fileStatus.headers['access-control-allow-origin'], JSON.parse(fileStatus.body)], [200, 'null', { waiting: false, agent: null, orca: null, orcaUnset: true }], 'status for the file page: orca is here, and no bot is set')
 const fileRefusals = [
   ['a wrong key', fileAt('status', labKey.slice(0, -1) + (labKey.endsWith('A') ? 'B' : 'A')), {}, 404],
   ['the token as the key', fileAt('status', token), {}, 404],
@@ -294,7 +294,7 @@ for (const [what, via] of [['the phone', overTailscale(TAILSCALE_NAME)], ['the T
     const refused = await keep(ask(at(`api/atlas/${action}`), { method: 'POST', body: JSON.stringify({ key: MOCK_KEY, limit: 10 }), ...via }))
     assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], `${what}: ${action}`)
   }
-  assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"waiting":false,"agent":null,"orca":"Pxel"})\n', `${what}: inbox.js tells the page it may not save the key`)
+  assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n', `${what}: inbox.js tells the page it may not save the key`)
 }
 // Each key answer carries this week's Atlas spend; the fresh cache has none yet and no limit set.
 const keyAnswer = (body) => {
@@ -318,7 +318,7 @@ assert.deepEqual(keyAnswer((await keep(post(at('api/atlas/status'), {}))).body),
 const removedKey = await keep(post(at('api/atlas/remove'), {}))
 assert.deepEqual([removedKey.status, keyAnswer(removedKey.body)], [200, { key: 'none' }], 'removed from the Mac')
 assert.ok(sandbox.securityRuns().some(run => run.args[0] === 'delete-generic-password'), 'Remove deleted the Keychain item')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
 // The key in no answer, no log, no URL and no file of the server's.
 for (const secret of [MOCK_KEY, BAD_KEY]) {
   assert.ok(answers.every(answer => !answer.body.includes(secret) && !JSON.stringify(answer.headers).includes(secret)), 'no answer carries the key')
@@ -329,15 +329,25 @@ for (const secret of [MOCK_KEY, BAD_KEY]) {
 console.log('ok  the Atlas Cloud key is saved and removed from a page on 127.0.0.1, through security -i on stdin; over Tailscale, also naming 127.0.0.1 as Host, it is refused and the Keychain only read; the key is in no answer, log, URL or cache file')
 
 // ---- inbox.js: what the served page knows about the agent and Orca.
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n')
 
-// ---- Send with no agent waiting: to Pxel in Orca, through the mocked orca.
+// ---- Send with no agent waiting and no bot set: no bot is guessed, so the message comes back to the
+// page, which says why; nothing runs orca.
 const message = 'Design notes from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nPick: B Split\n\n## Variant B-split\n\n- Pin 1: Bigger headline.\n\nNext: use the blockout skill.\n'
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', orcaUnset: true })
+assert.deepEqual(JSON.parse((await ask(fileAt('notes'), { method: 'POST', headers: fromFile, body: JSON.stringify({ round: 'round-1', text: message }) })).body), { via: 'none', orcaUnset: true }, 'and from the file')
+assert.equal(sandbox.orcaRuns().length, 0, 'no bot is guessed')
+console.log('ok  with no bot set and none that built the lab, Send hands the message back to the page with orcaUnset, from the phone and the file, and runs no orca')
+
+// ---- Send with no agent waiting, once config.json names a bot, with no restart: to Nova in Orca,
+// through the mocked orca.
+sandbox.configure({ orcaTo: 'bot:Nova' })
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Nova"})\n', 'the bot set counts from the next request on')
 const toOrca = await keep(post(at('api/notes'), { round: 'round-1', text: message }))
-assert.deepEqual(JSON.parse(toOrca.body), { via: 'orca', to: 'Pxel' })
+assert.deepEqual(JSON.parse(toOrca.body), { via: 'orca', to: 'Nova' })
 const [sent] = sandbox.orcaRuns()
 const bodyFile = sent.args.at(-1)
-assert.deepEqual(sent.args, ['orchestration', 'send', '--to', 'bot:Pxel', '--type', 'handoff', '--subject', 'Studio notes: post round-1', '--body-file', bodyFile])
+assert.deepEqual(sent.args, ['orchestration', 'send', '--to', 'bot:Nova', '--type', 'handoff', '--subject', 'Studio notes: post round-1', '--body-file', bodyFile])
 assert.equal(sent.body, message.replace('.blockout/post/round-1.html)\n', `.blockout/post/round-1.html)\nLab folder: ${labDir}\nRepo: ${repo}\n`), 'the message as Send made it, with the lab\'s folder and repo after the Round line')
 assert.deepEqual([sent.mode, existsSync(bodyFile), sent.identity], ['600', false, []], 'the body file is private and deleted after, and no agent\'s identity goes with it')
 console.log(`ok  Send with no agent waiting runs orca ${sent.args.slice(0, -1).join(' ')} <file>, the file deleted after`)
@@ -356,7 +366,7 @@ assert.deepEqual(JSON.parse(toAgent.body), { via: 'agent' })
 assert.equal(await inboxExit, 0)
 assert.ok(inboxOut.includes(message), inboxOut)
 assert.equal(sandbox.orcaRuns().length, 1, 'orca was not called while an agent waited')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Pxel"})\n', 'once it ended, no agent waits')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Nova"})\n', 'once it ended, no agent waits')
 console.log('ok  Send with an agent waiting goes to its inbox.mjs, which ends with the message; orca is not called')
 
 // ---- Generate runs on the Mac with its key, and the image it made is served, in ranges too.

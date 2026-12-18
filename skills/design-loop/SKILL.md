@@ -504,9 +504,11 @@ exits 1; give the path alone. `start` refuses with one line when Tailscale is no
 
 On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
 sends the notes as an Orca message titled `Studio notes: <lab folder> <round>` to the bot that builds
-the lab, as `labs.json` records it, never to another bot; for a lab no bot built, to `bot:Pxel`, or
-to the `orcaTo` in `~/.cache/prontend/config.json`. Its body is the studio's message with two more
-lines, `Lab folder:` and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that
-repo. Generate from the phone runs on the Mac with its key; the key can only be saved on the Mac.
+the lab, as `labs.json` records it, never to another bot; for a lab no bot built, to the `orcaTo` in
+`~/.cache/prontend/config.json`, such as `{"orcaTo": "bot:Scout"}`, read at each send. Its body is
+the studio's message with two more lines, `Lab folder:` and `Repo:`: apply it as
+[studio notes](#studio-notes) to that lab, in that repo. With no `orcaTo` set, no bot is guessed: the
+studio says so, with how to set one, and copies the notes for the user to paste. Generate from the
+phone runs on the Mac with its key; the key can only be saved on the Mac.
 
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).

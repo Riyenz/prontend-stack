@@ -85,6 +85,8 @@ writeFileSync(join(repo, '.claude/skills/design-lab/lab.json'), JSON.stringify({
 const screenDir = join(repo, '.design-lab/billing')
 cpSync(join(here, 'round-1'), join(screenDir, 'round-1'), { recursive: true })
 execFileSync(process.execPath, [join(skills, 'design-loop/scripts/round.mjs'), '.design-lab/billing/round-1'], { cwd: repo, env, encoding: 'utf8' })
+// Notes of a lab no bot built go to the bot config.json names, here the mocked orca's.
+sandbox.configure({ orcaTo: 'bot:Nova' })
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()

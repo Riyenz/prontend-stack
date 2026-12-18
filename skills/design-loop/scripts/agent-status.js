@@ -216,6 +216,7 @@ function barState(now) {
   const local = localLine(now, name);
   if (local) return { ...local, more: jobs };
   if (agentWaiting()) return { state: 'waiting', text: name + ' is waiting for notes.', more: jobs };
+  if (sendsTo() === 'copy' && orcaUnset()) return { state: 'away', text: name + ' isn\'t listening right now, and no Orca bot is set to get notes, so Send copies them to paste in its chat.', more: jobs };
   return { state: 'away', text: name + ' isn\'t listening right now. ' + (sendsTo() === 'copy' ? 'Send copies your notes to paste in its chat.' : 'Your notes are saved and wait for it.'), more: jobs };
 }
 

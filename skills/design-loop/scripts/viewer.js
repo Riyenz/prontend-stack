@@ -3172,7 +3172,7 @@ function setChangesFolded(folded, save) {
 // served or from a file; else, the last resort, the message is copied for the user to paste.
 function renderSendButtons() {
   const to = sendsTo();
-  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: 'Sends to ' + agentName() + ', who is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: 'Couldn\'t reach anyone, so Send copies the message for you to paste in your agent\'s chat.' }[to];
+  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: 'Sends to ' + agentName() + ', who is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: orcaUnset() ? 'No Orca bot is set to get this lab\'s notes yet, so Send copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach anyone, so Send copies the message for you to paste in your agent\'s chat.' }[to];
   document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
   document.body.dataset.reach = to;
   const out = outgoing(false);
@@ -3235,6 +3235,13 @@ function agentName() {
 function orcaName() {
   return (SERVED ? inbox : studioAnswer)?.orca || agentName();
 }
+
+// Whether the studio server says Orca is on this Mac but no bot is set to get this lab's notes: Send then
+// copies them, and says how to set one.
+function orcaUnset() {
+  return Boolean((SERVED ? inbox : studioAnswer)?.orcaUnset);
+}
+const SET_ORCA_BOT = 'To send notes in Orca, set "orcaTo" in ~/.cache/prontend/config.json to the bot, such as "bot:Scout".';
 
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -3823,28 +3830,30 @@ async function deliver(message, amount, after, expect) {
   const sent = SERVED ? await deliverServed(text) : await deliverFromFile(text);
   if (sent.via === 'agent') showToast('Sent ' + amount + ' to ' + sent.to + '.' + after);
   else if (sent.via === 'orca') showToast('Sent ' + amount + ' to ' + sent.to + ' in Orca.' + after);
-  else await copyOut(message, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' + after);
+  else await copyOut(message, (sent.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet, so the message is copied: paste it in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach your agent. The message is copied: paste it in its chat.') + after, sent.orcaUnset);
   setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), at: Date.now() });
   renderSendButtons();
 }
 
 // From a file: the inbox.mjs this page knows, then the studio server on this Mac, which finds a waiting
-// inbox.mjs itself, or hands the notes to the lab's bot in Orca.
+// inbox.mjs itself, or hands the notes to the lab's bot in Orca. A copy says whether no bot is set there.
 async function deliverFromFile(text) {
   // The helper is let go once it takes the notes, so its name is read first.
   const name = agentName();
   if (inbox && await postToAgent(text)) return { via: 'agent', to: name };
   const answer = await askStudio('notes', { round: ROUND, text });
   if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
-  return { via: 'copy' };
+  return { via: 'copy', orcaUnset: Boolean(answer?.orcaUnset) };
 }
 
-// Served: the server hands the message to the waiting agent, or to Orca, and says which.
+// Served: the server hands the message to the waiting agent, or to Orca, and says which, or that no bot
+// is set to get it there.
 async function deliverServed(text) {
   try {
     const response = await studioFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
     const answer = response.ok ? await response.json() : null;
     if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
+    if (answer?.orcaUnset) return { via: 'copy', orcaUnset: true };
   }
   catch {}
   return { via: 'copy' };
@@ -3873,15 +3882,16 @@ async function checkStudio() {
 }
 
 // Puts a message on the clipboard and says so, or shows it to copy when the browser blocks the clipboard.
-// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen.
-async function copyOut(text, copied) {
+// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen. unset, for
+// notes copied because no bot is set to get them in Orca, has the sheet say so and how to set one.
+async function copyOut(text, copied, unset) {
   if (!phoneLayout() && await writeClipboard(text)) {
     showToast(copied);
     return;
   }
   copyText.value = text;
   copyDialog.hidden = false;
-  document.dispatchEvent(new CustomEvent('studio:copy'));
+  document.dispatchEvent(new CustomEvent('studio:copy', { detail: { orcaUnset: Boolean(unset) } }));
   copyText.focus();
   copyText.select();
 }
@@ -4025,7 +4035,7 @@ function setConfirmReach(verb) {
   const older = document.getElementById('final-older');
   older.hidden = !isOlderRound();
   older.textContent = 'You\'re on ' + placeName(HERE) + '. ' + placeName(newestRound(), true) + ' is newer. Send from ' + placeName(HERE) + ' anyway?';
-  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: 'Couldn\'t reach anyone, so this copies the message for you to paste in your agent\'s chat.' }[to];
+  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: orcaUnset() ? 'No Orca bot is set to get this lab\'s notes yet, so this copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT : 'Couldn\'t reach anyone, so this copies the message for you to paste in your agent\'s chat.' }[to];
   document.getElementById('final-confirm').textContent = isOlderRound() ? verb + ' anyway' : verb + (to === 'copy' ? ' and copy' : ' and send');
 }
 

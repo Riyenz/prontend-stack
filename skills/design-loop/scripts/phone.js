@@ -207,8 +207,10 @@ document.addEventListener('studio:show', function onPhoneShow() {
   renderPhoneBar();
   revealTab();
 });
-document.addEventListener('studio:copy', function onCopyShown() {
-  copyWhy.textContent = phoneLayout() ? 'Copy the text, then paste it into your coding agent.' : DESKTOP_COPY_WHY;
+// Notes copied because no bot is set to get them in Orca: the sheet says so, and how to set one.
+document.addEventListener('studio:copy', function onCopyShown(event) {
+  const how = phoneLayout() ? 'Copy the text, then paste it into your coding agent.' : DESKTOP_COPY_WHY;
+  copyWhy.textContent = event.detail?.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet. ' + how + ' ' + SET_ORCA_BOT : how;
 });
 // Crossing 700 px swaps the layouts: no sheet or menu stays open, none slides, and the screen fits again.
 PHONE.addEventListener('change', function onLayout() {
