@@ -8,7 +8,8 @@
 // makes one take of every line, the voice-over, and each voice cell plays its shot's line of it. Every job is board.js's, side by side
 // as in the shot panel's Make tab, and lands in its cell as it comes back. Under the table, what was
 // spent and what is left; the step bar's Make sentence counts the same. A click on a row's head opens
-// that shot's Make tab in the shot panel. On a phone the rows are cards and Make all opens a sheet.
+// that shot's Make tab in the shot panel. Play at the top, or Space, plays the film on the Board view,
+// on Result, from its start. On a phone the rows are cards and Make all opens a sheet.
 // Nothing here runs without a press: a batch over $1 asks first.
 
 // The two ways to make a column of pictures or clips at once: { id, column, one, many, open(shot, model),
@@ -671,7 +672,15 @@ function renderMakeView() {
   const phone = phoneLayout();
   const board = currentBoard();
   const top = element('div', 'make-top');
-  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Make'));
+  const actions = element('div', 'make-top-actions');
+  const play = element('button', 'tool make-play');
+  play.type = 'button';
+  play.dataset.focus = 'play';
+  play.title = 'Play the film from its start on the board, with its voice and music, key Space';
+  play.append(element('span', 'board-play-icon', '▶'), element('span', 'label', 'Play'));
+  play.addEventListener('click', playFilm);
+  actions.append(play);
+  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Make'), actions);
   if (phone) {
     const all = element('button', 'tool make-open-sheet', selectedRows.size ? 'Make for ' + selectedRows.size + ' selected' : 'Make all');
     all.type = 'button';
@@ -679,7 +688,7 @@ function renderMakeView() {
     all.setAttribute('aria-controls', makeSheet.id);
     all.setAttribute('aria-expanded', String(openSheet() === 'make'));
     all.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
-    top.append(all);
+    actions.append(all);
   }
   const table = element('table', 'make-table');
   if (!phone) {

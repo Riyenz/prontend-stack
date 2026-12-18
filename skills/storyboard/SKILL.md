@@ -693,7 +693,10 @@ make only those. A batch over $1 asks first, « Make 4 clips for $1.44? ». Canc
 $1.20 so far · about $2.40 left to make everything », counted from every picture, clip, take and look
 the video has, failed ones too, at what Atlas Cloud billed, else the estimate. On a phone the rows are
 cards, and Make all opens a sheet: the music first, then Voice, Picture and Clip, each with its Model
-and its Make, and the music and the pictures with How many.
+and its Make, and the music and the pictures with How many. **Play**, at the top of the view (on a
+phone beside Make all), or Space there, opens the Board view on Result and plays the film from its
+start with its voice and music, the latest of everything made; there Space pauses, and the Make step
+goes back.
 
 **Every take kept.** Every picture, clip and take of the voice-over is kept, failed ones included: a
 failed one keeps a `.json` named by its time, `<prefix>failed-<time>.json`, with `error` in plain

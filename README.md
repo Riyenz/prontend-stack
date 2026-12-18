@@ -167,8 +167,9 @@ the film on this Mac, to download. The
 Make view (key M), which the Make step opens on, is a table of every shot's voice, picture and clip,
 each cell with its state and its own Make button; each column's Make all makes what is missing, or
 only for the rows ticked, asking first when it costs over $1, and the line under it says what was
-spent and about what is left. On a phone it is a list of cards, with Make all in a sheet. Its first
-card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
+spent and about what is left. On a phone it is a list of cards, with Make all in a sheet. Play at its
+top, or Space, plays the film on the board from its start, on Result, with its voice and music. Its
+first card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
 avoid), a model with its price, up to 3 takes at once that land as small players, the first made
 playing under the film at once and Use this on another, how loud it sits under the voice, and a file
 of your own. The animatic plays it from
