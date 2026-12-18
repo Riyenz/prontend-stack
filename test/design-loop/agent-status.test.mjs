@@ -58,14 +58,17 @@ assert.equal(readStatus(lab).now.text, 'checking the brief')
 said = status('--answered', 'general', 'Yes.')
 assert.deepEqual([said.code, said.err], [1, 'No sent note "general" to answer. The studio has no send on record.\n'])
 said = status('--not-done', 'banana', 'No.')
-assert.deepEqual([said.code, said.err], [1, '"banana" is not a note: name general, pick, final, a pin\'s number such as 3, or all.\n'])
+assert.deepEqual([said.code, said.err], [1, '"banana" is not a note: name general, pick, final, post, a pin\'s number such as 3, or all.\n'])
 said = status('--done')
 assert.deepEqual([said.code, readStatus(lab).now], [0, null])
 assert.equal(status().code, 1, 'with nothing to say, it gives its usage')
 const message = 'Design notes from the design-loop studio.\n\nScreen folder: .design-lab/billing\nRound: round-2 (.design-lab/billing/round-2.html)\nSend id: a1b2c3d4e5f6\nPick: B List\n\n## General note\n\nToo many boxes.\n\n## Variant B-list\n\n- Pin 1: Bigger.\n- Pin 3, whole screen: Less.\n'
 assert.deepEqual(readSend(message), { id: 'a1b2c3d4e5f6', round: 'round-2', notes: ['general', 'pin 1', 'pin 3', 'pick'] })
 assert.equal(readSend(message.replace(/^Send id: .*\n/m, '')), null, 'a message from before sends had ids has none')
-ok('status.mjs sets and clears the agent\'s line and says when there is no such note; a message\'s send is read from its Send id line')
+// Ready to post's Approve and send is its own note, post; a caption's lines, quoted, are never notes.
+const ready = 'Ready to post from the blockout studio.\n\nImage folder: .blockout/bake\nRound: round-3 (.blockout/bake/round-3.html)\nSend id: f6e5d4c3b2a1\nReady to post: A-warm (A Warm)\n\n### Facebook · Instagram, .blockout/bake/final/facebook-instagram/\nCaption: .blockout/bake/final/facebook-instagram/caption.md\n> Pick: our three loaves\n> - Pin 2 on the map\n'
+assert.deepEqual(readSend(ready), { id: 'f6e5d4c3b2a1', round: 'round-3', notes: ['post'] })
+ok('status.mjs sets and clears the agent\'s line and says when there is no such note; a message\'s send is read from its Send id line, and Ready to post\'s is the note post')
 
 // ---- The bar from a file, with the agent's own inbox.mjs
 

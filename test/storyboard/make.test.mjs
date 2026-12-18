@@ -334,7 +334,7 @@ const pictureText = page.locator('#prompt-text')
 assert.deepEqual(await pictureText.evaluate(box => [box.tagName, box.getAttribute('aria-readonly'), box.isContentEditable]), ['DIV', 'true', false])
 const promptBefore = await pictureText.textContent()
 await pictureText.focus()
-// Letters no shortcut takes: X opens the Export view.
+// Letters no shortcut takes: X opens Ready to post.
 await page.keyboard.type('quo')
 assert.equal(await pictureText.textContent(), promptBefore, 'typing does not change the prompt')
 ok('the prompt is read-only text: selectable and copyable, not a field; Note is the way to change it')

@@ -3,8 +3,8 @@
 // of what to do now, the primary's label in full and short, its confirm, the message it sends with its
 // decision and Next lines, and the step bar once it went. On a phone the bar folds to one line under the
 // top bar, which opens the steps; the primary is the foot bar's last button. In a board round the steps
-// are the views: each opens its own, the one on screen selected, F and X open Export, and the Make step
-// has no red button, only « Next: Make → » on Board; Save these files in the Export view sends the
+// are the views: each opens its own, the one on screen selected, F and X open Ready to post, and the Make
+// step has no red button, only « Next: Make → » on Board; Save these files in Ready to post sends the
 // export, copied with no agent and through a waiting inbox.mjs; Add note's menu makes each of the
 // three kinds of note, on a desktop and a phone. Then: Send notes shows only with
 // something new to send, and notes go with an approval, also through a waiting inbox.mjs; Approve this
@@ -123,7 +123,7 @@ async function phoneFits(page, where) {
 
 // The confirm: its question, what happens next, the notes line, and its button. Then confirm it and read
 // the message, from the copy sheet on a phone or the clipboard on a desktop. Approve frames has no key,
-// as F opens the Export view in a board round: it is clicked.
+// as F opens Ready to post in a board round: it is clicked.
 async function confirmPrimary(page, expected) {
   if (expected.click) await tap(page, isPhone(page) ? '#bar-action' : '#step-primary')
   else await page.keyboard.press('f')
@@ -141,14 +141,14 @@ async function confirmPrimary(page, expected) {
   return page.evaluate(() => navigator.clipboard.readText())
 }
 
-const STEPS = ['Idea', 'Script', 'Board', 'Make', 'Export']
+const STEPS = ['Idea', 'Script', 'Board', 'Make', 'Ready to post']
 // A storyboard phone's top bar tabs: the steps that have a view, in their order, each "state name" with
-// * on the current one. A concept round's board is its Idea step.
+// * on the current one, Ready to post's tab named Post. A concept round's board is its Idea step.
 const tabs = page => page.locator('.board-views button').evaluateAll(buttons => buttons.map(button => `${button.dataset.state}${button.hasAttribute('aria-current') ? '*' : ''} ${button.innerText.trim()}`))
-const tabStates = (current) => (current === 0 ? ['Idea', 'Script'] : ['Script', 'Board', 'Make', 'Export']).map(name => states(current)[STEPS.indexOf(name)])
+const tabStates = (current) => (current === 0 ? ['Idea', 'Script'] : ['Script', 'Board', 'Make', 'Ready to post']).map(name => states(current)[STEPS.indexOf(name)].replace(/Ready to post$/, 'Post'))
 const moreRows = page => page.locator('#more-menu .more-row').evaluateAll(rows => rows.filter(row => row.checkVisibility()).map(row => [...row.querySelectorAll('.label, .detail')].filter(part => part.checkVisibility()).map(part => part.textContent).join(' ')))
 const states = (current, done = false) => STEPS.map((name, index) => `${index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
-const MAKE_SENTENCE = /^0 of 4 shots have a clip\. Left to make: the voice-over, 2 pictures and 4 clips, about \$\d+\.\d\d\. Then render the film in Export\.$/
+const MAKE_SENTENCE = /^0 of 4 shots have a clip\. Left to make: the voice-over, 2 pictures and 4 clips, about \$\d+\.\d\d\. Then check its posts in Ready to post\.$/
 const STORYBOARD = [
   {
     step: 0,
@@ -247,7 +247,7 @@ for (const expected of STORYBOARD) {
       assert.equal(await page.locator(isPhone(page) ? '#bar-action' : '#step-primary').getAttribute('data-sent'), 'true')
       await page.keyboard.press('f')
       assert.equal(await page.locator('#final-dialog').isVisible(), false, `${where}: F does nothing once it went`)
-      if (expected.click) assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'export', `${where}: F opens the Export view in a board round`)
+      if (expected.click) assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'export', `${where}: F opens Ready to post in a board round`)
       if (theme === 'light' && (expected.step === 2 || device === 'desktop')) await shot(page, `step-${name.toLowerCase()}-${device}-sent.png`)
       await page.context().close()
       ok(`${where}: the stepper, the sentence, ${device === 'phone' ? expected.short : expected.label}, its confirm and message, then Sent`)
@@ -354,7 +354,7 @@ await frames.keyboard.press('a')
 assert.equal(await frames.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('data-approved'), 'no', 'A again takes it back')
 await frames.keyboard.press('?')
 assert.ok((await frames.locator('#help dd').allTextContents()).includes('Approve the shot on screen: it locks that shot while you change the others'))
-assert.equal(await frames.locator('#final-help').textContent(), 'Export view: render the film on this Mac and download it', 'F opens the Export view, on the keys card')
+assert.equal(await frames.locator('#final-help').textContent(), 'Ready to post: the posts with their captions, and the film, rendered on this Mac', 'F opens Ready to post, on the keys card')
 await frames.context().close()
 const framesPhone = await open('.storyboard/video/round-2.html', { device: PHONE, hash: '#b=board' })
 await framesPhone.locator('#bar-image').tap()
@@ -362,12 +362,12 @@ await framesPhone.locator('#board-approve').tap()
 await toastSays(framesPhone, 'Shot 1 approved. Send notes to lock it.')
 assert.deepEqual(await bar(framesPhone), ['Notes', 'Shot', 'Send note', 'Approve'], 'the shot\'s approval is a note, so Send note shows')
 await framesPhone.context().close()
-ok('Approve this shot locks one shot by key A or in the Shot sheet, with its hint in secondary text; the keys card names F as the Export view')
+ok('Approve this shot locks one shot by key A or in the Shot sheet, with its hint in secondary text; the keys card names F as Ready to post')
 
 // ---- In a board round the steps are the views. The Make step has no red button: « Next: Make → » on
 // Board alone, which opens Make. Each step opens its view, the one on screen selected; the marks follow
 // the work, not the view. M, X, F and V open theirs, and F no confirm.
-const VIEW_OF = { Script: 'script', Board: 'board', Make: 'make', Export: 'export' }
+const VIEW_OF = { Script: 'script', Board: 'board', Make: 'make', 'Ready to post': 'export' }
 const shownView = page => page.evaluate(() => document.body.dataset.boardView)
 const selected = page => page.locator('#stepper button[aria-pressed="true"]').evaluateAll(buttons => buttons.map(button => button.textContent))
 for (const theme of ['light', 'dark']) {
@@ -380,7 +380,7 @@ for (const theme of ['light', 'dark']) {
   await shot(page, `step-make-desktop-${theme}.png`)
   await page.click('#step-primary')
   assert.deepEqual([await shownView(page), await selected(page), await page.locator('#step-primary').isVisible(), await stepper(page)], ['make', ['Make'], false, states(3)], 'Next opens Make, and goes while shots are left to make; the marks stay')
-  for (const name of ['Script', 'Export', 'Board', 'Make']) {
+  for (const name of ['Script', 'Ready to post', 'Board', 'Make']) {
     await page.locator('#stepper button', { hasText: name }).click()
     assert.deepEqual([await shownView(page), await selected(page)], [VIEW_OF[name], [name]], `the ${name} step opens its view`)
   }
@@ -394,7 +394,7 @@ for (const theme of ['light', 'dark']) {
 // The phone: the tabs are the one navigation, with the desktop's marks; the line under them has the
 // sentence; Next is the foot bar's last button; ⋯ has Idea, a done step with no tab, and light or dark.
 const makePhone = await open('.storyboard/video/round-3.html', { device: PHONE, hash: '#b=board', live: true })
-const MAKE_TABS = ['done Script', 'done Board', 'current* Make', 'later Export']
+const MAKE_TABS = ['done Script', 'done Board', 'current* Make', 'later Post']
 assert.deepEqual([await tabs(makePhone), await makePhone.locator('#step-toggle').isVisible()], [MAKE_TABS, false], 'phone: the tabs carry the marks, and no Step 4 of 5 line')
 assert.match(await makePhone.locator('#step-now').innerText(), MAKE_SENTENCE)
 assert.deepEqual([await bar(makePhone), await redButtons(makePhone)], [['Notes', 'Shot', 'Next: Make'], []], 'phone: Next is the foot bar\'s last button, not red')
@@ -410,13 +410,13 @@ await makePhone.keyboard.press('Escape')
 await makePhone.locator('#bar-action').tap()
 assert.deepEqual([await shownView(makePhone), await tabs(makePhone)], ['make', MAKE_TABS], 'phone: Next opens Make; the marks stay')
 await makePhone.locator('.board-views button[data-view="export"]').tap()
-assert.deepEqual([await shownView(makePhone), await tabs(makePhone)], ['export', MAKE_TABS], 'phone: the Export tab opens Export, the dot stays on Make, where the work is')
+assert.deepEqual([await shownView(makePhone), await tabs(makePhone)], ['export', MAKE_TABS], 'phone: the Post tab opens Ready to post, the dot stays on Make, where the work is')
 await makePhone.locator('#more-button').tap()
 await Promise.all([makePhone.waitForURL(/concepts\.html/), makePhone.locator('#more-menu .more-step').tap()])
 await makePhone.context().close()
 ok('a board round: each step opens its view, selected, by click and by M, X, F and V; the Make step\'s Next: Make → on Board, not red, opens Make and goes there; on the phone the tabs carry the marks, one quiet line holds the sentence, Next is the foot bar\'s, and ⋯ has Idea and light or dark')
 
-// Save these files, folded under the film in the Export view: the export the old Final sent, with no
+// Save these files, folded under the film in Ready to post: the export the old Final sent, with no
 // confirm, copied when no agent listens, then through a waiting inbox.mjs.
 const exporting = await open('.storyboard/video/round-3.html', { hash: '#b=export' })
 assert.equal(await exporting.locator('.film-handoff-save').isVisible(), false, 'folded at first')

@@ -52,6 +52,10 @@ const GENERATED = __GENERATED__;
 // null outside a storyboard round. In one, its shots by label in play order, the timeline and the video
 // models; board.js draws the timeline, the shot panel, the script and the animatic from it.
 const BOARD = __BOARD__;
+// null outside a blockout Design and a storyboard. In one, what its Ready to post step shows, as
+// captions.mjs reads it: { account, avatar, posts, places: [{ key, title, look, ratios, captions:
+// [{ language, text, approved, at }], files }], file, problems }; ready.js draws it.
+const CAPTIONS = __CAPTIONS__;
 // null outside a blockout round. In one, { kind, design, colours }: the kind brief.md's Medium line picks,
 // 'photo', 'graphic', 'design' or null, which the concepts' kind switch shows; design, whether the
 // round's screens are a Design's pages, the final image itself, with no prompt or Generate; and the
@@ -85,14 +89,15 @@ const CONCEPT_SENT = 'Sent · your agent builds 3 variants of {v}. This tab move
 const LOOPS = {
   // A storyboard's steps are its navigation too: board.js's boardSteps makes each one open its view and
   // marks it by the work done. Make has no decision to send: its primary, next, only opens the next
-  // view, and the film is rendered and saved in the Export view, where key F opens.
+  // view, Ready to post, where key F opens: the posts with their captions over the film, rendered on
+  // this Mac, and Approve and send, ready.js's.
   storyboard: {
-    steps: ['Idea', 'Script', 'Board', 'Make', 'Export'],
+    steps: ['Idea', 'Script', 'Board', 'Make', 'Ready to post'],
     states: {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
       script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
       frames: { step: 'Board', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, pictures and clips in the Make view, then export.' },
+      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, pictures and clips in the Make view, then get it ready to post.' },
     },
     primaries: {
       pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
@@ -137,25 +142,27 @@ const LOOPS = {
     },
   },
   // A Design is the final image, made here: no picture to make and no text layer, as its words are in it.
-  // Export renders every screen of the variant on screen to final/ through the studio server and
-  // downloads it, with no confirm and no message to the agent; design.js runs it.
+  // Ready to post, key F, shows the variant on screen as each place will post it, with its captions;
+  // there Approve and send saves the files and captions to final/<place>/ and sends them to the agent.
+  // ready.js draws the view and gives both primaries.
   design: {
-    steps: ['Concepts', 'Rounds', 'Final'],
+    steps: ['Concepts', 'Rounds', 'Ready to post'],
     states: {
       concepts: { step: 'Concepts', primary: 'pick', now: 'Add notes for new concepts, or use the one on screen to get its variants.', sent: CONCEPT_SENT },
-      rounds: { step: 'Rounds', primary: 'export', now: 'Pick a variant, edit its words and background, add notes. Export saves it as you see it.' },
-      alone: { step: 'Rounds', primary: 'export', now: 'Edit the words and the background, or add notes for another round. Export saves it as you see it.' },
-      exported: { step: 'Final', primary: 'export', now: 'Exported {v} to {folder}/final. Edit it or add notes for another round, or export again.' },
+      rounds: { step: 'Rounds', primary: 'ready', now: 'Pick a variant, edit its words and background, add notes. Ready to post shows it as each place will.' },
+      alone: { step: 'Rounds', primary: 'ready', now: 'Edit the words and the background, or add notes for another round. Ready to post shows it as each place will.' },
+      ready: { step: 'Ready to post', primary: 'post', now: 'Check each post as people will see it. Click a caption to change its words.' },
     },
     primaries: {
       pick: USE_CONCEPT,
-      export: { label: 'Export', short: 'Export', key: 'F' },
+      ready: { label: 'Ready to post', short: 'Ready to post', key: 'F' },
+      post: { label: 'Approve and send', short: 'Approve and send' },
     },
   },
 };
 const LOOP = IMPROVE ? improveLoop() : LOOPS[DESIGN ? 'design' : WORDS.skill];
 // A primary's key: F, but in a blockout only Export's, and Make the picture's is Generate's I. A
-// storyboard round with the Export view has F open that view, so its primaries have no key.
+// storyboard round with Ready to post has F open that view, so its primaries have no key.
 const BOARD_EXPORT = BOARD?.stage === 'board';
 const primaryKey = function primaryKey(kind) {
   if (BOARD_EXPORT) return null;
@@ -3242,7 +3249,7 @@ function placeName(file, capital) {
 // The state the round is in, a key of LOOP.states: the concepts; a storyboard's script; Final sent; a
 // storyboard's frames, until every shot is approved and locked, which is Make; in a blockout, what the
 // variant on screen has; in a UI round, variants to pick between, or one left, which is Final. A
-// storyboard has no Final to send: its film is made in the Export view.
+// storyboard has no Final to send: its film is made, and its posts sent, in Ready to post.
 function roundState() {
   if (IMPROVE && ROUND === 'now') return 'review';
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
@@ -3317,6 +3324,9 @@ function primaryAction() {
   // Now on the canvas, or a Review page with every pin dropped: the action shows, held.
   const held = IMPROVE ? heldAction() : null;
   if (held) return held;
+  // Ready to post, and in its view Approve and send: ready.js's.
+  const ready = CAPTIONS ? readyAction() : null;
+  if (ready) return ready;
   const state = LOOP.states[roundState()];
   if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
   const group = groups[currentGroup];
@@ -3326,7 +3336,6 @@ function primaryAction() {
   const words = LOOP.primaries[kind];
   const key = primaryKey(kind);
   if (kind === 'generate') return makePictureAction(words, key);
-  if (kind === 'export') return exportAction(words, key);
   if (kind === 'next') return nextAction(words);
   return { kind, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name).replace(/:$/, '.') + (key ? ' Key ' + key : ''), key, sent: false };
 }
@@ -3400,7 +3409,7 @@ function renderStep() {
   const latest = latestPages();
   // Each step: { name, state, file, view, selected }: done, current or later; a done step links to its
   // latest page; in a storyboard, board.js's boardSteps marks each by the work and opens its view.
-  const steps = BOARD && typeof boardSteps === 'function' ? boardSteps(current, done, latest) : LOOP.steps.map(function stepOf(name, index) {
+  const steps = BOARD && typeof boardSteps === 'function' ? boardSteps(current, done, latest) : DESIGN && CAPTIONS && ROUND !== 'concepts' ? designSteps(current, latest) : LOOP.steps.map(function stepOf(name, index) {
     return { name, state: index < current || (index === current && done) ? 'done' : index === current ? 'current' : 'later', file: index < current ? latest[name] : null };
   });
   // The current step for a screen reader: the open one, else the round's own, done once its decision went.
@@ -3440,10 +3449,15 @@ function renderStep() {
   const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
   // board.js, which loads after this file, counts what is made for the Make sentence.
   const counted = key === 'make' && typeof makeSentence === 'function';
-  const text = fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : counted ? makeSentence() : state.now, variant);
+  // In Ready to post, the line follows the send, a chip and a sentence: ready.js's.
+  const line = CAPTIONS ? readyLine() : null;
+  const text = line ? line.text : fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : counted ? makeSentence() : state.now, variant);
   // A screen reader hears the sentence when it changes, so it is written only then.
   const now = document.getElementById('step-now');
-  if (now.textContent !== text) now.textContent = text;
+  if (now.textContent !== (line?.chip ? line.chip + ' ' + text : text)) {
+    if (line?.chip) now.replaceChildren(readyChip(line), ' ' + text);
+    else now.textContent = text;
+  }
   now.dataset.done = String(done);
   renderStepSpend();
   document.getElementById('step-toggle-label').textContent = 'Step ' + (current + 1) + ' of ' + LOOP.steps.length + ' · ' + state.step;
@@ -3477,7 +3491,7 @@ function renderStep() {
   // strip needs no Continue of its own; nor does the Review page, which sends with its primary.
   document.getElementById('continue-here').hidden = Boolean(implicitPick()) || (IMPROVE && ROUND === 'now');
   const help = document.getElementById('final-help');
-  help.textContent = BOARD_EXPORT ? 'Export view: render the film on this Mac and download it' : action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
+  help.textContent = BOARD_EXPORT ? 'Ready to post: the posts with their captions, and the film, rendered on this Mac' : action?.kind && action.key === 'F' ? action.label + ': ' + action.title.replace(/ Key F$/, '') : WORDS.skill === 'blockout' ? 'Export, once the words and the logo are on the picture' : 'The step\'s next action, which went';
   // Make the picture counts its seconds while Generate runs.
   clearTimeout(stepTimer);
   if (action?.busy) stepTimer = setTimeout(renderStep, 1000);
@@ -3927,7 +3941,8 @@ function onStepPrimary() {
 // A step of the storyboard's step bar, or Next, opens its view; on a phone, the step sheet closes.
 function openStepView(view) {
   if (phoneLayout()) setStepOpen(false);
-  setView(view);
+  if (DESIGN) setReadyOpen(view === 'ready');
+  else setView(view);
 }
 
 // The step's own action, for the variant on screen. Make the picture runs Generate at once; the others
@@ -3947,8 +3962,12 @@ function openPrimary(byKey, kind) {
     if (!action.busy) generateImage();
     return true;
   }
-  if (action.kind === 'export') {
-    if (!action.busy) exportDesign();
+  if (action.kind === 'ready') {
+    setReadyOpen(true);
+    return true;
+  }
+  if (action.kind === 'post') {
+    if (!action.busy && !action.sent) approveAndSend();
     return true;
   }
   closeNote(true);
@@ -4076,7 +4095,7 @@ async function sendPrimary() {
   followPendingRound();
 }
 
-// A storyboard's files for another editor, from the Export view's Save these files: the job its Final
+// A storyboard's files for another editor, from Ready to post's Save these files: the job its Final
 // sent, each shot's start picture and prompts, shots.md and script.md into final/, with the notes not
 // sent yet, by the same path as Send, or copied when no one is listening. No confirm: the button says
 // what it does, and the film is not part of it.
@@ -4674,6 +4693,7 @@ window.addEventListener('pagehide', function onPageHide() { if (editor) commitNo
 sayLanded();
 if (outbox) setOutbox(outbox);
 if (MEDIUM) startDesign();
+if (CAPTIONS) startReady();
 if (IMPROVE) startImprove();
 // verify.mjs drives the page with Playwright; a round built meanwhile must not move it.
 if (!navigator.webdriver) {

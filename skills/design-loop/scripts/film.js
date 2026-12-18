@@ -1,8 +1,9 @@
-// The storyboard's Export view (key X or F), added after motion.js and before make.js in a board round:
-// the whole film of the board on screen, rendered on this Mac with HyperFrames at no cost through the
-// storyboard skill's render.mjs, at full quality. Before any render it says the film needs one, with
-// Render film, which starts only on its press, its progress in plain words with Cancel. Done, the film
-// plays here beside Download film, Render again, its facts in one line, a note when the board changed
+// The film in the storyboard's Ready to post view (key X or F), under ready.js's posts, added after
+// motion.js and before make.js in a board round: the whole film of the board on screen, rendered on this
+// Mac with HyperFrames at no cost through the storyboard skill's render.mjs, at full quality. Before any
+// render it says the film needs one, with Render film, which starts only on its press, its progress in
+// plain words with Cancel. Done, the film plays here beside a quiet Download film link, Render again,
+// its facts in one line, a note when the board changed
 // since it was made, its loudness against the aim of about -15 LUFS, the HyperFrames version and a
 // still a shot that plays from it. Under it, in plain words, what the film shows in place of what is
 // still missing, one line on the music bed and one on the subtitles; last, folded, the files for
@@ -14,7 +15,10 @@ const FILM_LOUDNESS = -15;
 
 const filmView = element('section', 'film-view');
 filmView.id = 'film-view';
-filmView.setAttribute('aria-label', 'Export');
+filmView.setAttribute('aria-label', 'Ready to post');
+// The posts stay as they are while the film's part is drawn again, so a caption being typed keeps its caret.
+const filmBody = element('div', 'film-body');
+filmView.append(readyElementView(), filmBody);
 centre.insertBefore(filmView, timeline);
 // Files for another editor: folded until opened, for this page.
 let handoffOpen = false;
@@ -37,12 +41,13 @@ function filmPictures(board) {
   return pictures;
 }
 
-function renderFilm() {
+// after runs once the film is in, as Approve and send does when the film comes first.
+function renderFilm(after) {
   const board = currentBoard();
   const pictures = filmPictures(board);
   const quality = FILM_QUALITY;
   const command = 'render.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --quality ' + quality + Object.entries(pictures).map(function pictureArg([label, file]) { return ' --picture ' + label + '=' + file; }).join('');
-  const message = ['Render the film of ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It renders the film on this Mac at no cost and builds the round again, so the Export view plays it.'].join('\n');
+  const message = ['Render the film of ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It renders the film on this Mac at no cost and builds the round again, so Ready to post plays it.'].join('\n');
   startJob({
     label: board.variant,
     kind: 'render',
@@ -58,6 +63,7 @@ function renderFilm() {
       board.film ??= { renders: {}, missing: [] };
       board.film.renders[quality] = event.result;
       filmSave = null;
+      after?.();
     },
   });
 }
@@ -102,13 +108,13 @@ function loudnessWords(lufs) {
   return 'Loudness ' + value + (Math.abs(off) <= 1 ? ', on the aim of about −15.' : ', ' + Math.abs(off) + ' dB ' + (off > 0 ? 'louder' : 'quieter') + ' than the aim of about −15.');
 }
 
-// The film the Export view shows and Download saves, at full quality; null before any render. A draft
+// The film Ready to post shows and Download saves, at full quality; null before any render. A draft
 // an agent rendered is not the film.
 function filmShown(board) {
   return board.film?.renders?.[FILM_QUALITY] ?? null;
 }
 
-// Whether the Export step's work is done for a board: a film rendered from it as it is now.
+// Whether the film is done for a board: one rendered from it as it is now.
 function filmDone(board) {
   const record = filmShown(board);
   return Boolean(record) && !filmStale(board, record);
@@ -157,7 +163,7 @@ function setFilmSave(next) {
   if (boardView === 'export') renderFilmView();
 }
 
-// Download film, from the Export view.
+// Download film, from Ready to post.
 async function saveFilm(board, record) {
   const name = filmName(board, record);
   const key = filmKey(record);
@@ -170,7 +176,7 @@ async function saveFilm(board, record) {
     showToast('Saving ' + name + ' to Downloads.');
     return;
   }
-  // The share sheet's Save film and the path show in the Export view.
+  // The share sheet's Save film and the path show in Ready to post.
   if ((way === 'share' || way === 'path') && boardView !== 'export') setView('export');
   if (way === 'path') {
     setFilmSave({ key, state: 'path' });
@@ -248,7 +254,6 @@ function filmSaveLabel(key) {
   return 'Download film';
 }
 
-const DOWNLOAD_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7.25 8 10.5l3.25-3.25M2.75 13.25h10.5"/></svg>';
 
 // Where the film is, for a board opened as a file with the studio off, with its path to copy.
 function filmPathNote(record) {
@@ -276,13 +281,12 @@ function filmCard(board, record) {
   video.style.aspectRatio = width + ' / ' + height;
   const job = jobOf(board.variant, 'render');
   const key = filmKey(record);
-  const download = element('a', 'tool primary film-download');
+  const download = element('a', 'text-button film-download');
   download.href = record.src;
   download.download = filmName(board, record);
   download.dataset.focus = 'save';
   download.dataset.key = key;
   download.title = 'Save the film as ' + filmName(board, record);
-  download.innerHTML = DOWNLOAD_ICON;
   download.append(element('span', 'label', filmSaveLabel(key)));
   if (filmSave?.key === key && filmSave.state === 'getting') download.setAttribute('aria-busy', 'true');
   download.addEventListener('click', function onDownload(event) {
@@ -394,7 +398,7 @@ function renderFilmView() {
   const playingFilm = filmView.querySelector('.film-video');
   const kept = playingFilm && !playingFilm.paused ? null : playingFilm?.currentTime ?? 0;
   const top = element('div', 'film-top');
-  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Export'));
+  top.append(element('h2', 'make-title', 'The film'));
   const parts = [top];
   const job = jobOf(board.variant, 'render');
   if (job) parts.push(filmProgress(job));
@@ -414,7 +418,8 @@ function renderFilmView() {
   if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
   list.append(element('p', 'film-subtitles', board.subtitles?.chunks.length ? 'Subtitles: burned in.' : 'Subtitles: none, since the board has no subtitles track yet.'));
   parts.push(list, handoffSection());
-  filmView.replaceChildren(...parts);
+  filmBody.replaceChildren(...parts);
+  renderReady();
   const video = filmView.querySelector('.film-video');
   if (video && kept) video.addEventListener('loadedmetadata', function keepTime() { video.currentTime = Math.min(kept, video.duration || kept); }, { once: true });
   if (focused) filmView.querySelector('[data-focus="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });

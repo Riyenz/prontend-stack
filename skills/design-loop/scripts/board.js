@@ -14,7 +14,7 @@ const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
 const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
 // 'board' shows the frame; 'script' the A/V script; 'make' every shot's voice, picture and clip, which
-// make.js draws; 'export' the whole film, which film.js renders. A script round, with no frames yet,
+// make.js draws; 'export' Ready to post, the posts ready.js draws over the whole film film.js renders. A script round, with no frames yet,
 // opens on the script, and the Make step on Make. The step bar is the way between them.
 const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make', 'export'] : ['board', 'script'];
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
@@ -110,7 +110,7 @@ function clipToPlay(shot) {
 
 // Whether a shot has its clip: a take chosen, of its motion prompt as it is, from any model or round,
 // even one made from an earlier picture. The one count of clips: the step bar, the Make cards, Make
-// all, the Export view and the phone all go by it.
+// all, Ready to post and the phone all go by it.
 function hasClip(shot) {
   return Boolean(clipToPlay(shot));
 }
@@ -534,7 +534,7 @@ function renderSuper(shot) {
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
-const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Export', 'X'] };
+const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Post', 'X'] };
 for (const view of BOARD.stage === 'concepts' ? BOARD_VIEWS : ['script', 'board', 'make', 'export']) {
   const [name, key] = VIEW_NAMES[view];
   const button = element('button');
@@ -624,7 +624,7 @@ document.addEventListener('keydown', function onNoteMenuEscape(event) {
 
 const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
-const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Export view: the whole film, to render on this Mac and download. Key F too']] : [];
+const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Ready to post: the posts with their captions, and the film, rendered on this Mac. Key F too']] : [];
 const subtitlesHelp = BOARD.stage === 'concepts' ? [] : [[['U'], 'Subtitles in the animatic, on or off']];
 for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead' + (BOARD_VIEWS.includes('make') ? '. On Make, play the film from its start' : '')], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
@@ -2866,7 +2866,7 @@ function tick(now) {
 
 // ---- The script view is beats.js's beat table.
 
-// The script, Make and Export views take the shot panel's room on a desktop, and a row opens it again.
+// The script, Make and Ready to post views take the shot panel's room on a desktop, and a row opens it again.
 // Going back to the board puts back a panel they folded.
 let panelBeforeMake = null;
 
@@ -2902,11 +2902,11 @@ function viewHash() {
 // of this round, and on the concepts page the idea opens its panels; a step with no view here links to
 // its latest round, as viewer.js's step bar does. Each is marked by the work, not by the view on screen:
 // the steps before the round's own are done; the round's own and those after it once their work is,
-// Make once nothing is left to make, Export once a film is rendered from the board as it is now. The
-// current one is the first not done, up to the round's own step, or Export after Make, which needs
-// no agent between them.
-const STEP_VIEWS = { Idea: 'board', Script: 'script', Board: 'board', Make: 'make', Export: 'export' };
-const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', Board: 'Board', Make: 'Make, key M', Export: 'Export, key X or F' };
+// Make once nothing is left to make, Ready to post once its posts went to the agent. The current one is
+// the first not done, up to the round's own step, or Ready to post after Make, which needs no agent
+// between them.
+const STEP_VIEWS = { Idea: 'board', Script: 'script', Board: 'board', Make: 'make', 'Ready to post': 'export' };
+const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', Board: 'Board', Make: 'Make, key M', 'Ready to post': 'Ready to post, key X or F' };
 
 function boardStepView(name) {
   if (BOARD.stage === 'concepts') return name === 'Idea' || name === 'Script' ? STEP_VIEWS[name] : null;
@@ -2915,7 +2915,7 @@ function boardStepView(name) {
 
 function boardStepDone(name) {
   if (name === 'Make') return roundState() === 'make' && makeDone();
-  return name === 'Export' && BOARD.stage === 'board' && filmDone(currentBoard());
+  return name === 'Ready to post' && BOARD.stage === 'board' && Boolean(CAPTIONS) && readyPhase() === 'sent';
 }
 
 // The steps for viewer.js's renderStep: current is the round's own step, done whether its decision
@@ -2957,12 +2957,12 @@ function markViewTabs(steps) {
   }));
 }
 
-// Next, at the step bar's right end, once every shot is locked: Make from the Board view, and Export
-// from the Make view once nothing is left to make. null elsewhere.
+// Next, at the step bar's right end, once every shot is locked: Make from the Board view, and Ready to
+// post from the Make view once nothing is left to make. null elsewhere.
 function boardNext() {
   if (roundState() !== 'make') return null;
   if (boardView === 'board') return { view: 'make', name: 'Make', key: 'M' };
-  return boardView === 'make' && makeDone() ? { view: 'export', name: 'Export', key: 'X' } : null;
+  return boardView === 'make' && makeDone() ? { view: 'export', name: 'Ready to post', key: 'X' } : null;
 }
 
 // ---- Wiring.

@@ -6,7 +6,7 @@
 // price; each column head's Model, which prices its Make all and its cells; Make all per column for
 // what is missing only, and for the rows selected, and the Voice head's one take of every line; the confirm for a batch over $1; Cancel all and a cell's own Cancel; jobs
 // running 4 at a time, the rest waiting in line, landing in their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; clips that
-// need a chosen picture; the totals and the step bar's Make sentence; the step bar's Next: Export →,
+// need a chosen picture; the totals and the step bar's Make sentence; the step bar's Next: Ready to post →,
 // only on Make once everything is made; Play, and Space, playing the film on the board from its start.
 // Then the phone's list of cards and its Make all sheet at
 // 390 x 844, and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
@@ -206,15 +206,15 @@ ok('Make all for what is missing only: the voice-over in one take, pictures for 
 // ---- The totals, and the step bar's Make sentence counting the same.
 const leftCost = price.take + price.picture.end + sumOf(price.clip, ['hook', 'end'])
 assert.equal(await page.locator('#make-totals').textContent(), `Spent ${money(SPENT)} so far · about ${money(leftCost)} left to make everything`)
-assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then render the film in Export.`)
+assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then check its posts in Ready to post.`)
 ok(`the totals: "${await page.locator('#make-totals').textContent()}", and the step bar's sentence counts the same`)
 
-// ---- With shots left to make, the step bar has no Next on Make; F opens the Export view, no confirm.
+// ---- With shots left to make, the step bar has no Next on Make; F opens Ready to post, no confirm.
 assert.equal(await page.locator('#step-primary').isVisible(), false, 'no Next while shots are left to make')
 await page.keyboard.press('f')
 assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), await page.locator('#final-dialog').isVisible()], ['export', false])
 await page.keyboard.press('m')
-ok('with shots left to make, no Next on Make; F opens the Export view, with no confirm')
+ok('with shots left to make, no Next on Make; F opens Ready to post, with no confirm')
 
 // ---- By key and by step: M toggles the Make view, V the script; the step bar picks any. The shot
 // panel comes back as it was when the view is left.
@@ -330,7 +330,7 @@ for (const theme of ['light', 'dark']) {
   const card = await row(phone, 'hook').boundingBox()
   assert.ok(card.x >= 12 && card.x + card.width <= 378, `the card fits the screen: ${JSON.stringify(card)}`)
   const [roundName, views] = await Promise.all([phone.locator('#round-trigger').boundingBox(), phone.locator('.board-views').boundingBox()])
-  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script, Make and Export: ${JSON.stringify([roundName, views])}`)
+  assert.ok(roundName.width >= 90 && roundName.x + roundName.width <= views.x, `the round's name keeps its room beside Board, Script, Make and Post: ${JSON.stringify([roundName, views])}`)
   assert.equal(await phone.locator('#round-current').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the round\'s name is whole')
   await phoneFits(phone, `${theme} list`)
   await shoot(phone, `make-view-phone-${theme}.png`)
@@ -487,17 +487,17 @@ assert.equal(hookClip.start.file, 'round-3-A-tour--hook-1.png', 'shot 1\'s clip 
 assert.deepEqual([hookClip.model, hookClip.name], [MINIMAX, 'MiniMax H3 Max'], 'made on the model picked')
 assert.match(await page.locator('#make-totals').textContent(), /^Spent \$\d+\.\d\d so far · everything is made$/)
 assert.equal(await page.evaluate(() => spentHere), 0, 'what came back from the fake adds nothing to what was spent')
-assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Render the film in Export when you are ready.')
+assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Check its posts in Ready to post, where the film renders.')
 assert.equal(loads, 0)
-// Everything made: the Make step is done, and Next: Export → shows on Make; it opens Export, the step
+// Everything made: the Make step is done, and Next: Ready to post → shows on Make; it opens Ready to post, the step
 // now current, and nothing else.
 const stepState = view => page.locator(`#stepper li:has([data-view="${view}"])`).getAttribute('data-state')
-assert.deepEqual([await page.locator('#step-primary .label').textContent(), await stepState('make'), await stepState('export')], ['Next: Export', 'done', 'current'])
+assert.deepEqual([await page.locator('#step-primary .label').textContent(), await stepState('make'), await stepState('export')], ['Next: Ready to post', 'done', 'current'])
 await shoot(page, 'make-view-next-export-1440.png')
 await page.click('#step-primary')
-assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), await page.locator('#step-primary').isVisible(), await page.evaluate(() => jobs.size)], ['export', false, 0], 'Next opens Export, and starts nothing')
+assert.deepEqual([await page.evaluate(() => document.body.dataset.boardView), (await page.locator('#step-primary .label').textContent()).startsWith('Approve and send to '), await page.evaluate(() => jobs.size)], ['export', true, 0], 'Next opens Ready to post, whose primary is Approve and send, and starts nothing')
 await page.keyboard.press('m')
-ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}", the Make step done and Next: Export → on Make, which opens Export`)
+ok(`the Clip head's Model prices Make all and the cells on it and is kept with the video; a batch over $1 asks first, "Make 2 clips for ${money(onMinimax)}?", and Esc makes nothing; confirmed, they land in place on that model, shot 1's from its chosen picture; then "${await page.locator('#make-totals').textContent()}", the Make step done and Next: Ready to post → on Make, which opens it, with Approve and send as its primary`)
 
 // ---- Another picture chosen after the clip: the clip is from an earlier picture. It is marked, with
 // that picture small and its poster dimmed, and still counts: the shot has its clip, so Make all and the
@@ -512,7 +512,7 @@ assert.equal(await words(hookClipCell.locator('.make-earlier')), 'Made from an e
 assert.ok(await hookClipCell.locator('.make-earlier img').evaluate(image => image.getAttribute('src') === resultByFile('round-3-A-tour--hook-1.png').src), 'the earlier picture, small')
 assert.deepEqual(await hookClipCell.locator('.board-main').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.className.includes('primary')])), [[`Make another · ${hookPrice}`, false]], 'Make another, but not the button to press')
 assert.equal(await allButton(page, 'clip').count(), 0, 'Make all has no clip to make')
-assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Render the film in Export when you are ready.', 'a take from an earlier picture is the shot\'s clip')
+assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Check its posts in Ready to post, where the film renders.', 'a take from an earlier picture is the shot\'s clip')
 assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-clip-1.mp4', 'the animatic plays the old clip until a new one exists')
 await shoot(page, 'make-view-earlier-picture-1440.png')
 await page.keyboard.press('m')

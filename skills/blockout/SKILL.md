@@ -63,7 +63,8 @@ each new round by itself.
 → 4 Text and logo over that picture, from the brief → notes … → Export
 → 5 Final: PNG + prompt.md, and the image with its text → hand on
 
-A Design: 2 Concepts → 3 Variants, edited in the studio → notes → next round … → Export: the PNGs
+A Design: 2 Concepts → 3 Variants, edited in the studio → notes → next round … → Ready to post:
+each place's post with its caption → Approve and send: the PNGs and captions in final/<place>/, to you
 ```
 
 The user decides at 4 points: the concept, the feedback on each round, the picture to use, and the
@@ -83,6 +84,8 @@ that ignores it all):
   round-2-shots/      one PNG per image from verify.mjs (a Design's from round.mjs), at the exact size
   final/              labelled and clean PNGs, layout.md and prompt.md, from export.mjs;
                       a Design's PNGs, and a zip for a carousel
+  final/<place>/      a Design's files for one place to post, and its caption.md, from Ready to post
+  captions.json       a Design's captions, per place and language, for Ready to post
   generated/          what the image model drew, from generate.mjs: <round>-<label>-<n>.png and .json
   round-3/B-closer.text.json       the text layer over a result: headline, captions, logo
   round-3-shots/B-closer.text.png  that layer composed over the result, from compose.mjs
@@ -435,8 +438,8 @@ and `prompt.md`.
 
 ## Design
 
-A Design is final as the studio shows it. Its steps are « Concepts · Rounds · Final », with no Make
-the picture, Generate, model, prompt, Atlas Cloud cost or Text and logo. The right panel is
+A Design is final as the studio shows it. Its steps are « Concepts · Rounds · Ready to post », with no
+Make the picture, Generate, model, prompt, Atlas Cloud cost or Text and logo. The right panel is
 **Design**:
 
 - **Edit words** (key E): a click or tap on words in the image opens them to type. Enter or a click
@@ -451,11 +454,16 @@ Only the newest round takes edits. Opened as a file with no studio server, an ed
 note, such as `Change the words to: "Warm rolls at 6"`. When notes come, copy the newest round as
 usual: it already holds the user's edits, so keep them.
 
-**Export** (key F) is the primary of every round. The studio server renders every screen of the
-variant on screen to `final/` at its exact size and downloads it: one PNG, or a zip for a carousel;
-a phone opens its share sheet. No message comes to you. `node <skill>/scripts/export.mjs
-.blockout/<image>/round-2 A-paper` does the same. A Design never puts an image into `generated/`:
-no model draws it.
+**Ready to post** (key F) is the primary of every round. It shows the variant on screen as each
+place will post it, with its caption under the post, which the user edits in place. Give it the
+captions in `captions.json` before the round the user approves. **Approve and send** saves each
+place's PNGs and caption to `final/<place>/` and sends you a message: post them and answer with
+`status.mjs --answered post`. [Ready to post](../design-loop/references/ready-to-post.md) has the
+file's format, the message and what to do with it. Its quiet **Download** link renders every screen
+of the variant to `final/` and downloads it: one PNG, or a zip for a carousel; a phone opens its
+share sheet. No message comes to you for that. `node <skill>/scripts/export.mjs
+.blockout/<image>/round-2 A-paper` does the same. A Design never puts an image into `generated/`: no
+model draws it.
 
 ## Generate
 

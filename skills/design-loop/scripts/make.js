@@ -125,8 +125,8 @@ function makeSentence() {
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
   const pick = left.music === 'pick' ? ' Pick the music.' : '';
   const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.clips.length, 'clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
-  if (!parts.length) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: download it in Export.' : ' Render the film in Export when you are ready.');
-  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then render the film in Export.';
+  if (!parts.length) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
+  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
 }
 
 // ---- Making at once.

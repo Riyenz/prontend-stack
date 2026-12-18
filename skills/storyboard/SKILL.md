@@ -16,8 +16,8 @@ motion graphics built from the app's screens, and join them with transitions; se
 
 Each round is one file that opens in Prontend Studio, design-loop's studio, with the storyboard's
 own views: the shots on a timeline under the frame, a shot panel, the script (key V), the Make view
-(key M), every shot's voice, picture and clip in one table, the Export view (key X or F), where the
-film is rendered on this Mac and downloaded, and the animatic (Space), which plays
+(key M), every shot's voice, picture and clip in one table, the Ready to post view (key X or F), the
+posts with their captions over the film, rendered on this Mac, and the animatic (Space), which plays
 each shot's clip, picture or frame with its camera move, the VO and the supers, in time. The shot
 panel has two tabs. Story says the shot in plain words: what happens, the camera (a small picture,
 « From the waist up, at eye level », « The camera slowly moves closer », the film terms small under
@@ -37,16 +37,17 @@ or on a moment of the video (key N). Add note, in the notes rail, offers the thr
 frame (key C), this shot, or the whole film.
 
 A step bar under the top bar shows where the video is: « ✓ Idea — ✓ Script — ◉ Board — ○ Make —
-○ Export », one sentence of what to do now, and at its right end the step's one primary. In a
-board round the steps are the views: Script (key V), Board, Make (key M) and Export (key X or F)
-each open theirs, and the view on screen is the selected step. The marks follow the work, not the
-view: Export is done once a film is rendered from the board as it is now. The primary is the only
+○ Ready to post », one sentence of what to do now, and at its right end the step's one primary. In a
+board round the steps are the views: Script (key V), Board, Make (key M) and Ready to post (key X or
+F) each open theirs, and the view on screen is the selected step. The marks follow the work, not the
+view: Ready to post is done once its posts went to you. The primary is the only
 filled red button: Use idea A on the concepts and Approve script in a script round (key F), and
 Approve frames in a board round. Each opens a short confirm, then sends its line with any new
-notes. In the Make step the right end holds « Next: Make → » on Board and « Next: Export → » on
-Make once every shot is made; it only opens that view. Send notes, in the Notes section, sends notes
+notes. In the Make step the right end holds « Next: Make → » on Board and « Next: Ready to post → »
+on Make once every shot is made; it only opens that view. In Ready to post it is « Approve and send to
+<agent> ». Send notes, in the Notes section, sends notes
 alone for another round of the same step, and shows only while there are new ones. A done step links
-to its newest round. On a phone the top bar's tabs, Script, Board, Make and Export, are the steps,
+to its newest round. On a phone the top bar's tabs, Script, Board, Make and Post, are the steps,
 each with the same mark, ✓ done or a dot where the work is now; one quiet line under them holds the
 sentence, whole on a tap, and the checks; Idea and light or dark sit in ⋯; and the primary is the last
 button of the bar at the foot. The user keeps one tab open for the whole loop:
@@ -58,7 +59,8 @@ it moves to each new round by itself.
 → 3 Script rounds: the A/V script, timed, no frames → notes … → Approve script
 → 4 Board rounds, the Board step: a frame and prompts per shot → notes … → Approve frames
 → Make: every shot locked; the voice-over in one take, a picture and clip per shot, in the studio's Make view
-→ Export: the film rendered on this Mac in the Export view; 5 Final writes start frames + shots.md + script.md + voice-over.mp3 for another editor
+→ Ready to post: each place's post with its caption over the film, rendered on this Mac → Approve and send: the film and captions in final/<place>/, to you
+→ 5 Final, when asked: start frames + shots.md + script.md + voice-over.mp3 for another editor
 ```
 
 The user decides at 4 points: the concept, the script, the frames and the export. Notes in
@@ -89,9 +91,11 @@ there that ignores it all):
   models.json       the model picked in the Make view for the voice, the pictures, the clips and the music
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
-  final/            from export.mjs; and from render.mjs, the Export view's Render buttons:
+  final/            from export.mjs; and from render.mjs, Ready to post's Render buttons:
   final/film/       the whole film as a HyperFrames project: index.html, media/ and package.json
   final/film-draft.mp4, film-final.mp4   each render, with film-<draft|final>.json, its record
+  final/<place>/    the film for one place to post, and its caption.md, from Ready to post
+  captions.json     the captions, per place and language, for Ready to post
   rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
 ```
 
@@ -178,7 +182,7 @@ Subject Phone: a black phone in a clear case, its screen dark.
   music take is picked. The film plays the take `music/use.json` picks (`{ use, level, startAt }`,
   beside `music/take-<n>.mp3` and its `.json`), else this file, at its level (quiet, normal or
   loud), dipping while the narrator speaks and always clearly heard. With neither, the film has no
-  music, and the Export view says so.
+  music, and Ready to post says so under the film.
 
 For an app demo, take the real screens now: from the repo's own screenshot script, Playwright, or
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
@@ -658,7 +662,7 @@ prompt, to fill a gap before export or to check your work. They work in any boar
 opens on the Make view and the shot panel on its Make tab; the step bar counts the shots with a clip
 and says what is left and about what it costs. A shot has its clip when a take is chosen, of its
 motion prompt as it is, from any model or round: the step bar, the Make view's cells and Make all,
-the Export view and the phone all count by that one rule.
+Ready to post and the phone all count by that one rule.
 
 **The Make view** (key M, or Make next to Board and Script) opens with the [music card](#music), then
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
@@ -756,7 +760,7 @@ them one cell across Picture and Clip, and its counts and Make all leave them ou
 
 **What the animatic plays.** The Blockout | Result switch over the canvas (key B) holds for the whole
 step: another shot, Play or a reload never turns it, and the next step opens on its own view. The
-Make and Export steps open on Result, and so does the Board step once anything is made, a clip or
+Make and Ready to post steps open on Result, and so does the Board step once anything is made, a clip or
 a picture; else it opens on Blockout. Result is the film. Each filmed shot plays, in order, its
 chosen take of the clip; else its chosen picture, the one the user chose or else the
 newest, with the camera move played over it; else its sketch, the 3D set live or the flat frame
@@ -1017,7 +1021,7 @@ brief ». Sound off silences it with the voice.
 
 ## 5. Final
 
-On "final", or Save these files under « Files for another editor » in the studio's Export view,
+On "final", or Save these files under « Files for another editor » in the studio's Ready to post view,
 which sends `Final export: round-5 (A Rounds)` and the variant, with no confirm. A shot with no clip
 yet exports with its start frame and prompts:
 
@@ -1043,7 +1047,7 @@ tool's line and asks for no picture prompt. It warns when the take is older than
 when verify would fail, or when such a first or last frame is not drawn, and says which
 composition to fix.
 
-**The whole film.** The studio's Export view (keys X and F, and the Export step) renders the board
+**The whole film.** The studio's Ready to post view (keys X and F, and the Ready to post step) renders the board
 on this Mac with HyperFrames, at full quality and no cost, only when the user presses Render film,
 or Render again once a film is there. Run the same yourself only when asked; `--quality draft`
 renders a quick, rougher cut to check, which the studio does not show:
@@ -1072,13 +1076,21 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
   loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
   the film showed in place of what was missing.
 
-The Export view shows the render's progress in plain words, then the film with Download film, a
+Under the posts, Ready to post shows the render's progress in plain words, then the film with a quiet Download film link, a
 still a shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as
 "Shot 2 has no clip yet, so it shows its start picture", with one line on the music and one on the
 subtitles ("Subtitles: burned in"). Make what the list names, then Render again. A film rendered
-before the board's last change says « Made before your last changes. », and the Export step is not
-done. Under the film, « Files for another editor », folded, holds Save these files: the job of 5.
-Final, sent to you, or copied for the user to paste when no agent listens.
+before the board's last change says « Made before your last changes. ». Under the film, « Files for
+another editor », folded, holds Save these files: the job of 5. Final, sent to you, or copied for the
+user to paste when no agent listens.
+
+**Ready to post.** Over the film, each place the video posts to shows as people will see it there,
+the film's first shot as its picture and its caption under it, which the user edits in place. Give it
+the captions in `captions.json` before the board is locked. **Approve and send** renders the film
+first when the board changed since its last render, then saves it and each caption to
+`final/<place>/` and sends you a message: post them and answer with `status.mjs --answered post`.
+[Ready to post](../design-loop/references/ready-to-post.md) has the file's format, the message and
+what to do with it.
 
 ## Build, check, open
 

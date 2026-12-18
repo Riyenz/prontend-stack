@@ -13,7 +13,7 @@
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
 // graphics and transitions; motion-notes.test.mjs: notes on motion graphics; pause.test.mjs: Pause
 // holding the frame that played, and the Blockout | Result switch; film.test.mjs: the whole film,
-// rendered from the Export view; film-save.test.mjs: Download film, saved from a file, through the
+// rendered from Ready to post; film-save.test.mjs: Download film, saved from a file, through the
 // server and on a phone, and the note when the board changed since; bed.test.mjs: the music bed
 // carved under the voice in the film; heard.test.mjs: the music heard under the voice in the
 // animatic, by the tab's own sound; silence.test.mjs: no sound without a press, and none left playing
@@ -370,8 +370,8 @@ assert.equal(await hookRow.locator('.beats-thumb').getAttribute('src'), await pa
 for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
   const [steps, views] = await Promise.all(['#stepper button[data-view]', '.board-views button'].map(selector => page.locator(selector).evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim()))))
-  if (width > 700) assert.deepEqual([steps, views], [['Script', 'Board', 'Make', 'Export'], [false, false, false, false]], `the step bar's views at ${width} px`)
-  else assert.deepEqual(views, ['Script', 'Board', 'Make', 'Export'], `the view switch at ${width} px, in the steps' order`)
+  if (width > 700) assert.deepEqual([steps, views], [['Script', 'Board', 'Make', 'Ready to post'], [false, false, false, false]], `the step bar's views at ${width} px`)
+  else assert.deepEqual(views, ['Script', 'Board', 'Make', 'Post'], `the view switch at ${width} px, in the steps' order`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })

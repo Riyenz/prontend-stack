@@ -1,11 +1,11 @@
-/* The storyboard's Export view, with film.js: before any render, what the film needs and Render film;
-   while it runs, its progress; done, the film beside Download film, the one primary action, with
-   Render again, its facts in one quiet line, a quiet note when it was made before the board's last
+/* The film in the storyboard's Ready to post view, with film.js, under ready.css's posts: before any
+   render, what the film needs and Render film; while it runs, its progress; done, the film beside a
+   quiet Download film link and Render again, its facts in one quiet line, a quiet note when it was made before the board's last
    changes, the path of the film when a page opened as a file cannot save it, its loudness, when it was
    rendered and a still a shot; then what it shows in place of what is missing; last, folded, the files
    for another editor. It takes viewer.css's and board.css's tokens, light and dark, and writes no
    colour of its own. On a phone it is one column, Download film above the film, every target 44 px or
-   more. */
+   more. The posts' card is ready.css's. */
 .film-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
 body[data-board-view="export"] .board-centre > .stage, body[data-board-view="export"] .board-timeline { display: none; }
 body[data-board-view="export"] .film-view { display: flex; }
@@ -13,7 +13,7 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .film-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .film-render { height: 40px; padding: 0 16px; font-weight: 600; }
-.film-render.primary, .film-download.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.film-render.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
 .film-render:disabled, .film-again:disabled { opacity: 0.5; cursor: default; }
 .film-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
 .film-progress .board-progress-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
@@ -29,7 +29,7 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-card[data-shape="wide"] .film-video { width: 100%; height: auto; max-height: 62vh; }
 .film-save { grid-area: save; display: grid; gap: 8px; align-content: start; min-width: 0; }
 .film-save-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.film-download { height: 40px; padding: 0 16px 0 14px; font-weight: 600; text-decoration: none; }
+.film-download { align-self: center; font-size: 13px; }
 .film-download[aria-busy="true"] { cursor: progress; font-variant-numeric: tabular-nums; }
 .film-again { height: 40px; padding: 0 14px; font-weight: 500; }
 .film-facts, .film-stale, .film-ready, .film-loudness, .film-made { margin: 0; font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }

@@ -23,6 +23,7 @@ const SCRIPTS = {
   music: script('../../storyboard/scripts/music.mjs'),
   model: script('../../storyboard/scripts/pick-model.mjs'),
   design: script('../../blockout/scripts/design.mjs'),
+  post: script('./post.mjs'),
 }
 export const ATLAS_SCRIPT = script('../../blockout/scripts/atlas.mjs')
 // Where each script keeps what it makes, in the screen folder.
@@ -123,6 +124,16 @@ const ARGS = {
     if (job.action === 'background') return /^#[0-9a-f]{6}$/i.test(String(job.colour)) ? [...base, '--label', job.label, '--background', job.colour] : null
     return null
   },
+  // Ready to post's Approve and send: { round, variant, captions, film }, captions { place: { language:
+  // text } } as approved, film the rendered film in final/ for a storyboard, none for a Design.
+  post(job, screenDir) {
+    const captions = JSON.stringify(job.captions ?? null)
+    const places = Object.entries(job.captions ?? {})
+    if (!NAME.test(String(job.round)) || !NAME.test(String(job.variant)) || typeof job.captions !== 'object' || job.captions === null || Array.isArray(job.captions) || captions.length > 20000) return null
+    if (places.some(([place, texts]) => !/^[a-z0-9][a-z0-9-]*$/.test(place) || !texts || typeof texts !== 'object' || Object.values(texts).some(text => typeof text !== 'string'))) return null
+    if (job.film != null && !/^film-(?:draft|final)\.mp4$/.test(String(job.film))) return null
+    return [SCRIPTS.post, screenDir, '--round', job.round, '--variant', job.variant, `--captions=${captions}`, ...(job.film ? ['--film', job.film] : [])]
+  },
 }
 
 // Writes a file sent for the music to the screen folder's .build/music/, where music.mjs takes it from;
@@ -141,8 +152,8 @@ function keepUpload(own, screenDir) {
 
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
 // or a picture made as one, rendering the film on this Mac, picking a step's model, the music's take,
-// how loud it is, or a file of the user's own, and a Design's edits and Export.
-const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || kind === 'model' || kind === 'design' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+// how loud it is, or a file of the user's own, a Design's edits and Export, and Ready to post's files.
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || kind === 'render' || kind === 'model' || kind === 'design' || kind === 'post' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
 // started line, so the page knows its press arrived; then it runs the script with --json and streams
@@ -186,7 +197,7 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
 // { kind, label, round, variant, person }, or null for one that takes no time, such as picking
 // the take that plays.
 function shownJob(kind, job) {
-  if (keyless(kind, job) && kind !== 'render' && kind !== 'design') return null
+  if (keyless(kind, job) && kind !== 'render' && kind !== 'design' && kind !== 'post') return null
   const fields = { kind: kind === 'design' ? job.action : kind, round: job.round, label: job.label, variant: job.variant ?? (kind === 'voice' && Array.isArray(job.labels) ? String(job.labels[0] ?? '').split('--')[0] : undefined), person: job.person }
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' && value))
 }
@@ -229,7 +240,8 @@ function run(args, response, { screenDir, cwd, running, shown }) {
           jobSays(screenDir, id, lastWord)
         }
       }
-      if (event?.type === 'result') console.log(`${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}`)
+      // A result names its file; Ready to post's saves many, and says so in its text.
+      if (event?.type === 'result') console.log(typeof event.result?.file === 'string' ? `${event.result.model ? 'Generated' : 'Rendered'} ${relative(cwd, join(screenDir, FOLDERS[name], event.result.file))}${event.result.model ? ` with ${event.result.model}` : ''}` : String(event.text ?? `${name} done`))
       send(line)
     }
   })
