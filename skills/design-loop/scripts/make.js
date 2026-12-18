@@ -1,55 +1,26 @@
 // The storyboard's Make view (key M), added after board.js in a board round: music.js's card for the
 // film's music first, then cast.js's Cast, then a table of the board on screen, one row per shot and a
-// column each for its voice, its picture and its clip, so many can be made at once instead of shot by
-// shot. Each head has the Model its column makes with, picked for the whole video, each model with
-// its price. Each cell shows its step's state and what was made, and a picture or clip cell its takes,
-// the chosen one ringed, and its own Make button with its price; the Picture and Clip heads have Make
-// all for what is missing, or for the rows selected, and Cancel all for what it started. The Voice head
-// makes one take of every line, the voice-over, and each voice cell plays its shot's line of it. Every job is board.js's, side by side
-// as in the shot panel's Make tab, and lands in its cell as it comes back. Under the table, what was
-// spent and what is left; the step bar's Make sentence counts the same. A click on a row's head opens
-// that shot's Make tab in the shot panel. Play at the top, or Space, plays the film on the Board view,
-// on Result, from its start. On a phone the rows are cards and Make all opens a sheet.
-// Nothing here runs without a press: a batch over $1 asks first.
+// column each for its voice, its picture and its clip. Each head has the Model its column makes with,
+// picked for the whole video, each model with its price, and the Picture head How many. Each cell shows
+// its step's state and what was made, and a picture or clip cell its takes, the chosen one ringed, and
+// its own button to make that one thing, « Make again · $0.36 » once it is made. Every job is
+// board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes back.
+// Under the table, what was spent and what is left; the step bar's Make sentence counts the same. A
+// click on a row's head opens that shot's Make tab in the shot panel.
+// The title row has Play, which plays the film on the Board view, on Result, from its start, and Make
+// all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
+// rows checked or else every shot. The music, the voice-over and the pictures start at once, each clip
+// as soon as its picture is made; a picture made as more than one takes waits for one to be picked.
+// While it runs the button says how far it is, with Stop; once nothing is left it goes and Play is the
+// primary. On a phone the rows are cards, and Models opens a sheet of each column's Model.
+// Nothing here runs without a press. Make all past this week's Atlas limit does not start, and says
+// what is left of the week and what does not fit.
 
-// The two ways to make a column of pictures or clips at once: { id, column, one, many, open(shot, model),
-// price(shot, model), command(shot), none(shots) }, model the column's, the one picked by default. open
-// says whether the shot misses it and can start it now: not made, not being made, and for a clip, with
-// what it starts from and a model whose clips are long enough.
-const MAKE_ALL = [
-  {
-    id: 'picture',
-    column: 'picture',
-    one: 'picture',
-    many: 'pictures',
-    open: function pictureOpen(shot) { return ['todo', 'failed'].includes(pictureStep(shot).state); },
-    price: function pictureCost(shot, model) { return model ? (GENERATED ? model.prices[shot.label] ?? 0 : 0) * imageCount() : picturePrice(shot); },
-    command: function pictureCommand(shot) { return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount(); },
-    none: function pictureNone(shots) {
-      return shots.map(pictureStep).some(function waits(step) { return step.waits; }) ? 'The others wait for the shot they continue from.' : 'Every shot has its picture.';
-    },
-  },
-  {
-    id: 'clip',
-    column: 'clip',
-    one: 'clip',
-    many: 'clips',
-    open: function clipOpen(shot, model = clipModel()) { return shot.kind !== 'motion' && !jobOf(shot.label, 'clip') && Boolean(shot.clipSeconds[model.id]) && startImageFor(shot).ready && !hasClip(shot); },
-    price: function clipCost(shot, model) { return clipPrice(shot, model); },
-    command: function clipCommand(shot) { const still = startImageFor(shot).still; return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --model ' + clipModel().id + (still ? ' --still ' + still : ''); },
-    none: function clipNone(shots) {
-      const missing = filmed(shots).filter(function needsClip(shot) { return !hasClip(shot); });
-      if (missing.some(function waits(shot) { return !startImageFor(shot).ready; })) return 'The others need a picture chosen first.';
-      return missing.some(function tooShort(shot) { return !shot.clipSeconds[clipModel().id]; }) ? clipModel().name + '\'s clips are too short for the others. Pick another model.' : 'Every shot has its clip.';
-    },
-  },
-];
 const MAKE_COLUMNS = [
   { kind: 'voice', title: 'Voice', hint: 'The narrator reads every line in one take.' },
   { kind: 'picture', title: 'Picture', hint: 'The first frame. Each clip starts from it.' },
   { kind: 'clip', title: 'Clip', hint: 'The shot moving, made from its picture.' },
 ];
-const CONFIRM_OVER = 1;
 
 const makeView = element('section', 'make-view');
 makeView.id = 'make-view';
@@ -60,24 +31,24 @@ const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
 
-// What a Picture button makes for a shot: the model picked, or one that takes every image the shot
-// sends, How many times.
-function picturePrice(shot) {
-  return (GENERATED ? modelFor(shot.label)?.prices[shot.label] ?? 0 : 0) * imageCount();
+// What a Picture button makes for a shot: on model, by default the one picked, or one that takes every
+// image the shot sends, How many times.
+function picturePrice(shot, model = modelFor(shot.label)) {
+  return (GENERATED ? model?.prices[shot.label] ?? 0 : 0) * imageCount();
 }
 
 function boardShots() {
   return currentBoard().labels.map(function shotOf(label) { return BOARD.shots[label]; });
 }
 
-// The rows Make all acts on: those selected, else every shot of the board.
+// The rows Make all acts on: those checked, else every shot of the board.
 function scopeShots() {
   const shots = boardShots();
   const picked = shots.filter(function isSelected(shot) { return selectedRows.has(shot.label); });
   return picked.length ? picked : shots;
 }
 
-// The shots the video model makes: motion graphics play live and are rendered at export.
+// The shots the video model makes: motion graphics play live and are rendered with the film.
 function filmed(shots) {
   return shots.filter(function isFilmed(shot) { return shot.kind !== 'motion'; });
 }
@@ -86,21 +57,27 @@ function sum(shots, price) {
   return shots.reduce(function add(total, shot) { return total + price(shot); }, 0);
 }
 
-// What is left before every filmed shot has its clip, by hasClip: { voiceOver, music, pictures, clips,
-// cost, made, total, motion }, voiceOver whether the board needs a take of its voice-over, music what
-// the music needs, as musicLeft says, the others lists of shots, including what is being made.
-// Pictures count only for shots with no clip. Each is priced on its step's model. made and total count
-// filmed shots; motion says whether any shot is motion graphics.
-function leftToMake() {
+// What is left before every filmed shot of shots, by default the board's, has its clip, by hasClip:
+// { voiceOver, music, pictures, clips, cost, made, total, motion }, voiceOver whether the board needs a
+// take of its voice-over, music what the music needs, as musicLeft says, the others lists of shots,
+// including what is being made. Pictures count only for shots with no clip, and a picture that waits
+// for the picture of the shot it continues from counts too. Each is priced on its step's model. made
+// and total count filmed shots; motion says whether any shot is motion graphics, which cost nothing
+// here: they render with the film.
+function leftToMake(shots = boardShots()) {
   const board = currentBoard();
-  const shots = boardShots();
-  const voiceOver = shots.some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
+  const voiceOver = boardShots().some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
   const filmedShots = filmed(shots);
   const clips = filmedShots.filter(function needsClip(shot) { return !hasClip(shot); });
-  const pictures = clips.filter(function needsPicture(shot) { return ['todo', 'failed', 'making', 'waiting'].includes(pictureStep(shot).state); });
+  const pictures = clips.filter(function needsPicture(shot) { const step = pictureStep(shot); return ['todo', 'failed', 'making', 'waiting'].includes(step.state) || Boolean(step.follows); });
   const music = musicLeft(board);
   const cost = (voiceOver ? takeCost(board) : 0) + (music === 'make' ? musicPrice(board) : 0) + sum(pictures, picturePrice) + sum(clips, function clipCost(shot) { return clipPrice(shot); });
   return { voiceOver, music, pictures, clips, cost, made: filmedShots.length - clips.length, total: filmedShots.length, motion: filmedShots.length < shots.length };
+}
+
+// "the voice-over, the music, 1 picture and 2 clips": what is left, in words.
+function leftWords(left) {
+  return listWords([...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.clips.length, 'clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })]);
 }
 
 // "Spent $1.20 so far · about $2.40 left to make everything".
@@ -118,126 +95,259 @@ function makeDone() {
 }
 
 // The Make step's sentence in the step bar: how many shots have their clip, then what is left, as the
-// totals under the Make view count it, and the music to pick when it has takes and none chosen. Once
-// nothing is left, where the film is: to render, or rendered from the board as it is.
+// totals under the Make view and Make all count it, and the music to pick when it has takes and none
+// chosen. Once nothing is left, where the film is: to render, or rendered from the board as it is.
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
   const pick = left.music === 'pick' ? ' Pick the music.' : '';
-  const parts = [...(left.voiceOver ? ['the voice-over'] : []), ...(left.music === 'make' ? ['the music'] : []), ...[[left.pictures.length, 'picture'], [left.clips.length, 'clip']].filter(function some([count]) { return count; }).map(function words([count, name]) { return count + ' ' + name + (count === 1 ? '' : 's'); })];
-  if (!parts.length) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
-  return head + ' Left to make: ' + listWords(parts) + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
+  const words = leftWords(left);
+  if (!words) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
+  return head + ' Left to make: ' + words + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
 }
 
-// ---- Making at once.
+// ---- Make all: one press for everything left.
 
-function openShots(action) {
-  return scopeShots().filter(function isOpen(shot) { return action.open(shot); });
+// The one Make all while it runs, else null: { items, picks }. items, by job key in the order they
+// start, are { key, kind, label, price, state }: kind music, voice, picture or clip, label the shot's,
+// or the board's variant for the music and the voice-over; state planned until it can start, started
+// once its job is in the line, made when something came back, else over. picks holds the shots whose
+// picture came back as more than one: their clip waits until one is picked.
+let makeRun = null;
+// Whether Make all was pressed past the week's Atlas limit: a line by it says why it did not start,
+// while it still would not fit.
+let makeAllRefused = false;
+
+function makeItem(label, kind, price) {
+  const key = jobKey(label, kind);
+  return { key, kind, label, price, state: jobs.has(key) ? 'started' : 'planned' };
 }
 
-function batchJobs(action) {
-  return [...jobs.values()].filter(function isBatch(job) { return job.batch === action.id; });
+// What Make all covers: everything left for the rows checked, as leftToMake has it, but what it cannot
+// make, a clip on a model whose clips are too short for its shot or a picture no model can draw. What
+// is being made already is in it, started, so a clip can wait for its picture; the press pays only for
+// the planned.
+function makeAllItems() {
+  const board = currentBoard();
+  const left = leftToMake(scopeShots());
+  return [
+    ...(left.music === 'make' ? [makeItem(board.variant, 'music', musicPrice(board))] : []),
+    ...(left.voiceOver && voiceShots(board).length ? [makeItem(board.variant, 'voice', takeCost(board))] : []),
+    ...left.pictures.filter(function drawable(shot) { return GENERATED && Boolean(modelFor(shot.label)); }).map(function picture(shot) { return makeItem(shot.label, 'picture', picturePrice(shot)); }),
+    ...left.clips.filter(function longEnough(shot) { return clipPrice(shot) > 0; }).map(function clip(shot) { return makeItem(shot.label, 'clip', clipPrice(shot)); }),
+  ];
 }
 
-// "Make clips for 4 shots · $1.44", or with rows selected "Make clips for 3 selected · $1.08".
-function makeAllWords(action, shots) {
-  const some = selectedRows.size > 0 ? shots.length + ' selected' : shots.length + (shots.length === 1 ? ' shot' : ' shots');
-  return (action.all && !selectedRows.size ? action.all : 'Make ' + action.many + ' for ' + some);
+function planned(items) {
+  return items.filter(function isPlanned(item) { return item.state === 'planned'; });
 }
 
-// "4 clips", "10 pictures": what a batch makes, for its confirm.
-function batchThings(action, shots) {
-  const count = action.id === 'picture' ? shots.length * imageCount() : shots.length;
-  return count + ' ' + (count === 1 ? action.one : action.many);
+function itemsCost(items) {
+  return items.reduce(function add(total, item) { return total + item.price; }, 0);
 }
 
-function makeAll(action) {
-  const shots = openShots(action);
-  if (!shots.length) return;
-  const total = sum(shots, action.price);
-  if (total > CONFIRM_OVER) openMakeConfirm(action, shots, total);
-  else runBatch(action, shots, total);
-}
-
-function runBatch(action, shots, total) {
+// The press: everything planned starts, or what it waits for first, all at once, with no confirm. Past
+// the week's limit it does not start; with no studio on this Mac it copies one message for the agent.
+function makeAll() {
+  const items = makeAllItems();
+  const cost = itemsCost(planned(items));
+  if (!planned(items).length) return;
   if (!studioKnown()) {
-    copyBatch(action, shots);
+    copyMakeAll(planned(items));
     return;
   }
-  if (!atlasReady(total)) return;
-  for (const shot of shots) {
-    if (action.id === 'picture') makePicture(shot.label, action.id);
-    else makeClip(shot.label, startImageFor(shot).still, action.id);
+  if (overLimit(cost)) {
+    makeAllRefused = true;
+    renderMakeView();
+    return;
   }
-}
-
-// Cancel all: what waits in line leaves it first, so none starts as the running ones stop.
-function cancelBatch(action) {
-  const batch = batchJobs(action);
-  for (const job of batch) job.quiet = true;
-  for (const job of batch.filter(function isWaiting(job) { return job.state === 'waiting'; })) jobs.delete(job.key);
-  for (const job of batch.filter(function isRunning(job) { return job.state === 'running'; })) job.controller.abort();
-  showToast('Cancelled ' + batchThings(action, batch) + '.');
+  makeAllRefused = false;
+  if (!atlasReady(cost)) return;
+  makeRun = { items: new Map(items.map(function byKey(item) { return [item.key, item]; })), picks: new Set() };
+  advanceMakeAll();
   renderBoard();
 }
 
-// With no studio server this page knows of: one message for the agent with a command per shot.
-function copyBatch(action, shots) {
-  const skill = action.id === 'picture' ? 'blockout' : 'storyboard';
+// Whether an item can start now: a picture once the picture it continues from is made and picked, a
+// clip once its start image is there, no picture of its shot is being made and none waits to be picked.
+function canStart(item) {
+  if (item.kind === 'music' || item.kind === 'voice') return true;
+  const shot = BOARD.shots[item.label];
+  if (item.kind === 'picture') return !pictureWaits(shot) && !makeRun.picks.has(followedShot(shot)?.label);
+  return !hasClip(shot) && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
+}
+
+function startItem(item) {
+  const board = currentBoard();
+  if (item.kind === 'music') makeMusic(board, 'all');
+  else if (item.kind === 'voice') makeTake(board.variant, 'all');
+  else if (item.kind === 'picture') makePicture(item.label, 'all');
+  else makeClip(item.label, startImageFor(BOARD.shots[item.label]).still, 'all');
+}
+
+// Whether a planned item waits for a job in the line, its own or one pressed by hand: a picture for
+// the picture of the shot it continues from, a clip for its picture or the clip it continues.
+function waitsOnLine(item) {
+  const shot = BOARD.shots[item.label];
+  if (item.kind === 'picture') return Boolean(jobOf(followedShot(shot)?.label, 'picture'));
+  return item.kind === 'clip' && Boolean(jobOf(item.label, 'picture') || jobOf(shotBefore(shot)?.label, 'clip'));
+}
+
+function runGoing(items) {
+  return items.some(function going(item) { return item.state === 'started' ? jobs.has(item.key) : item.state === 'planned' && waitsOnLine(item); });
+}
+
+// Starts each planned item that can start, in order, so a clip that continues another follows it; one
+// made by hand meanwhile is made. Once nothing of it is in the line or waited for there, and no
+// picture waits to be picked, the run is over: what it could not start stays left, for the next press.
+function advanceMakeAll() {
+  for (const item of makeRun.items.values()) {
+    if (item.state !== 'planned') continue;
+    if (jobs.has(item.key)) item.state = 'started';
+    else if (item.kind === 'clip' && hasClip(BOARD.shots[item.label])) item.state = 'made';
+    else if (canStart(item)) {
+      startItem(item);
+      item.state = jobs.has(item.key) ? 'started' : 'over';
+    }
+  }
+  for (const item of makeRun.items.values()) {
+    if (item.kind === 'clip' && item.state !== 'planned') makeRun.picks.delete(item.label);
+  }
+  if (!runGoing([...makeRun.items.values()]) && !makeRun.picks.size) makeRun = null;
+}
+
+// A job left the line: its item is made or over. A picture made as more than one takes holds its
+// shot's clip for a pick; one picture is the clip's start image by itself.
+document.addEventListener('studio:job-end', function onJobEnd(event) {
+  if (!makeRun) return;
+  const { job, made } = event.detail;
+  const item = makeRun.items.get(job.key);
+  if (item) item.state = made ? 'made' : 'over';
+  if (made && job.kind === 'picture' && job.body.count > 1 && makeRun.items.get(jobKey(job.label, 'clip'))?.state === 'planned') makeRun.picks.add(job.label);
+  advanceMakeAll();
+});
+
+// A picture picked for a shot whose clip waits for it: the clip starts from it.
+document.addEventListener('studio:picked', function onPicked(event) {
+  if (!makeRun?.picks.delete(event.detail.label)) return;
+  advanceMakeAll();
+  renderBoard();
+});
+
+// Stop: what Make all put in the line leaves it, what runs stops, and nothing more starts. What came
+// back stays.
+function stopMakeAll() {
+  const items = [...makeRun.items.values()];
+  makeRun = null;
+  const stopping = items.map(function jobOfItem(item) { return jobs.get(item.key); }).filter(function isRun(job) { return job?.batch === 'all'; });
+  for (const job of stopping) {
+    job.quiet = true;
+    if (job.state === 'running') job.controller.abort();
+    else {
+      jobs.delete(job.key);
+      jobLeft(job, false);
+    }
+  }
+  showToast('Stopped Make all.' + (items.some(function isMade(item) { return item.state === 'made'; }) ? ' Kept what was made.' : ''));
+  renderBoard();
+}
+
+// "Making · 3 of 7 done"; with only picks left, "6 of 7 done · Pick a picture for shot 4".
+function runWords() {
+  const items = [...makeRun.items.values()];
+  const done = items.filter(function isMade(item) { return item.state === 'made'; }).length + ' of ' + items.length + ' done';
+  if (runGoing(items)) return 'Making · ' + done;
+  const shots = [...makeRun.picks].map(function number(label) { return BOARD.shots[label].n; }).sort(function byNumber(a, b) { return a - b; });
+  return done + ' · Pick a picture for ' + (shots.length === 1 ? 'shot ' : 'shots ') + listWords(shots.map(String));
+}
+
+// "$1.80 is left of this week's $10 Atlas limit, and Make all needs about $2.40: 2 clips don't fit."
+// What fits is counted in the order Make all starts things; what does not, in words.
+function limitWords(items) {
+  const room = Math.max(0, atlasKey.week.limit - weekSpent());
+  let used = 0;
+  const out = items.filter(function doesNotFit(item) {
+    if (used + item.price <= room + 1e-9) {
+      used += item.price;
+      return false;
+    }
+    return true;
+  });
+  return cents(room) + ' is left of this week\'s ' + limitText(atlasKey.week.limit) + ' Atlas limit, and Make all needs about ' + money(itemsCost(items)) + ': ' + itemsWords(out) + (out.length === 1 ? ' doesn\'t fit.' : ' don\'t fit.');
+}
+
+// "the voice-over, 3 pictures and 4 clips": Make all's items in words, as leftWords says what is left.
+function itemsWords(items) {
+  const of = function of(kind) { return items.filter(function isKind(item) { return item.kind === kind; }); };
+  return leftWords({ voiceOver: of('voice').length > 0, music: of('music').length ? 'make' : null, pictures: of('picture'), clips: of('clip') });
+}
+
+// With no studio server this page knows of: one message for the agent with every command, in the
+// order Make all would run them.
+function copyMakeAll(items) {
+  const board = currentBoard();
+  const commands = items.map(function command(item) {
+    const shot = BOARD.shots[item.label];
+    if (item.kind === 'music') return 'music.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --model ' + musicModel().id + ' --count ' + musicCount;
+    if (item.kind === 'voice') return 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --model ' + voiceModel().id;
+    if (item.kind === 'picture') return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount();
+    const still = startImageFor(shot).still;
+    return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --model ' + clipModel().id + (still ? ' --still ' + still : '');
+  });
   const message = [
-    'Make ' + batchThings(action, shots) + ' in ' + roundLabel(ROUND + '.html') + ': shots ' + listWords(shots.map(function number(shot) { return String(shot.n); })),
+    'Make everything left in ' + roundLabel(ROUND + '.html') + ': ' + itemsWords(items),
     '',
     'Video folder: ' + FOLDER,
     'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)',
     '',
-    'Next: use the ' + skill + ' skill. Run each of these, then build ' + ROUND + ' again so the studio shows them:',
-    ...shots.map(action.command),
+    'Next: use the storyboard skill, and the blockout skill for generate.mjs. Run these in order, each clip after its shot\'s picture is made and chosen, then build ' + ROUND + ' again so the studio shows them:',
+    ...commands,
   ].join('\n') + '\n';
   copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent');
 }
 
-// The confirm for a batch over $1: "Make 4 clips for $1.44?". Past the weekly limit its button says
-// what it makes, then anyway.
-const makeConfirm = element('div', 'overlay');
-makeConfirm.id = 'make-confirm';
-makeConfirm.hidden = true;
-let confirming = null;
-
-function openMakeConfirm(action, shots, total) {
-  confirming = { action, shots, total, from: document.activeElement };
-  const dialog = element('div', 'dialog final-dialog');
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
-  dialog.setAttribute('aria-labelledby', 'make-confirm-title');
-  const title = element('h2', '', 'Make ' + batchThings(action, shots) + ' for ' + money(total) + '?');
-  title.id = 'make-confirm-title';
-  const go = element('button', 'button primary', 'Make ' + batchThings(action, shots) + (overLimit(total) ? ' anyway' : ''));
-  go.type = 'button';
-  go.id = 'make-confirm-go';
-  go.addEventListener('click', function onGo() {
-    closeMakeConfirm();
-    runBatch(action, shots, total);
-  });
-  const cancel = element('button', 'button', 'Cancel');
-  cancel.type = 'button';
-  cancel.append(element('kbd', '', 'Esc'));
-  cancel.addEventListener('click', closeMakeConfirm);
-  const buttons = element('div', 'actions');
-  buttons.append(go, cancel);
-  dialog.append(title, element('p', 'final-next', 'Shots ' + listWords(shots.map(function number(shot) { return String(shot.n); })) + '. Up to ' + MAX_JOBS + ' are made at once; the rest wait in line. You can cancel them all, or one at a time.'), spendLine([total]), buttons);
-  makeConfirm.replaceChildren(dialog);
-  makeConfirm.hidden = false;
-  go.focus();
+// The title row's Make all: « Make all · about $0.81 », filled, while something is left that it can
+// make; while it runs, how far it is, with Stop. null with nothing to make.
+function makeAllPart() {
+  const part = element('div', 'make-all-part');
+  if (makeRun) {
+    const state = element('p', 'make-all-state', runWords());
+    state.setAttribute('role', 'status');
+    const stop = element('button', 'text-button make-all-stop', 'Stop');
+    stop.type = 'button';
+    stop.dataset.focus = 'stop all';
+    stop.title = 'Stop what Make all started: what came back stays';
+    stop.addEventListener('click', stopMakeAll);
+    part.append(state, stop);
+    return part;
+  }
+  const items = makeAllItems();
+  const open = planned(items);
+  if (!open.length) return null;
+  const cost = itemsCost(open);
+  const button = element('button', 'tool board-main primary make-all-button');
+  button.type = 'button';
+  button.dataset.focus = 'make all';
+  button.dataset.price = String(cost);
+  button.append(element('span', 'label', selectedRows.size ? 'Make ' + selectedRows.size + ' checked' : 'Make all'), element('span', 'board-price', '· about ' + money(cost)));
+  button.title = 'Make ' + itemsWords(open) + (selectedRows.size ? ', for the shots checked' : '') + '. Each clip starts as soon as its picture is made; with How many over 1, once you pick the picture';
+  button.addEventListener('click', makeAll);
+  part.append(button);
+  return part;
 }
 
-function closeMakeConfirm() {
-  const from = confirming?.from;
-  confirming = null;
-  makeConfirm.hidden = true;
-  if (from?.isConnected) from.focus();
+// Under the title row, after a press of Make all past the week's limit, the line that says why it did
+// not start, while it still would not fit; else null.
+function makeAllLimit() {
+  const open = makeRun ? [] : planned(makeAllItems());
+  if (!makeAllRefused || !open.length || !overLimit(itemsCost(open))) {
+    makeAllRefused = false;
+    return null;
+  }
+  const line = element('p', 'make-all-limit', limitWords(open));
+  line.setAttribute('role', 'status');
+  return line;
 }
-document.body.append(makeConfirm);
-makeConfirm.addEventListener('click', function onOutside(event) { if (event.target === makeConfirm) closeMakeConfirm(); });
 
 // ---- The table.
 
@@ -346,8 +456,10 @@ function pictureCell(shot) {
   else {
     const count = imageCount();
     const some = Boolean(chosenPicture(shot));
-    const name = step.state === 'failed' ? 'Try again' : some ? (count > 1 ? 'Make ' + count + ' more' : 'Make another') : count > 1 ? 'Make ' + count : 'Make';
-    cell.append(priceButton(name, picturePrice(shot), some ? 'quiet' : '', shot.label + ' picture', function onPicture() { makePicture(shot.label); }));
+    const name = step.state === 'failed' ? 'Try again' : some ? 'Make again' : count > 1 ? 'Make ' + count : 'Make';
+    const button = priceButton(name, picturePrice(shot), some ? 'quiet' : '', shot.label + ' picture', function onPicture() { makePicture(shot.label); });
+    if (some && count > 1) button.title = count + ' more pictures of shot ' + shot.n;
+    cell.append(button);
     if (missingLooks(shot).length) cell.append(looksLine(missingLooks(shot), 'make-line make-looks-line'));
   }
   return cell;
@@ -419,12 +531,20 @@ function clipCell(shot) {
   const ends = matchEndLine(shot);
   if (ends) cell.append(element('p', 'make-line board-match-end', ends));
   if (!start.ready) {
-    cell.append(element('p', 'make-line', shot.continues || builtJoin(shot).type === 'match' ? start.text.replace(/:.*$/, '') : 'Choose a picture first'));
+    const fromClip = shot.continues || builtJoin(shot).type === 'match';
+    const waits = makeRun?.items.get(jobKey(shot.label, 'clip'))?.state === 'planned';
+    const line = waits ? 'Make all starts it once ' + (fromClip ? 'shot ' + (shot.n - 1) + '\'s clip' : 'its picture') + ' is made' : fromClip ? start.text.replace(/:.*$/, '') : 'Choose a picture first';
+    cell.append(element('p', 'make-line', line));
+    return cell;
+  }
+  // Make all made more than one picture: a pick starts the clip.
+  if (makeRun?.picks.has(shot.label)) {
+    cell.append(element('p', 'make-line make-pick-line', 'Pick a picture to make its clip'));
     return cell;
   }
   const model = clipModel();
   const seconds = shot.clipSeconds[model.id];
-  const name = step.state === 'failed' ? 'Try again' : played ? 'Make another' : 'Make clip';
+  const name = step.state === 'failed' ? 'Try again' : played ? 'Make again' : 'Make clip';
   const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { makeClip(shot.label, startImageFor(shot).still); });
   button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '');
   button.disabled = !seconds;
@@ -475,14 +595,13 @@ function openShotMake(label) {
   else if (!imagePanelShown()) setImagePanel(true, false);
 }
 
-// The Voice column's head: one take of every line of the board, Make the voice-over or a New take with
-// its price, filled while the board has no take that says its words; while one is made, Making the
-// voice-over with Cancel.
+// The Voice column's head, once there is a take: Make again, a new take of every line with its price,
+// or while one is made, Making the voice-over with Cancel; and every take made. Make all makes the
+// first.
 function takeActions() {
   const box = element('div', 'make-actions');
   const board = currentBoard();
   const job = takeJob(board);
-  const played = playedTake(board);
   if (!voiceShots(board).length) box.append(element('p', 'make-done', 'No shot has a narrator line.'));
   else if (job) {
     const line = element('p', 'make-batch');
@@ -494,63 +613,43 @@ function takeActions() {
     line.append(element('span', '', 'Making the voice-over · '), cancel);
     box.append(line);
   }
-  else {
-    const button = priceButton(played ? 'New take of the whole voice-over' : 'Make the voice-over', takeCost(board), played && !played.stale ? 'quiet' : '', 'all voice', function onTake() {
+  else if (playedTake(board)) {
+    const button = priceButton('Make again', takeCost(board), playedTake(board).stale ? '' : 'quiet', 'all voice', function onTake() {
       if (studioKnown() && !atlasReady(takeCost(board))) return;
-      makeTake(board.variant, 'voice');
+      makeTake(board.variant);
     });
-    button.classList.add('make-all');
+    button.classList.add('make-again');
     button.dataset.action = 'voice';
-    button.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike';
+    button.title = 'A new take of the whole voice-over: every narrator line read again with ' + BOARD.voice.name + ', so they sound alike';
     box.append(button, spendNote(button));
   }
   const tries = takesButton(null, 'voice');
   if (tries) box.append(tries);
-  return box;
+  return box.childElementCount ? box : null;
 }
 
-// A column's Make all: its button with the total and the week's line under it, or a line when nothing is
-// left; and while a batch of it runs, how many are being made, with Cancel all.
+// What a column's buttons do not say in its head: who has no approved look yet, once for the Picture
+// column, as their pictures are made all the same.
 function columnActions(kind) {
   if (kind === 'voice') return takeActions();
+  if (kind !== 'picture') return null;
+  const missing = new Map(scopeShots().flatMap(missingLooks).map(function byId(person) { return [person.id, person]; }));
+  if (!missing.size) return null;
   const box = element('div', 'make-actions');
-  for (const action of MAKE_ALL.filter(function isColumn(item) { return item.column === kind; })) {
-    const shots = openShots(action);
-    const running = batchJobs(action);
-    if (shots.length) {
-      const button = priceButton(makeAllWords(action, shots), sum(shots, action.price), '', 'all ' + action.id, function onAll() { makeAll(action); });
-      button.classList.add('make-all');
-      button.dataset.action = action.id;
-      box.append(button, spendNote(button));
-    }
-    if (running.length) {
-      const line = element('p', 'make-batch');
-      line.dataset.action = action.id;
-      const cancel = element('button', 'text-button', 'Cancel all');
-      cancel.type = 'button';
-      cancel.dataset.focus = 'cancel ' + action.id;
-      cancel.addEventListener('click', function onCancelAll() { cancelBatch(action); });
-      line.append(element('span', '', 'Making ' + running.length + ' ' + (running.length === 1 ? action.one : action.many) + ' · '), cancel);
-      box.append(line);
-    }
-    if (!shots.length && !running.length) box.append(element('p', 'make-done', action.none(scopeShots())));
-  }
-  // Who has no approved look yet, once for the column: their pictures are made all the same.
-  if (kind === 'picture') {
-    const missing = new Map(scopeShots().flatMap(missingLooks).map(function byId(person) { return [person.id, person]; }));
-    if (missing.size) box.append(looksLine([...missing.values()], 'make-done make-looks-line'));
-  }
+  box.append(looksLine([...missing.values()], 'make-done make-looks-line'));
   return box;
 }
 
-// What a column's Make costs on a model, for its option in the Model: the shots Make all would make
-// with it, else one of every shot in the column; for the voice, a take of the board.
+// What a column costs on a model, for its option in the Model: the shots Make all would make it for,
+// else one of every shot in the column; for the voice, a take of the board.
 function columnPrice(kind, model) {
   if (kind === 'voice') return takeCost(currentBoard(), model);
-  const action = MAKE_ALL.find(function isColumn(item) { return item.column === kind; });
-  const open = scopeShots().filter(function isOpen(shot) { return action.open(shot, model); });
-  const shots = open.length ? open : kind === 'clip' ? filmed(scopeShots()) : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues; });
-  return sum(shots, function price(shot) { return action.price(shot, model); });
+  const left = leftToMake(scopeShots());
+  if (kind === 'picture') {
+    const shots = left.pictures.length ? left.pictures : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues; });
+    return sum(shots, function price(shot) { return picturePrice(shot, model); });
+  }
+  return sum(left.clips.length ? left.clips : filmed(scopeShots()), function price(shot) { return clipPrice(shot, model); });
 }
 
 // A column head's settings: the Model, each with what the column's Make costs on it, and for the
@@ -581,7 +680,7 @@ function columnHead(column) {
   const head = element('th', 'make-head');
   head.scope = 'col';
   head.dataset.column = column.kind;
-  head.append(element('h3', '', column.title), element('p', 'make-hint', column.hint), ...[columnSettings(column.kind)].filter(Boolean), columnActions(column.kind));
+  head.append(element('h3', '', column.title), element('p', 'make-hint', column.hint), ...[columnSettings(column.kind), columnActions(column.kind)].filter(Boolean));
   return head;
 }
 
@@ -609,7 +708,7 @@ function selectAllHead() {
   return head;
 }
 
-// The foot: the rows selected with Clear, and the totals.
+// The foot: the rows checked with Clear, and the totals.
 function makeFoot() {
   const foot = element('div', 'make-foot');
   if (selectedRows.size) {
@@ -621,7 +720,7 @@ function makeFoot() {
       selectedRows.clear();
       renderMakeView();
     });
-    picked.append(element('span', '', selectedRows.size + ' selected · '), clear);
+    picked.append(element('span', '', selectedRows.size + ' checked · '), clear);
     foot.append(picked);
   }
   const totals = element('p', 'make-totals', totalsWords());
@@ -630,12 +729,13 @@ function makeFoot() {
   return foot;
 }
 
-// ---- On a phone: Make all at the top opens a sheet with each column's Make all.
+// ---- On a phone, where the table has no heads: Models at the top opens a sheet of each column's
+// Model and How many, the music's first, with the voice-over's Make again.
 
 const makeSheet = element('aside', 'panel make-sheet');
 makeSheet.id = 'make-sheet';
 makeSheet.setAttribute('role', 'dialog');
-makeSheet.setAttribute('aria-label', 'Make all');
+makeSheet.setAttribute('aria-label', 'Models');
 document.querySelector('.workspace').append(makeSheet);
 
 function renderMakeSheet() {
@@ -647,16 +747,13 @@ function renderMakeSheet() {
   close.type = 'button';
   close.dataset.focus = 'sheet done';
   close.addEventListener('click', function onDone() { setSheet(null); });
-  head.append(element('h2', '', selectedRows.size ? 'Make for ' + selectedRows.size + ' selected' : 'Make all'), close);
+  head.append(element('h2', '', 'Models'), close);
   const body = element('div', 'make-sheet-body');
   body.append(musicSheetGroup());
   for (const column of MAKE_COLUMNS) {
     const group = element('section', 'make-sheet-group');
     group.dataset.column = column.kind;
-    group.append(element('h3', '', column.title));
-    group.append(...[columnSettings(column.kind)].filter(Boolean));
-    const actions = columnActions(column.kind);
-    group.append(actions);
+    group.append(element('h3', '', column.title), ...[columnSettings(column.kind), columnActions(column.kind)].filter(Boolean));
     body.append(group);
   }
   body.append(element('p', 'make-totals', totalsWords()));
@@ -673,23 +770,27 @@ function renderMakeView() {
   const board = currentBoard();
   const top = element('div', 'make-top');
   const actions = element('div', 'make-top-actions');
-  const play = element('button', 'tool make-play');
+  const all = makeAllPart();
+  // Play is the primary once nothing is left for Make all.
+  const play = element('button', 'tool make-play' + (all ? '' : ' primary'));
   play.type = 'button';
   play.dataset.focus = 'play';
   play.title = 'Play the film from its start on the board, with its voice and music, key Space';
   play.append(element('span', 'board-play-icon', '▶'), element('span', 'label', 'Play'));
   play.addEventListener('click', playFilm);
-  actions.append(play);
-  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Make'), actions);
+  actions.append(...[play, all].filter(Boolean));
+  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Make'));
   if (phone) {
-    const all = element('button', 'tool make-open-sheet', selectedRows.size ? 'Make for ' + selectedRows.size + ' selected' : 'Make all');
-    all.type = 'button';
-    all.dataset.focus = 'open sheet';
-    all.setAttribute('aria-controls', makeSheet.id);
-    all.setAttribute('aria-expanded', String(openSheet() === 'make'));
-    all.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
-    actions.append(all);
+    const models = element('button', 'tool quiet make-open-sheet', 'Models');
+    models.type = 'button';
+    models.dataset.focus = 'open sheet';
+    models.title = 'Each column\'s Model, and How many pictures and takes';
+    models.setAttribute('aria-controls', makeSheet.id);
+    models.setAttribute('aria-expanded', String(openSheet() === 'make'));
+    models.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
+    top.append(models);
   }
+  top.append(...[actions, makeAllLimit()].filter(Boolean));
   const table = element('table', 'make-table');
   if (!phone) {
     const head = element('thead');
@@ -735,10 +836,8 @@ document.addEventListener('studio:sheet', function onMakeSheet() {
   document.querySelector('.make-open-sheet')?.setAttribute('aria-expanded', String(openSheet() === 'make'));
 });
 window.addEventListener('keydown', function onMakeEscape(event) {
-  if (event.key !== 'Escape') return;
-  if (confirming) closeMakeConfirm();
-  else if (openSheet() === 'make') setSheet(null);
-  else return;
+  if (event.key !== 'Escape' || openSheet() !== 'make') return;
+  setSheet(null);
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);

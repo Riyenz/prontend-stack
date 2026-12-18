@@ -194,7 +194,7 @@ await script.locator('.music-row .prompt-note textarea').fill('Faster, about 124
 await script.keyboard.press('Enter')
 const musicNotes = await script.evaluate(() => musicNoteLines({ pins: notes.pins }).join('\n'))
 assert.match(musicNotes, /## Notes on the music\n\n- Pin 1, Music · Tempo: Faster, about 124 bpm\.\n {2}Field: "music\.tempo" in \.storyboard\/beats\/round-3\/A-water\.board\.json\./)
-assert.match(musicNotes, /make new music only when the user presses Make on the music card\.$/)
+assert.match(musicNotes, /make new music only when the user presses Make all or Make again on the music card\.$/)
 assert.equal(await script.evaluate(() => promptNoteLines({ pins: notes.pins }).length), 0, 'a music note is not a prompt note')
 assert.equal(await script.locator('#notes-list .prompt-note-row .note-place').textContent(), 'Music · Tempo')
 await shoot(script, 'music-script-row.png')
@@ -223,22 +223,24 @@ inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
 
 const page = await open()
 // The card comes first, above the shots, ready: every model with its price, Suno v6 picked, How many,
-// Make priced. A model picked before for every video, as the studio once kept it, does not hold.
+// and no Make of its own: the title row's Make all makes the first takes, priced on them. A model
+// picked before for every video, as the studio once kept it, does not hold.
 await page.evaluate(() => localStorage.setItem('prontend-studio:music-model', 'elevenlabs/music-v2.5/text-to-music'))
 await reopen(page)
 assert.deepEqual(await page.locator('#make-view > *').evaluateAll(parts => parts.map(part => part.className)), ['make-top', 'music-card', 'make-scroll', 'make-foot'])
 assert.equal(await card(page).getAttribute('data-state'), 'todo')
 assert.deepEqual(await card(page).locator('.make-model option').allTextContents(), ['Suno v6 · $0.13 for 2 tracks', 'ElevenLabs Music v2.5 · $0.048', 'MiniMax Music 3.0 · $0.15', 'Sonilo v1.1 · $0.048'])
 assert.equal(await card(page).locator('.make-model').inputValue(), 'suno/chirp-v6')
-assert.equal(await words(card(page).locator('#music-make')), 'Make · $0.13')
-await card(page).locator('.make-count button', { hasText: '2' }).click()
-assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.26')
+assert.equal(await card(page).locator('#music-make').count(), 0, 'no first Make on the card: Make all makes it')
 const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then check its posts in Ready to post\.$/.exec(await page.locator('#step-now').textContent())?.[1])
+const withOne = await leftToMake()
+await card(page).locator('.make-count button', { hasText: '2' }).click()
 const withSuno = await leftToMake()
+assert.ok(Math.abs(withSuno - withOne - 0.132) < 0.01, `How many 2 adds a take to the Make sentence: $${withOne}, then $${withSuno}`)
+assert.equal(await words(page.locator('#make-view .make-all-button')), `Make all · about $${withSuno.toFixed(2)}`, 'and to Make all')
 // ElevenLabs and the others stay in the select: picking one prices Make, the Make sentence and the
 // totals by it, and the video keeps it.
 await card(page).locator('.make-model').selectOption('elevenlabs/music-v2.5/text-to-music')
-assert.equal(await words(card(page).locator('#music-make')), 'Make 2 takes · $0.095')
 const withElevenLabs = await leftToMake()
 assert.ok(Math.abs(withSuno - withElevenLabs - 2 * (0.132 - 0.0475)) < 0.02, `the Make sentence prices the music by the model: $${withSuno} with Suno v6, $${withElevenLabs} with ElevenLabs`)
 // The studio keeps it with the video, in models.json, and builds the round again with it, quietly.
@@ -246,7 +248,7 @@ await rebuiltWhen(board => board.picks.music === 'elevenlabs/music-v2.5/text-to-
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'elevenlabs/music-v2.5/text-to-music')
 await reopen(page)
 assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
-ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, "Make · $0.13", How many 2 "Make 2 takes · $0.26"; ElevenLabs picked "Make 2 takes · $0.095" and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}`)
+ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, no Make of its own; How many 2 adds a take to the Make sentence and Make all; ElevenLabs picked and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}`)
 
 // What use.json says, once it says what check wants.
 const useFile = join(musicDir, 'use.json')
@@ -263,8 +265,10 @@ const tiles = target => card(target).locator('.music-tile').evaluateAll(list => 
 // Making: the progress in Make's place while Atlas Cloud works; then both takes land in place, and the
 // first plays under the film by itself.
 assert.equal(existsSync(useFile), false, 'no take plays yet')
+// Make all starts the music as makeMusic does; makeall.test.mjs presses it with the pictures and clips.
+// Here the music alone is made, so the shots stay unmade for the animatic below.
 mock.state.mode = 'hold'
-await card(page).locator('#music-make').click()
+await page.evaluate(() => makeMusic(currentBoard()))
 await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'making')
 await card(page).locator('.board-progress').waitFor()
 assert.match(await card(page).locator('.board-progress-line').textContent(), /Making 2 takes of the music with ElevenLabs Music v2\.5/)
@@ -302,7 +306,7 @@ assert.ok(existsSync(join(musicDir, 'take-2.mp3')))
 await rebuiltWhen(board => board.music.model === 'elevenlabs/music-v2.5/text-to-music')
 const fresh = await open()
 assert.equal(await card(fresh).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'a video made with another model keeps it')
-assert.equal(await words(card(fresh).locator('#music-make')), 'Make another · $0.048')
+assert.equal(await words(card(fresh).locator('#music-make')), 'Make again · $0.048')
 await fresh.context().close()
 ok('Make 2 takes: the progress in the card while Atlas Cloud works, then both land in place with their length, take 1 playing in the film by itself, kept in music/use.json; each asks ElevenLabs for 16 s, instrumental, the line in words; music/take-<n>.json holds { n, file, model, prompt, seconds, price, lufs, at }; a browser that never picked a model opens the video on ElevenLabs, the model of its takes')
 
@@ -448,15 +452,15 @@ assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= inn
 await shoot(phone, 'music-phone.png')
 await phone.locator('.make-open-sheet').click()
 assert.equal(await phone.locator('#make-sheet .make-sheet-group').first().getAttribute('data-column'), 'music')
-// The sheet's music: the card's Model and How many above its Make, priced on them. A pick there is the
-// video's pick, on the card too and kept in models.json, and a press keeps the focus in the sheet.
+// The Models sheet's music: the card's Model and How many. A pick there is the video's pick, on the card
+// too and kept in models.json, and a press keeps the focus in the sheet.
 const sheetMusic = phone.locator('#make-sheet .make-sheet-group[data-column="music"]')
 assert.deepEqual(await sheetMusic.locator('.make-model option').allTextContents(), await card(phone).locator('.make-model option').allTextContents(), 'the same models and prices as the card')
 assert.equal(await sheetMusic.locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the video\'s pick')
 await sheetMusic.locator('.make-count button', { hasText: '2' }).click()
 assert.equal(await phone.evaluate(() => document.activeElement.closest('#make-sheet') && document.activeElement.dataset.focus), 'sheet music count 2')
 await sheetMusic.locator('.make-model').selectOption('minimax/music-3.0')
-assert.equal(await words(sheetMusic.locator('.make-all')), 'Make 2 takes of the music · $0.30')
+assert.equal(await sheetMusic.locator('button.board-main').count(), 0, 'nothing to make in the sheet')
 assert.equal(await card(phone).locator('.make-model').inputValue(), 'minimax/music-3.0', 'the card follows')
 await rebuiltWhen(board => board.picks.music === 'minimax/music-3.0')
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'minimax/music-3.0')
@@ -465,7 +469,7 @@ assert.deepEqual(sheetSmall, [], 'every target in the sheet\'s music is 44 px or
 assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll')
 await shoot(phone, 'music-sheet-phone.png')
 await phone.context().close()
-ok('phone, 390 x 844: the music card first, its takes and Make above the line, every target 44 px or more, no sideways scroll; Make all\'s sheet opens on the music, with the card\'s Model and How many: MiniMax Music 3.0 and 2 picked there "Make 2 takes of the music · $0.30", on the card too and kept for the video')
+ok('phone, 390 x 844: the music card first, its takes and Make again above the line, every target 44 px or more, no sideways scroll; the Models sheet opens on the music, with the card\'s Model and How many: MiniMax Music 3.0 and 2 picked there, on the card too and kept for the video')
 
 // ---- No take chosen, with a Music: file in the brief: it plays in the take's place at Normal, as the
 // export plays it, and nothing asks for music or says the film is voice only.

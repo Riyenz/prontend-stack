@@ -97,7 +97,7 @@ const LOOPS = {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
       script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
       frames: { step: 'Board', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, pictures and clips in the Make view, then get it ready to post.' },
+      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, music, pictures and clips with Make all in the Make view, then get it ready to post.' },
     },
     primaries: {
       pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
@@ -1591,7 +1591,10 @@ function renderResults() {
       button.append(found);
       button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + found.textContent.replace('⚠ ', 'check: '));
     }
-    button.addEventListener('click', function onResultThumb() { setResultOnCanvas(BOARD || resultOnCanvas !== result || textOnCanvas ? result : null); });
+    button.addEventListener('click', function onResultThumb() {
+      setResultOnCanvas(BOARD || resultOnCanvas !== result || textOnCanvas ? result : null);
+      if (BOARD) document.dispatchEvent(new CustomEvent('studio:picked', { detail: { label: result.label } }));
+    });
     // Each result has its own download, on hover or focus, always on the one picked and on a phone.
     const save = document.createElement('button');
     save.type = 'button';
@@ -1782,7 +1785,7 @@ function knownBalance() {
 // key's weekly limit the user set, or null, and resets when Atlas Cloud's week starts again, Monday
 // 00:00 UTC. Near each Make, one quiet line says the week so far, the limit and what the Make costs;
 // a Make that would go past the limit says so before it starts, and its button adds anyway to what it
-// makes: « Make clips for 2 shots anyway ».
+// makes: « Make again anyway ». Make all past it does not start (make.js).
 
 // What this week has cost so far: the studio's total and what is being made since, or undefined when
 // the studio hasn't said.

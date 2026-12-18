@@ -4,8 +4,9 @@
 // under its own name, as an agent copies them: shot 1 plays an old preview and shot 2 an old final,
 // each made in round 2 from the picture round 3 carries; shot 3, on the real app screen, has no clip;
 // shot 4 plays a take on another model made from an earlier picture than the one chosen now. 3 of 4
-// have a clip, in every place, and Make all makes the 1 left for its price. Then that clip is made
-// with the fake Atlas Cloud and lands: the step bar and Ready to post agree at once, with no reload.
+// have a clip, in every place, and Make all makes the 1 left and the voice-over for their price. Then
+// that clip is made with the fake Atlas Cloud and lands, and the voice-over, which the fake sends no
+// sound for, does not: the step bar, Ready to post and Make all agree at once, with no reload.
 // storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/count.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -119,7 +120,7 @@ const cell = (target, id) => target.locator(`.make-row[data-shot="A-tour--${id}"
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
 const IDS = ['hook', 'tap-in', 'live', 'end']
 const pills = target => Promise.all(IDS.map(id => cell(target, id).locator('.make-pill').textContent()))
-const clipAll = target => target.locator('.make-all[data-action="clip"]')
+const makeAll = target => target.locator('#make-view .make-all-button')
 const exportList = async (target) => {
   await target.keyboard.press('x')
   const list = await target.locator('.film-missing h3, .film-missing li').allTextContents()
@@ -134,29 +135,29 @@ assert.equal(await page.locator('#step-now').textContent(), `3 of 4 shots have a
 assert.deepEqual(await pills(page), ['Chosen ✓', 'Chosen ✓', 'Not made', 'Earlier picture'], 'the Make cards: the carried-over takes chosen, shot 4\'s marked from an earlier picture')
 assert.deepEqual(await page.locator('.make-cell[data-kind="clip"] .make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.dataset.earlier])), [['hook-draft-1.mp4', 'false'], ['tap-in-final-1.mp4', 'false'], ['end-clip-1.mp4', 'true']], 'a carried-over picture is the same picture')
 assert.equal(await page.locator('.make-earlier').count(), 1)
-assert.equal(await words(clipAll(page)), `Make clips for 1 shot · ${price.clip}`, 'Make all: the number and price of what the step bar counts left')
+assert.equal(await words(makeAll(page)), `Make all · about ${price.left}`, 'Make all: the price of what the step bar counts left')
 assert.deepEqual(await exportList(page), ['What the film shows for now', 'Shot 3 has no clip yet, so it shows its start frame.', 'No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view.'], 'Ready to post counts the same')
 await shoot(page, 'count-before-1440.png')
-ok(`before: "${await page.locator('#step-now').textContent()}"; the cards, Make all at ${price.clip} and Ready to post all say shot 3 alone has no clip`)
+ok(`before: "${await page.locator('#step-now').textContent()}"; the cards, Make all at ${price.left} and Ready to post all say shot 3 alone has no clip`)
 
-// ---- On the phone: the same cards and the same Make all in its sheet.
+// ---- On the phone: the same cards and the same Make all at the top.
 const phone = await open(PHONE)
 assert.deepEqual(await pills(phone), ['Chosen ✓', 'Chosen ✓', 'Not made', 'Earlier picture'])
-await phone.locator('.make-open-sheet').tap()
-assert.equal(await words(phone.locator('#make-sheet .make-all[data-action="clip"]')), `Make clips for 1 shot · ${price.clip}`)
+assert.equal(await words(makeAll(phone)), `Make all · about ${price.left}`)
 assert.equal(await phone.locator('#step-now').textContent(), await page.locator('#step-now').textContent())
 await shoot(phone, 'count-phone.png')
 await phone.context().close()
-ok('the phone: the same cards, Make all for 1 clip at the same price, and the same count')
+ok('the phone: the same cards, Make all at the same price, and the same count')
 
-// ---- Make all makes shot 3's clip; it lands, and the step bar and Ready to post agree, with no reload.
+// ---- Make all makes shot 3's clip and the voice-over; the clip lands, and the step bar, Ready to post
+// and Make all agree, with no reload: the voice-over is left, and no clip.
 await page.evaluate(() => { window.notReloaded = true })
-await clipAll(page).click()
-await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
+await makeAll(page).click()
+await page.waitForFunction(() => makeRun === null && jobs.size === 0, null, { timeout: 60000 })
 assert.equal(await page.evaluate(() => window.notReloaded), true, 'the same page, no reload')
 assert.deepEqual(await pills(page), ['Chosen ✓', 'Chosen ✓', 'Chosen ✓', 'Earlier picture'])
 assert.equal(await page.locator('#step-now').textContent(), `4 of 4 shots have a clip. Left to make: the voice-over, about ${price.take}. Then check its posts in Ready to post.`)
-assert.equal(await clipAll(page).count(), 0, 'Make all has no clip left to make')
+assert.equal(await words(makeAll(page)), `Make all · about ${price.take}`, 'Make all has no clip left to make, only the voice-over')
 assert.deepEqual(await exportList(page), ['What the film shows for now', 'No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view.'], 'Ready to post has no shot without its clip')
 await shoot(page, 'count-after-1440.png')
 ok(`after the clip lands: "${await page.locator('#step-now').textContent()}", and Ready to post lists no shot without its clip`)

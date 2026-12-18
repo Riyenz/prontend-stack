@@ -1,16 +1,27 @@
-/* The storyboard's Make view, with make.js: a table of the board's shots in the canvas's place, a row
-   a shot and a column each for its voice, picture and clip, each column's Make all in its head, and the
-   totals under it. It takes viewer.css's and board.css's tokens, light and dark, and writes no colour
-   of its own. The table scrolls inside itself when the window is narrow. On a phone the rows are cards
-   of three compact rows, and Make all is a sheet; every target is 44 px or more there. */
+/* The storyboard's Make view, with make.js: Play and Make all in the title row, then a table of the
+   board's shots in the canvas's place, a row a shot and a column each for its voice, picture and clip,
+   each column's Model in its head, and the totals under it. It takes viewer.css's and board.css's
+   tokens, light and dark, and writes no colour of its own. The table scrolls inside itself when the
+   window is narrow. On a phone the rows are cards of three compact rows, and the Models are a sheet;
+   every target is 44 px or more there. */
 .make-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
 body[data-board-view="make"] .board-centre > .stage, body[data-board-view="make"] .board-timeline { display: none; }
 body[data-board-view="make"] .make-view { display: flex; }
-.make-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
+.make-top { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .make-title { margin: 0; font-size: 15px; font-weight: 650; }
-/* Play, which plays the film on the board, and on a phone Make all beside it. */
-.make-top-actions { display: flex; flex: none; gap: 8px; }
+/* Play, which plays the film on the board, and Make all beside it: its button, or while it runs how far
+   it is with Stop, and past the week's limit a line under it. */
+.make-top-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .make-play { min-width: 84px; justify-content: center; }
+/* Once nothing is left to make, Play is the primary. */
+.make-play.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
+.make-play.primary:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
+.make-all-part { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.make-all-button .board-price { font-variant-numeric: tabular-nums; }
+.make-all-state { margin: 0; padding: 0 6px; color: var(--text-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.make-all-stop { align-self: center; padding: 2px 6px; }
+.make-all-limit { flex: 1 1 100%; margin: 0; color: var(--board-warn); font-size: 12.5px; font-weight: 600; line-height: 1.45; text-align: right; }
+.make-pick-line { color: var(--text); font-weight: 600; }
 .make-scroll { flex: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
 .make-table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.45; }
 .make-table th { font-weight: inherit; text-align: left; }
@@ -29,13 +40,6 @@ body[data-board-view="make"] .make-view { display: flex; }
 .make-head .make-model { width: 100%; text-overflow: ellipsis; }
 .make-count button { justify-content: center; width: 28px; padding: 0; font-variant-numeric: tabular-nums; }
 .make-actions { display: grid; gap: 8px; justify-items: start; }
-.make-actions .make-all { max-width: 100%; }
-.make-actions .make-all .label { overflow: hidden; text-overflow: ellipsis; }
-/* The Voice head's one button, a new take of the whole voice-over, is the longest: it wraps in a
-   narrow column, its price kept whole. */
-.make-head[data-column="voice"] .make-all { height: auto; min-height: 32px; padding-block: 6px; white-space: normal; text-align: left; }
-.make-head[data-column="voice"] .make-all .label { min-width: 0; white-space: normal; }
-.make-head[data-column="voice"] .make-all .board-price { flex: none; white-space: nowrap; }
 .make-batch, .make-done { display: flex; flex-wrap: wrap; align-items: center; margin: 0; color: var(--text-2); font-size: 12.5px; }
 .make-batch .text-button { padding: 2px 4px; }
 
@@ -85,13 +89,21 @@ span.make-thumb-old { cursor: default; }
 .make-selected .text-button { padding: 2px 4px; }
 .make-foot .make-totals { margin-left: auto; }
 
-/* The phone's Make all sheet is drawn only below 700 px. */
+/* The phone's Models sheet is drawn only below 700 px. */
 .make-sheet { display: none; }
 
 @media (max-width: 700px) {
   /* Board, Script and Make share the top bar with the round, which drops its "of 3" for them. */
   body[data-board-stage="board"] #round-count { display: none; }
   .make-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
+  /* The title and Models on a row, then Play and Make all, which takes the rest of the width. */
+  .make-title { flex: 1; min-width: 0; }
+  .make-top-actions { flex: 1 1 100%; }
+  .make-top-actions .make-all-part { flex: 1; }
+  .make-all-button { flex: 1; justify-content: center; }
+  .make-all-part:has(.make-all-state) { justify-content: space-between; }
+  .make-all-limit { text-align: left; }
+  .make-all-stop { min-height: 44px; }
   .make-top .tool { height: 44px; }
   .make-scroll { overflow: visible; border: 0; border-radius: 0; background: transparent; }
   .make-table, .make-table tbody, .make-row { display: block; width: auto; min-width: 0; }
@@ -130,7 +142,7 @@ span.make-thumb-old { cursor: default; }
   .make-sheet-group h3 { margin: 0; font-size: 14px; font-weight: 650; }
   .make-sheet-group .make-settings { margin: 0; }
   .make-sheet-group .make-actions { justify-items: stretch; }
-  .make-sheet-group .make-all { justify-content: center; }
+  .make-sheet-group .make-again { justify-content: center; }
   .make-sheet-body > .make-totals { padding-top: 12px; }
   .make-model { height: 44px; font-size: 16px; }
   .make-count button { width: 44px; height: 44px; }
