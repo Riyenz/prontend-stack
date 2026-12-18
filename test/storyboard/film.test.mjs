@@ -4,7 +4,7 @@
 // and a board of a shot for each thing a filmed shot can show. Its composition is a small one written
 // for the test, its display font one of this Mac's. Checks: which subtitles show, with their look; in
 // the studio, the composition seeked at from + t in both of its shots, within a frame, its sound effect
-// in step under the Sound switch, and the subtitles drawn as the film draws them; the Export view at
+// in step under the Sound switch, and the subtitles drawn as the film draws them; Ready to post at
 // 1440 x 900 and 390 x 844, light and dark, the film rendered from Render film through serve.mjs with
 // HyperFrames, mid-render and done; the MP4's length, frames, burnt-in subtitles, music level and
 // loudness read back; the project of the other board with each fallback and what it says is missing;
@@ -284,7 +284,7 @@ assert.ok(pausedFrames.some(([, shown]) => shown.endsWith('[-1]')), 'paused in a
 await page.context().close()
 ok('subtitles in the animatic: the display font, the word being said in the brand colour, plain over footage, a pill over motion graphics, none on the end card')
 
-// ---- The Export view, through the studio server: Render film runs HyperFrames on this Mac. A helper
+// ---- Ready to post, through the studio server: Render film runs HyperFrames on this Mac. A helper
 // waits for notes.
 const studio = await startStudio({ PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none' })
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.storyboard/film'], { cwd: repo, env: { ...process.env, ...quiet, PRONTEND_ATLAS_FAKE_KEY: '', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item' } })
@@ -321,7 +321,7 @@ assert.match(card.loudness, /^Loudness âˆ’1[45]\.\d LUFS, on the aim of about âˆ
 await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
 await shoot(exporter, 'film-export-done.png')
 await exporter.context().close()
-ok('the Export view: Render film runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
+ok('Ready to post: Render film runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
 
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   for (const colorScheme of ['light', 'dark']) {
@@ -339,7 +339,7 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
 }
 inbox.kill('SIGTERM')
 await studio.stop()
-ok('the Export view at 1440 x 900 and 390 x 844, light and dark: no sideways scroll, 44 px targets on a phone')
+ok('Ready to post at 1440 x 900 and 390 x 844, light and dark: no sideways scroll, 44 px targets on a phone')
 
 // ---- The render: its length, frames, subtitles and loudness, read back.
 const film = join(videoDir, 'final/film-final.mp4')

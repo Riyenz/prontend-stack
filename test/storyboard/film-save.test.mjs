@@ -3,10 +3,11 @@
 // saves it is checked as a file saved, its bytes the film's: from the board opened as a file in Chromium,
 // through the studio server on this Mac, as Chrome saves no file such a page links to; through the
 // server, sent as an attachment; on a phone, through the share sheet, and with no share sheet as the
-// attachment Safari keeps in Files. The film is in the Export view alone: no Download menu or More menu
-// offers it. Then the Export view before any render, its one Render film, the path shown when no way
-// works, the server's headers, and the note when the film was made before the board's last changes; the
-// Export step is done only while the film is made from the board as it is. At 1440 x 900 and 390 x 844,
+// attachment Safari keeps in Files. The film is in Ready to post alone, under the posts, its Download a
+// quiet link: no Download menu or More menu offers it. Then Ready to post before any render, its one
+// Render film, the path shown when no way works, the server's headers, and the note when the film was
+// made before the board's last changes; a film alone never marks Ready to post done, as its posts must
+// go to the agent first. At 1440 x 900 and 390 x 844,
 // light and dark. Nothing is spent. storyboard.test.mjs runs it after film.test.mjs.
 // Run: node test/storyboard/film-save.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -91,11 +92,11 @@ async function saved(page, press) {
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), press()])
   return { name: download.suggestedFilename(), sha: sha(readFileSync(await download.path())) }
 }
-// The Export step's mark: done, current or later, in the step bar, or on a phone on the Export tab.
+// Ready to post's mark: done, current or later, in the step bar, or on a phone on the Post tab.
 const exportStep = page => page.locator(page.viewportSize().width < 700 ? '.board-views button[data-view="export"]' : '#stepper li:has([data-view="export"])').getAttribute('data-state')
 
-// ---- Before any render: the Export view says the film needs one, with one Render film, and the
-// Export step is not done. The Download menu has pictures alone, and only the Board view shows it.
+// ---- Before any render: Ready to post says the film needs one, with one Render film, and the step is
+// not done. The Download menu has pictures alone, and only the Board view shows it.
 let board = await build()
 assert.deepEqual(cut(board).film.renders, {})
 for (const colorScheme of ['light', 'dark']) {
@@ -110,9 +111,9 @@ for (const colorScheme of ['light', 'dark']) {
 const before = await open({ options: PHONE })
 await shoot(before, 'film-save-before-phone-light.png')
 assert.equal(await before.locator('#more-film').count(), 0, 'no film in the phone\'s More menu')
-assert.notEqual(await exportStep(before), 'done', 'phone: the Export tab has no ✓ before a render')
+assert.notEqual(await exportStep(before), 'done', 'phone: the Post tab has no ✓ before a render')
 await before.context().close()
-ok('before any render: the film needs a render first, one Render film, no film in any menu, and the Export step not done')
+ok('before any render: the film needs a render first, one Render film, no film in any menu, and Ready to post not done')
 
 // ---- A render, as render.mjs leaves one: final/film-final.mp4 and its record with the plan's stamp.
 const result = await analyseRound(join(videoDir, 'round-1'), browser)
@@ -170,30 +171,28 @@ for (const colorScheme of ['light', 'dark']) {
     again: document.querySelector('.film-again').textContent,
     stale: document.querySelectorAll('.film-stale').length,
     wide: document.documentElement.scrollWidth <= innerWidth,
-    above: document.querySelector('.film-download').getBoundingClientRect().bottom <= innerHeight,
+    link: document.querySelector('.film-download').classList.contains('text-button'),
   }))
-  assert.deepEqual(view, { facts: `Film · MP4 · 2 s · 270 × 480 · ${(bytes / 1e6).toFixed(1)} MB`, order: ['film-download', 'film-again', 'film-handoff-head'], save: 'Download film', primary: 1, again: 'Render again', stale: 0, wide: true, above: true })
-  assert.equal(await exportStep(page), 'done', 'a film made from the board as it is: the Export step is done')
+  assert.deepEqual(view, { facts: `Film · MP4 · 2 s · 270 × 480 · ${(bytes / 1e6).toFixed(1)} MB`, order: ['film-download', 'film-again', 'film-handoff-head'], save: 'Download film', primary: 0, again: 'Render again', stale: 0, wide: true, link: true })
+  assert.notEqual(await exportStep(page), 'done', 'a film alone: Ready to post is done once its posts went to the agent')
   await shoot(page, `film-save-desktop-${colorScheme}.png`)
   if (colorScheme === 'light') assert.deepEqual(await saved(page, () => page.click('.film-download')), { name: NAME, sha: filmSha })
   await page.context().close()
 }
-ok('through the studio server: Download film, the one primary action, above the fold with its facts in one line, then Render again and the folded files for another editor; it saves the film, its bytes the film\'s, and the Export step is done')
+ok('through the studio server: Download film, a quiet link with the film\'s facts in one line, then Render again and the folded files for another editor; it saves the film, its bytes the film\'s, and Ready to post stays open until its posts go')
 
 // On a phone that can share files: the share sheet gets the film, its bytes the film's; when the tap is
 // too long ago it waits as Save film for one more.
 for (const colorScheme of ['light', 'dark']) {
   const phone = await open({ colorScheme, options: PHONE, served: true, share: { refuse: colorScheme === 'dark' } })
   assert.equal(await phone.evaluate(() => filmSaveWay()), 'share')
-  assert.equal(await exportStep(phone), 'done', `phone ${colorScheme}: a film made from the board as it is, the Export tab has its ✓`)
+  assert.notEqual(await exportStep(phone), 'done', `phone ${colorScheme}: a film alone, the Post tab has no ✓`)
   const fit = await phone.evaluate(() => ({
     wide: document.documentElement.scrollWidth <= innerWidth,
     targets: [...document.querySelectorAll('.film-download, .film-again, .film-handoff-head')].map(node => Math.round(node.getBoundingClientRect().height)),
-    above: document.querySelector('.film-download').getBoundingClientRect().bottom <= document.getElementById('phone-bar').getBoundingClientRect().top,
   }))
   assert.ok(fit.wide, `phone ${colorScheme}: nothing wider than the screen`)
   assert.ok(fit.targets.every(height => height >= 44), `44 px targets: ${fit.targets}`)
-  assert.ok(fit.above, 'Download film shows without scrolling')
   await shoot(phone, `film-save-phone-${colorScheme}.png`)
   await phone.tap('.film-download')
   if (colorScheme === 'dark') {
@@ -253,12 +252,12 @@ for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     return { stale: save.querySelector('.film-stale')?.textContent, again: save.querySelector('.film-again')?.textContent, enabled: !save.querySelector('.film-again').disabled }
   })
   assert.deepEqual(note, { stale: 'Made before your last changes.', again: 'Render again', enabled: true })
-  assert.notEqual(await exportStep(page), 'done', 'a film made before the last changes: the Export step is not done')
+  assert.notEqual(await exportStep(page), 'done', 'a film made before the last changes: Ready to post is not done')
   if (size === 'desktop') assert.deepEqual(await saved(page, () => page.click('.film-download')), { name: NAME, sha: filmSha }, 'the stale film still downloads')
   await shoot(page, `film-save-stale-${size}-light.png`)
   await page.context().close()
 }
-ok('made before the board\'s last changes: a quiet note next to Download film, Render again beside it, the download not blocked, and the Export step not done')
+ok('made before the board\'s last changes: a quiet note next to Download film, Render again beside it, the download not blocked, and Ready to post not done')
 
 // The studio named in studio.js but off: the page shows the path, as with no studio.
 await studio.stop()

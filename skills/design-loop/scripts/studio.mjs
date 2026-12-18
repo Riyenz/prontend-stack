@@ -1,6 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { ensureStatus } from './agent-status.mjs'
+import { captionsForPage } from './captions.mjs'
 import { readChanges } from './changes.mjs'
 import { NOW, readImprove } from './improve.mjs'
 import { registerLab } from './labs.mjs'
@@ -25,7 +26,7 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // (subtitle-draw.js draws them for both), motion.css and motion.js, its motion graphics and
 // transitions, motion-notes.css and motion-notes.js, notes on its motion graphics, beats.css with
 // beats.js, its script as a beat table, checks.js, the safe zones and the round's checks, takes.js,
-// every try at a picture, clip, voice-over or music, film.css and film.js, its Export view, make.css
+// every try at a picture, clip, voice-over or music, film.css and film.js, its film in Ready to post, make.css
 // and make.js, its Make view, cast.css and cast.js, its Cast, and music.css and music.js, the film's
 // music. modules is HTML put after them: for a storyboard with 3D sets, the module scripts that draw
 // them live. repo is the repo the lab is in: the lab is registered with it for serve.mjs, the studio
@@ -38,12 +39,16 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // improve is null, or in Improve mode what improve.mjs's readImprove gives the page: Now's screens, the
 // review pins, the pins each variant fixes and the areas changed from Now; the page then gets improve.css
 // and improve.js. nowShots is Now's pictures, by label and device, for every page but the Review page.
+// A Design and a storyboard end in Ready to post: the page gets ready.css and ready.js, and the piece's
+// captions and places as captions.mjs reads them; their problems are warnings too.
 export function writeStudioRound({ designDir, repo, round, folder, screen, step, canvas = null, prompts = null, generated = null, board = null, medium = null, improve = null, nowShots = null, modules = '', quiet = false }) {
   const name = basename(designDir)
   const { changes, problems } = readChanges(join(designDir, round))
+  // A film goes to every place, whatever its size; a Design's screens each to the places of their size.
+  const captions = medium?.design || board ? captionsForPage(designDir, { sizes: canvas ?? {}, repo, video: Boolean(board) }) : null
   const viewer = studioFile('viewer.html')
-    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${captions ? studioFile('ready.css') : ''}\n${studioFile('phone.css')}`)
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -57,6 +62,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
     .replace('__CHANGES__', () => json(changes))
     .replace('__BOARD__', () => json(board))
     .replace('__MEDIUM__', () => json(medium))
+    .replace('__CAPTIONS__', () => json(captions))
     .replace('__IMPROVE__', () => json(improve))
     .replace('__NOW_SHOTS__', () => json(nowShots))
     .replace('__SCREEN__', () => json(screen))
@@ -70,7 +76,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
   ensureStatus(designDir)
   registerLab({ dir: designDir, repo, folder })
-  return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: problems }
+  return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: [...problems, ...(captions?.problems ?? []).map(line => `captions.json: ${line}`)] }
 }
 
 // The CHANGES line of viewer.js in a built round: one line, as JSON has no line breaks.

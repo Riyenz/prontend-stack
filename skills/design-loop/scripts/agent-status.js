@@ -20,7 +20,7 @@ const BEAT_STALE_MS = 35000;
 // status.js not read for this long, from a page that polls every 1.5 s: the page is not live.
 const STALE_READ_MS = 12000;
 const CHIP_WORDS = { sent: 'Sent', has: '{a} has it', working: 'Working on it', round: 'In {r}', answered: 'Answered', 'not-done': 'Not done' };
-const JOB_WORDS = { generate: 'Picture', clip: 'Clip', voice: 'Voice-over', render: 'Film', cast: 'Look', music: 'Music', words: 'Words', background: 'Background', export: 'Export' };
+const JOB_WORDS = { generate: 'Picture', clip: 'Clip', voice: 'Voice-over', render: 'Film', cast: 'Look', music: 'Music', words: 'Words', background: 'Background', export: 'Export', post: 'Ready to post' };
 
 // status.js as last read, and when; null and 0 before it loads.
 const PAGE_OPENED = Date.now();
@@ -40,6 +40,7 @@ window.designLabStatus = function onStatus(info) {
   if (signature !== notesSignature) {
     notesSignature = signature;
     if (typeof renderNotes === 'function' && document.body.dataset.ready === 'true') renderNotes();
+    if (typeof readyStatusChanged === 'function' && document.body.dataset.ready === 'true') readyStatusChanged();
   }
   renderAgentBar();
 };
@@ -111,7 +112,7 @@ function agoWords(ms) {
 
 function refName(ref) {
   const pin = /^pin (\d+)$/.exec(ref);
-  return pin ? 'Pin ' + pin[1] : { general: 'General note', pick: 'Pick', final: 'Final', request: 'Request' }[ref] ?? ref;
+  return pin ? 'Pin ' + pin[1] : { general: 'General note', pick: 'Pick', final: 'Final', post: 'Ready to post', request: 'Request' }[ref] ?? ref;
 }
 
 // The text of a sent note, from this browser's notes of the round it came from; '' when it has none.
@@ -119,6 +120,7 @@ function sentNoteText(send, ref) {
   const kept = send.round + '.html' === HERE ? notes : loadNotes(notesKey(send.round + '.html'));
   if (ref === 'general') return kept.general?.send === send.id ? kept.general.text : '';
   if (ref === 'pick') return kept.pick?.send === send.id ? decisionName(kept.pick) : '';
+  if (ref === 'post') return 'Approve and send';
   const pin = kept.pins.find(function isRef(item) { return item.send === send.id && item.ref === ref; });
   return pin?.text ?? '';
 }

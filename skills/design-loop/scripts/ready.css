@@ -1,0 +1,100 @@
+/* Ready to post, with ready.js: a card per place, side by side while they fit, each the post as people
+   will see it there with its caption under it, edited in place, and the checks under that. The post is
+   content, like the design: it keeps the feed's own white and ink, and TikTok's black, in a dark studio.
+   The rest takes viewer.css's tokens, light and dark. In a Design the view takes the canvas's place; in a
+   storyboard it sits over the film. On a phone the cards are one column, and the step's state shows at
+   the top, as the step bar folds away. */
+#ready-view { display: none; }
+body[data-ready-view="true"] #ready-view { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 24px 24px 40px; }
+body[data-ready-view="true"] .variant-strip, body[data-ready-view="true"] .kind-strip, body[data-ready-view="true"] #stage { display: none; }
+.film-view > #ready-view { display: block; width: 100%; max-width: 980px; }
+.film-body { display: contents; }
+.film-body > * { flex: none; max-width: 760px; }
+
+.ready { width: 100%; max-width: 980px; margin: 0 auto; }
+.ready-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 16px; }
+.ready-title { margin: 0; font-size: 15px; font-weight: 650; }
+.lang-switch { flex: none; margin-left: auto; }
+.ready-problems { margin: -6px 0 16px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.ready-state { display: none; }
+.ready-foot { display: flex; justify-content: center; margin: 18px 0 0; }
+.step-now .note-chip { margin-right: 4px; }
+
+.ready-cards { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 24px; }
+.place-card { display: flex; flex-direction: column; gap: 14px; width: min(400px, 100%); padding: 18px 18px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); }
+.place-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.place-title { margin: 0; font-size: 14px; font-weight: 650; }
+.place-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 30px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-2); }
+.place-folder { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.place-folder .icon { flex: none; width: 15px; height: 15px; }
+.place-folder[hidden] { display: none; }
+
+/* Sized to the window's height, so the post, its caption and the checks under it show with no scroll. */
+.caption-card { display: flex; flex-direction: column; align-self: center; gap: 12px; width: min(100%, max(280px, (100dvh - 560px) * 0.8)); }
+.caption-card[data-look="tiktok"] { width: min(100%, max(220px, (100dvh - 560px) * 0.5625)); }
+
+.post { --post-ink: #0f1419; --post-muted: #65676b; overflow: hidden; border: 1px solid var(--frame-edge); border-radius: 12px; background: #ffffff; color: var(--post-ink); font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 8%, transparent); }
+.post-head { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px; }
+.post-avatar, .tt-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; width: 32px; height: 32px; border-radius: 50%; background: #d8dadf; color: #0f1419; font-size: 14px; font-weight: 700; }
+.post-avatar img, .tt-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.post-name { font-weight: 650; }
+.post-kind { margin-left: auto; color: var(--post-muted); font-size: 13px; }
+.post-picture { position: relative; overflow: hidden; background: #000000; }
+.post-shot { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.post-still { display: block; width: 100%; height: 100%; object-fit: cover; }
+.post-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; color: rgb(255 255 255 / 0.72); font-size: 13px; text-align: center; }
+.post-count { position: absolute; z-index: 1; top: 10px; right: 10px; padding: 3px 9px; border-radius: 12px; background: rgb(0 0 0 / 0.62); color: #ffffff; font-size: 12px; font-weight: 600; }
+.post-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.post-play svg { width: 56px; height: 56px; padding: 14px; border-radius: 50%; background: rgb(0 0 0 / 0.4); fill: #ffffff; }
+.post-actions { position: relative; display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 12px; }
+.post-actions svg { width: 24px; height: 24px; fill: none; stroke: var(--post-ink); stroke-width: 1.7; stroke-linejoin: round; }
+.post-dots { position: absolute; left: 50%; display: flex; gap: 4px; transform: translateX(-50%); }
+.post-dots i { width: 6px; height: 6px; border-radius: 50%; background: #c7c7cc; }
+.post-dots i.on { background: #0095f6; }
+.post-caption { margin: 0; padding: 0 12px 16px; }
+.caption-text { white-space: pre-wrap; border-radius: 4px; outline: none; cursor: text; }
+.caption-text:empty::before { content: attr(data-placeholder); color: var(--post-muted); }
+.caption-text:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.caption-text:focus { background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* TikTok: the tall picture with the app's buttons down its side, and the caption under it, on black. */
+.post-tiktok { border-color: #000000; background: #000000; color: #ffffff; --post-muted: rgb(255 255 255 / 0.66); }
+.tt-screen { position: relative; }
+.tt-screen .post-picture { width: 100%; }
+.tt-rail { position: absolute; z-index: 1; right: 8px; bottom: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.tt-avatar { width: 36px; height: 36px; box-shadow: 0 0 0 1.5px #ffffff; }
+.tt-icon svg { width: 26px; height: 26px; fill: #ffffff; stroke: none; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45)); }
+.tt-icon:last-child svg { fill: none; stroke: #ffffff; stroke-width: 2; }
+.post-tiktok .post-caption { padding: 12px 12px 16px; }
+.post-tiktok .caption-text:hover, .post-tiktok .caption-text:focus { background: rgb(255 255 255 / 0.12); }
+
+/* The checks under the post: a quiet check while it fits, a warning that says what to change. */
+.caption-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 28px; padding: 0 4px; color: var(--text-3); font-size: 13px; }
+.check, .caption-mark { display: inline-flex; align-items: center; gap: 5px; }
+.check .icon, .caption-mark .icon { flex: none; width: 14px; height: 14px; }
+.check[data-state="ok"] .icon:not(:first-child), .check:not([data-state="ok"]) .icon:first-child { display: none; }
+.check[data-check="first"][data-state="ok"], .check[data-check="link"][data-state="ok"] { display: none; }
+.check[data-state="warn"] { color: var(--accent-text); font-weight: 600; }
+.check[data-state="note"] { color: var(--text-2); }
+.caption-mark { color: var(--text-2); font-weight: 600; }
+.caption-mark .text-button { padding: 2px 4px; }
+.caption-card:not([data-state="edited"]) .caption-edited, .caption-card:not([data-state="approved"]) .caption-approved { display: none; }
+.caption-approved { color: var(--text); }
+
+@media (max-width: 700px) {
+  body[data-ready-view="true"] #ready-view { padding: 16px 12px 28px; }
+  .film-view > #ready-view { padding: 0; }
+  .ready-state { display: block; margin: 0 0 14px; color: var(--text); font-size: 14px; line-height: 1.5; }
+  .ready-state:empty { display: none; }
+  .ready-state .note-chip { margin-right: 6px; }
+  /* A storyboard's phone shows the step's line cut to one line under its tabs; the state shows whole here. */
+  body[data-board-view="export"] .step-strip { display: none; }
+  .ready-head { margin-bottom: 12px; }
+  .ready-title { font-size: 14px; }
+  .place-card { padding: 14px 14px 6px; }
+  .caption-card { width: min(100%, max(280px, (100dvh - 470px) * 0.8)); }
+  .caption-card[data-look="tiktok"] { width: min(100%, max(220px, (100dvh - 420px) * 0.5625)); }
+  .caption-foot { font-size: 14px; }
+  .lang-switch button { height: 36px; }
+  .ready-foot .text-button { min-height: 44px; }
+}

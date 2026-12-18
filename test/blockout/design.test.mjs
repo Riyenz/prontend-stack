@@ -3,14 +3,17 @@
 // of the wrong size, a font or image that does not load, and files that are not the Medium line's kind;
 // round.mjs renders each page to its shot at the exact size, its font loaded. In the studio: the concepts'
 // kind switch asks the agent to make them again as another kind; a Design's round has Concepts, Rounds
-// and Final, Edit words, Background and Export, and no Generate, model, prompt or Text and logo; an edit
+// and Ready to post, Edit words and Background, and no Generate, model, prompt or Text and logo; an edit
 // writes the page, its shot and the round's changes.json through the studio server, or with no server
-// becomes a note; Export writes every screen to final/ and downloads it; a phone at 390 px fits.
+// becomes a note; Ready to post shows each place's post with its caption, edited in place, and Approve
+// and send saves the files and captions to final/<place>/ and sends them to the agent, whose reply the
+// step shows; its quiet Download writes every screen to final/ and downloads it, and neither a Download
+// nor a later round's files touch an approved caption; a phone at 390 px fits.
 // The brand is made up. blockout.test.mjs runs it; it also runs on its own.
 // Run: node test/blockout/design.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,10 +29,10 @@ const BRIEF = '# Morning bake carousel\n\nA text-only carousel for Fernhill Bake
 
 mkdirSync(join(repo, 'brand'), { recursive: true })
 copyFileSync(FONT, join(repo, 'brand/display.ttf'))
-writeFileSync(join(repo, 'brand/mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4A3A"/></svg>\n')
+writeFileSync(join(repo, 'brand/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4A3A"/></svg>\n')
 
 // One screen of the carousel. Its paths run from .blockout/<image>/<round>/ to the repo's brand/.
-function page({ width = 1080, height = 1350, bg = '#F6F1E7', headline = 'Fresh loaves at 7', line = 'Sourdough, rye and seeded, every morning.', font = '../../../brand/display.ttf', mark = '../../../brand/mark.svg', face = true } = {}) {
+function page({ width = 1080, height = 1350, bg = '#F6F1E7', headline = 'Fresh loaves at 7', line = 'Sourdough, rye and seeded, every morning.', font = '../../../brand/display.ttf', mark = '../../../brand/logo.svg', face = true } = {}) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -58,6 +61,14 @@ const write = (round, files) => {
 }
 mkdirSync(dir, { recursive: true })
 writeFileSync(join(dir, 'brief.md'), BRIEF)
+// The captions the agent gives Ready to post: the account, its face, when it posts, and one place.
+const CAPTION = 'Fresh loaves at 7.\nSourdough, rye and seeded, baked every morning on Main Street.'
+writeFileSync(join(dir, 'captions.json'), JSON.stringify({ account: 'fernhillbakery', avatar: 'brand/logo.svg', posts: 'Thu, Jan 21', places: { 'facebook-instagram': { English: CAPTION } } }, null, 2))
+const designLoop = script => join(here, '../../skills/design-loop/scripts', script)
+const runLoop = (script, ...args) => {
+  const result = spawnSync(process.execPath, [designLoop(script), ...args], { cwd: repo, encoding: 'utf8' })
+  return { code: result.status, out: result.stdout + result.stderr }
+}
 write('concepts', {
   'A-warm.html': page(),
   'B-plain.html': page({ bg: '#FFFFFF', headline: 'Bread, baked at 7' }),
@@ -172,6 +183,10 @@ const shot = async (tab, name) => shotsDir && tab.screenshot({ path: join(shotsD
 const steps = tab => tab.locator('#stepper .label').allTextContents()
 const kinds = tab => tab.locator('#kind-switch button').evaluateAll(buttons => buttons.map(button => `${button.textContent}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
 const hint = tab => tab.locator('#kind-hint').textContent()
+const primary = tab => tab.locator('#step-primary').innerText().then(text => text.replace(/\s+/g, ' ').trim())
+const stepLine = tab => tab.locator('#step-now').innerText().then(text => text.replace(/\s+/g, ' ').trim())
+const caption = tab => tab.locator('#ready-view [data-caption-text]')
+const check = (tab, name) => tab.locator(`#ready-view [data-check="${name}"]`)
 const headline = tab => tab.frameLocator('#screen').locator('[data-region="headline"]')
 // The status bar counts only what still waits. An edit or an Export counts while it runs; once it is
 // done the page reads status.js again at once, not at its next poll 1.5 s on, so the bar drops it.
@@ -185,7 +200,7 @@ const settled = tab => tab.waitForFunction(() => runningJobs(Date.now()).length 
   await tab.hover('#kind-switch [data-kind="photo"]')
   assert.equal(await hint(tab), 'Photo: people and places, drawn by an image model')
   await tab.mouse.move(0, 0)
-  assert.deepEqual(await steps(tab), ['Concepts', 'Rounds', 'Final'])
+  assert.deepEqual(await steps(tab), ['Concepts', 'Rounds', 'Ready to post'])
   await shot(tab, 'design-concepts.png')
   const round = await open(`${folder}/round-1.html`)
   assert.equal(await round.locator('#kind-strip').isVisible(), false, 'a round has no kind switch')
@@ -194,14 +209,14 @@ const settled = tab => tab.waitForFunction(() => runningJobs(Date.now()).length 
   ok('the concepts page shows Photo · Graphic · Design with the Medium line\'s kind on and its line; a round has no switch')
 }
 
-// ---- A Design's round: Concepts, Rounds and Final; Edit words, Background and Export; no Generate,
+// ---- A Design's round: Concepts, Rounds and Ready to post; Edit words and Background; no Generate,
 // model, prompt, Text and logo or Download.
 {
   const tab = await open(`${folder}/round-1.html`)
-  assert.deepEqual(await steps(tab), ['Concepts', 'Rounds', 'Final'])
+  assert.deepEqual(await steps(tab), ['Concepts', 'Rounds', 'Ready to post'])
   const seen = await tab.evaluate(() => Object.fromEntries(['generate', 'model-trigger', 'prompt-text', 'show-text', 'download', 'edit-button', 'swatches'].map(id => [id, Boolean(document.getElementById(id)?.checkVisibility())])))
   assert.deepEqual(seen, { 'generate': false, 'model-trigger': false, 'prompt-text': false, 'show-text': false, 'download': false, 'edit-button': true, 'swatches': true })
-  assert.equal(await tab.locator('#step-primary').innerText().then(text => text.replace(/\s+/g, ' ').trim()), 'Export F')
+  assert.equal(await primary(tab), 'Ready to post F')
   assert.deepEqual(await tab.locator('#swatches .swatch').evaluateAll(swatches => swatches.map(swatch => swatch.getAttribute('aria-label') ?? swatch.title)), ['Flour #F6F1E7', 'Moss #2F4A3A', 'Crust #B5562C', 'Another colour'])
   assert.equal(await tab.locator('#background-now').textContent(), 'Flour · #F6F1E7')
   await shot(tab, 'design-round.png')
@@ -221,7 +236,7 @@ const settled = tab => tab.waitForFunction(() => runningJobs(Date.now()).length 
   assert.deepEqual(await tab.evaluate(() => notes.pins.map(pin => pin.text)), ['Change the words to: "Warm rolls at 6"'])
   assert.ok(readFileSync(join(dir, 'round-1/A-warm--1-cover.html'), 'utf8').includes('Fresh loaves at 7'), 'the file is as it was')
   await tab.context().close()
-  ok('a Design\'s round: Concepts · Rounds · Final, Export (F) as the primary, Edit words and the brief\'s colours; no Generate, model, prompt, Text and logo or Download; with no studio an edit is a note')
+  ok('a Design\'s round: Concepts · Rounds · Ready to post, Ready to post (F) as the primary, Edit words and the brief\'s colours; no Generate, model, prompt, Text and logo or Download; with no studio an edit is a note')
 }
 
 // ---- The studio server: the kind switch queues its ask; Edit words, Background and Export change files.
@@ -286,33 +301,124 @@ const studio = await startStudio()
   assert.equal(refused.code, 1, refused.out)
   assert.ok(!existsSync(join(dir, '.round-1.lock')), 'no lock is left behind')
   ok('through the studio server: Edit words writes "Warm rolls at 6" into the page, its shot and changes.json; the Crust swatch sets --bg to #B5562C in the page and its shot')
-  // Export: every screen of A Warm to final/ at 1080 x 1350, downloaded as one zip.
-  const download = tab.waitForEvent('download', { timeout: 30000 })
+  // Ready to post (F): A Warm as the feed posts it, the caption under the post, the account and its face.
   await tab.keyboard.press('f')
-  const saved = await download
-  assert.equal(saved.suggestedFilename(), 'bake_round-1_A-warm.zip')
+  await tab.waitForSelector('#ready-view .caption-card')
+  assert.equal(await tab.locator('#stage').isVisible(), false, 'the view takes the canvas\'s place')
+  assert.equal(await tab.locator('#stepper li[aria-current] .label').textContent(), 'Ready to post')
+  assert.deepEqual(await tab.locator('#ready-view .place-title').allTextContents(), ['Facebook · Instagram'])
+  assert.equal(await tab.locator('#ready-view .place-files').textContent(), '3 slides · 1080 × 1350')
+  assert.equal(await tab.locator('#ready-view .ready-head .detail').textContent(), 'Posts Thu, Jan 21')
+  assert.equal(await tab.locator('#ready-view .post-head .post-name').textContent(), 'fernhillbakery')
+  assert.match(await tab.locator('#ready-view .post-avatar img').getAttribute('src'), /^data:image\/svg\+xml;base64,/)
+  assert.equal(await tab.locator('#ready-view .post-count').textContent(), '1/3')
+  assert.equal(await caption(tab).textContent(), CAPTION)
+  assert.equal(await check(tab, 'length').textContent(), '14 words')
+  assert.equal(await stepLine(tab), 'Check each post as people will see it. Click a caption to change its words.')
+  assert.equal(await tab.locator('#ready-view .ready-download').textContent(), 'Download 3 PNGs')
+  // The post's picture is the page itself, its first screen, as edited.
+  const picture = tab.frameLocator('#ready-view .post-shot').locator('[data-region="headline"]')
+  await picture.waitFor()
+  assert.equal(await picture.textContent(), 'Warm rolls at 6')
+  // An edit, in place: the checks follow the words; Undo puts them back.
+  await caption(tab).click()
+  await tab.keyboard.press('ControlOrMeta+A')
+  await tab.keyboard.type('Warm rolls at 6.')
+  assert.equal(await check(tab, 'length').textContent(), '4 words, add a few')
+  assert.equal(await check(tab, 'length').getAttribute('data-state'), 'warn')
+  assert.equal(await tab.locator('#ready-view .caption-card').getAttribute('data-state'), 'edited')
+  await tab.click('#ready-view .caption-edited .text-button')
+  assert.equal(await caption(tab).textContent(), CAPTION)
+  assert.equal(await tab.locator('#ready-view .caption-card').getAttribute('data-state'), 'draft')
+  const edited = 'Warm rolls at 6.\nSourdough, rye and seeded at 7, every morning on Main Street. fernhill.app'
+  await caption(tab).click()
+  await tab.keyboard.press('ControlOrMeta+A')
+  await tab.keyboard.type('Warm rolls at 6.')
+  await tab.keyboard.press('Enter')
+  await tab.keyboard.type('Sourdough, rye and seeded at 7, every morning on Main Street. fernhill.app')
+  assert.equal(await caption(tab).evaluate(text => text.innerText.replace(/\n$/, '')), edited)
+  assert.equal(await check(tab, 'length').textContent(), '16 words')
+  assert.equal(await check(tab, 'link').textContent(), 'Link: Facebook opens it, Instagram does not')
+  await tab.locator('body').click({ position: { x: 5, y: 300 } })
+  // Approve and send, to the agent by its name: the files and the caption to final/facebook-instagram/,
+  // and the message with where each is, the caption and what to do next.
+  const helper = spawn(process.execPath, [designLoop('inbox.mjs'), folder], { cwd: repo, env: { ...process.env, PRONTEND_AGENT: 'bot:Mira' } })
+  let message = ''
+  helper.stdout.on('data', chunk => { message += chunk })
+  const exited = new Promise(done => helper.on('exit', done))
+  await tab.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  assert.equal(await primary(tab), 'Approve and send to Mira')
+  await shot(tab, 'design-ready.png')
+  await tab.click('#step-primary')
+  await exited
+  const place = join(dir, 'final/facebook-instagram')
+  assert.deepEqual(readdirSync(place).sort(), ['A-warm--1-cover.png', 'A-warm--2-list.png', 'A-warm--3-close.png', 'A-warm.zip', 'caption.md'])
+  for (const png of ['A-warm--1-cover.png', 'A-warm--2-list.png', 'A-warm--3-close.png']) assert.deepEqual(pngSize(join(place, png)), [1080, 1350], png)
+  assert.equal(readFileSync(join(place, 'caption.md'), 'utf8'), `${edited}\n`)
+  const saved = JSON.parse(readFileSync(join(dir, 'captions.json'), 'utf8'))
+  assert.deepEqual(saved, { account: 'fernhillbakery', avatar: 'brand/logo.svg', posts: 'Thu, Jan 21', places: { 'facebook-instagram': { English: edited } } })
+  for (const line of ['Ready to post from the blockout studio.', 'Ready to post: A-warm (A Warm)', 'Posts: Thu, Jan 21', `Files: ${folder}/final/facebook-instagram/A-warm--1-cover.png, ${folder}/final/facebook-instagram/A-warm--2-list.png, ${folder}/final/facebook-instagram/A-warm--3-close.png, ${folder}/final/facebook-instagram/A-warm.zip`, `Caption: ${folder}/final/facebook-instagram/caption.md`, '> Warm rolls at 6.', '> Sourdough, rye and seeded at 7, every morning on Main Street. fernhill.app', `status.mjs ${folder} --answered post '<one line>'`]) assert.ok(message.includes(line), `${line}\n${message}`)
+  // The step then shows a state: sent, the agent has it, its reply.
+  await tab.waitForFunction(() => document.querySelector('#step-primary .label').textContent === 'Sent to Mira')
+  assert.equal(await tab.locator('#step-primary').getAttribute('data-sent'), 'true')
+  await tab.waitForFunction(() => document.getElementById('step-now').innerText.startsWith('Mira has it'), null, { timeout: 8000 })
+  assert.equal(await stepLine(tab), 'Mira has it Waiting for Mira\'s reply.')
+  assert.equal(await tab.locator('#ready-view .caption-card').getAttribute('data-state'), 'approved')
+  assert.match(await tab.locator('#ready-view .caption-approved').textContent(), /^Approved \d\d:\d\d$/)
+  assert.equal(await tab.locator('#ready-view .place-folder').textContent(), `${folder}/final/facebook-instagram/`)
+  assert.equal(await tab.locator('#stepper li:last-child').getAttribute('data-state'), 'done')
+  const answered = runLoop('status.mjs', folder, '--answered', 'post', 'Posting both on Thursday at 9.')
+  assert.equal(answered.code, 0, answered.out)
+  await tab.waitForFunction(() => document.getElementById('step-now').innerText.includes('Thursday'), null, { timeout: 8000 })
+  assert.equal(await stepLine(tab), 'Mira has it Posting both on Thursday at 9.')
+  await shot(tab, 'design-ready-reply.png')
+  // An edit after the send brings the press back, so the changed words go again.
+  await caption(tab).click()
+  await tab.keyboard.press('End')
+  await tab.keyboard.type('!')
+  assert.equal(await primary(tab), 'Approve and send to Mira')
+  await tab.click('#ready-view .caption-edited .text-button')
+  assert.equal(await primary(tab), 'Sent to Mira')
+  // Download, the quiet link: every screen of A Warm to final/ at 1080 x 1350, downloaded as one zip;
+  // the caption stays.
+  const download = tab.waitForEvent('download', { timeout: 30000 })
+  await tab.click('#ready-view .ready-download')
+  const zip = await download
+  assert.equal(zip.suggestedFilename(), 'bake_round-1_A-warm.zip')
   const finals = readdirSync(join(dir, 'final')).sort()
-  assert.deepEqual(finals, ['A-warm--1-cover.png', 'A-warm--2-list.png', 'A-warm--3-close.png', 'A-warm.zip'])
-  for (const png of finals.filter(name => name.endsWith('.png'))) assert.deepEqual(pngSize(join(dir, 'final', png)), [1080, 1350], png)
+  assert.deepEqual(finals, ['A-warm--1-cover.png', 'A-warm--2-list.png', 'A-warm--3-close.png', 'A-warm.zip', 'facebook-instagram'])
   assert.equal((await compare([join(dir, 'final/A-warm--1-cover.png')], 5, 5)).pixel, '#B5562C', 'the export is the page as edited')
-  assert.ok(statSync(await saved.path()).size === statSync(join(dir, 'final/A-warm.zip')).size, 'the download is the zip')
-  await tab.waitForFunction(() => document.body.dataset.step === 'exported')
+  assert.ok(statSync(await zip.path()).size === statSync(join(dir, 'final/A-warm.zip')).size, 'the download is the zip')
+  assert.equal(readFileSync(join(place, 'caption.md'), 'utf8'), `${edited}\n`, 'a Download leaves the caption')
   await settled(tab)
   // The queue lists each as done, and nothing waiting.
   await tab.click('#agent-line')
-  assert.deepEqual(await tab.locator('#queue-done > li').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/g, ' ').trim()).filter(text => /words|background|export/i.test(text)).length), 3, await tab.locator('#queue-done').innerText())
+  const done = await tab.locator('#queue-done > li').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/g, ' ').trim()))
+  assert.equal(done.filter(text => /words|background|export|^ready to post made/i.test(text)).length, 4, done.join('\n'))
+  assert.ok(done.some(text => text.startsWith('Ready to post: Approve and send · round 1 Answered')), done.join('\n'))
   assert.equal(await tab.locator('#queue-waiting > li').count(), 0, await tab.locator('#queue-waiting').innerText())
   await tab.keyboard.press('Escape')
-  assert.equal(await tab.locator('#stepper li[aria-current] .label').textContent(), 'Final')
-  await shot(tab, 'design-exported.png')
-  // B Big, one screen: one PNG.
-  await tab.keyboard.press('2')
-  const single = tab.waitForEvent('download', { timeout: 30000 })
-  await tab.keyboard.press('f')
-  assert.equal((await single).suggestedFilename(), 'bake_round-1_B-big--1080x1350.png')
-  assert.deepEqual(readdirSync(join(dir, 'final')).sort(), ['B-big--1080x1350.png'])
+  // Rounds, the step before, is the canvas again.
+  await tab.click('#stepper [data-view="canvas"]')
+  assert.equal(await tab.locator('#stage').isVisible(), true)
+  assert.equal(await primary(tab), 'Ready to post F')
   await tab.context().close()
-  ok('Export (F) renders A Warm\'s 3 screens to final/ at 1080 x 1350 with the edits, downloads them as one zip and moves the step to Final; B Big exports one PNG')
+  ok('Ready to post (F) shows A Warm as the feed posts it, its caption under the post with the account, its face and 3 slides; an edit in place moves its checks, Undo puts it back; Approve and send to Mira saves 3 PNGs, the zip and caption.md in final/facebook-instagram/, updates captions.json and sends the paths, the caption and the next step; the step shows Mira has it, then the reply; Download, a quiet link, zips A Warm to final/ and leaves the caption')
+  // A later round's files, through post.mjs as the agent runs it, take the place's old files' place and
+  // keep the approved caption.
+  const later = runLoop('post.mjs', folder, '--round', 'round-1', '--variant', 'B-big')
+  assert.equal(later.code, 0, later.out)
+  assert.deepEqual(readdirSync(place).sort(), ['B-big--1080x1350.png', 'caption.md'])
+  assert.equal(readFileSync(join(place, 'caption.md'), 'utf8'), `${edited}\n`)
+  const again = await open(`${folder}/round-1.html`)
+  await again.keyboard.press('2')
+  await again.keyboard.press('f')
+  assert.equal(await again.locator('#ready-view .caption-card').getAttribute('data-state'), 'approved')
+  assert.equal(await again.locator('#ready-view .place-files').textContent(), '1 image · 1080 × 1350')
+  assert.equal(await primary(again), 'Send round 1 to your agent')
+  assert.equal(await stepLine(again), 'Captions approved Send the files of B Big with them.')
+  await again.context().close()
+  ok('post.mjs with B Big replaces final/facebook-instagram/\'s files with its PNG and keeps the approved caption; the page built again shows it approved, with Send round 1 to the agent')
 }
 await studio.stop()
 

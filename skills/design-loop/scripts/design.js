@@ -2,7 +2,8 @@
 // Design, the kind brief.md's Medium line picks, where a click on another kind asks the agent to make the
 // concepts again as that kind. In a Design's round, the Design panel: Edit words, which writes the words
 // typed on the image into the page through the studio server, and Background, the page's --bg; and
-// Export, the step bar's primary, which renders every screen of the variant to final/ and downloads it.
+// Export, Ready to post's quiet Download link, which renders every screen of the variant to final/ and
+// downloads it.
 // Opened as a file with no studio server, an edit becomes a note for the agent. Loaded just before
 // viewer.js, whose names its functions use once startDesign() runs.
 
@@ -30,24 +31,12 @@ const edits = {};
 let hintKind = null;
 
 function designState() {
-  return exported?.variant === groups[currentGroup]?.name ? 'exported' : groups.length > 1 ? 'rounds' : 'alone';
+  return readyOpen ? 'ready' : groups.length > 1 ? 'rounds' : 'alone';
 }
 
 // An edit being typed or saved, or an Export, holds the tab on this round.
 function designBusy() {
   return Boolean(typing) || Boolean(designJob);
-}
-
-// Export, the primary of a Design's round: while it runs, its seconds.
-function exportAction(words, key) {
-  const group = groups[currentGroup];
-  if (designJob?.what === 'export') {
-    const seconds = Math.round((Date.now() - designJob.started) / 1000);
-    return { kind: 'export', label: 'Exporting… ' + seconds + ' s', short: 'Exporting… ' + seconds + ' s', title: 'Rendering every screen of ' + variantName(group.name) + ' at its exact size', key: null, sent: false, busy: true };
-  }
-  const count = group.screens.length;
-  const what = count === 1 ? 'it as a PNG' : 'its ' + count + ' screens as a zip';
-  return { kind: 'export', label: words.label, short: words.short, title: 'Render ' + variantName(group.name) + ' at its exact size to ' + FOLDER + '/final and download ' + what + '. Key ' + key, key, sent: false };
 }
 
 function frameDocument() {
@@ -235,15 +224,21 @@ function asNote(label, element, text, undo) {
 // The edits this page made, on the screen on show: the page shows the round as it was built.
 function layEdits() {
   const doc = frameDocument();
-  const done = edits[currentLabel()];
-  if (!doc || !done) return;
+  if (!doc || !edits[currentLabel()]) return;
+  layEditsOn(doc, currentLabel());
+  renderSwatches();
+}
+
+// A screen's edits made on this page, on a document that shows it: the canvas, or a Ready to post picture.
+function layEditsOn(doc, label) {
+  const done = edits[label];
+  if (!done) return;
   for (const [name, html] of Object.entries(done.words)) {
     const region = doc.querySelector('[data-region="' + CSS.escape(name) + '"]');
     if (region && region !== typing?.region && region.innerHTML !== html) region.innerHTML = html;
   }
   if (done.bg) doc.documentElement.style.setProperty('--bg', done.bg);
   else doc.documentElement.style.removeProperty('--bg');
-  renderSwatches();
 }
 
 // Runs an edit or Export in the studio server. what is words, background or export; label the screen,
