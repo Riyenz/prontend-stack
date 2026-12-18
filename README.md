@@ -214,10 +214,11 @@ count, Image or Shot, Send notes while there are new notes, and the step's prima
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
 pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, in Orca to the bot that built the round, as
-`labs.json` records it, or to `bot:Pxel` for a round no bot built, when the `orca` CLI is there (set
-another default in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, or
+`labs.json` records it, or to the bot set for a round no bot built, when the `orca` CLI is there (set
+it in `~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, read at each send, or with
 `PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Scout` on a build names the bot outright), else it shows the
-notes to copy. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
+notes to copy. With no bot set, it says so and how to set one, and copies the notes; it never guesses a
+bot. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
 `serve.mjs open <lab folder>` opens the latest round from it. Every Make and Generate runs in this server,
 from a round file and from the phone, whether or not an agent's `inbox.mjs` waits for notes; a job it
 was running when it stopped tells its page so, with Try again, and nothing runs twice. The Atlas Cloud key

@@ -16,7 +16,7 @@ import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, render
 // address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
 // so an open tab follows new rounds, status.js, what the agent and the jobs are doing, and the images
 // and clips are files; inbox.js says whether an agent waits; under api/, Send, Pick and Final go to the waiting agent's inbox.mjs, else in Orca to the
-// bot that builds the lab (labs.json's builder), or to orcaTo, Pxel, for a lab no bot built; else back
+// bot that builds the lab (labs.json's builder), or to config.json's orcaTo for a lab no bot built; else back
 // to the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
 // agent's helper waits: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
@@ -417,7 +417,7 @@ async function serveForever() {
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit)
   const token = readToken({ create: true })
   const tailscale = await waitForTailscale()
-  const { port, orcaTo } = readConfig()
+  const { port } = readConfig()
   const state = { pid: process.pid, port, ...tailscale, started: new Date().toISOString(), code }
   // The Host a request may name: an attacker's DNS name pointed at this Mac never matches. Read again from
   // Tailscale, at most every 30 s, when an unknown one comes, in case the Mac was renamed.
@@ -434,7 +434,7 @@ async function serveForever() {
     catch {}
     return hosts.has(String(host).toLowerCase())
   }
-  const handler = (request, response) => handle(request, response, { token, knownHost, orcaTo }).catch((error) => {
+  const handler = (request, response) => handle(request, response, { token, knownHost }).catch((error) => {
     console.error(error)
     if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
     response.end()
@@ -472,7 +472,7 @@ function sameToken(given, token) {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-async function handle(request, response, { token, knownHost, orcaTo }) {
+async function handle(request, response, { token, knownHost }) {
   // The token is in every URL, so no page may pass it on in a Referer.
   const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' }
   const reply = (status, text, type = 'text/plain') => {
@@ -485,7 +485,7 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   let parts
   try { parts = new URL(request.url, 'http://studio').pathname.split('/').slice(1).map(decodeURIComponent) }
   catch { return reply(404, 'not found') }
-  if (parts[0] === 'file') return fileRoute(request, response, parts.slice(1), { token, orcaTo })
+  if (parts[0] === 'file') return fileRoute(request, response, parts.slice(1), { token })
   if (!sameToken(parts[0], token)) return reply(404, 'not found')
   // Only the served pages themselves: their requests name this server as Host and, when a browser
   // sends an Origin, the same. A page from anywhere else, a file:// page included, is refused, and no
@@ -502,10 +502,10 @@ async function handle(request, response, { token, knownHost, orcaTo }) {
   if (!lab) return reply(404, 'not found')
   const [first = '', second, third] = rest
   if (rest.length <= 1 && !first && reading) return redirect(response, headers, latestOf(lab))
-  if (first === 'api' && request.method === 'POST') return api(request, reply, json, lab, rest.slice(1), orcaTo)
+  if (first === 'api' && request.method === 'POST') return api(request, reply, json, lab, rest.slice(1))
   if (!reading) return reply(404, 'not found')
   // mac tells the page whether it may save and remove the key.
-  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab, orcaTo) })})\n`, 'text/javascript')
+  if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || first === 'status.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, { ...headers, ...saveAs(request, second) }, lab.dir, [first, second])
   // A note's images, as images alone: random names of the four kinds the upload takes.
@@ -530,7 +530,7 @@ function saveAs(request, file) {
 // POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
 // them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
 // lab's key from its studio.js. The answer is for that page alone: it allows Origin null, never *.
-async function fileRoute(request, response, parts, { token, orcaTo }) {
+async function fileRoute(request, response, parts, { token }) {
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' }
   const reply = (status, text, type = 'text/plain') => {
     response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` })
@@ -549,8 +549,8 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
   // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
   if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
   if (extra !== undefined) return reply(404, 'not found')
-  if (action === 'status' && request.method === 'GET') return json(await labStatus(lab, orcaTo))
-  if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab, orcaTo)
+  if (action === 'status' && request.method === 'GET') return json(await labStatus(lab))
+  if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab)
   if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
   if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
   if (request.method === 'POST') {
@@ -561,15 +561,19 @@ async function fileRoute(request, response, parts, { token, orcaTo }) {
 }
 
 // Who a lab's notes reach now: waiting, whether its agent's inbox.mjs waits; agent, that agent's name, or
-// the bot that builds the lab; orca, the name notes go to in Orca when none waits, or null with no orca.
-async function labStatus(lab, orcaTo) {
+// the bot that builds the lab; orca, the name notes go to in Orca when none waits, or null with no orca
+// or no bot; and orcaUnset, true when orca is here but no bot is set to get them, so the page can say how.
+async function labStatus(lab) {
   const inbox = await waitingInbox(lab.dir)
-  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: orcaCli() ? recipientName(recipient(lab, orcaTo)) : null }
+  const cli = orcaCli()
+  const to = cli ? recipient(lab) : null
+  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: to ? recipientName(to) : null, ...(cli && !to ? { orcaUnset: true } : {}) }
 }
 
-// The bot that builds the lab, else orcaTo: one bot's notes never go to another.
-function recipient(lab, orcaTo) {
-  return typeof lab.builder?.to === 'string' ? lab.builder.to : orcaTo
+// The bot that builds the lab, else config.json's orcaTo, read now, so one set there counts from the next
+// note on; else null. One bot's notes never go to another, and none is guessed.
+function recipient(lab) {
+  return typeof lab.builder?.to === 'string' ? lab.builder.to : readConfig().orcaTo
 }
 
 function redirect(response, headers, location) {
@@ -620,9 +624,9 @@ function sendFile(request, response, headers, dir, segments) {
   createReadStream(file, { start: first, end: last }).pipe(response)
 }
 
-async function api(request, reply, json, lab, path, orcaTo) {
+async function api(request, reply, json, lab, path) {
   const [first, second] = path
-  if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab, orcaTo)
+  if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab)
   if (path.length === 1 && first === 'media') return takeImage(request, reply, json, lab)
   if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
   if (path.length === 1 && first !== 'notes') {
@@ -687,9 +691,10 @@ async function drawStill(request, reply, json, lab) {
 
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
 // studio made. It goes to the agent's inbox.mjs while one waits, as from the file; else to the chat in
-// Orca of the bot that builds the lab, or of orcaTo; else the page shows it to copy. The answer says
-// which: { via: 'agent', to }, { via: 'orca', to } or { via: 'none' }, to by name when known.
-async function deliverNotes(request, reply, json, lab, orcaTo) {
+// Orca of the bot that builds the lab, or of config.json's orcaTo; else the page shows it to copy. The
+// answer says which: { via: 'agent', to }, { via: 'orca', to } or { via: 'none' }, to by name when known,
+// and none with orcaUnset when orca is here but no bot is set to get the notes.
+async function deliverNotes(request, reply, json, lab) {
   const body = await readBody(request, 1 << 20)
   let note = null
   try { note = JSON.parse(body) }
@@ -703,7 +708,8 @@ async function deliverNotes(request, reply, json, lab, orcaTo) {
     recordSend(lab.dir, note.text, { via: 'agent', to: named, took: true })
     return json({ via: 'agent', ...(named ? { to: named } : {}) })
   }
-  const to = recipient(lab, orcaTo)
+  const to = recipient(lab)
+  if (!to) return json({ via: 'none', ...(orcaCli() ? { orcaUnset: true } : {}) })
   if (await sendToOrca(lab, note.round, note.text, to)) {
     recordSend(lab.dir, note.text, { via: 'orca', to: recipientName(to) })
     return json({ via: 'orca', to: recipientName(to) })
@@ -753,7 +759,7 @@ function orcaCli() {
   return named && existsSync(named) ? named : onPath('orca')
 }
 
-// "Pxel" for bot:Pxel.
+// "Scout" for bot:Scout.
 function recipientName(to) {
   return to.slice(to.indexOf(':') + 1) || to
 }

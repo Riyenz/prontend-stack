@@ -154,14 +154,15 @@ export function readToken({ create = false } = {}) {
   return token
 }
 
-// config.json, all optional: { "port": 4807, "orcaTo": "bot:Pxel", "atlasLimit": 10 }. PRONTEND_PORT
-// and PRONTEND_ORCA_TO win over it. atlasLimit is the Atlas key's weekly limit in US dollars, as the
-// user set it in the studio, or null: not a secret, set on the Mac alone, as the key is.
+// config.json, all optional: { "port": 4807, "orcaTo": "bot:Scout", "atlasLimit": 10 }. PRONTEND_PORT
+// and PRONTEND_ORCA_TO win over it. orcaTo is the Orca bot that gets the notes of a lab no bot built,
+// or null: none is guessed. atlasLimit is the Atlas key's weekly limit in US dollars, as the user set
+// it in the studio, or null: not a secret, set on the Mac alone, as the key is.
 export function readConfig() {
   const config = readJson('config.json', {})
   return {
     port: Number(process.env.PRONTEND_PORT || config.port) || 4807,
-    orcaTo: String(process.env.PRONTEND_ORCA_TO || config.orcaTo || 'bot:Pxel'),
+    orcaTo: String(process.env.PRONTEND_ORCA_TO || config.orcaTo || '').trim() || null,
     atlasLimit: Number(config.atlasLimit) > 0 ? Number(config.atlasLimit) : null,
   }
 }
