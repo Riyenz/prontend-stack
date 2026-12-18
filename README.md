@@ -221,7 +221,9 @@ notes to copy. With no bot set, it says so and how to set one, and copies the no
 bot.
 
 Wake the agent, the last section of the status bar's queue, links each bot to the webhook of its
-automation in Orca: paste the link from the automation's card once, on the Mac, and Save. The server
+automation in Orca: paste the link from the automation's card once, on the Mac, and Save. The studio
+has it on a page of its own too, `<token>/wake`, which `serve.mjs status` prints, for every bot and
+whatever round each lab has. The server
 keeps each link in the macOS Keychain, one item per bot under the service `prontend-orca-webhook`,
 never in a file, a log or a page: the browser learns only whether a bot is linked. A linked bot shows
 Test, which sends a test message, and Remove. Each send then POSTs JSON to the link: `source`

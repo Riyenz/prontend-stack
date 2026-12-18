@@ -44,9 +44,12 @@
 .queue-empty[hidden], .queue-foot[hidden] { display: none; }
 .queue-scrim { display: none; }
 
-/* Wake the agent, wake.js, the queue's last section: one row per bot, its name and one state. Linked has
-   a quiet chip, Test and a quieter Remove on the name's line; Not linked the paste field and Save, and
-   one quiet line under it. */
+/* Wake the agent, wake.js, the queue's last section and wake.html: one quiet line under the heading
+   while a bot is not linked, then one row per bot, its name and one state. Linked has a quiet chip,
+   Test and a quieter Remove on the name's line; Not linked the paste field and Save, or on a phone a
+   quiet Not linked chip. A row has a line of its own only after a press. */
+.wake-hint { margin: 0 0 2px; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.wake-hint[hidden] { display: none; }
 .wake-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .wake-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
 .wake-row + .wake-row { border-top: 1px solid var(--line); }

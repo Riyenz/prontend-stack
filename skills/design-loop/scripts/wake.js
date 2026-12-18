@@ -1,10 +1,12 @@
-// Wake the agent, the last section of the status bar's queue: one row per Orca bot the studio sends to,
-// this lab's first, each in one state. Not linked: a field to paste the link of the bot's automation in
-// Orca and Save, with one quiet line; Linked, with Test, which sends a test the bot wakes with, and a
-// quiet Remove. The studio server keeps each link in the Mac's Keychain (wake.mjs): the page sends a
+// Wake the agent, the last section of the status bar's queue and the studio's own page, wake.html: one
+// row per Orca bot the studio sends to, this lab's first, each in one state. Not linked: a field to paste
+// the link of the bot's automation in Orca and Save; Linked, with Test, which sends a test the bot wakes
+// with, and a quiet Remove. One quiet line under the heading says where the link comes from, while a bot
+// is not linked. The studio server keeps each link in the Mac's Keychain (wake.mjs): the page sends a
 // link once, in a POST body, and learns only whether a bot is linked. A link is saved or removed on
 // the Mac alone, as the Atlas Cloud key is; a phone sees the states and may test. Loaded after
-// viewer.js: it uses its askStudioJson, studioKnown, keyFromHere and showToast.
+// viewer.js, or the page's own script: it uses their askStudioJson, studioKnown, keyFromHere and
+// showToast.
 
 const WAKE_HINT = 'Paste the link from the automation\'s card in Orca. Until then, notes are copied for you to paste.';
 const WAKE_HINT_PHONE = 'Paste the link from the automation\'s card in Orca, on your Mac. Until then, notes are copied for you to paste.';
@@ -13,7 +15,7 @@ const WAKE_HINT_PHONE = 'Paste the link from the automation\'s card in Orca, on 
 let wakeBots = null;
 // What each bot's row is doing now, by its address: 'save', 'test' or 'remove'.
 const wakeBusy = {};
-// The line under a row after a press: { text, state }, state 'done' or 'problem'.
+// The line under a row after a press, the row's only line: { text, state }, state 'done' or 'problem'.
 const wakeLines = {};
 // Each bot's paste field, kept across draws, so a link half typed stays.
 const wakeFields = new Map();
@@ -74,7 +76,12 @@ function wakeRow(bot) {
     head.append(chip, wakeButton(busy === 'test' ? 'Sending…' : 'Test', 'text-button wake-test', function onTest() { testWake(bot.to); }, busy));
     if (keyFromHere()) head.append(wakeButton(busy === 'remove' ? 'Removing…' : 'Remove', 'text-button wake-remove', function onRemove() { removeWake(bot.to); }, busy));
   }
-  else if (keyFromHere()) {
+  else if (!keyFromHere()) {
+    const chip = wakeElement('span', 'note-chip', 'Not linked');
+    chip.dataset.state = 'sent';
+    head.append(chip);
+  }
+  else {
     const form = wakeElement('div', 'wake-form');
     const field = wakeField(bot);
     field.disabled = busy === 'save';
@@ -83,10 +90,10 @@ function wakeRow(bot) {
     row.append(form);
   }
   const said = wakeLines[bot.to];
-  const line = wakeElement('p', 'wake-line', said?.text ?? (bot.linked ? '' : keyFromHere() ? WAKE_HINT : WAKE_HINT_PHONE));
+  const line = wakeElement('p', 'wake-line', said?.text ?? '');
   line.setAttribute('role', 'status');
   if (said) line.dataset.state = said.state;
-  line.hidden = !line.textContent;
+  line.hidden = !said;
   row.append(line);
   return row;
 }
@@ -96,6 +103,12 @@ function renderWake() {
   if (!section) return;
   const bots = studioKnown() ? wakeBots ?? [] : [];
   section.hidden = !bots.length;
+  const hint = document.getElementById('wake-hint');
+  hint.textContent = keyFromHere() ? WAKE_HINT : WAKE_HINT_PHONE;
+  hint.hidden = bots.every(function isLinked(bot) { return bot.linked; });
+  // The page of its own says when the studio sends to no bot yet.
+  const none = document.getElementById('wake-none');
+  if (none) none.hidden = wakeBots === null || bots.length > 0;
   // A field drawn again keeps its focus.
   const focused = [...wakeFields.values()].find(function isFocused(field) { return field === document.activeElement; });
   document.getElementById('wake-list').replaceChildren(...bots.map(wakeRow));

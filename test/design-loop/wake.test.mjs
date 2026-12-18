@@ -1,15 +1,16 @@
-// Wake the agent, the last section of the status bar's queue, with mock tailscale, orca, security and
-// launchctl CLIs and a fake Orca webhook, never the real ones. On a blockout round the Orca bot Scout
-// built with its chat, PRONTEND_CHAT, and config.json's Nova linked, Scout not: at 1440x900 on
-// 127.0.0.1 Send copies and says Scout has no link, in its line, the toast and the bar; the section lists
-// Scout first, Not linked, with a paste field, Save and one quiet line, and Nova Linked, with Test and
-// Remove; Save with nothing pasted says so; Save links Scout with the link in a POST body alone, never
-// in a URL or the page; Send then wakes Scout in the chat its build recorded; Test says Sent, check
-// Orca, or the plain failure; a link that answers 500 copies the next Send and says why; Remove unlinks
-// it. At 390x844 over Tailscale the rows show their states and Test, with no field and no Remove; at
-// 390x844 on 127.0.0.1 every target is 44 px or more and nothing scrolls sideways. With a folder it saves
-// the section in both states, at both widths, light and dark. studio.test.mjs runs it after
-// agent-status.test.mjs.
+// Wake the agent, the last section of the status bar's queue and a page of its own, with mock tailscale,
+// orca, security and launchctl CLIs and a fake Orca webhook, never the real ones. On a blockout round
+// the Orca bot Scout built with its chat, PRONTEND_CHAT, and config.json's Nova linked, Scout not: at
+// 1440x900 on 127.0.0.1 Send copies and says Scout has no link, in its line, the toast and the bar; the
+// section has one quiet line under its heading, while a bot is not linked, then Scout first, with a paste
+// field and Save, and Nova Linked, with Test and Remove; Save with nothing pasted says so; Save links
+// Scout with the link in a POST body alone, never in a URL or the page; Send then wakes Scout in the
+// chat its build recorded; Test says Sent, check Orca, or the plain failure; a link that answers 500
+// copies the next Send and says why; Remove unlinks it. The page <token>/wake has the same section for
+// every bot, with no round. At 390x844 over Tailscale the rows show their states and Test, with no field
+// and no Remove; at 390x844 on 127.0.0.1 every target is 44 px or more and nothing scrolls sideways.
+// With a folder it saves the section and the page in both states, at both widths, light and dark.
+// studio.test.mjs runs it after agent-status.test.mjs.
 // Run: node test/design-loop/wake.test.mjs [folder for screenshots]
 import '../fake-env.mjs'
 import assert from 'node:assert/strict'
@@ -49,7 +50,7 @@ const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const requests = []
 
-async function open(url, { device = DESKTOP, colorScheme = 'light' } = {}) {
+async function open(url, { device = DESKTOP, colorScheme = 'light', ready = 'body[data-ready="true"]' } = {}) {
   const context = await browser.newContext({ ...device, colorScheme, permissions: ['clipboard-read', 'clipboard-write'] })
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
   const page = await context.newPage()
@@ -57,7 +58,7 @@ async function open(url, { device = DESKTOP, colorScheme = 'light' } = {}) {
   page.on('console', message => message.type() === 'error' && errors.push(message.text()))
   page.on('request', sent => requests.push({ url: sent.url(), body: sent.postData() ?? '' }))
   await page.goto(url)
-  await page.waitForSelector('body[data-ready="true"]')
+  await page.waitForSelector(ready)
   return page
 }
 // The toast starts with these words: a send's toast may say after them where the tab goes next.
@@ -83,6 +84,8 @@ const rows = page => page.locator('#wake-list .wake-row').evaluateAll(items => i
   shows: [...item.querySelectorAll('button, input, .note-chip')].filter(part => part.offsetParent).map(part => part.tagName === 'INPUT' ? 'field' : part.textContent),
   line: item.querySelector('.wake-line').hidden ? '' : item.querySelector('.wake-line').textContent,
 })))
+// The quiet line under the heading, or '' while it is hidden.
+const hintOf = page => page.evaluate(() => { const hint = document.getElementById('wake-hint'); return hint.hidden ? '' : hint.textContent })
 const row = (page, name) => page.locator('#wake-list .wake-row', { has: page.locator('.wake-name', { hasText: name }) })
 async function shot(page, name) {
   if (!shotsDir) return
@@ -109,21 +112,23 @@ ok('with no link for Scout, Send\'s line, the bar, the toast and the bar after S
 // ---- The section: Scout first, not linked; Nova linked.
 await openQueue(desk)
 assert.deepEqual(await rows(desk), [
-  { name: 'Scout', state: 'unlinked', shows: ['field', 'Save'], line: HINT },
+  { name: 'Scout', state: 'unlinked', shows: ['field', 'Save'], line: '' },
   { name: 'Nova', state: 'linked', shows: ['Linked', 'Test', 'Remove'], line: '' },
-], 'one row per bot, this lab\'s first, each in one state')
+], 'one row per bot, this lab\'s first, each in one state, with no line of its own')
 assert.equal(await desk.locator('#wake-title').textContent(), 'Wake the agent')
+assert.equal(await hintOf(desk), HINT, 'one quiet line under the heading says where a link comes from')
 assert.equal(await row(desk, 'Scout').locator('input').getAttribute('type'), 'password', 'the link is hidden as it is pasted')
 await shot(desk, 'wake-desktop-not-linked.png')
 await row(desk, 'Scout').getByRole('button', { name: 'Save' }).click()
 await desk.waitForFunction(() => document.querySelector('#wake-list .wake-line').textContent === 'Paste the link first.')
-ok('Wake the agent lists Scout, this lab\'s bot, not linked with a field, Save and one quiet line, and Nova linked with Test and Remove; Save with nothing pasted says so')
+ok('Wake the agent has one quiet line under its heading, then Scout, this lab\'s bot, not linked with a field and Save, and Nova linked with Test and Remove; Save with nothing pasted says so')
 
 // ---- Save links Scout: the link in the POST body alone, the field emptied, the page told linked.
 await row(desk, 'Scout').locator('input').fill(scoutLink)
 await row(desk, 'Scout').locator('input').press('Enter')
 await toastSays(desk, 'Scout is linked. Notes for Scout now wake it in Orca.')
 assert.deepEqual((await rows(desk))[0], { name: 'Scout', state: 'linked', shows: ['Linked', 'Test', 'Remove'], line: '' })
+assert.equal(await hintOf(desk), '', 'with every bot linked, the line under the heading goes')
 await desk.waitForFunction(() => document.body.dataset.reach === 'orca')
 assert.equal(await desk.locator('#send-button').getAttribute('title'), 'Your agent isn\'t waiting, so notes go to Scout in Orca.')
 await barSays(desk, /^Copied at [^:]+:\d\d\. Paste it in Scout's chat/)
@@ -132,7 +137,7 @@ assert.deepEqual(requests.filter(sent => sent.body.includes(secret)).map(sent =>
 assert.ok(requests.every(sent => !sent.url.includes(secret)), 'and in no URL')
 assert.equal(await desk.evaluate(wanted => document.documentElement.outerHTML.includes(wanted) || [...document.querySelectorAll('input')].some(input => input.value.includes(wanted)), secret), false, 'the page holds no link once saved')
 await shot(desk, 'wake-desktop-linked.png')
-ok('Save links Scout: the link goes in a POST body alone and leaves the page; the row is Linked with Test and Remove, Send now goes to Scout in Orca, and the bar drops why the last send was copied')
+ok('Save links Scout: the link goes in a POST body alone and leaves the page; the row is Linked with Test and Remove, the line under the heading goes, Send now goes to Scout in Orca, and the bar drops why the last send was copied')
 
 // ---- Test, and Send through the link, in the chat Scout's build recorded.
 await row(desk, 'Scout').getByRole('button', { name: 'Test' }).click()
@@ -164,22 +169,57 @@ ok('with a link that answers 500, Test says "Orca answered 500." and Send copies
 await openQueue(desk)
 await row(desk, 'Scout').getByRole('button', { name: 'Remove' }).click()
 await toastSays(desk, 'Removed Scout\'s link. Notes for Scout are copied until you link it again.')
-assert.deepEqual((await rows(desk))[0], { name: 'Scout', state: 'unlinked', shows: ['field', 'Save'], line: HINT })
+assert.deepEqual((await rows(desk))[0], { name: 'Scout', state: 'unlinked', shows: ['field', 'Save'], line: '' })
+assert.equal(await hintOf(desk), HINT)
 assert.deepEqual(sandbox.keychainItems().filter(item => item.account === 'bot:Scout'), [], 'Scout\'s item is gone from the Keychain')
 await desk.waitForFunction(() => document.body.dataset.reach === 'copy')
 ok('Remove unlinks Scout: its row is Not linked again, the Keychain item is gone, and Send copies')
+
+// ---- The page of its own, <token>/wake: every bot the studio sends to, config.json's first, with no
+// round, as a round built before Wake the agent has none of it.
+const own = `/${sandbox.token()}/wake`
+const ownPage = await open(`http://127.0.0.1:${port}${own}`, { ready: '#wake:not([hidden]) .wake-row' })
+assert.equal(await ownPage.title(), 'Wake the agent · Prontend Studio')
+assert.deepEqual(await rows(ownPage), [
+  { name: 'Nova', state: 'linked', shows: ['Linked', 'Test', 'Remove'], line: '' },
+  { name: 'Scout', state: 'unlinked', shows: ['field', 'Save'], line: '' },
+])
+assert.equal(await hintOf(ownPage), HINT)
+await shot(ownPage, 'wake-page-desktop-not-linked.png')
+await row(ownPage, 'Scout').locator('input').fill(scoutLink)
+await row(ownPage, 'Scout').getByRole('button', { name: 'Save' }).click()
+await toastSays(ownPage, 'Scout is linked. Notes for Scout now wake it in Orca.')
+assert.equal(await hintOf(ownPage), '')
+assert.equal(await ownPage.evaluate(wanted => document.documentElement.outerHTML.includes(wanted), secret), false, 'the page holds no link once saved')
+assert.ok(requests.filter(sent => sent.body.includes(secret)).every(sent => /\/api\/wake\/link$|\/wake\/link$/.test(new URL(sent.url).pathname)), 'the link went in the body of wake/link alone')
+await row(ownPage, 'Scout').getByRole('button', { name: 'Test' }).click()
+await row(ownPage, 'Scout').locator('.wake-line', { hasText: 'Sent, check Orca' }).waitFor()
+assert.deepEqual(Object.keys(sandbox.hooks.callsTo(scoutLink).at(-1).body), ['source', 'kind', 'bot', 'text'], 'a test from the page names no piece')
+await shot(ownPage, 'wake-page-desktop-linked.png')
+await desk.reload()
+await desk.waitForSelector('body[data-ready="true"]')
+await desk.waitForFunction(() => document.body.dataset.reach === 'orca', null, { timeout: 15000 })
+await row(ownPage, 'Scout').getByRole('button', { name: 'Remove' }).click()
+await toastSays(ownPage, 'Removed Scout\'s link.')
+assert.equal(await hintOf(ownPage), HINT)
+ok('the page <token>/wake lists Nova and Scout with the line under its heading; Save links Scout, which a round then sends to, Test names no piece, and Remove unlinks it')
 
 // ---- Over Tailscale, on a phone: the states and Test, no field and no Remove.
 const phone = await open(`http://${TAILSCALE_NAME}:${port}${path}`, { device: PHONE })
 await openQueue(phone, true)
 assert.deepEqual(await rows(phone), [
-  { name: 'Scout', state: 'unlinked', shows: [], line: PHONE_HINT },
+  { name: 'Scout', state: 'unlinked', shows: ['Not linked'], line: '' },
   { name: 'Nova', state: 'linked', shows: ['Linked', 'Test'], line: '' },
 ], 'a phone sees each state and may test; a link is saved and removed on the Mac')
+assert.equal(await hintOf(phone), PHONE_HINT)
 await row(phone, 'Nova').getByRole('button', { name: 'Test' }).tap()
 await row(phone, 'Nova').locator('.wake-line', { hasText: 'Sent, check Orca' }).waitFor()
 await shot(phone, 'wake-phone-tailscale.png')
-ok('over Tailscale at 390x844 the rows show Not linked with a line to link it on the Mac, and Linked with Test alone; Test works')
+const phonePage = await open(`http://${TAILSCALE_NAME}:${port}${own}`, { device: PHONE, ready: '#wake:not([hidden]) .wake-row' })
+assert.deepEqual((await rows(phonePage)).map(item => item.shows), [['Linked', 'Test'], ['Not linked']], 'the page over Tailscale too')
+assert.equal(await hintOf(phonePage), PHONE_HINT)
+await shot(phonePage, 'wake-page-phone-tailscale.png')
+ok('over Tailscale at 390x844, in the queue and on the page, Scout is Not linked under a line that says to link it on the Mac, and Nova Linked with Test alone; Test works')
 
 // ---- 390x844 on the Mac: 44 px targets, no sideways scroll, in both states.
 async function roomy(page) {
@@ -208,7 +248,22 @@ for (const colorScheme of ['light', 'dark']) {
   }
   await narrow.context().close()
 }
-ok('at 390x844 on the Mac the section\'s targets are 44 px or more, linked or not, with no sideways scroll, light and dark')
+for (const colorScheme of ['light', 'dark']) {
+  const narrow = await open(`http://127.0.0.1:${port}${own}`, { device: PHONE, colorScheme, ready: '#wake:not([hidden]) .wake-row' })
+  await roomy(narrow)
+  await shot(narrow, `wake-page-phone-not-linked-${colorScheme}.png`)
+  if (colorScheme === 'light') {
+    await row(narrow, 'Scout').locator('input').fill(scoutLink)
+    await row(narrow, 'Scout').getByRole('button', { name: 'Save' }).tap()
+    await toastSays(narrow, 'Scout is linked.')
+    await roomy(narrow)
+    await shot(narrow, 'wake-page-phone-linked-light.png')
+    await row(narrow, 'Scout').getByRole('button', { name: 'Remove' }).tap()
+    await toastSays(narrow, 'Removed Scout\'s link.')
+  }
+  await narrow.context().close()
+}
+ok('at 390x844 on the Mac the section\'s targets, in the queue and on the page, are 44 px or more, linked or not, with no sideways scroll, light and dark')
 
 // ---- Dark, on the desktop: both states.
 if (shotsDir) {
