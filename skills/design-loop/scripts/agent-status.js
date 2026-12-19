@@ -1,8 +1,8 @@
 // The status bar at the foot of Prontend Studio, the same on every view and on a phone: one live line
 // for the agent, and a count of what is queued. A click opens the queue: Now, what the agent is doing,
 // since when, and the notes it has; Queued, the notes it has not taken yet and the jobs still running;
-// Done recently, notes in a round, answered or not done, and jobs that ended; and Wake the agent,
-// wake.js, the Orca link of each bot the studio sends to. Each sent note shows where it stands as a chip.
+// Done recently, notes in a round, answered or not done, and jobs that ended. Each sent note shows where
+// it stands as a chip.
 // It reads the lab's status.js, which inbox.mjs, the studio server, the round builds and the agent's
 // status.mjs write, polled with rounds.js; inbox.js says whether the agent listens. Loaded before
 // viewer.js, so viewer.js may call it as it starts: it reads viewer.js's names only inside its functions.
@@ -19,7 +19,7 @@ const RECENT_ROWS = 12;
 const BEAT_STALE_MS = 35000;
 // status.js not read for this long, from a page that polls every 1.5 s: the page is not live.
 const STALE_READ_MS = 12000;
-const CHIP_WORDS = { sent: 'Sent', has: '{a} has it', working: 'Working on it', round: 'In {r}', answered: 'Answered', 'not-done': 'Not done' };
+const CHIP_WORDS = { sent: 'Sent', saved: 'Saved', has: '{a} has it', working: 'Working on it', round: 'In {r}', answered: 'Answered', 'not-done': 'Not done' };
 const JOB_WORDS = { generate: 'Picture', clip: 'Clip', voice: 'Voice-over', render: 'Film', cast: 'Look', music: 'Music', words: 'Words', background: 'Background', export: 'Export', post: 'Ready to post' };
 
 // status.js as last read, and when; null and 0 before it loads.
@@ -59,7 +59,8 @@ function openSend(send) {
 }
 
 // Where a sent note stands: { state, text, round }, or null for one not sent. A note sent before the
-// studio tracked notes, or whose send has no record, is Sent.
+// studio tracked notes, or whose send has no record, is Sent; one the studio server keeps for when the
+// agent listens again is Saved.
 function noteStanding(note) {
   if (!note?.sent) return null;
   const send = note.send ? sendRecord(note.send) : null;
@@ -69,7 +70,7 @@ function noteStanding(note) {
   if (send.built) return { state: 'round', round: send.built };
   if (send.working) return { state: 'working' };
   if (send.took) return { state: 'has' };
-  return { state: 'sent' };
+  return { state: send.via === 'queue' ? 'saved' : 'sent' };
 }
 
 function chipWords(standing) {
@@ -181,11 +182,11 @@ function unseenAnswer(now) {
 // from before the studio tracked notes, or before the record came in.
 function localLine(now, name) {
   if (!outbox || (outbox.send && sendRecord(outbox.send))) return null;
-  // Why it was copied; once the bot is linked, "has no Orca link yet" is old news.
-  if (outbox.via === 'copy') return { state: 'copied', text: 'Copied at ' + clockTime(outbox.at) + (outbox.why && !(outbox.unlinked && sendsTo() !== 'copy') ? ': ' + outbox.why : '') + '. Paste it in ' + (outbox.why ? outbox.to + '\'s' : 'your agent\'s') + ' chat' + (outbox.next ? ': this tab moves on when ' + placeName(outbox.next) + (outbox.next === HERE ? ' is built again.' : ' is built.') : '.') };
+  if (outbox.via === 'copy') return { state: 'copied', text: 'Copied at ' + clockTime(outbox.at) + '. Paste it in your agent\'s chat' + (outbox.next ? ': this tab moves on when ' + placeName(outbox.next) + (outbox.next === HERE ? ' is built again.' : ' is built.') : '.') };
   if (outbox.from !== HERE && outbox.next !== HERE) return null;
+  if (outbox.via === 'queue') return { state: 'saved', text: 'Saved at ' + clockTime(outbox.at) + '; ' + agentName() + ' gets it when it listens again' };
   if (now - outbox.at > QUIET_MS) return { state: 'quiet', text: 'No word from ' + name + ' for ' + agoWords(now - outbox.at) };
-  return { state: 'sent', text: 'Sent to ' + (outbox.via === 'orca' ? outbox.to + ' in Orca' : outbox.to) + ' at ' + clockTime(outbox.at) };
+  return { state: 'sent', text: 'Sent to ' + outbox.to + ' at ' + clockTime(outbox.at) };
 }
 
 // The bar's one line now: { state, text, moving, action, more }. moving shows the small mark that
@@ -204,22 +205,23 @@ function barState(now) {
   const ready = readyRound(now);
   if (ready) return { state: 'ready', text: placeName(ready, true) + ' is ready', action: { label: 'Open ' + placeName(ready), run: function openReady() { goToRound(ready); } }, more: untaken + jobs };
   if (open.length) {
+    // Saved for an agent that does not listen now: no word can come until it does.
+    if (!agentListening() && open.every(function isSaved(item) { return item.standing.state === 'saved'; })) return { state: 'saved', text: 'Your ' + them + ' ' + (open.length === 1 ? 'is saved; ' + agentName() + ' gets it' : 'are saved; ' + agentName() + ' gets them') + ' when it listens again', more: jobs, covers: true };
     const lastWord = Math.max(line?.at ?? 0, ...open.map(function wordOf(item) { return Math.max(item.send.at, item.send.took ?? 0, item.send.working ?? 0); }));
     const working = open.filter(function isWorking(item) { return item.standing.state === 'working'; });
     if (now - lastWord > QUIET_MS) return { state: 'quiet', text: 'No word from ' + name + ' for ' + agoWords(now - lastWord), more: untaken + jobs };
     if (line && working.length) return { state: 'working', text: name + ' has your ' + (working.length === 1 ? 'note' : 'notes') + ' and is working on it: ' + line.text + ' · ' + agoWords(now - line.since), moving: true, more: untaken + jobs, covers: true };
     if (taken.length) return { state: 'has', text: name + ' has your ' + (taken.length === 1 ? 'note' : 'notes') + ' · ' + agoWords(now - Math.min(...taken.map(function tookOf(item) { return item.send.took; }))), moving: true, more: untaken + jobs, covers: true };
-    return { state: 'sent', text: 'Your ' + them + ' ' + (open.length === 1 ? 'is' : 'are') + ' waiting for ' + name + (open[0].send.via === 'orca' ? ' in Orca' : ''), more: jobs, covers: true };
+    return { state: 'sent', text: 'Your ' + them + ' ' + (open.length === 1 ? 'is' : 'are') + ' waiting for ' + name, more: jobs, covers: true };
   }
   const answer = unseenAnswer(now);
   if (answer) return { state: 'answered', text: name + (answer.answered ? ' answered your note' : ' didn\'t do your note'), action: { label: 'See the answer', run: function seeAnswer() { setQueueOpen(true); } }, more: jobs };
   if (line && now - line.at < QUIET_MS) return { state: 'working', text: name + ' is working on it: ' + line.text + ' · ' + agoWords(now - line.since), moving: true, more: jobs };
   const local = localLine(now, name);
   if (local) return { ...local, more: jobs };
-  if (agentWaiting()) return { state: 'waiting', text: name + ' is waiting for notes.', more: jobs };
-  if (sendsTo() === 'copy' && orcaUnset()) return { state: 'away', text: name + ' isn\'t listening right now, and no Orca bot is set to get notes, so Send copies them to paste in its chat.', more: jobs };
-  if (sendsTo() === 'copy' && unlinkedBot()) return { state: 'away', text: name + ' isn\'t listening right now and has no Orca link yet, so Send copies your notes to paste in its chat.', more: jobs };
-  return { state: 'away', text: name + ' isn\'t listening right now. ' + (sendsTo() === 'copy' ? 'Send copies your notes to paste in its chat.' : 'Your notes are saved and wait for it.'), more: jobs };
+  if (agentListening()) return { state: 'listening', text: name + ' is listening', more: jobs };
+  if (sendsTo() === 'copy') return { state: 'away', text: name + ' isn\'t listening. Send copies your notes to paste in its chat.', more: jobs };
+  return { state: 'away', text: name + ' isn\'t listening now', more: jobs };
 }
 
 // " · 2 of 5 shots", " · 6 shots", or nothing, as far as the build can tell.
@@ -271,7 +273,6 @@ function setQueueOpen(open) {
     try { localStorage.setItem(SEEN_KEY(), String(Date.now())); }
     catch {}
     shownQueue = '';
-    if (typeof loadWake === 'function') loadWake();
   }
   renderAgentBar();
 }
@@ -324,7 +325,7 @@ function renderQueue(now, state) {
   const making = state.state === 'making' ? agentStatus.making : null;
   const open = openNotes();
   const noteRow = function noteRow(item) {
-    return { what: noteWhat(item.send, item.ref), about: 'Sent ' + clockTime(item.send.at) + (item.send.via === 'orca' ? ' to ' + (item.send.to || name) + ' in Orca' : ''), state: item.standing.state, chip: chipWords(item.standing) };
+    return { what: noteWhat(item.send, item.ref), about: (item.standing.state === 'saved' ? 'Saved ' : 'Sent ') + clockTime(item.send.at), state: item.standing.state, chip: chipWords(item.standing) };
   };
   const nowRows = [];
   if (making) nowRows.push({ what: 'Making ' + placeName(making.round + '.html') + makingWords(making), about: 'Since ' + clockTime(making.started) + ' · ' + agoWords(now - making.started), state: 'making' });

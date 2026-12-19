@@ -250,7 +250,7 @@ async function open(round, hash = 'b=board', colorScheme = 'light') {
   page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
   await page.goto(`${pathToFileURL(join(videoDir, `${round}.html`)).href}#${hash}`)
   await page.waitForSelector('body[data-ready="true"]')
-  await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   return page
 }
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())

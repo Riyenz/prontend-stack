@@ -2,9 +2,8 @@
 // checks annotate mode, notes that survive a reload and a new round, the copy for the agent, and the
 // old keys, and Final. Then runs theme.test.mjs, light and dark, changes.test.mjs, what changed
 // since the round before, pick.test.mjs, the pick of one concept or variant, serve.test.mjs, the studio
-// server for a phone over Tailscale, phone.test.mjs, the phone layout, wake.test.mjs, Wake the agent's
-// links to each bot's Orca webhook, improve.test.mjs, Improve mode,
-// inbox.test.mjs, how inbox.mjs ends, and captions.test.mjs, the captions of Ready to post.
+// server for a phone over Tailscale, phone.test.mjs, the phone layout, improve.test.mjs, Improve mode,
+// inbox.test.mjs, how inbox.mjs listens and ends, and captions.test.mjs, the captions of Ready to post.
 // Run: node test/design-loop/studio.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -375,29 +374,29 @@ const helper = spawn(process.execPath, [join(scripts, 'inbox.mjs'), '.design-lab
 let helperOut = ''
 helper.stdout.on('data', (chunk) => { helperOut += chunk })
 const helperExit = new Promise(resolve => helper.on('exit', resolve))
-await agentIs('waiting')
+await agentIs('listening')
 const { port, token } = readInbox()
 assert.equal(await post(port, 'wrong', {}), 403, 'a wrong token is refused')
 assert.equal(await post(port, token, { Origin: 'https://example.com' }), 403, 'a web page is refused')
-assert.equal(await page.locator('#send-button').getAttribute('title'), 'Sends to your agent, who is waiting for notes.')
+assert.equal(await page.locator('#send-button').getAttribute('title'), 'Sends to your agent, who is listening.')
 await pin('h1', 'Name the bakery in the title.')
 await key('ControlOrMeta+Enter')
 await toastSays('Sent 1 note to your agent.')
 assert.equal(await helperExit, 0)
 assert.ok(helperOut.includes('Design notes from the design-loop studio.') && helperOut.includes('- Pin 7: Name the bakery in the title.'), helperOut)
 assert.equal(readInbox(), null, 'inbox.mjs clears inbox.js when it ends')
-assert.equal(readdirSync(join(screenDir, 'notes')).length, 1, 'inbox.mjs saves the notes')
+assert.equal(readdirSync(join(screenDir, 'notes')).filter(name => name.endsWith('.md')).length, 1, 'inbox.mjs saves the notes')
 await agentIs('away')
 console.log(`ok  send notes to a waiting agent: inbox.mjs got the notes and ended\n\n----- inbox.mjs output -----\n${helperOut}----- end -----\n`)
 
 // An inbox.js left by a helper that died: C falls back to the clipboard. The studio asks it again for
 // about 10 s, saying so under Send, before it lets it go.
 writeFileSync(inboxFile, `designLabInbox(${JSON.stringify({ port, token: 'left-behind' })})\n`)
-await agentIs('waiting')
+await agentIs('listening')
 await key('ControlOrMeta+Enter')
 await toastSays('Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('Pin 7: Name the bakery'))
-assert.equal(await page.locator('#send-button').getAttribute('title'), 'Checking that your agent still waits…')
+assert.equal(await page.locator('#send-button').getAttribute('title'), 'Checking that your agent still listens…')
 await page.waitForFunction(() => document.body.dataset.agent === 'away', null, { timeout: 15000 })
 await page.waitForTimeout(2000)
 assert.equal(await page.evaluate(() => document.body.dataset.agent), 'away', 'a dead inbox is not offered again')
@@ -650,11 +649,11 @@ const teamInbox = spawn(process.execPath, [join(scripts, 'inbox.mjs'), '.design-
 let teamOut = ''
 teamInbox.stdout.on('data', (chunk) => { teamOut += chunk })
 const teamExit = new Promise(resolve => teamInbox.on('exit', resolve))
-await final.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 5000 })
+await final.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 5000 })
 await finalNote('Use the short date.')
 await final.keyboard.press('f')
 await finalDialog.waitFor()
-assert.equal(await final.locator('#final-agent').textContent(), 'Your agent is waiting, so this goes straight to it.')
+assert.equal(await final.locator('#final-agent').textContent(), 'Your agent is listening, so this goes straight to it.')
 assert.equal(await final.locator('#final-confirm').textContent(), 'Mark final and send')
 await final.keyboard.press('Enter')
 await finalToast('Sent the final for A Card with 1 note to your agent.')
@@ -696,7 +695,6 @@ await import('./serve.test.mjs')
 await import('./phone.test.mjs')
 await import('./images.test.mjs')
 await import('./agent-status.test.mjs')
-await import('./wake.test.mjs')
 await import('./improve.test.mjs')
 await import('./inbox.test.mjs')
 await import('./captions.test.mjs')

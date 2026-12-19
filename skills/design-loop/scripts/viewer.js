@@ -194,7 +194,8 @@ const VARIANT_PATTERN = /^([A-Z])[-_ ](.+)$/;
 const SCREEN_PATTERN = /^(\d+)[-_ ](.+)$/;
 const POLL_MS = 1500;
 // Served by serve.mjs, as on a phone, instead of opened from its file: the helper is then that server,
-// at api/ beside this page. It passes notes to a waiting agent or to Orca, and runs Generate.
+// at api/ beside this page. It saves notes for the agent and hands them to it while it listens, and
+// runs Generate.
 const SERVED = location.protocol === 'http:' || location.protocol === 'https:';
 // Below 700 px the studio is laid out for a phone, by phone.css and phone.js: its panels are bottom sheets.
 const PHONE = matchMedia('(max-width: 700px)');
@@ -284,8 +285,8 @@ let pendingRound = null;
 let toastTimer = 0;
 // The helper, as inbox.js says. From a file: { port, token, agent } while the agent's inbox.mjs waits
 // for notes, agent its name when it is an Orca bot; a token is spent after one send. Served: { served,
-// waiting, orca, agent } from serve.mjs, which is always there; waiting says whether an agent waits,
-// orca names who gets the notes in Orca when none does, and agent who built the lab.
+// mac, listening, agent, queued } from serve.mjs, which is always there; listening says whether an
+// agent listens for this lab's notes, agent names it, and queued counts the sends saved for it.
 let inbox = null;
 let spentToken = null;
 // A helper that stopped answering, { token, at }: asked again every HELPER_RECHECK_MS while inbox.js
@@ -293,8 +294,9 @@ let spentToken = null;
 let lostHelper = null;
 let helperDoubt = null;
 // From a file, the studio server on this Mac's loopback, as studio.js says: { port, lab, key }, the key
-// good for this lab's notes alone; and its last answer, { waiting, orca, agent }, or null when it did
-// not answer. Notes go there when no helper answers, and it hands them on as it does a phone's.
+// good for this lab's notes alone; and its last answer, { listening, agent, queued }, or null when it
+// did not answer. Notes go there when no helper answers, and it saves them and hands them on as it does
+// a phone's.
 let studioServer = null;
 let studioAnswer = null;
 let studioAsked = 0;
@@ -3171,12 +3173,12 @@ function setChangesFolded(folded, save) {
 }
 
 // Where Send and the step's primary go, and the line under Send that says so before anything goes:
-// straight to a waiting inbox.mjs; with none, to the lab's agent in Orca through the studio server,
-// served or from a file; else, the last resort, the message is copied for the user to paste.
+// to the agent while it listens; else saved by the studio server for when it listens again; else, the
+// last resort, from a file with no studio on this Mac, copied for the user to paste.
 function renderSendButtons() {
   const to = sendsTo();
-  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still waits…' : { agent: 'Sends to ' + agentName() + ', who is waiting for notes.', orca: 'Your agent isn\'t waiting, so notes go to ' + orcaName() + ' in Orca.', copy: copyWords('Send') }[to];
-  document.body.dataset.agent = agentWaiting() ? 'waiting' : 'away';
+  const status = helperDoubt && to === 'agent' ? 'Checking that your agent still listens…' : { agent: 'Sends to ' + agentName() + ', who is listening.', queue: capitalize(agentName()) + ' isn\'t listening now. Send saves your notes, and ' + agentName() + ' gets them when it listens again.', copy: 'Couldn\'t reach anyone, so Send copies the message for you to paste in your agent\'s chat.' }[to];
+  document.body.dataset.agent = agentListening() ? 'listening' : 'away';
   document.body.dataset.reach = to;
   const out = outgoing(false);
   const name = sendName(out);
@@ -3216,48 +3218,23 @@ function unsentCount() {
   return notes.pins.filter(function isUnsent(pin) { return !pin.sent; }).length + (notes.general && !notes.general.sent ? 1 : 0);
 }
 
-// Whether the agent waits for notes: from a file while its inbox.mjs answers, or the studio server says
-// one waits; served, as the server says.
-function agentWaiting() {
-  return SERVED ? Boolean(inbox?.waiting) : Boolean(inbox) || Boolean(studioAnswer?.waiting);
+// Whether the agent listens for this lab's notes: from a file while its inbox.mjs answers, or the
+// studio server says one listens; served, as the server says.
+function agentListening() {
+  return SERVED ? Boolean(inbox?.listening) : Boolean(inbox) || Boolean(studioAnswer?.listening);
 }
 
-// Where Send and the step's primary go: 'agent', 'orca' or 'copy'.
+// Where Send and the step's primary go: 'agent' while it listens; 'queue', saved by the studio server
+// for when it listens again; or 'copy', from a file with no studio server to save it.
 function sendsTo() {
-  if (agentWaiting()) return 'agent';
-  return (SERVED ? inbox : studioAnswer)?.orca ? 'orca' : 'copy';
+  if (agentListening()) return 'agent';
+  return SERVED || studioAnswer ? 'queue' : 'copy';
 }
 
 // The agent's name, as the helper or the studio server knows it: the Orca bot that built the lab, such
 // as "Scout"; else as status.js last named it; else "your agent".
 function agentName() {
   return inbox?.agent || studioAnswer?.agent || agentStatus?.agent || 'your agent';
-}
-
-// Who gets the notes in Orca when no agent waits.
-function orcaName() {
-  return (SERVED ? inbox : studioAnswer)?.orca || agentName();
-}
-
-// Whether the studio server says Orca is on this Mac but no bot is set to get this lab's notes: Send then
-// copies them, and says how to set one.
-function orcaUnset() {
-  return Boolean((SERVED ? inbox : studioAnswer)?.orcaUnset);
-}
-const SET_ORCA_BOT = 'To send notes in Orca, set "orcaTo" in ~/.cache/prontend/config.json to the bot, such as "bot:Scout".';
-
-// The bot that gets this lab's notes when it has no Orca link yet, by name, as the studio server says;
-// else null. Send then copies them, and says so.
-function unlinkedBot() {
-  return (SERVED ? inbox : studioAnswer)?.unlinked ?? null;
-}
-
-// Why the next send is copied, and that it is, for Send's line and the Final confirm: what is Send or
-// this.
-function copyWords(what) {
-  if (orcaUnset()) return 'No Orca bot is set to get this lab\'s notes yet, so ' + what + ' copies the message for you to paste in your agent\'s chat. ' + SET_ORCA_BOT;
-  if (unlinkedBot()) return capitalize(unlinkedBot()) + ' has no Orca link yet, so ' + what + ' copies the message for you to paste in its chat. Link it under Wake the agent, in the status bar.';
-  return 'Couldn\'t reach anyone, so ' + what + ' copies the message for you to paste in your agent\'s chat.';
 }
 
 function capitalize(text) {
@@ -3352,7 +3329,7 @@ function primaryAction() {
   const ready = CAPTIONS ? readyAction() : null;
   if (ready) return ready;
   const state = LOOP.states[roundState()];
-  if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
+  if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: outbox?.via === 'queue' ? 'Saved for ' + agentName() + ', who gets it when it listens again' : 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
   const group = groups[currentGroup];
   if (!group) return null;
   const bare = GENERATED?.words && !GENERATED.words.text && !GENERATED.words.logo;
@@ -3837,8 +3814,8 @@ function outgoing(goBack) {
   return { ...(isFresh || goBack ? fresh : { general: notes.general, pins: notes.pins }), pick: pick ?? null, isFresh };
 }
 
-// Sends a message to the agent: to its waiting inbox.mjs; else to the studio server, which hands it to a
-// waiting agent or to the lab's bot in Orca; else, the last resort, to the clipboard, and it says so.
+// Sends a message to the agent: to its waiting inbox.mjs; else to the studio server, which saves it and
+// hands it to the agent while it listens; else, the last resort, to the clipboard, and it says so.
 // The toast names what went, amount, and ends with after; expect is { send, next }, the send's id from
 // markSent and the round file that lands, or null for a final, for the status bar. The id goes only to
 // an inbox or the studio server, which record it: nothing records a message pasted in a chat.
@@ -3846,42 +3823,37 @@ async function deliver(message, amount, after, expect) {
   const text = withSendId(message, expect.send);
   const sent = SERVED ? await deliverServed(text) : await deliverFromFile(text);
   if (sent.via === 'agent') showToast('Sent ' + amount + ' to ' + sent.to + '.' + after);
-  else if (sent.via === 'orca') showToast('Sent ' + amount + ' to ' + sent.to + ' in Orca.' + after);
-  else await copyOut(message, (sent.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet, so the message is copied: paste it in your agent\'s chat. ' + SET_ORCA_BOT : sent.why ? sent.why + ', so the message is copied: paste it in ' + sent.to + '\'s chat.' : 'Couldn\'t reach your agent. The message is copied: paste it in its chat.') + after, sent);
-  setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), ...(sent.why ? { why: sent.why, unlinked: sent.unlinked } : {}), at: Date.now() });
+  else if (sent.via === 'queue') showToast('Saved ' + amount + '. ' + capitalize(agentName()) + ' gets your message when it listens again.' + after);
+  else await copyOut(message, 'Couldn\'t reach your agent. The message is copied: paste it in its chat.' + after);
+  setOutbox({ ...expect, from: HERE, via: sent.via, to: sent.to ?? agentName(), at: Date.now() });
   renderSendButtons();
 }
 
-// From a file: the inbox.mjs this page knows, then the studio server on this Mac, which finds a waiting
-// inbox.mjs itself, or hands the notes to the lab's bot in Orca. A copy says whether no bot is set there.
+// From a file: the inbox.mjs this page knows, then the studio server on this Mac, which saves the notes
+// and hands them to the agent that listens, if one does.
 async function deliverFromFile(text) {
   // The helper is let go once it takes the notes, so its name is read first.
   const name = agentName();
   if (inbox && await postToAgent(text)) return { via: 'agent', to: name };
-  const answer = await askStudio('notes', { round: ROUND, text });
-  if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
-  return copied(answer);
+  return studioSaid(await askStudio('notes', { round: ROUND, text }));
 }
 
-// A send the studio handed back to copy, and why in a few plain words when it says: the bot has no Orca
-// link, or the call to it failed; or no bot is set.
-function copied(answer) {
-  if (answer?.orcaUnset) return { via: 'copy', orcaUnset: true };
-  const why = answer?.why === 'unlinked' ? capitalize(answer.to) + ' has no Orca link yet' : answer?.why === 'failed' && answer.failure ? answer.failure : '';
-  return why ? { via: 'copy', to: answer.to, why, unlinked: answer.why === 'unlinked' } : { via: 'copy' };
-}
-
-// Served: the server hands the message to the waiting agent, or to Orca, and says which, or that no bot
-// is set to get it there.
+// Served: the server saves the message, hands it to the agent while it listens, and says which.
 async function deliverServed(text) {
   try {
     const response = await studioFetch('/notes', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: ROUND, text }) });
-    const answer = response.ok ? await response.json() : null;
-    if (answer?.via === 'agent' || answer?.via === 'orca') return { via: answer.via, to: answer.to || agentName() };
-    return copied(answer);
+    return studioSaid(response.ok ? await response.json() : null);
   }
-  catch {}
-  return { via: 'copy' };
+  catch {
+    return { via: 'copy' };
+  }
+}
+
+// The studio server's answer to a send: { via: 'agent', to } once the agent has it, { via: 'queue' }
+// saved for it, or { via: 'copy' } when the server did not take it.
+function studioSaid(answer) {
+  if (answer?.via === 'agent') return { via: 'agent', to: answer.to || agentName() };
+  return { via: answer?.via === 'queue' ? 'queue' : 'copy' };
 }
 
 // The studio server's file route, for a page opened from its file: GET status, or POST notes. Its
@@ -3897,7 +3869,7 @@ async function askStudio(path, body) {
   }
 }
 
-// Asks the studio server whether an agent waits and who gets notes in Orca, for the line under Send.
+// Asks the studio server whether an agent listens, for the line under Send and the status bar.
 async function checkStudio() {
   studioAsked = Date.now();
   const answer = await askStudio('status');
@@ -3907,17 +3879,15 @@ async function checkStudio() {
 }
 
 // Puts a message on the clipboard and says so, or shows it to copy when the browser blocks the clipboard.
-// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen. sent, the
-// studio's answer as copied() reads it, has the sheet say why: no bot is set to get the notes in Orca,
-// and how to set one, or why the bot's Orca link didn't wake it.
-async function copyOut(text, said, sent) {
+// A phone shows it at once, with a Copy button: a clipboard write can fail there unseen.
+async function copyOut(text, copied) {
   if (!phoneLayout() && await writeClipboard(text)) {
-    showToast(said);
+    showToast(copied);
     return;
   }
   copyText.value = text;
   copyDialog.hidden = false;
-  document.dispatchEvent(new CustomEvent('studio:copy', { detail: { orcaUnset: Boolean(sent?.orcaUnset), why: sent?.why ?? '' } }));
+  document.dispatchEvent(new CustomEvent('studio:copy'));
   copyText.focus();
   copyText.select();
 }
@@ -4061,7 +4031,7 @@ function setConfirmReach(verb) {
   const older = document.getElementById('final-older');
   older.hidden = !isOlderRound();
   older.textContent = 'You\'re on ' + placeName(HERE) + '. ' + placeName(newestRound(), true) + ' is newer. Send from ' + placeName(HERE) + ' anyway?';
-  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is waiting, so this goes straight to it.', orca: 'Your agent isn\'t waiting, so this goes to ' + orcaName() + ' in Orca.', copy: copyWords('this') }[to];
+  document.getElementById('final-agent').textContent = { agent: capitalize(agentName()) + ' is listening, so this goes straight to it.', queue: capitalize(agentName()) + ' isn\'t listening now, so this is saved, and it gets it when it listens again.', copy: 'Couldn\'t reach anyone, so this copies the message for you to paste in your agent\'s chat.' }[to];
   document.getElementById('final-confirm').textContent = isOlderRound() ? verb + ' anyway' : verb + (to === 'copy' ? ' and copy' : ' and send');
 }
 

@@ -1,7 +1,7 @@
 // The status bar at the foot of Prontend Studio and its queue, and where each sent note stands, with
-// mock tailscale and orca CLIs, a fake Orca webhook and the agent's own inbox.mjs and status.mjs. It checks: status.mjs sets
+// mock tailscale and orca CLIs and the agent's own inbox.mjs and status.mjs. It checks: status.mjs sets
 // the agent's line, answers a note and says when there is no such note; a message's send is read from
-// its Send id line; from a file, the bar says the agent isn't listening, then waiting once inbox.mjs
+// its Send id line; from a file, the bar says the agent isn't listening, then listening once inbox.mjs
 // listens, with a beat in inbox.js; a note sent is the agent's once inbox.mjs takes it, and stays so
 // when the agent starts listening again before it built or answered anything, which is how a sent note
 // once showed next to "waiting for notes"; the agent's line makes it Working on it; no word for 15 min
@@ -10,10 +10,12 @@
 // until the queue is opened; a note not done shows why; an inbox.js whose beat stopped is not
 // listening, from a file and from the server; a job running is queued and an ended one is done; the
 // server ends the jobs a stopped server left running; served, the bar follows status.js live, with no
-// reload, and a note sent to the agent in Orca waits there; from a file the page follows status.js too,
-// and says quietly when it no longer can. The bar is in one place on every storyboard view and on a
-// blockout. With a folder, it saves the bar's states, waiting, working, making a round, answered and not
-// listening, at 1440x900 in light and dark and at 390x844. studio.test.mjs runs it after images.test.mjs.
+// reload; a note sent while no agent listens is Saved, and the bar says the agent gets it when it
+// listens again; a chat in Orca that listens then gets it as it arms, and the next note at once; from a
+// file the page follows status.js too, and says quietly when it no longer can. The bar is in one place
+// on every storyboard view and on a blockout. With a folder, it saves the bar's states, listening,
+// working, making a round, answered, saved and not listening, at 1440x900 in light and dark and at
+// 390x844. studio.test.mjs runs it after images.test.mjs.
 // Run: node test/design-loop/agent-status.test.mjs [folder for screenshots]
 import '../fake-env.mjs'
 import assert from 'node:assert/strict'
@@ -125,13 +127,13 @@ async function sendGeneral(page, text) {
 
 const page = await open(pathToFileURL(join(lab, 'round-1.html')).href)
 // status.mjs ran as Scout, so the page knows the agent's name before any inbox says it.
-await barIs(page, 'away', /^Scout isn't listening right now\. Send copies your notes to paste in its chat\.$/)
+await barIs(page, 'away', /^Scout isn't listening\. Send copies your notes to paste in its chat\.$/)
 assert.equal(await page.locator('#send-status').count(), 0, 'no line under Send: status lives in the bar')
 let inbox = startInbox()
-await barIs(page, 'waiting', /^Scout is waiting for notes\.$/)
+await barIs(page, 'listening', /^Scout is listening$/)
 assert.ok(Date.now() - readInbox().beat < 15000, 'inbox.mjs writes its beat into inbox.js')
 assert.equal(await moving(page), 'false', 'nothing moves while the agent waits')
-ok('from a file: not listening, then waiting once inbox.mjs listens, with a beat in inbox.js')
+ok('from a file: not listening, then listening once inbox.mjs listens, with a beat in inbox.js')
 
 await sendGeneral(page, 'The total reads small next to the subtotal.')
 const taken = await inbox.exit
@@ -147,7 +149,7 @@ assert.deepEqual([first.id, first.round, first.via, first.notes, first.took > 0,
 // The agent starts listening again before it did anything with the note, as Scout did: the bar still
 // says it has the note, never that it waits for notes.
 inbox = startInbox()
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting')
+await page.waitForFunction(() => document.body.dataset.agent === 'listening')
 await page.waitForTimeout(500)
 assert.deepEqual((await barOf(page)).slice(0, 2), ['has', 'Scout has your note · 1 min'], 'a listening inbox does not hide a note the agent has')
 ok('a sent note is Scout\'s once inbox.mjs takes it, and stays so while the agent listens again: never "waiting for notes" beside it')
@@ -197,10 +199,10 @@ build('round-2')
 await page.waitForURL(/round-2\.html/, { timeout: 8000 })
 await page.waitForSelector('body[data-ready="true"]')
 assert.deepEqual([readStatus(lab).sends[0].built, readStatus(lab).now, readStatus(lab).making], ['round-2', null, null], 'the build marks the note and clears the line')
-await barIs(page, 'waiting', /^Scout is waiting for notes\.$/)
+await barIs(page, 'listening', /^Scout is listening$/)
 await page.click('#agent-line')
 assert.deepEqual(await page.locator('#queue-done .queue-what').allTextContents(), ['General note: The total reads small next to the subtotal. · round 1 In round 2'])
-assert.equal(await page.locator('#queue-now .queue-what').first().textContent(), 'Scout is waiting for notes', 'with no note open, Now says the agent waits')
+assert.equal(await page.locator('#queue-now .queue-what').first().textContent(), 'Scout is listening', 'with no note open, Now says the agent listens')
 await page.click('#agent-line')
 const older = await open(pathToFileURL(join(lab, 'round-1.html')).href, { beside: page })
 await barIs(older, 'ready', /^Round 2 is ready$/)
@@ -224,12 +226,12 @@ await page.click('#agent-action')
 await page.waitForSelector('#agent-queue:not([hidden])')
 assert.deepEqual(await page.locator('#queue-done .queue-about').first().textContent(), 'Scout: Yes, the total is bold at 16 px.')
 await page.keyboard.press('Escape')
-await barIs(page, 'away', /^Scout isn't listening right now\./)
+await barIs(page, 'away', /^Scout isn't listening\./)
 ok('an answered note shows its reply under it; the bar says so until the queue is opened')
 
 // A note the agent did not apply says why.
 inbox = startInbox()
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting')
+await page.waitForFunction(() => document.body.dataset.agent === 'listening')
 await page.click('#notes-list .note-row')
 await page.fill('#note-text', 'Make it red.')
 await page.keyboard.press('Enter')
@@ -247,10 +249,10 @@ await new Promise(done => listener.listen(0, '127.0.0.1', done))
 const fakeInbox = beat => writeFileSync(join(lab, 'inbox.js'), `designLabInbox(${JSON.stringify({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat })})\n`)
 fakeInbox(Date.now() - 60000)
 await page.waitForTimeout(2000)
-assert.equal((await barOf(page))[0] === 'waiting', false, 'a stale beat is not listening')
+assert.equal((await barOf(page))[0] === 'listening', false, 'a stale beat is not listening')
 assert.equal(await page.evaluate(() => document.body.dataset.agent), 'away')
 fakeInbox(Date.now())
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting')
+await page.waitForFunction(() => document.body.dataset.agent === 'listening')
 fakeInbox(Date.now() - 60000)
 await page.waitForFunction(() => document.body.dataset.agent === 'away')
 ok('an inbox.js whose beat stopped is not listening; a fresh beat is')
@@ -297,8 +299,6 @@ cpSync(join(here, '../blockout/round-1'), join(image, 'round-1'), { recursive: t
 writeFileSync(join(image, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1080x1920\n\nMedium: SVG\n\nStyle: A flat vector illustration for a feed post.\n')
 run(join(skills, 'blockout/scripts/round.mjs'), ['.blockout/post/round-1'])
 jobStarted(video, { id: 'left', kind: 'clip', round: 'round-2', label: 'A-tour--hook' })
-// Scout's Orca link wakes it with notes no inbox.mjs takes.
-const scoutLink = sandbox.link('bot:Scout')
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 assert.deepEqual([readStatus(video).jobs[0].state, readStatus(video).jobs[0].text], ['failed', 'The studio on this Mac stopped before this finished.'], 'the server ends a job a stopped server left running')
@@ -306,13 +306,13 @@ const link = started.out.split('\n').find(line => line.includes(`http://${TAILSC
 const videoStatus = (...args) => spawnSync(process.execPath, [join(scripts, 'status.mjs'), '.storyboard/video', ...args], { cwd: repo, env, encoding: 'utf8' })
 
 const phone = await open(link, { device: PHONE })
-await barIs(phone, 'away', /^Scout isn't listening right now\. Your notes are saved and wait for it\.$/)
+await barIs(phone, 'away', /^Scout isn't listening now$/)
 const served = (inboxJs) => writeFileSync(join(video, 'inbox.js'), `designLabInbox(${JSON.stringify(inboxJs)})\n`)
 served({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat: Date.now() - 60000 })
 await phone.waitForTimeout(2500)
 assert.equal((await barOf(phone))[0], 'away', 'served, a stale beat is not listening')
 served({ port: listener.address().port, token: 'still-here', agent: 'Scout', beat: Date.now() })
-await barIs(phone, 'waiting', /^Scout is waiting for notes\.$/)
+await barIs(phone, 'listening', /^Scout is listening$/)
 served(null)
 await barIs(phone, 'away', /^Scout isn't listening/)
 videoStatus('drawing the hook again')
@@ -330,18 +330,39 @@ await phone.locator('#queue-close').tap()
 assert.equal(await phone.locator('#agent-queue').isHidden(), true)
 ok('served on a phone, the bar follows inbox.js and status.js live with no reload; a stale beat is not listening; the queue is a sheet')
 
-// A note sent with no inbox goes to Scout in Orca and waits there, until the agent says it has it.
+// A note sent while no agent listens is saved, and the bar says when it goes.
 const desk = await open(link.replace(TAILSCALE_NAME, '127.0.0.1'))
-await desk.waitForFunction(() => document.body.dataset.reach === 'orca')
+await desk.waitForFunction(() => document.body.dataset.reach === 'queue')
+assert.match(await desk.locator('#send-button').getAttribute('title'), /^Scout isn't listening now\. Send saves your notes, and Scout gets them when it listens again\.$/)
 await sendGeneral(desk, 'Hold the hook a beat longer.')
-await barIs(desk, 'sent', /^Your note is waiting for Scout in Orca$/)
-assert.deepEqual(await chips(desk), ['Sent'])
-assert.equal(readStatus(video).sends.at(-1).via, 'orca')
-assert.equal(sandbox.hooks.callsTo(scoutLink).at(-1)?.body.bot, 'bot:Scout', 'the note woke Scout through its Orca link')
+await barIs(desk, 'saved', /^Your note is saved; Scout gets it when it listens again$/)
+assert.deepEqual(await chips(desk), ['Saved'])
+assert.equal(readStatus(video).sends.at(-1).via, 'queue')
+// Scout's chat in Orca listens: it gets the saved note as it arms, and Scout has it.
+const inChat = { ...env, ORCA_AGENT_SESSION_ID: 'chat-scout' }
+const armed = spawnSync(process.execPath, [join(scripts, 'inbox.mjs'), '.storyboard/video'], { cwd: repo, env: inChat, encoding: 'utf8' })
+assert.match(armed.stdout, /Hold the hook a beat longer\.[\s\S]*\nListening for studio notes on \.storyboard\/video in this chat\./)
+await barIs(desk, 'has', /^Scout has your note · 1 min$/)
+assert.deepEqual(await chips(desk), ['Scout has it'])
 videoStatus('holding the hook for 1.5 s')
 await barIs(desk, 'working', /^Scout has your note and is working on it: holding the hook for 1\.5 s · 1 min$/)
 assert.deepEqual(await chips(desk), ['Working on it'])
-ok('a note sent to Scout in Orca is Sent until the agent says it works on it')
+videoStatus('--answered', 'general', 'Held it for 1.5 s.')
+await desk.click('#agent-line')
+await desk.locator('#queue-close').click()
+await barIs(desk, 'listening', /^Scout is listening$/)
+// While the chat listens, the next note goes to it at once.
+const sendsBefore = sandbox.orcaRuns().filter(run => run.args[1] === 'send').length
+await desk.click('#notes-list .note-row')
+await desk.fill('#note-text', 'Cut the last beat.')
+await desk.keyboard.press('Enter')
+await desk.click('#send-button')
+await barIs(desk, 'has', /^Scout has your note · 1 min$/)
+const toChat = sandbox.orcaRuns().filter(run => run.args[1] === 'send')
+assert.equal(toChat.length, sendsBefore + 1)
+assert.ok(toChat.at(-1).args[2] === 'orca_session_id:chat-scout' && toChat.at(-1).args[3].includes('Cut the last beat.'), 'the note went to Scout\'s chat')
+spawnSync(process.execPath, [join(scripts, 'inbox.mjs'), '.storyboard/video', '--stop'], { cwd: repo, env: inChat })
+ok('a note sent while no agent listens is Saved, and the bar says Scout gets it when it listens again; Scout\'s chat gets it as it arms, then the next one at once, and the bar says Scout is listening')
 
 // The bar is in the same place on every storyboard view, and on a blockout.
 const places = []
@@ -372,7 +393,7 @@ if (shotsDir) {
     saveNotes()
   }, send)
   const states = {
-    waiting() {
+    listening() {
       settled()
       quietInbox(Date.now())
     },
@@ -396,6 +417,13 @@ if (shotsDir) {
       updateStatus(video, (info) => {
         info.making = null
         info.sends[0].answers = { general: { state: 'answered', text: 'The fix is in the studio now: subtitles keep time with the voice from the next build.', at: Date.now() } }
+      })
+    },
+    saved() {
+      quietInbox(null)
+      updateStatus(video, (info) => {
+        const at = Date.now() - 2 * MINUTE
+        Object.assign(info, { sends: [{ id: send, round: 'round-2', at, via: 'queue', notes: ['general'], took: null, working: null, built: null, answers: {} }], now: null, making: null, jobs: [] })
       })
     },
     away() {

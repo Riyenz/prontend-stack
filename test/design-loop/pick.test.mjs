@@ -177,7 +177,7 @@ const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.m
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 const inboxExit = new Promise(resolve => inbox.on('exit', resolve))
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 5000 })
+await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 5000 })
 await page.keyboard.press('ControlOrMeta+Enter')
 await toastSays(page, 'Sent 1 note and your pick of B List to your agent.')
 assert.equal(await inboxExit, 0)
@@ -186,7 +186,7 @@ for (const part of [
   '- Pin 1, whole screen: Take the total from this card.\n',
   '\nNext: build the next round from B-list only, applying any notes above. Use the design-loop skill: in .design-lab/billing, copy round-1/ to round-2/, log the pick and each note in brief.md, then build and check round-2. In your reply, say what you changed for each note.\n',
 ]) assert.ok(inboxOut.includes(part), `inbox.mjs output lacks: ${part}\n${inboxOut}`)
-assert.equal(readdirSync(join(repo, '.design-lab/billing/notes')).length, 1, 'inbox.mjs saves the message')
+assert.equal(readdirSync(join(repo, '.design-lab/billing/notes')).filter(name => name.endsWith('.md')).length, 1, 'inbox.mjs saves the message')
 console.log(`ok  with a note Send counts it, and the pick goes with it through a waiting inbox.mjs\n\n----- inbox.mjs output -----\n${inboxOut}----- end -----\n`)
 
 // Final is the step bar's primary, Mark B final: on the picked variant it sends the final as before, with

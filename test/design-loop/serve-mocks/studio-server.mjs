@@ -1,14 +1,13 @@
 // What the studio server's tests share: a temp cache for ~/.cache/prontend, mock tailscale, security,
 // orca and launchctl CLIs, a temp LaunchAgents folder, the listen hook that stands in for a Tailscale
-// address, a fake Orca webhook for Wake the agent, and serve.mjs run with them. Nothing here touches the
-// real cache, Tailscale, Orca, Keychain or launchd.
+// address, and serve.mjs run with them. Nothing here touches the real cache, Tailscale, Orca, Keychain
+// or launchd.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startWebhookFake } from './webhook-fake.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 export const SERVE = resolve(here, '../../../skills/design-loop/scripts/serve.mjs')
@@ -45,7 +44,7 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
   wrap(bin, 'launchctl', 'launchctl-mock.mjs')
   wrap(orcaBin, 'orca', 'orca-mock.mjs')
   const port = await freePort()
-  const { PRONTEND_AGENT: _agent, ORCA_BOT_TOOLS_TOKEN: _bot, PRONTEND_CHAT: _chat, ...inherited } = process.env
+  const { PRONTEND_AGENT: _agent, ORCA_BOT_TOOLS_TOKEN: _bot, ORCA_AGENT_SESSION_ID: _chat, ...inherited } = process.env
   const env = {
     ...inherited,
     PATH: `${bin}:${orcaBin}:${system}`,
@@ -58,6 +57,7 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
     ORCA_CLI_COMMAND: join(orcaBin, 'orca'),
     MOCK_LAUNCHD_DIR: join(root, 'launchd'),
     MOCK_ORCA_LOG: join(logs, 'orca.jsonl'),
+    MOCK_ORCA_FILE: join(root, 'orca-state'),
     MOCK_TAILSCALE_LOG: join(logs, 'tailscale.jsonl'),
     MOCK_TAILSCALE_FILE: join(root, 'tailscale-state'),
     MOCK_LISTEN_LOG: join(logs, 'listen.log'),
@@ -66,8 +66,6 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
     PRONTEND_ATLAS_FAKE_KEY: '',
     ATLASCLOUD_KEYCHAIN: 'prontend-test-serve',
     PRONTEND_ATLAS_FAKE_KEYCHAIN: join(bin, 'security'),
-    // Each bot's Orca link is in the security mock's Keychain too.
-    PRONTEND_WAKE_KEYCHAIN: join(bin, 'security'),
     NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${join(here, 'listen-mock.mjs')}`.trim(),
   }
   // A test that fails leaves no server behind.
@@ -82,9 +80,6 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
     }
   })
   const lines = name => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8').trim().split('\n').filter(Boolean) : [])
-  const hooks = await startWebhookFake()
-  const keychain = join(env.MOCK_SECURITY_DIR, 'items.json')
-  const items = () => (existsSync(keychain) ? JSON.parse(readFileSync(keychain, 'utf8')) : [])
   const plist = join(env.PRONTEND_LAUNCH_AGENTS, 'dev.prontend.studio.plist')
   const run = (program, args, extra, cwd) => {
     const result = spawnSync(process.execPath, [program, ...args], { cwd, env: { ...env, ...extra }, encoding: 'utf8', timeout: 30000 })
@@ -113,26 +108,14 @@ export async function studioSandbox({ root = realpathSync(mkdtempSync(join(tmpdi
     tailscale: state => writeFileSync(env.MOCK_TAILSCALE_FILE, state),
     // The Atlas Cloud key in the security mock's Keychain, where the server under launchd reads it.
     saveKey(key) {
-      writeFileSync(keychain, JSON.stringify([...items(), { service: env.ATLASCLOUD_KEYCHAIN, account: 'tester', label: env.ATLASCLOUD_KEYCHAIN, password: key }]))
+      const items = join(env.MOCK_SECURITY_DIR, 'items.json')
+      const saved = existsSync(items) ? JSON.parse(readFileSync(items, 'utf8')) : []
+      writeFileSync(items, JSON.stringify([...saved, { service: env.ATLASCLOUD_KEYCHAIN, account: 'tester', label: env.ATLASCLOUD_KEYCHAIN, password: key }]))
     },
-    // The fake Orca webhook: its calls, each { path, method, type, body }, and how a link answers.
-    hooks,
-    wakeCalls: () => hooks.calls(),
-    // Links a bot, such as bot:Nova, to a new link of the fake, as Save under Wake the agent would, in
-    // the security mock's Keychain, and returns the link. Do it before the server first asks about the
-    // bot, as it keeps the answer for 30 s; Save and Remove from a page tell it at once.
-    link(to) {
-      const link = hooks.link(to.replace(/^bot:/, ''))
-      writeFileSync(keychain, JSON.stringify([...items().filter(item => !(item.service === 'prontend-orca-webhook' && item.account === to)), { service: 'prontend-orca-webhook', account: to, label: 'prontend-orca-webhook', password: link }]))
-      return link
-    },
-    // Takes the bot's link out of the security mock's Keychain, as Remove would.
-    unlink(to) {
-      writeFileSync(keychain, JSON.stringify(items().filter(item => !(item.service === 'prontend-orca-webhook' && item.account === to))))
-    },
-    keychainItems: items,
     log: () => readFileSync(join(env.PRONTEND_CACHE, 'serve.log'), 'utf8'),
     orcaRuns: () => lines('orca.jsonl').map(line => JSON.parse(line)),
+    // Orca as the orca mock answers from now on, also for a server that runs: { down }, { gone: [ids] }.
+    orca: state => writeFileSync(env.MOCK_ORCA_FILE, JSON.stringify(state)),
     tailscaleRuns: () => lines('tailscale.jsonl').map(line => JSON.parse(line)),
     listened: () => lines('listen.log'),
     securityRuns: () => lines('../security/runs.jsonl').map(line => JSON.parse(line)),

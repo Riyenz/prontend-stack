@@ -138,13 +138,13 @@ async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=make'
   page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
   await page.goto(roundUrl + hash)
   await page.waitForSelector('body[data-ready="true"]')
-  if (agent) await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  if (agent) await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   return page
 }
 async function reopen(page) {
   await page.reload()
   await page.waitForSelector('body[data-ready="true"]')
-  await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())

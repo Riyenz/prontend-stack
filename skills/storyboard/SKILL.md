@@ -1119,7 +1119,7 @@ what to do with it.
 node <skill>/scripts/round.mjs .storyboard/<video>/round-2
 node <skill>/scripts/verify.mjs .storyboard/<video>/round-2.html
 open .storyboard/<video>/concepts.html     # first build of the video only
-node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # in the background, after each build
+node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # listen, after each build and each note
 ```
 
 `round.mjs` packs every board, frame, real screen and still into the round file and prints one
@@ -1132,16 +1132,16 @@ files from beside the round only from the video folder's media folders (`clips/`
 `scripts/studio-files.mjs` lists them) and the brief's Music: file; anything else is a `network:`
 problem. It exits 1 on each problem it prints. Fix every problem, and every `timing:`, `copy:`,
 `prompt:`, `layout:` and `check:` line, before the user sees the round, or keep a check in the
-shot's `allow` with why. The inbox works as in design-loop
-([Build, check, open](../design-loop/SKILL.md#build-check-open)). Started by an Orca bot, build each
-round with `PRONTEND_CHAT=<id>`, the id of the line `orca bot chats` marks `(this chat)`, as it says
-there: the studio's messages through Orca then name this chat.
+shot's `allow` with why. `inbox.mjs` listens for the user's notes as
+[Listening](../design-loop/references/listening.md) says. In a chat in Orca, run it as a plain
+command: the studio then sends each note to your chat, even after your turn ends. Anywhere else, run
+it in the background. Once the video is final or handed off, stop with `--stop`.
 
 On the phone: the frame takes the height, and a tap on it plays or pauses. Under it a row of play,
 the time and ⋯ (Sound, Music, Note at and the length), then one strip of the selected concept's or board's
 shots, which scrolls sideways; the tabs or a swipe pick the board. After each build, run
 `node <design-loop>/scripts/serve.mjs status .storyboard/<video>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's
-path. A message from Prontend Studio that wakes you through Orca holds notes sent from the studio:
-apply them to that lab, in the repo its `Repo:` line names. Design-loop's
+path. A message from the studio in your chat names its lab on a `Lab folder:` line: apply it to that
+lab, in the repo its `Repo:` line names. Design-loop's
 [On the phone](../design-loop/SKILL.md#on-the-phone) says more.

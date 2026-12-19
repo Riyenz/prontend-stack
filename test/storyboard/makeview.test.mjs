@@ -130,7 +130,7 @@ async function open({ colorScheme = 'light', options = DESKTOP, hash = '', agent
   page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
   await page.goto(roundUrl + hash)
   await page.waitForSelector('body[data-ready="true"]')
-  if (agent) await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  if (agent) await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   return page
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
@@ -397,7 +397,7 @@ assert.equal(await page.locator('#result-image').isVisible(), true)
 await page.keyboard.press('m')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
 assert.equal(await cell(page, 'hook', 'picture').locator('.make-thumb[aria-pressed="true"]').getAttribute('data-file'), 'round-3-A-tour--hook-1.png', 'the choice is kept for the round')
 ok('a picture chosen from its cell: ringed, on the canvas in the Board view, the one the clip starts from, and kept after a reload')
 

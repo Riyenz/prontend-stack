@@ -1,6 +1,6 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { ensureStatus, recordChat } from './agent-status.mjs'
+import { ensureStatus } from './agent-status.mjs'
 import { captionsForPage } from './captions.mjs'
 import { readChanges } from './changes.mjs'
 import { NOW, readImprove } from './improve.mjs'
@@ -11,7 +11,7 @@ const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
 const plain = text => text.replace(/[<>&"]/g, '')
 
 // Packs one round into Prontend Studio: viewer.html with viewer.css, images.css, agent-status.css and
-// phone.css, and images.js, prompts.js, agent-status.js, viewer.js, wake.js and phone.js inlined, then the round's
+// phone.css, and images.js, prompts.js, agent-status.js, viewer.js and phone.js inlined, then the round's
 // screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow new
 // builds, and an empty inbox.js and status.js when there are none. canvas is null for app
 // screens shown at device sizes; for a blockout, the size of each image by label, as [width,
@@ -30,8 +30,7 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // and make.js, its Make view, cast.css and cast.js, its Cast, and music.css and music.js, the film's
 // music. modules is HTML put after them: for a storyboard with 3D sets, the module scripts that draw
 // them live. repo is the repo the lab is in: the lab is registered with it for serve.mjs, the studio
-// server, which serves every lab built. PRONTEND_CHAT, the Orca chat the agent works in, goes into the
-// lab's status.js, for the studio to send with each message that wakes its bot.
+// server, which serves every lab built.
 // step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
 // the page carries it, and rounds.js lists it, so the studio names each round's step. quiet leaves
 // rounds.js as it is, so no open tab moves: a job's build, whose tab shows what it made already.
@@ -49,7 +48,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   const captions = medium?.design || board ? captionsForPage(designDir, { sizes: canvas ?? {}, repo, video: Boolean(board) }) : null
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${captions ? studioFile('ready.css') : ''}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('wake.js')}\n${studioFile('phone.js')}`)
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
@@ -76,9 +75,7 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   // asking for a missing file.
   if (!existsSync(join(designDir, 'inbox.js'))) writeFileSync(join(designDir, 'inbox.js'), 'designLabInbox(null)\n')
   ensureStatus(designDir)
-  const builder = registerLab({ dir: designDir, repo, folder })
-  // The Orca chat the agent builds the piece in, so a message that wakes its bot lands in that chat.
-  if (process.env.PRONTEND_CHAT) recordChat(designDir, process.env.PRONTEND_CHAT, builder?.to)
+  registerLab({ dir: designDir, repo, folder })
   return { htmlFile, bytes: Buffer.byteLength(viewer), warnings: [...problems, ...(captions?.problems ?? []).map(line => `captions.json: ${line}`)] }
 }
 

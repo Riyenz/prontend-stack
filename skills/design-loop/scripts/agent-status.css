@@ -7,7 +7,7 @@
 .agent-line:hover { background: var(--chrome-2); }
 .agent-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 .agent-bar[data-moving="true"] .agent-mark { background: var(--text); animation: agent-working 1.6s ease-in-out infinite; }
-.agent-bar[data-state="away"] .agent-mark, .agent-bar[data-state="quiet"] .agent-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.agent-bar[data-state="away"] .agent-mark, .agent-bar[data-state="saved"] .agent-mark, .agent-bar[data-state="quiet"] .agent-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .agent-bar[data-state="ready"] .agent-mark, .agent-bar[data-state="answered"] .agent-mark { background: var(--text); }
 .agent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-more, .agent-stale { flex: none; color: var(--text-2); white-space: nowrap; }
@@ -44,33 +44,9 @@
 .queue-empty[hidden], .queue-foot[hidden] { display: none; }
 .queue-scrim { display: none; }
 
-/* Wake the agent, wake.js, the queue's last section and wake.html: one quiet line under the heading
-   while a bot is not linked, then one row per bot, its name and one state. Linked has a quiet chip,
-   Test and a quieter Remove on the name's line; Not linked the paste field and Save, or on a phone a
-   quiet Not linked chip. A row has a line of its own only after a press. */
-.wake-hint { margin: 0 0 2px; color: var(--text-2); font-size: 12px; line-height: 1.45; }
-.wake-hint[hidden] { display: none; }
-.wake-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.wake-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
-.wake-row + .wake-row { border-top: 1px solid var(--line); }
-.wake-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
-.wake-name { min-width: 0; margin-right: auto; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.wake-head .text-button { flex: none; align-self: center; padding: 4px 0; }
-.wake-head .text-button:disabled { cursor: progress; }
-.wake-remove { color: var(--text-3); }
-.wake-form { display: flex; gap: 8px; }
-.wake-field { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: 500 12px/1 var(--mono); }
-.wake-field::placeholder { color: var(--text-3); font-family: var(--font); }
-.wake-field:focus { outline: none; border-color: var(--selected); }
-.wake-form .button { flex: none; height: 32px; }
-.wake-form .button:disabled { opacity: 0.6; cursor: progress; }
-.wake-line { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
-.wake-line[data-state] { color: var(--text); font-weight: 600; }
-.wake-line[hidden] { display: none; }
-
 /* Where a sent note stands, in place of "sent": a quiet chip, and the agent's one line under the note. */
 .note-chip { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--chrome-3); color: var(--text); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; vertical-align: 1px; }
-.note-chip[data-state="sent"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); }
+.note-chip[data-state="sent"], .note-chip[data-state="saved"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); }
 .note-chip[data-state="not-done"], .note-chip[data-state="failed"] { color: var(--accent-text); }
 .note-chip[data-round] { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .note-reply { display: block; margin-top: 4px; color: var(--text-2); font-size: 12px; line-height: 1.4; }
@@ -85,10 +61,6 @@
   .queue-scroll { padding: 4px calc(20px + env(safe-area-inset-right)) 20px calc(20px + env(safe-area-inset-left)); }
   .queue-action { min-height: 44px; }
   .note-chip[data-round] { padding: 4px 8px; }
-  .wake-head { gap: 8px; }
-  .wake-head .text-button { min-width: 44px; min-height: 44px; }
-  .wake-field { height: 44px; font-size: 16px; }
-  .wake-form .button { height: 44px; }
   body[data-queue="true"] .queue-scrim { position: fixed; z-index: 48; inset: 0; display: block; background: var(--scrim); }
   /* The toast rises over the status bar. */
   body .toast { bottom: calc(var(--phone-bar) + 56px); }

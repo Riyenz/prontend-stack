@@ -812,25 +812,22 @@ Open it only for the first build of an image: the open tab moves to each new rou
 `serve.mjs open` opens the latest round from the studio server at 127.0.0.1, where Send and
 Generate always have the server to go to; it exits 1 when the server does not run, and the file
 opens instead.
-Started by an Orca bot, build each round with `PRONTEND_CHAT=<id>`, the id of the line `orca bot
-chats` marks `(this chat)`, as design-loop's [Build, check, open](../design-loop/SKILL.md#build-check-open)
-says: the studio's messages through Orca then name this chat.
-
-Then start the inbox in the background, as design-loop does after each build:
+Then listen for the user's notes, after each build and after each note you handle, as
+[Listening](../design-loop/references/listening.md) says:
 
 ```bash
 node <design-loop>/scripts/inbox.mjs .blockout/<image>
 ```
 
-When it ends with notes, apply them and start it again after the next build. Design-loop's
-[Build, check, open](../design-loop/SKILL.md#build-check-open) says how long it waits and where
-it cannot run. Right after notes come, and at each new step, say what you are doing with
+In a chat in Orca, run it as a plain command: the studio then sends each note to your chat, even
+after your turn ends. Anywhere else, run it in the background. Once the image is final or handed off,
+stop with `--stop`. Right after notes come, and at each new step, say what you are doing with
 `node <design-loop>/scripts/status.mjs .blockout/<image> '<what you are doing>'`, and answer a note
 that needs no new round with `--answered`, as design-loop's [Status](../design-loop/SKILL.md#status)
 says: the user watches the studio's status bar, not your chat.
 
 On the phone: after each build, run `node <design-loop>/scripts/serve.mjs status .blockout/<image>`.
 While the studio server runs it prints the round's phone link: give it to the user with the round's
-path. A message from Prontend Studio that wakes you through Orca holds notes sent from the studio:
-apply them to that lab, in the repo its `Repo:` line names. Design-loop's
+path. A message from the studio in your chat names its lab on a `Lab folder:` line: apply it to that
+lab, in the repo its `Repo:` line names. Design-loop's
 [On the phone](../design-loop/SKILL.md#on-the-phone) says more.

@@ -36,9 +36,9 @@ selects it for a numbered note, on that variant, screen and device. The note box
 containers above it, so a note can cover a whole card or section, or the whole screen. A click on
 the space round the screen, or Add screen note in the panel, notes the whole screen. One general
 note covers the whole round.
-Send notes, under the notes, hands you every new note as one message for another round
-while `inbox.mjs` waits; it shows only while there is something new to send. When nothing waits,
-it puts the message on the clipboard, and the user pastes it into the chat. See
+Send notes, under the notes, hands you every new note as one message for another round; it shows
+only while there is something new to send. The studio saves the message, and hands it to you while
+you listen ([Listening](references/listening.md)), else keeps it until you do. See
 [Studio notes](#studio-notes). The primary sends the user's decision the same way, with any new
 notes: Use concept B as a `Pick:` line ([The pick](#the-pick)), and Mark B final as the user's
 "final" for the variant on screen ([Final message](#final-message)).
@@ -72,9 +72,9 @@ there that ignores it all):
   round-2/            copy of the round it builds on, then edited → round-2.html
   round-2-shots/      PNGs from verify.mjs
   rounds.js           list of built rounds; open tabs read it to follow new builds
-  inbox.js            written by inbox.mjs while it waits; open tabs read it to send notes
+  inbox.js            written by inbox.mjs while it waits in the background; open tabs read it
   status.js           what the agent is doing and where each sent note stands; the status bar reads it
-  notes/              each message the user sent from the studio
+  notes/              each message the user sent from the studio; notes/queue/ holds those not taken yet
   notes-media/        images the user pasted, dropped or added to notes, under random names
   now/                Improve mode: the real page as it is today → now.html, the Review page
     render/           Now frozen: the screen as first built and its PNGs, kept for the whole loop
@@ -163,7 +163,8 @@ part across. Log the pick in `brief.md` with the new round's line.
 
 ### Studio notes
 
-Studio notes come as the output of `inbox.mjs`, or pasted by the user. They start with
+Studio notes come as a message in your chat from Prontend Studio, as the output of `inbox.mjs`, or
+pasted by the user. They start with
 `Design notes from the design-loop studio.` The message names
 the screen folder and the round. Then it lists the notes by variant, screen and device. Each
 pin note gives its pin number and the element it is on: the tag, the visible text, the nearest
@@ -257,7 +258,8 @@ these steps in order:
 ## 6. Final
 
 The final round holds one variant and its states. Run `verify.mjs` on it for desktop and phone
-PNGs.
+PNGs. Then stop listening for the screen's notes, as [Listening](references/listening.md#stop-listening)
+says: `node <skill>/scripts/inbox.mjs .design-lab/<screen> --stop`.
 
 ## 7. Handoff
 
@@ -419,44 +421,29 @@ exits 1 when the server does not run, and the file opens instead. In the reply, 
 in their open tab and give the path in case they closed it. On macOS `open` shows the file;
 elsewhere give the path.
 
-Started by an Orca bot, record the chat you are in before the first build of a screen: `orca bot
-chats` lists your chats, and the line marked `(this chat)` starts with its id. Build each round with it:
-
-```bash
-PRONTEND_CHAT=<id> node <skill>/scripts/round.mjs .design-lab/<screen>/round-1
-```
-
-The build keeps it in the lab's `status.js` as the chat that made the piece, and a later build without
-it keeps the one recorded. Each message the studio sends you through Orca names it, as `chat`, so the
-notes can come back to this chat.
-
-Then start the inbox in the background, unless the last one still waits:
+Then listen for the user's notes, as [Listening](references/listening.md) says:
 
 ```bash
 node <skill>/scripts/inbox.mjs .design-lab/<screen>
 ```
 
-It waits up to 110 minutes on a private port of this machine and writes `inbox.js`, so the
-studio says the agent is waiting and Send notes goes straight to it. Only a local file can read the
-token in `inbox.js`, so a web page cannot send notes to it. When the user sends, it saves the
-message in `notes/`, prints it and ends. Run it only where a background command that ends wakes
-you: in Claude Code, Bash with `run_in_background` and a timeout of 7200000. If the Mac sleeps
-during the wait, it may end sooner, at a wake, so that the 2-hour limit does not stop it while the
-Mac sleeps; its last line then gives the minutes it waited. When it ends with notes, apply them
-as [studio notes](#studio-notes) and start it again after the next build. When it ends with no
-notes, start it again. Where nothing wakes you, skip it: the studio server takes
-the notes when it runs, else the studio copies them and the user pastes them.
+In a chat in Orca, run it as a plain command. It records the chat as the screen's listener and
+returns at once. The studio server then sends each note to the chat as a message, even after your
+turn ends. Anywhere else, run it in the background: Bash with `run_in_background` and a timeout of
+7200000. It waits up to 110 minutes and ends with the notes. When it ends with none, start it again
+in one quiet turn whose final message is only `NO_REPLY`.
+
+Run it again after each build and after each note you handle. A second run from the same chat
+changes nothing. The studio saves every send in the screen's `notes/queue/` first, so a note sent
+while no one listens waits there, and `inbox.mjs` prints it as it starts. Once the screen is final,
+or handed to another agent, stop with `inbox.mjs .design-lab/<screen> --stop`.
 
 The studio names who gets a send. Started by an Orca bot, `inbox.mjs` and each build record the bot
 as the lab's builder (`PRONTEND_AGENT=bot:Scout` names it outright), so the status bar reads
-« Scout is waiting for notes ». With no inbox waiting, a round file reaches the studio server
-at 127.0.0.1 with the key in the lab's `studio.js`, written by each build, and the server wakes that
-bot through its Orca link (« Your agent isn't waiting, so notes go to Scout in Orca »), as
-[On the phone](#on-the-phone) says. When the bot has no link or Orca does not take the call, the studio
-copies the message and says why, such as « Scout has no Orca link yet, so the message is copied:
-paste it in Scout's chat. »; when nothing answers, « Couldn't reach your agent. The message is copied:
-paste it in its chat. » A helper that misses one call is asked again for about 10 s
-before the studio lets it go, and it is taken back as soon as it answers.
+« Scout is listening ». The studio copies the message only when it cannot reach the studio server,
+and says « Couldn't reach your agent. The message is copied: paste it in its chat. » A helper that
+misses one call is asked again for about 10 s before the studio lets it go. It is taken back as soon
+as it answers.
 
 In a blockout round the studio's Generate also goes through the inbox: it runs the blockout
 skill's `generate.mjs` for the image on screen and streams its steps back, and the inbox keeps
@@ -473,10 +460,11 @@ have), Queued (notes not taken yet, and Make jobs with their progress) and Done 
 under the note) or Not done (with the reason). It reads the lab's `status.js` and follows it live,
 from the file or the studio server, with no reload.
 
-Most of it is automatic. Send saves the note (Sent). `inbox.mjs` records the notes it takes (Scout
-has it) and, while it waits, writes a heartbeat into `inbox.js` every 10 s: the bar says « Scout is
-waiting for notes » only while the beat is fresh and no note is open, else « Scout isn't listening
-right now ». A round build records « Scout is making round 4 » with its progress, and once built it
+Most of it is automatic. Send saves the note: Sent while an agent listens, Saved while none does.
+While none does, the bar says « Your note is saved; Scout gets it when it listens again ». Once the
+agent takes the note, the chip reads Scout has it. With no note open, the bar says « Scout is
+listening » while a chat in Orca listens for the lab, or while `inbox.mjs` waits with a fresh
+heartbeat in `inbox.js`. Otherwise it says « Scout isn't listening now ». A round build records « Scout is making round 4 » with its progress, and once built it
 marks every note taken before it as In round 4. Notes open for 15 minutes with no word read « No
 word from Scout for 15 min ».
 
@@ -515,22 +503,10 @@ While it runs, this prints the link to the lab's latest round, such as
 round's path. The link holds a secret: write it only in your reply to the user. Not running, it
 exits 1; give the path alone. `start` refuses with one line when Tailscale is not up on the Mac.
 
-On the phone, Send notes goes to the waiting `inbox.mjs` as on the Mac. With none waiting, the server
-wakes the bot that builds the lab, as `labs.json` records it, never another bot; for a lab no bot
-built, the `orcaTo` in `~/.cache/prontend/config.json`, such as `{"orcaTo": "bot:Scout"}`, read at each
-send. It POSTs to the webhook of the bot's automation in Orca, the link the user pastes once under
-Wake the agent, on the Mac: the last section of the status bar's queue, or the studio's page for it,
-whose link `serve.mjs status` prints last, `http://127.0.0.1:4807/<token>/wake`. When a send was
-copied because a bot has no link, give the user that link. The server keeps each link in
-the Keychain item `prontend-orca-webhook` whose account is the bot, and never writes it anywhere else;
-a page learns only whether a bot is linked. The body is JSON: `source` `prontend-studio`, `kind`
-`note`, or `ready-to-post` for Ready to post's Approve and send, `bot`, `piece` (the lab folder),
-`chat` when a build recorded one, and `text`, the studio's message with two more lines, `Lab folder:`
-and `Repo:`: apply it as [studio notes](#studio-notes) to that lab, in that repo. A 2xx answer within
-10 s counts as sent. With no link, or any other answer, the studio copies the notes for the user to
-paste and says why in the status bar. Test under Wake the agent sends `kind` `test`, which asks
-nothing of you. With no `orcaTo` set, no bot is guessed: the studio says so, with how to set one, and
-copies the notes for the user to paste. Generate from the
+On the phone, Send notes goes the same way as on the Mac: the studio saves it in the lab's
+`notes/queue/`, then hands it to the agent that listens. A message that the server sends to a chat
+in Orca ends with three more lines, `Lab folder:`, `Repo:` and `Saved to`. Apply it as
+[studio notes](#studio-notes) to that lab, in that repo. Generate from the
 phone runs on the Mac with its key; the key can only be saved on the Mac.
 
 How the lab and the viewer talk: [references/lab-contract.md](references/lab-contract.md).
