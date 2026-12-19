@@ -27,13 +27,17 @@ To give feedback, press C or click Annotate. Hover outlines the component under 
 click selects it for a numbered note, on the variant, screen and device you are looking at. The
 note box lists the containers above it, so you can note a whole card or section instead. Add one
 general note for the whole round if you like. Then press ⌘↵, or click Send notes under the
-notes, for another round. When your agent waits for notes, they go straight to it. Claude Code waits this way,
-through a small helper it starts after each build. A helper that misses one call is asked again for
-about 10 s before the studio lets it go, and taken back once it answers. When no agent waits and the
-studio server runs (see On the phone), the notes go to it, and it wakes the bot that built the round
-through that bot's Orca link (see Wake the agent). When the bot has no link, or Orca does not take the
-call, the studio copies the message and says why, such as « Scout has no Orca link yet, so the
-message is copied: paste it in Scout's chat. » The line under the notes says which of these it is. After each send the step bar says who it went to and what is being built,
+notes, for another round. The agent that built the round listens for them. After each build it
+runs `inbox.mjs`. In a chat in Orca, that records the chat, and the studio server hands each note to
+it with `orca agent send`, which wakes it even after its turn has ended, at no cost while it waits.
+Anywhere else, `inbox.mjs` waits in the background and ends with the notes. The studio saves every
+send in the lab's `notes/queue/` first. A note sent while no agent listens waits there, and the next
+agent to listen gets it at once. The status bar says « Your agent is listening », or « Your note is
+saved; your agent gets it when it listens again ». A helper that misses one call is asked again for
+about 10 s before the studio lets it go, and taken back once it answers. Only when the studio server
+cannot be reached does the studio copy the message, and it says so: « Couldn't reach your agent. The
+message is copied: paste it in its chat. » The line under the notes says which of these it is.
+[Listening](skills/design-loop/references/listening.md) has the details. After each send the step bar says who it went to and what is being built,
 « Sent to Scout at 16:28 · building round 4… », the tab moves to the new round when it lands with «
 Round 4 is ready », and after 3 minutes with none it says so. Notes stay in your browser, saved per round, so a
 reload keeps them. Send notes shows only while there is something new to send.
@@ -216,24 +220,10 @@ is the sentence, whole on a tap, with the checks; ⋯ holds Idea and light or da
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
 annotate mode pins a note. A storyboard shows the frame across the height, a tap on it plays or
-pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes goes to a waiting agent; with none, it wakes through Orca the bot that built the round, as
-`labs.json` records it, or the bot set for a round no bot built (set it in
-`~/.cache/prontend/config.json` as `{"orcaTo": "bot:Nova"}`, read at each send, or with
-`PRONTEND_ORCA_TO`; `PRONTEND_AGENT=bot:Scout` on a build names the bot outright), else it shows the
-notes to copy. With no bot set, it says so and how to set one, and copies the notes; it never guesses a
-bot.
-
-Wake the agent, the last section of the status bar's queue, links each bot to the webhook of its
-automation in Orca: paste the link from the automation's card once, on the Mac, and Save. The studio
-has it on a page of its own too, `<token>/wake`, which `serve.mjs status` prints, for every bot and
-whatever round each lab has. The server
-keeps each link in the macOS Keychain, one item per bot under the service `prontend-orca-webhook`,
-never in a file, a log or a page: the browser learns only whether a bot is linked. A linked bot shows
-Test, which sends a test message, and Remove. Each send then POSTs JSON to the link: `source`
-`prontend-studio`, `kind` `note`, `ready-to-post` or `test`, `bot`, `piece` (the lab folder), `chat`
-when the build recorded one, and `text`, the message the studio would show to copy. A 2xx answer within
-10 s is sent; anything else and the notes are copied, and the queue says why. Build a round with
-`PRONTEND_CHAT=<id>`, the id `orca bot chats` marks `(this chat)`, and each message names that chat. Round files on the Mac reach the same server at 127.0.0.1 when no helper answers, and
+pauses, and under it a row of play, the time and ⋯, then one strip of the board's shots. Send notes
+goes the same way as on the Mac: saved in the lab's `notes/queue/`, then to the agent that listens
+(`PRONTEND_AGENT=bot:Scout` on a build names the agent outright). Round files on the Mac reach the
+same server at 127.0.0.1 when no helper answers, and
 `serve.mjs open <lab folder>` opens the latest round from it. Every Make and Generate runs in this server,
 from a round file and from the phone, whether or not an agent's `inbox.mjs` waits for notes; a job it
 was running when it stopped tells its page so, with Try again, and nothing runs twice. The Atlas Cloud key
@@ -277,9 +267,9 @@ the words as speech-to-text heard them, and the build says so.
 ## Tests
 
 `node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by
-side with a canary: macOS's `security` and any atlascloud.ai address are made to fail and logged, so
-the run fails when a test reaches for the Keychain or the real Atlas Cloud, even if it swallowed the
-error. The canary also fails a run that would sound on this Mac: `say` without a file, an audio
+side with a canary: macOS's `security`, the `orca` CLI and any atlascloud.ai address are made to
+fail and logged, so the run fails when a test reaches for the Keychain, a real Orca chat or the real
+Atlas Cloud, even if it swallowed the error. The canary also fails a run that would sound on this Mac: `say` without a file, an audio
 player, or a browser started unmuted or able to speak. A page's `speechSynthesis` talks through the
 Mac's own voice, past every audio switch, so `launchChromium` starts each browser with
 `--disable-blink-features=ScriptedSpeechSynthesis` and gives every page a stand-in that keeps what
@@ -310,12 +300,14 @@ it refuses without Tailscale, installs a LaunchAgent with KeepAlive and no token
 it to another checkout, listens on the Tailscale address and 127.0.0.1 only, answers a wrong token
 with 404 and another origin with 403, starts again on new code, saves and removes the Atlas Cloud
 key from 127.0.0.1 and refuses it over Tailscale, runs Generate on the Mac,
-sends notes to a waiting agent or to the mocked `orca`, to the bot that built the lab before
-`config.json`'s, answers a round opened from its file on 127.0.0.1 with the key in its `studio.js`,
+saves every send in `notes/queue/` first and hands it to a waiting `inbox.mjs`, to one that starts
+later, or to the chat that listens, through the mocked `orca`, again once Orca answers and never to a
+chat Orca no longer has, answers a round opened from its file on 127.0.0.1 with the key in its `studio.js`,
 opens the latest round with `open`, a served tab follows a new round, at login it waits for
 Tailscale, and stop removes the LaunchAgent. Last
 `phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
-swipe, a tap that pins, 44 px targets, no sideways scroll, Send to Orca, the copy sheet, both
+swipe, a tap that pins, 44 px targets, no sideways scroll, Send saved while no agent listens and
+taken by the chat that listens next, the copy sheet once the studio stops, both
 themes, Generate in the Image sheet with a mocked key, at rest and in each state, its results with
 each one's download always on, keys on a
 tablet, and a 1440 x 900 page drawn exactly as without the phone's parts. Then

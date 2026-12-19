@@ -8,30 +8,29 @@
 // page and on the API; another origin, a file:// page and another Host are refused, and no answer
 // carries a CORS header; the Atlas Cloud key is saved and removed from a page on 127.0.0.1, through
 // security on stdin, and refused over Tailscale whatever the Host, the key in no answer, log, URL or
-// file; Wake the agent: a bot's Orca link is saved and removed from the Mac alone, in the Keychain as
-// hex on stdin, tested from anywhere, and never in an answer, a page, a log or a file; Generate runs on
-// the Mac with the Keychain's key and its image is served; Send with an agent waiting goes to its
-// inbox.mjs, with none to the bot's Orca link, a fake webhook, with the body Orca reads, of kind note or
-// ready-to-post, the lab's folder and repo and the chat a build recorded, and back to the page, saying
-// why, when the bot has no link or its link answers 500, hangs or is not there; the recipient comes from
-// config.json, and with no bot and no orca the message comes back to the page; a served tab follows a new round
+// file; Generate runs on the Mac
+// with the Keychain's key and its image is served; Send is saved in the lab's notes/queue/ first, and
+// goes to a waiting inbox.mjs, to one that starts later, or to the chat in Orca that listens, through
+// the mocked orca with the lab's folder and repo, again once Orca answers, and never to a chat Orca
+// no longer has; a served tab follows a new round
 // over HTTP, and on 127.0.0.1 its Atlas Cloud card removes and saves the key; at login before Tailscale is up the server waits, says so once, and serves once it is up;
 // and stop stops it and removes the plist. For a round opened from its file on this Mac: start writes the
 // lab's studio.js with the port and a key for that lab, and the file route answers it on 127.0.0.1 alone,
-// with Origin null and that key, its status, Send and Wake the agent; a lab an Orca bot built sends to that bot, never
-// to config.json's; and open opens the latest round from the server, or says to open the file. studio.test.mjs runs it after pick.test.mjs.
+// with Origin null and that key, its status and Send; a lab an Orca bot built names that bot; and open opens the latest round from the server, or says to open the file. studio.test.mjs runs it after pick.test.mjs.
 // Run: node test/design-loop/serve.test.mjs
 import '../fake-env.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
+import { readStatus } from '../../skills/design-loop/scripts/agent-status.mjs'
 import { fileKey } from '../../skills/design-loop/scripts/labs.mjs'
+import { queuedNotes } from '../../skills/design-loop/scripts/listen.mjs'
 import { MOCK_KEY, startAtlasMock } from '../blockout/atlas-mock.mjs'
-import { freePort, SERVE, studioSandbox, TAILSCALE_IP, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
+import { SERVE, studioSandbox, TAILSCALE_IP, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
@@ -83,7 +82,7 @@ console.log('ok  start refuses with no Tailscale, Tailscale stopped, or no 100.x
 // ---- start: in the background, on the Tailscale address and loopback only.
 const mock = await startAtlasMock({ output: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
 // The key and the agent's identity are in start's environment: neither may reach the plist or the server.
-const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, PRONTEND_WAKE_TIMEOUT_MS: '1000', ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
+const serverEnv = { ATLASCLOUD_API_BASE: mock.base, ATLASCLOUD_POLL_MS: '20', PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, PRONTEND_DELIVER_MS: '300', ORCA_AGENT_SESSION_ID: 'session-of-the-agent-that-started-it', ORCA_TERMINAL_HANDLE: 'term_test' }
 const started = sandbox.serve(['start'], serverEnv)
 assert.equal(started.code, 0, started.err + started.out)
 const token = sandbox.token()
@@ -139,7 +138,7 @@ console.log('ok  start writes each lab\'s studio.js: the port, the lab and a key
 // ---- Another checkout's start rewrites the plist, and the server moves to it; this one's moves it back.
 const moved = join(sandbox.root, 'moved/skills/design-loop/scripts')
 mkdirSync(moved, { recursive: true })
-for (const name of ['serve.mjs', 'jobs.mjs', 'agent-status.mjs', 'labs.mjs', 'notes-media.mjs', 'chromium.mjs', 'wake.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
+for (const name of ['serve.mjs', 'jobs.mjs', 'agent-status.mjs', 'labs.mjs', 'listen.mjs', 'notes-media.mjs', 'chromium.mjs']) cpSync(join(skills, 'design-loop/scripts', name), join(moved, name))
 const fromMoved = sandbox.serve(['start'], serverEnv, { script: join(moved, 'serve.mjs') })
 assert.equal(fromMoved.code, 0, fromMoved.err + fromMoved.out)
 assert.deepEqual(sandbox.plistJson().ProgramArguments, [process.execPath, join(moved, 'serve.mjs'), 'run'], 'the plist runs the other checkout\'s serve.mjs')
@@ -231,7 +230,7 @@ for (const [path, type] of [['motion/logo.html', 'text/html; charset=utf-8'], ['
   const answer = await keep(ask(at(path)))
   assert.deepEqual([answer.status, answer.headers['content-type']], [200, type], path)
 }
-assert.equal(sandbox.wakeCalls().length, 0, 'no wrong-token request woke a bot')
+assert.equal(sandbox.orcaRuns().length, 0, 'no wrong-token request reached orca')
 console.log('ok  a wrong or missing token gets 404, on a page, rounds.js, inbox.js and the API; nothing but round pages, rounds.js, inbox.js, media and motion/ is served')
 
 // A composition elsewhere in the project, as a kit's film-long one, is served from where it is, under
@@ -261,7 +260,7 @@ for (const headers of [{ Origin: 'https://evil.example' }, { Origin: 'null' }, {
   assert.equal((await keep(post(at('api/notes'), { round: 'round-1', text: 'Pin 1: injected' }, headers))).status, 403, `refused: ${JSON.stringify(headers)}`)
 }
 assert.equal((await keep(ask(at('round-1.html'), { headers: { Host: `evil.example:${port}` } }))).status, 403, 'a page asked for by another Host, as after DNS rebinding')
-assert.equal(sandbox.wakeCalls().length, 0, 'no refused request woke a bot')
+assert.equal(sandbox.orcaRuns().length, 0, 'no refused request reached orca')
 console.log('ok  another origin, a file:// page (Origin null) and another Host are refused')
 
 // ---- The file route: a round opened from its file asks the server on 127.0.0.1, with Origin null and
@@ -269,7 +268,7 @@ console.log('ok  another origin, a file:// page (Origin null) and another Host a
 const fromFile = { Origin: 'null' }
 const fileAt = (action, key = labKey, lab = labId) => `/file/${lab}/${action}?key=${encodeURIComponent(key)}`
 const fileStatus = await ask(fileAt('status'), { headers: fromFile })
-assert.deepEqual([fileStatus.status, fileStatus.headers['access-control-allow-origin'], JSON.parse(fileStatus.body)], [200, 'null', { waiting: false, agent: null, orca: null, orcaUnset: true }], 'status for the file page: orca is here, and no bot is set')
+assert.deepEqual([fileStatus.status, fileStatus.headers['access-control-allow-origin'], JSON.parse(fileStatus.body)], [200, 'null', { listening: false, agent: null, queued: 0 }], 'status for the file page: no agent listens, and nothing is saved for one')
 const fileRefusals = [
   ['a wrong key', fileAt('status', labKey.slice(0, -1) + (labKey.endsWith('A') ? 'B' : 'A')), {}, 404],
   ['the token as the key', fileAt('status', token), {}, 404],
@@ -286,7 +285,7 @@ for (const [what, path, { headers = {}, host } = {}, status] of fileRefusals) {
   assert.equal((await ask(path, { headers: sentHeaders, host })).status, status, `the file route refuses ${what}`)
 }
 assert.equal((await ask(fileAt('notes'), { method: 'POST', headers: { ...fromFile, Host: `localhost:${port}` }, body: JSON.stringify({ round: 'round-1', text: 'injected' }) })).status, 403)
-assert.equal(sandbox.wakeCalls().length, 0, 'no refused file request woke a bot')
+assert.equal(sandbox.orcaRuns().length, 0, 'no refused file request reached orca')
 console.log('ok  the file route answers a file page on 127.0.0.1 with its lab\'s key; a wrong or missing key or lab gets 404, another origin, no origin, another Host or the Tailscale socket 403')
 
 // ---- The Atlas Cloud key is saved and removed from a page on the Mac, at 127.0.0.1, never over
@@ -297,7 +296,7 @@ for (const [what, via] of [['the phone', overTailscale(TAILSCALE_NAME)], ['the T
     const refused = await keep(ask(at(`api/atlas/${action}`), { method: 'POST', body: JSON.stringify({ key: MOCK_KEY, limit: 10 }), ...via }))
     assert.deepEqual([refused.status, JSON.parse(refused.body)], [403, { error: 'Save the key on your Mac.' }], `${what}: ${action}`)
   }
-  assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n', `${what}: inbox.js tells the page it may not save the key`)
+  assert.equal((await keep(ask(at('inbox.js'), via))).body, 'designLabInbox({"served":true,"mac":false,"listening":false,"agent":null,"queued":0})\n', `${what}: inbox.js tells the page it may not save the key`)
 }
 // Each key answer carries this week's Atlas spend; the fresh cache has none yet and no limit set.
 const keyAnswer = (body) => {
@@ -321,7 +320,7 @@ assert.deepEqual(keyAnswer((await keep(post(at('api/atlas/status'), {}))).body),
 const removedKey = await keep(post(at('api/atlas/remove'), {}))
 assert.deepEqual([removedKey.status, keyAnswer(removedKey.body)], [200, { key: 'none' }], 'removed from the Mac')
 assert.ok(sandbox.securityRuns().some(run => run.args[0] === 'delete-generic-password'), 'Remove deleted the Keychain item')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"listening":false,"agent":null,"queued":0})\n', 'on 127.0.0.1 inbox.js tells the page it may save the key')
 // The key in no answer, no log, no URL and no file of the server's.
 for (const secret of [MOCK_KEY, BAD_KEY]) {
   assert.ok(answers.every(answer => !answer.body.includes(secret) && !JSON.stringify(answer.headers).includes(secret)), 'no answer carries the key')
@@ -331,109 +330,103 @@ for (const secret of [MOCK_KEY, BAD_KEY]) {
 }
 console.log('ok  the Atlas Cloud key is saved and removed from a page on 127.0.0.1, through security -i on stdin; over Tailscale, also naming 127.0.0.1 as Host, it is refused and the Keychain only read; the key is in no answer, log, URL or cache file')
 
-// ---- inbox.js: what the served page knows about the agent and Orca.
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null,"orcaUnset":true})\n')
+// ---- inbox.js: what the served page knows about the agent that listens.
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"listening":false,"agent":null,"queued":0})\n')
 
-// ---- Send with no agent waiting and no bot set: no bot is guessed, so the message comes back to the
-// page, which says why; no bot is woken.
+// ---- Send with no agent listening: saved in the lab's notes/queue/ first, from the phone and from the
+// file, and status.js has it as saved; nothing runs orca.
 const message = 'Design notes from the blockout studio.\n\nImage folder: .blockout/post\nRound: round-1 (.blockout/post/round-1.html)\nPick: B Split\n\n## Variant B-split\n\n- Pin 1: Bigger headline.\n\nNext: use the blockout skill.\n'
-const withFolder = text => text.replace('.blockout/post/round-1.html)\n', `.blockout/post/round-1.html)\nLab folder: ${labDir}\nRepo: ${repo}\n`)
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', orcaUnset: true })
-assert.deepEqual(JSON.parse((await ask(fileAt('notes'), { method: 'POST', headers: fromFile, body: JSON.stringify({ round: 'round-1', text: message }) })).body), { via: 'none', orcaUnset: true }, 'and from the file')
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/status'), {}))).body), { bots: [] }, 'Wake the agent has no bot to show')
-assert.equal(sandbox.wakeCalls().length, 0, 'no bot is guessed')
-console.log('ok  with no bot set and none that built the lab, Send hands the message back to the page with orcaUnset, from the phone and the file, and wakes no one')
+const note = id => message.replace('\nPick: B Split', `\nSend id: ${id}\nPick: B Split`)
+const asAgent = `${message.replace(/\n$/, '')}\n\nLab folder: ${labDir}\nRepo: ${repo}\nSaved to `
+const sendOf = id => readStatus(labDir).sends.find(send => send.id === id)
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-1') }))).body), { via: 'queue' })
+assert.deepEqual(JSON.parse((await ask(fileAt('notes'), { method: 'POST', headers: fromFile, body: JSON.stringify({ round: 'round-1', text: note('file-1') }) })).body), { via: 'queue' }, 'and from the file')
+assert.equal(queuedNotes(labDir).length, 2, 'both wait in notes/queue/')
+assert.deepEqual(['phone-1', 'file-1'].map(id => [sendOf(id).via, sendOf(id).took]), [['queue', null], ['queue', null]], 'status.js has them as saved, not taken')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"listening":false,"agent":null,"queued":2})\n')
+assert.equal(sandbox.orcaRuns().length, 0, 'no chat listens, so nothing runs orca')
+console.log('ok  with no agent listening, Send from the phone or the file is saved in notes/queue/ first, status.js has it as saved, inbox.js counts it, and orca never runs')
 
-// ---- A bot set in config.json with no restart, but with no Orca link yet: the page knows, Send copies
-// and says why, and no call goes out.
-sandbox.configure({ orcaTo: 'bot:Nova' })
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null,"unlinked":"Nova"})\n', 'the bot set counts from the next request on, and has no link')
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', to: 'Nova', why: 'unlinked' })
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/status'), {}))).body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: false, here: true }] })
-assert.equal(sandbox.wakeCalls().length, 0, 'a bot with no link is not called')
-console.log('ok  a bot set in config.json with no Orca link: inbox.js says unlinked, Send comes back to copy with why: unlinked, and nothing is called')
+// ---- An inbox.mjs that starts later takes what was saved at once.
+const attach = spawnSync(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env, encoding: 'utf8', timeout: 15000 })
+assert.equal(attach.status, 0, attach.stderr)
+assert.equal(attach.stdout.split(asAgent).length, 3, `it prints both, each with the lab's folder and repo and where it is kept:\n${attach.stdout}`)
+assert.ok(!attach.stdout.includes('Send id:'), 'without their Send id')
+assert.deepEqual(queuedNotes(labDir), [])
+assert.deepEqual(['phone-1', 'file-1'].map(id => [sendOf(id).via, Boolean(sendOf(id).took)]), [['agent', true], ['agent', true]], 'status.js has them taken')
+console.log('ok  an inbox.mjs that starts after the notes were saved prints them all at once, with the lab\'s folder and repo, and status.js has them taken')
 
-// ---- Wake the agent: the link is saved and removed from the Mac alone, never over Tailscale, and is
-// refused for a bot the studio does not send to, or when it is not a link.
-const novaLink = sandbox.hooks.link('nova')
-const runsBefore = sandbox.securityRuns().length
-for (const [what, via] of [['the phone', overTailscale(TAILSCALE_NAME)], ['a request over Tailscale that names 127.0.0.1', overTailscale('127.0.0.1')]]) {
-  for (const action of ['link', 'remove']) {
-    const refused = await keep(ask(at(`api/wake/${action}`), { method: 'POST', body: JSON.stringify({ bot: 'bot:Nova', link: novaLink }), ...via }))
-    assert.deepEqual([refused.status, JSON.parse(refused.body)], [200, { error: 'Link it on your Mac.' }], `${what}: ${action}`)
-  }
-  assert.deepEqual(JSON.parse((await keep(ask(at('api/wake/status'), { method: 'POST', body: '{}', ...via }))).body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: false, here: true }] }, `${what} sees whether each bot is linked`)
-}
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/link'), { bot: 'bot:Other', link: novaLink }))).body), { error: 'The studio doesn\'t send to that bot.' })
-for (const notLink of ['', 'nova', 'ftp://127.0.0.1/hook', 'http://127.0.0.1/a b', 'javascript:alert(1)']) {
-  assert.deepEqual(JSON.parse((await keep(post(at('api/wake/link'), { bot: 'bot:Nova', link: notLink }))).body), { error: 'That isn\'t a link. Copy it from the automation\'s card in Orca.' }, `not a link: ${notLink}`)
-}
-assert.ok(sandbox.securityRuns().slice(runsBefore).every(run => run.args[0] === 'find-generic-password'), 'nothing was saved: the Keychain was only read')
-const linked = await keep(post(at('api/wake/link'), { bot: 'bot:Nova', link: novaLink }))
-assert.deepEqual(JSON.parse(linked.body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: true, here: true }] }, 'saved from the Mac: the page learns linked, nothing more')
-const linkAdds = sandbox.securityRuns().filter(run => run.args[0] === '-i' && run.stdin.includes(' -s prontend-orca-webhook '))
-assert.deepEqual(linkAdds.map(run => run.stdin), [`add-generic-password -U -s prontend-orca-webhook -a bot:Nova -l prontend-orca-webhook -X ${Buffer.from(novaLink).toString('hex')}\n`], 'one generic password, account bot:Nova, the link as hex on stdin')
-assert.ok(sandbox.securityRuns().every(run => !run.args.join(' ').includes(novaLink) && !run.stdin.includes(novaLink)), 'the link is in no command line, and on stdin only as hex')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Nova"})\n', 'Send now goes to Nova in Orca')
-console.log('ok  Wake the agent saves a link from the Mac alone, as a generic password for bot:Nova, hex on stdin; over Tailscale link and remove are refused, status shows linked or not; a bot it does not send to, or no link, is refused')
-
-// ---- Send with no agent waiting, to Nova's link: the body Orca reads, and the send in status.js.
-const toOrca = await keep(post(at('api/notes'), { round: 'round-1', text: `${message.replace('Round: round-1 (.blockout/post/round-1.html)\n', 'Round: round-1 (.blockout/post/round-1.html)\nSend id: a1b2c3d4\n')}` }))
-assert.deepEqual(JSON.parse(toOrca.body), { via: 'orca', to: 'Nova' })
-const [woke] = sandbox.hooks.callsTo(novaLink)
-assert.deepEqual(woke, { path: new URL(novaLink).pathname, method: 'POST', type: 'application/json', body: { source: 'prontend-studio', kind: 'note', bot: 'bot:Nova', piece: labDir, text: withFolder(message) } }, 'a POST of JSON: the source, a note, the bot, the piece and the message, its send id left out and its folder and repo in')
-const novaSend = JSON.parse(/designLabStatus\((.*)\)/s.exec(readFileSync(join(labDir, 'status.js'), 'utf8'))[1]).sends.find(item => item.id === 'a1b2c3d4')
-assert.deepEqual([novaSend.via, novaSend.to], ['orca', 'Nova'], 'status.js shows it sent to Nova in Orca')
-const readyText = message.replace('Pick: B Split\n', 'Ready to post: B Split\n')
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: readyText }))).body), { via: 'orca', to: 'Nova' })
-assert.equal(sandbox.hooks.callsTo(novaLink).at(-1).body.kind, 'ready-to-post', 'Approve and send is of kind ready-to-post')
-const tested = await keep(ask(at('api/wake/test'), { method: 'POST', body: JSON.stringify({ bot: 'bot:Nova' }), ...overTailscale(TAILSCALE_NAME) }))
-assert.deepEqual(JSON.parse(tested.body), { sent: true }, 'Test works from the phone')
-const testCall = sandbox.hooks.callsTo(novaLink).at(-1).body
-assert.deepEqual({ ...testCall, text: undefined }, { source: 'prontend-studio', kind: 'test', bot: 'bot:Nova', piece: labDir, text: undefined })
-assert.match(testCall.text, /^A test from Prontend Studio: .* wakes Nova\. There is nothing to do\.\n$/)
-console.log('ok  Send with no agent waiting wakes Nova through its link: a POST of { source, kind, bot, piece, text }, kind note, ready-to-post for Ready to post, test for Test; status.js has it sent in Orca')
-
-// ---- The link fails: a 500, no answer in time, or nothing there. Each comes back to the page to copy,
-// with why in a few plain words, and none of them with the link.
-const fallbacks = [[500, 'Orca answered 500'], ['hang', 'Orca didn\'t answer in 1 s']]
-for (const [answer, failure] of fallbacks) {
-  sandbox.hooks.answer(novaLink, answer)
-  assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', to: 'Nova', why: 'failed', failure }, `a link that answers ${answer}`)
-}
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/test'), { bot: 'bot:Nova' }))).body), { error: 'Orca didn\'t answer in 1 s.' }, 'Test says the plain failure')
-sandbox.hooks.answer(novaLink, 200)
-const goneLink = `http://127.0.0.1:${await freePort()}/hooks/nova/gone`
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/link'), { bot: 'bot:Nova', link: goneLink }))).body).bots[0].linked, true)
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', to: 'Nova', why: 'failed', failure: 'Couldn\'t reach Orca' }, 'a link with nothing there')
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/link'), { bot: 'bot:Nova', link: novaLink }))).body).bots[0].linked, true, 'Save again puts the new link over the old one')
-console.log('ok  a link that answers 500, hangs past the time or has nothing there: Send comes back to copy with why: failed and the failure in plain words')
-
-// ---- Remove: the item goes, Send copies again.
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/remove'), { bot: 'bot:Nova' }))).body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: false, here: true }] })
-assert.ok(sandbox.securityRuns().some(run => run.args.join(' ') === 'delete-generic-password -s prontend-orca-webhook -a bot:Nova'), 'Remove deleted bot:Nova\'s item')
-assert.deepEqual(sandbox.keychainItems().filter(item => item.service === 'prontend-orca-webhook'), [], 'no link is left in the Keychain')
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none', to: 'Nova', why: 'unlinked' })
-const callsBefore = sandbox.wakeCalls().length
-assert.deepEqual(JSON.parse((await keep(post(at('api/wake/link'), { bot: 'bot:Nova', link: novaLink }))).body).bots[0].linked, true)
-console.log('ok  Remove deletes the bot\'s Keychain item and Send copies again')
-
-// ---- Send with an agent waiting: straight to its inbox.mjs, as from the file, even with a link.
+// ---- Send with an agent waiting: saved, then straight to its inbox.mjs, which ends with it.
 const inbox = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env })
 let inboxOut = ''
 inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 const inboxExit = new Promise(done => inbox.on('exit', done))
-for (let tries = 0; !/"waiting":true/.test((await ask(at('inbox.js'))).body); tries++) {
-  assert.ok(tries < 50, 'inbox.js never said an agent waits')
+for (let tries = 0; !/"listening":true/.test((await ask(at('inbox.js'))).body); tries++) {
+  assert.ok(tries < 50, 'inbox.js never said an agent listens')
   await new Promise(done => setTimeout(done, 100))
 }
-const toAgent = await keep(post(at('api/notes'), { round: 'round-1', text: message }))
+const toAgent = await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-2') }))
 assert.deepEqual(JSON.parse(toAgent.body), { via: 'agent' })
 assert.equal(await inboxExit, 0)
-assert.ok(inboxOut.includes(message), inboxOut)
-assert.equal(sandbox.wakeCalls().length, callsBefore, 'no bot was woken while an agent waited')
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":"Nova"})\n', 'once it ended, no agent waits')
-console.log('ok  Send with an agent waiting goes to its inbox.mjs, which ends with the message; no link is called')
+assert.ok(inboxOut.includes(asAgent), inboxOut)
+assert.deepEqual([queuedNotes(labDir), Boolean(sendOf('phone-2').took)], [[], true])
+assert.equal(sandbox.orcaRuns().length, 0, 'orca was not called while an agent waited')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"listening":false,"agent":null,"queued":0})\n', 'once it ended, no agent listens')
+console.log('ok  Send with an inbox.mjs waiting is saved, then taken by it at once: it ends with the message; orca is not called')
+
+// ---- A chat in Orca listens: inbox.mjs run from it records the chat, and returns at once. Send then goes
+// to that chat with orca agent send, from the server, with no agent's identity.
+const inChat = chat => ({ ...env, ORCA_AGENT_SESSION_ID: chat })
+const armed = spawnSync(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env: inChat('chat-scout'), encoding: 'utf8', timeout: 15000 })
+assert.match(armed.stdout, /^Listening for studio notes on \.blockout\/post in this chat\./)
+assert.deepEqual(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].listener.chat, 'chat-scout')
+assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"listening":true,"agent":null,"queued":0})\n')
+assert.deepEqual(JSON.parse((await ask(fileAt('status'), { headers: fromFile })).body), { listening: true, agent: null, queued: 0 })
+const orcaBefore = sandbox.orcaRuns().length
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-3') }))).body), { via: 'agent' })
+const sentRun = sandbox.orcaRuns().slice(orcaBefore).find(run => run.args[1] === 'send')
+const savedAs = readdirSync(join(labDir, 'notes')).filter(name => name.endsWith('.md')).sort().at(-1)
+assert.deepEqual(sentRun.args, ['agent', 'send', 'orca_session_id:chat-scout', `${asAgent}${join(labDir, 'notes', savedAs)}`, '--json'], 'the message as Send made it, without its Send id, then the lab\'s folder and repo and where it is kept')
+assert.deepEqual(sentRun.identity, [], 'no agent\'s identity from the session that started the server goes with it')
+assert.deepEqual([queuedNotes(labDir), sendOf('phone-3').via, Boolean(sendOf('phone-3').took)], [[], 'agent', true])
+const fromFileToChat = await ask(fileAt('notes'), { method: 'POST', headers: fromFile, body: JSON.stringify({ round: 'round-1', text: note('file-3') }) })
+assert.deepEqual(JSON.parse(fromFileToChat.body), { via: 'agent' }, 'and from the file')
+assert.equal(sandbox.orcaRuns().filter(run => run.args[1] === 'send').length, 2)
+console.log('ok  inbox.mjs in an Orca chat records it and returns at once; the studio says the agent listens, and Send from the phone or the file goes to that chat with orca agent send, without the server\'s caller\'s identity')
+
+// ---- Orca closed: the note waits in the queue, and goes once Orca answers again, with no new send.
+sandbox.orca({ down: true })
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-4') }))).body), { via: 'queue' })
+assert.deepEqual([queuedNotes(labDir).length, sendOf('phone-4').took], [1, null], 'saved, not taken')
+assert.match((await keep(ask(at('inbox.js')))).body, /"listening":false/, 'the studio says the agent is not listening now')
+sandbox.orca({})
+for (let tries = 0; !sendOf('phone-4').took; tries++) {
+  assert.ok(tries < 50, 'the saved note never went once Orca was back')
+  await new Promise(done => setTimeout(done, 100))
+}
+assert.deepEqual(queuedNotes(labDir), [])
+assert.ok(sandbox.orcaRuns().filter(run => run.args[1] === 'send').at(-1).args[3].includes('Saved to '), 'it went to the chat')
+console.log('ok  with Orca closed, Send is saved and the studio says the agent is not listening; once Orca answers, the server sends it on by itself')
+
+// ---- The chat is gone: notes wait for the next listener, and it is not asked again.
+sandbox.orca({ gone: ['chat-scout'] })
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-5') }))).body), { via: 'queue' })
+const sendsWhileGone = sandbox.orcaRuns().filter(run => run.args[1] === 'send').length
+await new Promise(done => setTimeout(done, 1200))
+assert.equal(sandbox.orcaRuns().filter(run => run.args[1] === 'send').length, sendsWhileGone, 'a chat Orca does not have is not sent to again')
+assert.match((await keep(ask(at('inbox.js')))).body, /"listening":false,"agent":null,"queued":1/)
+// A build keeps the listener; another chat that arms gets the saved note at once.
+build('round-1')
+assert.equal(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].listener.chat, 'chat-scout', 'a build keeps the lab\'s listener')
+const nova = spawnSync(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env: inChat('chat-nova'), encoding: 'utf8', timeout: 15000 })
+assert.ok(nova.stdout.startsWith(asAgent) && /in place of the chat that listened before/.test(nova.stdout), nova.stdout)
+assert.deepEqual([queuedNotes(labDir), Boolean(sendOf('phone-5').took)], [[], true])
+// --stop: no one listens, and Send is saved again.
+spawnSync(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post', '--stop'], { cwd: repo, env: inChat('chat-nova') })
+assert.equal(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].listener, undefined)
+assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: note('phone-6') }))).body), { via: 'queue' })
+sandbox.orca({})
+console.log('ok  a chat Orca no longer has is not sent to again and the studio says no one listens; a build keeps the listener; a chat that listens next gets the saved note as it arms; --stop leaves Send saving')
 
 // ---- Generate runs on the Mac with its key, and the image it made is served, in ranges too.
 const generated = JSON.parse(/^const GENERATED = (.*);$/m.exec(readFileSync(join(labDir, 'round-1.html'), 'utf8'))[1])
@@ -450,84 +443,17 @@ assert.deepEqual([part.status, part.headers['content-range'], part.body.length],
 assert.ok(mock.requests.some(sent => sent.path.startsWith('/api/')) && mock.requests.every(sent => !sent.url.includes(MOCK_KEY)), 'the request went to Atlas Cloud, with the key in no URL')
 console.log(`ok  Generate runs on the Mac with the key from its Keychain, and serves generated/${result.file}, ranges included`)
 
-// ---- The recipient comes from config.json, its link kept across a restart; with no bot and no orca
-// the message comes back to the page.
-sandbox.serve(['stop'])
-sandbox.configure({ orcaTo: 'bot:Nova' })
-assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'orca', to: 'Nova' })
-assert.equal(sandbox.hooks.callsTo(novaLink).at(-1).body.bot, 'bot:Nova')
-sandbox.serve(['stop'])
-sandbox.configure({})
-const wokeBefore = sandbox.wakeCalls().length
-assert.equal(sandbox.serve(['start'], { ...serverEnv, ...sandbox.noOrca() }).code, 0)
-assert.equal((await keep(ask(at('inbox.js')))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":null,"orca":null})\n')
-assert.deepEqual(JSON.parse((await keep(post(at('api/notes'), { round: 'round-1', text: message }))).body), { via: 'none' })
-assert.equal(sandbox.wakeCalls().length, wokeBefore, 'no bot set, no bot woken')
-console.log('ok  config.json\'s orcaTo names the recipient, and its link outlives a restart; with no bot and no orca CLI the server hands the message back to the page')
 assert.deepEqual(answers.filter(answer => 'access-control-allow-origin' in answer.headers), [], 'no answer carries a CORS header')
 console.log(`ok  none of ${answers.length} answers carried a CORS header`)
 
-// ---- A lab an Orca bot built: its notes go to that bot, from the phone and from the file, never to
-// config.json's, so one bot never gets another's lab; with the chat the build recorded.
-sandbox.serve(['stop'])
-sandbox.configure({ orcaTo: 'bot:Nova' })
-assert.equal(sandbox.serve(['start'], serverEnv).code, 0)
-execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), '.blockout/post/round-1'], { cwd: repo, env: { ...env, PRONTEND_AGENT: 'bot:Scout', PRONTEND_CHAT: 'chat_7f3a91' }, encoding: 'utf8' })
+// ---- A lab an Orca bot built: labs.json records the bot, and the studio names it.
+execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), '.blockout/post/round-1'], { cwd: repo, env: { ...env, PRONTEND_AGENT: 'bot:Scout' }, encoding: 'utf8' })
 assert.deepEqual(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].builder, { to: 'bot:Scout', name: 'Scout' }, 'labs.json records the bot that built the lab')
-const statusChat = () => JSON.parse(/designLabStatus\((.*)\)/s.exec(readFileSync(join(labDir, 'status.js'), 'utf8'))[1]).chat
-assert.deepEqual({ ...statusChat(), at: undefined }, { id: 'chat_7f3a91', bot: 'bot:Scout', at: undefined }, 'the build with PRONTEND_CHAT records the chat in the piece\'s status.js, with its bot')
-assert.equal((await ask(at('inbox.js'))).body, 'designLabInbox({"served":true,"mac":true,"waiting":false,"agent":"Scout","orca":null,"unlinked":"Scout"})\n')
-assert.deepEqual(JSON.parse((await ask(fileAt('wake/status'), { method: 'POST', headers: fromFile, body: '{}' })).body), { bots: [{ to: 'bot:Scout', name: 'Scout', linked: false, here: true }, { to: 'bot:Nova', name: 'Nova', linked: true, here: false }] }, 'Wake the agent lists this lab\'s bot first, then config.json\'s')
-const scoutLink = sandbox.hooks.link('scout')
-assert.deepEqual(JSON.parse((await ask(fileAt('wake/link'), { method: 'POST', headers: fromFile, body: JSON.stringify({ bot: 'bot:Scout', link: scoutLink }) })).body).bots[0], { to: 'bot:Scout', name: 'Scout', linked: true, here: true }, 'the file page links Scout, on the Mac')
-assert.deepEqual(JSON.parse((await ask(fileAt('status'), { headers: fromFile })).body), { waiting: false, agent: 'Scout', orca: 'Scout' })
-const novaCalls = sandbox.hooks.callsTo(novaLink).length
-const fileSend = await ask(fileAt('notes'), { method: 'POST', headers: { ...fromFile, 'Content-Type': 'text/plain' }, body: JSON.stringify({ round: 'round-1', text: message }) })
-assert.deepEqual([fileSend.status, JSON.parse(fileSend.body)], [200, { via: 'orca', to: 'Scout' }])
-assert.deepEqual(sandbox.hooks.callsTo(scoutLink).at(-1).body, { source: 'prontend-studio', kind: 'note', bot: 'bot:Scout', piece: labDir, chat: 'chat_7f3a91', text: withFolder(message) }, 'Send from the file woke Scout, in the chat its build recorded')
-assert.deepEqual(JSON.parse((await post(at('api/notes'), { round: 'round-1', text: message })).body), { via: 'orca', to: 'Scout' })
-assert.deepEqual([sandbox.hooks.callsTo(scoutLink).length, sandbox.hooks.callsTo(novaLink).length], [2, novaCalls], 'and from the phone, never Nova\'s link')
-// A build by someone else keeps the bot and the chat: the lab is still Scout's, in that chat.
+assert.match((await ask(at('inbox.js'))).body, /"agent":"Scout"/)
+// A build by someone else keeps the bot: the lab is still its.
 build('round-1')
 assert.equal(JSON.parse(readFileSync(join(sandbox.cache, 'labs.json'), 'utf8')).labs[labId].builder?.to, 'bot:Scout')
-assert.equal(statusChat().id, 'chat_7f3a91', 'a build with no PRONTEND_CHAT keeps the chat recorded')
-// A chat of another bot is not sent: config.json's Nova gets a lab only Scout's chat built.
-writeFileSync(join(labDir, 'status.js'), readFileSync(join(labDir, 'status.js'), 'utf8').replace('"bot":"bot:Scout"', '"bot":"bot:Nova"'))
-await post(at('api/notes'), { round: 'round-1', text: message })
-assert.equal('chat' in sandbox.hooks.callsTo(scoutLink).at(-1).body, false, 'a chat recorded for another bot is left out')
-console.log('ok  a lab built by bot:Scout with PRONTEND_CHAT records both; Send from the phone or its file wakes Scout\'s link with the chat, not config.json\'s bot:Nova; a later build keeps the chat')
-
-// ---- Wake the agent on a page of its own, <token>/wake: every bot the studio sends to, whatever round
-// each lab has; it saves and removes a link on the Mac alone, and its Test is of no piece.
-const own = `/${token}/wake`
-const ownPage = await keep(ask(own))
-assert.deepEqual([ownPage.status, ownPage.headers['content-type'], ownPage.headers['referrer-policy']], [200, 'text/html; charset=utf-8', 'no-referrer'])
-assert.ok(ownPage.body.includes('<title>Wake the agent · Prontend Studio</title>') && ownPage.body.includes('const WAKE_PAGE = {"mac":true};'), 'on the Mac the page may save and remove a link')
-assert.ok((await keep(ask(own, overTailscale(TAILSCALE_NAME)))).body.includes('const WAKE_PAGE = {"mac":false};'), 'over Tailscale it may not')
-assert.equal((await keep(ask(`${own}/`))).headers.location, own)
-assert.equal((await keep(ask(`/${wrong}/wake`))).status, 404, 'a wrong token gets nothing')
-assert.equal((await keep(post(`${own}/status`, {}, { Origin: 'https://evil.example' }))).status, 403, 'nor a page from elsewhere')
-assert.deepEqual(JSON.parse((await keep(post(`${own}/status`, {}))).body), { bots: [{ to: 'bot:Nova', name: 'Nova', linked: true, here: false }, { to: 'bot:Scout', name: 'Scout', linked: true, here: false }] }, 'config.json\'s bot, then each lab\'s')
-assert.deepEqual(JSON.parse((await keep(ask(`${own}/link`, { method: 'POST', body: JSON.stringify({ bot: 'bot:Scout', link: scoutLink }), ...overTailscale(TAILSCALE_NAME) }))).body), { error: 'Link it on your Mac.' })
-assert.deepEqual(JSON.parse((await keep(post(`${own}/test`, { bot: 'bot:Scout' }))).body), { sent: true })
-assert.deepEqual(Object.keys(sandbox.hooks.callsTo(scoutLink).at(-1).body), ['source', 'kind', 'bot', 'text'], 'a test from the page names no piece and no chat')
-console.log('ok  <token>/wake, a page of its own, lists every bot the studio sends to; it links on the Mac alone, refuses a page from elsewhere, and its Test names no piece')
-
-// ---- The links are secrets: in no answer, served page, status.js, inbox.js, studio.js, log, URL or
-// cache file, config.json and labs.json included.
-assert.ok([novaLink, scoutLink].every(link => JSON.stringify(sandbox.keychainItems()).includes(new URL(link).pathname)), 'the search finds a link where it is: in the Keychain')
-for (const link of [novaLink, scoutLink, goneLink]) {
-  const secret = new URL(link).pathname
-  assert.ok(answers.every(answer => !answer.body.includes(secret) && !JSON.stringify(answer.headers).includes(secret)), 'no answer carries a link')
-  assert.ok(!sandbox.log().includes(secret), 'serve.log does not hold a link')
-  for (const name of readdirSync(sandbox.cache).filter(file => file !== 'serve.log')) assert.ok(!readFileSync(join(sandbox.cache, name), 'utf8').includes(secret), `${name} does not hold a link`)
-  for (const name of readdirSync(labDir).filter(file => /\.(?:html|js|json|md)$/.test(file))) assert.ok(!readFileSync(join(labDir, name), 'utf8').includes(secret), `the lab's ${name} does not hold a link`)
-  for (const served of ['round-1.html', 'inbox.js', 'status.js', 'rounds.js']) assert.ok(!(await ask(at(served))).body.includes(secret), `the served ${served} does not hold a link`)
-  assert.ok(!(await ask(own)).body.includes(secret), 'the page <token>/wake does not hold a link')
-}
-assert.deepEqual(sandbox.orcaRuns(), [], 'the server never ran orca: a bot is woken through its link alone')
-console.log('ok  no link is in an answer, a served page, the lab\'s files, serve.log or the cache, config.json and labs.json included; orca never ran')
+console.log('ok  a lab built by bot:Scout records it in labs.json, and the studio names Scout')
 
 // ---- open: the lab's latest round on this Mac, from the server.
 const opened = join(sandbox.root, 'opened.txt')

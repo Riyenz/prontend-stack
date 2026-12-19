@@ -1,26 +1,24 @@
-// Prontend Studio on a phone, from the link serve.mjs prints, with mock tailscale and orca CLIs and a
-// fake Orca webhook. At
+// Prontend Studio on a phone, from the link serve.mjs prints, with mock tailscale and orca CLIs. At
 // 390x844 with touch it checks: the bar at the foot with Notes, Image and the step's primary, Make picture; a
 // top bar of the round, light or dark and ⋯; the image across the screen at Fit; no sideways scroll; 44 px targets;
 // Notes and the Image panel as sheets of at most 85% of the screen, closed by a tap outside or a drag
 // down; the Atlas Cloud card that says to save the key on the Mac; a swipe to the next and previous
 // variant; a tap in annotate mode that pins a region and opens the note at the foot, focused; Send in
-// the Notes sheet naming the variant on screen; Send notes to Nova in Orca, the bot config.json names, through its
-// link; Make picture in the bar and Download under ⋯; dark;
-// the copy sheet when Nova has no link, saying so; with no bot set, Send, the status bar and the copy sheet saying so and
-// how to set one, and a bot set with no restart; and Generate in
+// the Notes sheet naming the variant on screen; Send notes saved for the agent while none listens, the
+// status bar saying so, and a chat in Orca that listens getting them as it arms; Make picture in the bar
+// and Download under ⋯; dark; the copy sheet once the studio stops; and Generate in
 // the Image sheet with a key and Atlas Cloud mocked, at rest and in each state. Keys still
 // work on a tablet and on a phone with a keyboard, and at 1440x900, opened from disk, the page draws as
 // it would without the phone's styles and parts. studio.test.mjs runs it after serve.test.mjs.
 // Run: node test/design-loop/phone.test.mjs [folder for screenshots]
 import '../fake-env.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { labId } from '../../skills/design-loop/scripts/labs.mjs'
+import { queuedNotes } from '../../skills/design-loop/scripts/listen.mjs'
 import { MOCK_KEY, startAtlasMock } from '../blockout/atlas-mock.mjs'
 import { studioSandbox, TAILSCALE_NAME } from './serve-mocks/studio-server.mjs'
 
@@ -39,9 +37,6 @@ writeFileSync(join(labDir, 'brief.md'), '# Clock-in post\n\nOutput: 1080x1350, 1
 cpSync(join(labDir, 'round-1'), join(labDir, 'round-2'), { recursive: true })
 // Two rounds, so the top bar has the round menu; the link opens the latest.
 for (const round of ['round-1', 'round-2']) execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), `.blockout/post/${round}`], { cwd: repo, env, encoding: 'utf8' })
-// Notes of a lab no bot built go to the bot config.json names, through its Orca link.
-sandbox.configure({ orcaTo: 'bot:Nova' })
-const novaLink = sandbox.link('bot:Nova')
 const started = sandbox.serve(['start'])
 assert.equal(started.code, 0, started.err + started.out)
 const link = started.out.split('\n').find(line => line.includes(`http://${TAILSCALE_NAME}:${port}/`)).trim()
@@ -267,21 +262,27 @@ assert.equal(await shown(phone, '#more-menu'), false, 'the menu closes after Dow
 assert.match(await phone.locator('#bar-action .label').textContent(), /^Make picture · \$\d+\.\d\d$/, 'with no picture yet, the bar\'s primary makes one')
 console.log(`ok  ⋯ holds Download: ${download.suggestedFilename()}; the bar's primary makes the picture`)
 
-// ---- Send, with no agent waiting: to Nova in Orca, through its link, with the lab's folder and repo.
-assert.equal(await phone.locator('#bar-send').evaluate(() => document.getElementById('send-button').title), 'Your agent isn\'t waiting, so notes go to Nova in Orca.')
-assert.equal(await phone.locator('#agent-text').textContent(), 'Your agent isn\'t listening right now. Your notes are saved and wait for it.', 'the status bar says no one listens, and the notes keep')
+// ---- Send, with no agent listening: saved for it, and the status bar says when it goes.
+assert.equal(await phone.locator('#bar-send').evaluate(() => document.getElementById('send-button').title), 'Your agent isn\'t listening now. Send saves your notes, and your agent gets them when it listens again.')
+assert.equal(await phone.locator('#agent-text').textContent(), 'Your agent isn\'t listening now', 'the status bar says no one listens')
 await tap(phone, '#bar-send')
-await toastSays(phone, 'Sent 1 note and your pick of A Stack to Nova in Orca.')
+await toastSays(phone, 'Saved 1 note and your pick of A Stack. Your agent gets your message when it listens again.')
 const layers = await phone.evaluate(() => ['toast', 'review-panel', 'image-panel', 'phone-bar'].map(id => Number(getComputedStyle(document.getElementById(id)).zIndex)))
 assert.ok(layers[0] > Math.max(...layers.slice(1)), `the toast shows over the sheets and the bar: ${layers}`)
 assert.equal(await phone.locator('#toast').evaluate(toast => getComputedStyle(toast).pointerEvents), 'none', 'a tap goes through the toast')
 const toastBox = await box(phone, '#toast')
 assert.ok(toastBox.y + toastBox.height <= bar.y, 'the toast shows above the bar')
-const [sent] = sandbox.hooks.callsTo(novaLink)
-assert.deepEqual({ ...sent.body, text: undefined }, { source: 'prontend-studio', kind: 'note', bot: 'bot:Nova', piece: labDir, text: undefined })
-for (const part of ['Make the headline bigger.', `Lab folder: ${labDir}`, `Repo: ${repo}`, 'Pick: A Stack']) assert.ok(sent.body.text.includes(part), `the message has ${part}:\n${sent.body.text}`)
+const [saved] = queuedNotes(labDir)
+for (const part of ['Make the headline bigger.', 'Pick: A Stack', 'Send id: ']) assert.ok(readFileSync(join(labDir, 'notes/queue', saved), 'utf8').includes(part), `the saved message has ${part}`)
+await phone.waitForFunction(() => document.getElementById('agent-text').textContent === 'Your notes are saved; your agent gets them when it listens again')
 assert.equal(await shown(phone, '#bar-send'), false, 'once sent, Send note goes')
-console.log('ok  Send note in the bar sends the notes and the pick to Nova in Orca')
+// The agent's chat in Orca listens: it gets the saved message as it arms, and the bar says it has them.
+const armed = spawnSync(process.execPath, [join(skills, 'design-loop/scripts/inbox.mjs'), '.blockout/post'], { cwd: repo, env: { ...env, ORCA_AGENT_SESSION_ID: 'chat-nova' }, encoding: 'utf8' })
+for (const part of ['Make the headline bigger.', `Lab folder: ${labDir}`, `Repo: ${repo}`, 'Pick: A Stack', 'Listening for studio notes on .blockout/post in this chat.']) assert.ok(armed.stdout.includes(part), `the agent reads ${part}:\n${armed.stdout}`)
+await phone.waitForFunction(() => document.getElementById('agent-text').textContent === 'Your agent has your notes · 1 min')
+await phone.waitForFunction(() => document.getElementById('send-button').title === 'Sends to your agent, who is listening.')
+assert.equal(sandbox.orcaRuns().filter(run => run.args[1] === 'send').length, 0, 'the chat got them as it armed: nothing was sent to it')
+console.log('ok  Send note in the bar saves the notes and the pick while no agent listens, and the status bar says the agent gets them when it listens again; its chat gets them as it arms')
 
 // ---- Dark: the same views.
 await tap(phone, '#theme-button')
@@ -324,16 +325,11 @@ await keyed.keyboard.press('2')
 assert.equal(await variant(keyed), 1, 'a phone with a keyboard takes keys too')
 console.log('ok  keys work on a tablet and on a phone with a keyboard')
 
-// ---- Nova has no Orca link: Send shows the notes in a sheet with a Copy button, and says why.
-assert.deepEqual(sandbox.serve(['stop']).code, 0)
-sandbox.unlink('bot:Nova')
-const noOrca = sandbox.serve(['start'], sandbox.noOrca())
-assert.equal(noOrca.code, 0, noOrca.err)
+// ---- The studio stops: Send shows the notes in a sheet with a Copy button.
 await keyed.reload()
 await keyed.waitForSelector('body[data-ready="true"]')
-await keyed.waitForFunction(() => document.body.dataset.reach === 'copy')
-assert.equal(await keyed.locator('#send-button').getAttribute('title'), 'Nova has no Orca link yet, so Send copies the message for you to paste in its chat. Link it under Wake the agent, in the status bar.')
-assert.equal(await keyed.locator('#agent-text').textContent(), 'Your notes are waiting for Nova in Orca', 'the status bar says the notes sent to Nova still wait for it')
+const errorsBefore = errors.length
+assert.deepEqual(sandbox.serve(['stop']).code, 0)
 await tap(keyed, '#bar-notes')
 await settle(keyed)
 await tap(keyed, '#general-button')
@@ -344,7 +340,7 @@ await tap(keyed, '#bar-send')
 await keyed.locator('#copy-dialog').waitFor()
 const copySheet = await box(keyed, '.copy-dialog')
 assert.deepEqual([copySheet.x, copySheet.width, Math.round(copySheet.y + copySheet.height)], [0, 390, 844], 'the copy sheet sits at the foot')
-assert.equal(await keyed.locator('#copy-why').textContent(), 'Nova has no Orca link yet. Copy the text, then paste it into your coding agent.')
+assert.equal(await keyed.locator('#copy-why').textContent(), 'Copy the text, then paste it into your coding agent.')
 const copyText = await keyed.locator('#copy-text').inputValue()
 assert.ok(copyText.includes('Warmer light.'), copyText)
 assert.deepEqual(await smallTargets(keyed), [], 'Copy and Close are 44 px or more')
@@ -360,46 +356,11 @@ await keyed.evaluate(() => document.addEventListener('copy', () => {
 await tap(keyed, '#copy-button')
 await toastSays(keyed, 'Copied. Paste it into your agent.')
 assert.equal(await keyed.evaluate(() => window.copied), copyText)
-assert.equal(sandbox.wakeCalls().length, 1, 'Nova was woken once, for the first Send')
 await keyed.context().close()
-console.log('ok  with no link for Nova, Send note shows the notes in a sheet with Copy, which copies them, and says why')
-
-// ---- Orca here, but no bot set and none that built the lab: no bot is guessed. A fresh lab, with no
-// note sent yet, so the status bar says it too. Send, the status bar and the copy sheet say no bot is
-// set and how to set one; once config.json names one, with no restart, Send goes to it.
-assert.equal(sandbox.serve(['stop']).code, 0)
-sandbox.configure({})
-sandbox.link('bot:Nova')
 assert.equal(sandbox.serve(['start']).code, 0)
-const freshDir = join(repo, '.blockout/fresh')
-mkdirSync(freshDir, { recursive: true })
-writeFileSync(join(freshDir, 'brief.md'), readFileSync(join(labDir, 'brief.md'), 'utf8'))
-for (const round of ['round-1', 'round-2']) {
-  cpSync(join(here, '../blockout/round-1'), join(freshDir, round), { recursive: true })
-  execFileSync(process.execPath, [join(skills, 'blockout/scripts/round.mjs'), `.blockout/fresh/${round}`], { cwd: repo, env, encoding: 'utf8' })
-}
-const unset = await open(`http://${TAILSCALE_NAME}:${port}/${sandbox.token()}/${labId(freshDir)}/round-2.html`)
-await unset.waitForFunction(() => document.body.dataset.reach === 'copy')
-const SET_BOT = 'To send notes in Orca, set "orcaTo" in ~/.cache/prontend/config.json to the bot, such as "bot:Scout".'
-assert.equal(await unset.locator('#send-button').getAttribute('title'), `No Orca bot is set to get this lab's notes yet, so Send copies the message for you to paste in your agent's chat. ${SET_BOT}`)
-assert.equal(await unset.locator('#agent-text').textContent(), 'Your agent isn\'t listening right now, and no Orca bot is set to get notes, so Send copies them to paste in its chat.')
-await tap(unset, '#bar-notes')
-await settle(unset)
-await tap(unset, '#general-button')
-await unset.locator('#note-text').fill('Warmer light.')
-await tap(unset, '#note-box button[type="submit"]')
-await unset.locator('#note-text').waitFor({ state: 'hidden' })
-await tap(unset, '#bar-send')
-await unset.locator('#copy-dialog').waitFor()
-assert.equal(await unset.locator('#copy-why').textContent(), `No Orca bot is set to get this lab's notes yet. Copy the text, then paste it into your coding agent. ${SET_BOT}`)
-assert.ok((await unset.locator('#copy-text').inputValue()).includes('Warmer light.'))
-assert.equal(sandbox.wakeCalls().length, 1, 'no bot was guessed: a bot was woken only for the first Send')
-sandbox.configure({ orcaTo: 'bot:Nova' })
-await unset.reload()
-await unset.waitForFunction(() => document.body.dataset.reach === 'orca')
-assert.equal(await unset.locator('#send-button').getAttribute('title'), 'Your agent isn\'t waiting, so notes go to Nova in Orca.', 'the bot set counts with no restart')
-await unset.context().close()
-console.log('ok  with no bot set, Send, the status bar and the copy sheet say so and how to set one, and no one is woken; a bot set in config.json counts with no restart')
+// The page's polls of the stopped studio fail, as they should; nothing else may.
+errors.push(...errors.splice(errorsBefore).filter(error => !error.includes('ERR_CONNECTION_REFUSED')))
+console.log('ok  with the studio stopped, Send note shows the notes in a sheet with Copy, which copies them')
 
 // ---- Generate in the Image sheet, with a key in the Mac's environment and Atlas Cloud mocked: the same
 // rest view as on a desktop, the same states, and every target 44 px or more.
@@ -499,6 +460,8 @@ await atlas.close()
 console.log('ok  Generate in the Image sheet: the head with ⋯, the model and the split row, 44 px targets; the count\'s list, running with Cancel, Added, and an error with Retry and Details, as on a desktop; Results · 2 with each download on and 44 px')
 
 // ---- 1440x900 from disk: the page draws exactly as it does with the phone's styles and parts taken out.
+// The agent answers the notes it has first, so the status bar's mark is still.
+spawnSync(process.execPath, [join(skills, 'design-loop/scripts/status.mjs'), '.blockout/post', '--answered', 'all', 'The headline is bigger.'], { cwd: repo, env })
 const desktop = await open(pathToFileURL(join(labDir, 'round-2.html')).href, { viewport: { width: 1440, height: 900 } })
 assert.deepEqual(await desktop.locator('.phone-only').evaluateAll(parts => parts.filter(part => getComputedStyle(part).display !== 'none').map(part => part.id || part.className)), [], 'no phone part shows on a desktop')
 await desktop.mouse.move(1430, 890)

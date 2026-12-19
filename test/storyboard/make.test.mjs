@@ -92,7 +92,7 @@ async function open({ colorScheme = 'light', options = { viewport: { width: 1440
   page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
   await page.goto(`${roundUrl}#b=board`)
   await page.waitForSelector('body[data-ready="true"]')
-  await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   return page
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
@@ -213,7 +213,7 @@ assert.equal(await inspector.evaluate(panel => panel.scrollTop), scrolled, 'the 
 ok('a round the agent builds: the tab follows it on the same shot, the Make tab and the same scroll')
 
 // Didn't work: Atlas Cloud's error in one line and Try again; Cancel stops a run and keeps the take.
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
 mock.state.mode = 'failed'
 await card(page, 'Voice').locator('.board-main').click()
 await page.waitForFunction(() => document.querySelector('.board-step-state')?.textContent === 'Didn\'t work', null, { timeout: 20000 })
@@ -495,7 +495,7 @@ const followed = clipPage.waitForEvent('load', { timeout: 30000 })
 execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/video/round-2'], { cwd: repo, env: quiet, encoding: 'utf8' })
 await followed
 await clipPage.waitForSelector('body[data-ready="true"]')
-await clipPage.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+await clipPage.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
 await clipPick().selectOption(KLING)
 await until(() => picks().clip === KLING && builtPick() === KLING, 'Kling picked again')
 const sound = card(clipPage, 'Moving clip').locator('.board-sound')
@@ -508,7 +508,7 @@ await sound.click()
 assert.deepEqual([await sound.innerText(), await sound.getAttribute('aria-pressed')], ['Clip sound: off', 'false'])
 assert.ok(await soundPrices(false), 'silent, the button and the picker')
 await sound.click()
-await clipPage.waitForFunction(() => document.body.dataset.agent === 'waiting' && !jobs.size)
+await clipPage.waitForFunction(() => document.body.dataset.agent === 'listening' && !jobs.size)
 await clipButton().click()
 await clipPage.waitForFunction(() => jobs.size === 0 && BOARD.shots['A-tour--live'].clipChosen === 'live-clip-2.mp4' && [...document.querySelectorAll('.board-step-state')].at(-1).textContent === 'Chosen ✓', null, { timeout: 30000 })
 const soundRequest = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body)).at(-1)
@@ -696,7 +696,7 @@ const server = createServer((request, response) => {
   const [first, second] = path.split('/')
   if (request.method === 'POST' && first === 'api' && JOBS.includes(second)) return runJob(second, request, reply, { screenDir: videoDir, cwd: repo })
   if (first === 'api' && second === 'atlas') return path === 'api/atlas/status' ? atlasRoute(request, 'status', reply) : reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
-  if (path === 'inbox.js') return reply(200, 'designLabInbox({"served":true,"waiting":false,"orca":null})\n', 'text/javascript')
+  if (path === 'inbox.js') return reply(200, 'designLabInbox({"served":true,"listening":false,"agent":null,"queued":0})\n', 'text/javascript')
   const file = resolve(videoDir, path)
   if (!file.startsWith(videoDir + '/') || !existsSync(file) || !statSync(file).isFile()) return reply(404, 'not found')
   response.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' })

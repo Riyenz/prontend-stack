@@ -245,7 +245,7 @@ const inboxOf = (env = {}) => {
 {
   const helper = inboxOf({ PRONTEND_AGENT: 'bot:Scout' })
   const page = await open('round-1.html', { live: true, hash: '#v=2' })
-  await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   await press(page, 'b')
   assert.equal(await view(page), 'blockout')
   await page.click('#general-button')

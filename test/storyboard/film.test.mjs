@@ -162,7 +162,7 @@ async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=board
   page.on('request', request => !/^(file|data|blob|about):/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:') && errors.push(`network: ${request.url()}`))
   await page.goto(roundUrl + hash)
   await page.waitForSelector('body[data-ready="true"]')
-  if (helper) await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 8000 })
+  if (helper) await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
   return page
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })

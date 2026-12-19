@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { accessSync, closeSync, constants, createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { createConnection } from 'node:net'
 import { createServer, request as httpRequest } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
@@ -9,26 +8,24 @@ import { fileURLToPath } from 'node:url'
 import { endRunningJobs, recordSend } from './agent-status.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
+import { chatState, claimQueued, markTaken, notesText, orcaCli, putBack, queuedNotes, queueNote, sendToChat, tellInbox, waitingInbox } from './listen.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
-import { botName, isLinked, messageKind, messageText, recipient, wake, wakeBody, wakePage, wakeRoute } from './wake.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
 // address. Every URL starts with a long random token; a wrong one gets 404. Round pages, rounds.js,
 // so an open tab follows new rounds, status.js, what the agent and the jobs are doing, and the images
-// and clips are files; inbox.js says whether an agent waits; under api/, Send, Pick, Final and Ready to
-// post go to the waiting agent's inbox.mjs, else wake the bot that builds the lab (labs.json's builder),
-// or config.json's orcaTo for a lab no bot built, through the bot's Orca link (wake.mjs); else back to
-// the page to copy; and every Make and Generate runs here with the Keychain key, whether or not an
-// agent's helper waits: a job has this one owner. api/media takes an image pasted
+// and clips are files; inbox.js says whether an agent listens; under api/, Send, Pick and Final are saved
+// in the lab's notes/queue/ and handed to the agent that listens, a waiting inbox.mjs or the chat in
+// Orca that inbox.mjs recorded, else kept there till one listens (listen.mjs); and every Make and
+// Generate runs here with the Keychain key, whether or not an agent listens: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
-// the network off; api/wake is Wake the agent, each bot's Orca link, which wake, a page of its own, has
-// for every bot too. The key and the links are saved
-// and removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
-// takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate,
-// Atlas Cloud key and Orca link from them, with the key in the lab's studio.js, and hands them the
-// rendered film to save. A media file asked for with ?download=<name> comes as an attachment, to save rather than play.
+// the network off. The key itself is saved and
+// removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
+// takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
+// and Atlas Cloud key from them, with the key in the lab's studio.js, and hands them the rendered film to
+// save. A media file asked for with ?download=<name> comes as an attachment, to save rather than play.
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
@@ -52,7 +49,7 @@ const PLIST = join(process.env.PRONTEND_LAUNCH_AGENTS || join(homedir(), 'Librar
 const LAUNCHCTL = process.env.PRONTEND_LAUNCHCTL || '/bin/launchctl'
 const DOMAIN = `gui/${process.getuid()}`
 // The settings the server reads that the plist carries when set. None is a secret.
-const CARRIED = ['ORCA_CLI_COMMAND', 'PRONTEND_CACHE', 'PRONTEND_PORT', 'PRONTEND_ORCA_TO', 'PRONTEND_TAILSCALE']
+const CARRIED = ['ORCA_CLI_COMMAND', 'PRONTEND_CACHE', 'PRONTEND_PORT', 'PRONTEND_TAILSCALE']
 // How often a server waiting for Tailscale asks again; PRONTEND_TAILSCALE_RETRY_MS shortens it in tests.
 const RETRY_MS = Number(process.env.PRONTEND_TAILSCALE_RETRY_MS) || 10000
 const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
@@ -357,7 +354,6 @@ async function status(folder) {
   const keeper = job?.pid === state.pid ? ' launchd keeps it running, and starts it at login, until stop.' : ` launchd does not run it, so it stops when the session that started it ends: run node ${SELF} start.`
   if (!folder) console.log(`The studio server is running (pid ${state.pid}) on ${state.ip}:${state.port} and 127.0.0.1:${state.port}, for your Tailscale devices only.${keeper}${labs.length ? ' Phone links:' : ' No lab has a round yet.'}`)
   for (const lab of labs) console.log(`${folder ? '' : `  ${lab.folder} in ${lab.repo}\n    `}${phoneBase(fresh, token)}/${lab.id}/${encodeURIComponent(lab.latest)}`)
-  if (!folder) console.log(`Wake the agent, each bot's Orca link, pasted on this Mac:\n  http://127.0.0.1:${state.port}/${token}/wake`)
 }
 
 // The latest round of a lab from the server on this Mac: a served page always has the server to send its
@@ -456,6 +452,8 @@ async function serveForever() {
   // A job still running in a lab's status.js stopped with the server before this one.
   for (const lab of readLabs()) endRunningJobs(lab.dir, 'The studio on this Mac stopped before this finished.')
   console.log(`${state.started} serving on ${state.ip}:${port} and 127.0.0.1:${port}`)
+  deliverWaiting()
+  setInterval(deliverWaiting, DELIVER_MS).unref()
 }
 
 function hostsOf({ ip, name, port }) {
@@ -499,14 +497,6 @@ async function handle(request, response, { token, knownHost }) {
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
   if (labPart === 'health') return json({ pid: process.pid })
-  // Wake the agent on a page of its own, for every bot, whatever round each lab has: the page, and its
-  // POSTs to wake/<action>. A link is saved and removed from the Mac alone.
-  if (labPart === 'wake') {
-    if (!rest.length && reading) return reply(200, wakePage({ mac: onMac(request) }), 'text/html')
-    if (rest.length === 1 && !rest[0] && reading) return redirect(response, headers, `/${token}/wake`)
-    if (rest.length === 1 && request.method === 'POST') return wakeRoute(request, rest[0], reply, { lab: null, mac: onMac(request) })
-    return reply(404, 'not found')
-  }
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
@@ -539,8 +529,8 @@ function saveAs(request, file) {
 // final>, the rendered film, for Download film to save, as Chrome saves no file a page opened from a
 // file links to; GET file/<lab>/final/<png or zip>, a Design's export, the same way; POST file/<lab>/notes, Send
 // as from a served page, when no inbox.mjs answers it; POST file/<lab>/<job>, a Make or Generate; and
-// POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, and file/<lab>/wake/<status, link,
-// remove or test>, the bots' Orca links, as a served page on 127.0.0.1 has them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
+// POST file/<lab>/atlas/<status, key or remove>, the Atlas Cloud key, as a served page on 127.0.0.1 has
+// them. Only on 127.0.0.1, only from a page opened from a file, whose Origin is null, and only with the
 // lab's key from its studio.js. The answer is for that page alone: it allows Origin null, never *.
 async function fileRoute(request, response, parts, { token }) {
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' }
@@ -557,7 +547,6 @@ async function fileRoute(request, response, parts, { token }) {
   const key = new URL(request.url, 'http://studio').searchParams.get('key') ?? ''
   if (!lab || more !== undefined || !sameToken(key, fileKey(token, lab.id))) return reply(404, 'not found')
   if (action === 'atlas' && request.method === 'POST' && ['status', 'key', 'remove', 'limit'].includes(extra)) return atlasRoute(request, extra, reply)
-  if (action === 'wake' && request.method === 'POST') return wakeRoute(request, extra, reply, { lab, mac: true })
   if (action === 'film' && (request.method === 'GET' || request.method === 'HEAD') && FILMS.includes(extra)) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="film-${extra}.mp4"` }, lab.dir, ['final', `film-${extra}.mp4`])
   // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
   if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
@@ -573,15 +562,32 @@ async function fileRoute(request, response, parts, { token }) {
   return reply(404, 'not found')
 }
 
-// Who a lab's notes reach now: waiting, whether its agent's inbox.mjs waits; agent, that agent's name, or
-// the bot that builds the lab; orca, the bot's name when its Orca link wakes it, else null; unlinked, the
-// bot's name when it has no link yet; and orcaUnset, true when orca is here but no bot is set to get the
-// notes, so the page can say how.
+// Whether an agent listens for the lab's notes now, for the line under Send and the status bar:
+// { listening, agent, queued }. It listens while its inbox.mjs waits, or while the chat recorded as the
+// lab's listener is in Orca, as asked at most every CHAT_CHECK_MS. agent is its name when it has one;
+// queued how many sends wait for it in notes/queue/.
 async function labStatus(lab) {
   const inbox = await waitingInbox(lab.dir)
-  const to = recipient(lab)
-  const linked = Boolean(to) && isLinked(to)
-  return { waiting: Boolean(inbox), agent: inbox?.agent ?? lab.builder?.name ?? null, orca: linked ? botName(to) : null, ...(to && !linked ? { unlinked: botName(to) } : {}), ...(!to && orcaCli() ? { orcaUnset: true } : {}) }
+  const chat = !inbox && lab.listener && await chatListens(lab.listener)
+  return { listening: Boolean(inbox || chat), agent: inbox?.agent ?? (chat ? lab.listener.name : null) ?? lab.builder?.name ?? null, queued: queuedNotes(lab.dir).length }
+}
+
+// Notes queued while none could take them, as when Orca was closed, go out every DELIVER_MS, for each
+// lab with a queue and a listener. A chat Orca said it does not have is not asked again, until a chat
+// listens anew.
+const DELIVER_MS = Number(process.env.PRONTEND_DELIVER_MS) || 60000
+const CHAT_CHECK_MS = Math.min(30000, DELIVER_MS / 2)
+const chatChecks = new Map()
+const goneChats = new Set()
+const listenerKey = listener => `${listener.chat} ${listener.at}`
+async function chatListens(listener) {
+  if (goneChats.has(listenerKey(listener))) return false
+  const known = chatChecks.get(listener.chat)
+  if (known && Date.now() - known.at < CHAT_CHECK_MS) return known.listens
+  const state = await chatState(listener.chat)
+  if (state === 'gone') goneChats.add(listenerKey(listener))
+  chatChecks.set(listener.chat, { at: Date.now(), listens: state === 'chat' })
+  return state === 'chat'
 }
 
 function redirect(response, headers, location) {
@@ -645,9 +651,6 @@ async function api(request, reply, json, lab, path) {
   // The key goes into this Mac's Keychain from a page on the Mac alone, never over Tailscale: in the
   // POST body, to security on stdin, as from the file page, and never logged or sent back.
   if (path.length === 2 && first === 'atlas') return onMac(request) ? atlasRoute(request, second, reply) : reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json')
-  // Wake the agent: a bot's Orca link is saved and removed from a page on the Mac alone, as the key is;
-  // a phone sees whether each bot is linked and may test it.
-  if (path.length === 2 && first === 'wake') return wakeRoute(request, second, reply, { lab, mac: onMac(request) })
   return reply(404, 'not found')
 }
 
@@ -700,79 +703,60 @@ async function drawStill(request, reply, json, lab) {
   }
 }
 
-// Send, Pick, Final and Ready to post from a served page, or a file page through file/: { round, text },
-// the message the studio made. It goes to the agent's inbox.mjs while one waits, as from the file; else
-// it wakes the bot that builds the lab, or config.json's orcaTo, through its Orca link (wake.mjs); else
-// the page shows it to copy. The answer says which: { via: 'agent', to }, { via: 'orca', to }, or
-// { via: 'none' } with why: 'unlinked' when the bot has no link, 'failed' with failure, what went wrong
-// in a few words, when the call did not take, or orcaUnset when orca is here but no bot is set.
+// Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
+// studio made. It goes into the lab's notes/queue/ first, so it is never lost, and status.js has it as
+// saved; then to the agent that listens, if one does. The answer says which: { via: 'agent', to },
+// to by name when known, or { via: 'queue' }, saved for when an agent listens again.
 async function deliverNotes(request, reply, json, lab) {
   const body = await readBody(request, 1 << 20)
   let note = null
   try { note = JSON.parse(body) }
   catch {}
   if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
+  const name = queueNote(lab.dir, note.text)
+  recordSend(lab.dir, note.text, { via: 'queue' })
+  const to = await deliverQueued(lab)
+  return json(to !== false && !queuedNotes(lab.dir).includes(name) ? { via: 'agent', ...(to ? { to } : {}) } : { via: 'queue' })
+}
+
+// Hands the lab's queued notes to the agent that listens: a waiting inbox.mjs takes them all and ends
+// with them; else they go to the listening chat in Orca as one message, and back to the queue when it
+// could not take them. One lab's deliveries run one at a time, in order. The listener's name, null
+// for one with none, or false when none took them.
+const delivering = new Map()
+function deliverQueued(lab) {
+  const next = (delivering.get(lab.id) ?? Promise.resolve()).then(() => deliverNow(lab))
+  delivering.set(lab.id, next.catch(() => false))
+  return next
+}
+
+async function deliverNow(lab) {
+  if (!queuedNotes(lab.dir).length) return false
   const inbox = await waitingInbox(lab.dir)
-  const named = inbox?.agent ?? lab.builder?.name
-  // Each send that reaches the agent goes into the lab's status.js, as the inbox records it too: the
-  // studio then shows where its notes stand, also with an inbox.mjs from before it recorded them.
-  if (inbox && await postToInbox(inbox, note.text)) {
-    recordSend(lab.dir, note.text, { via: 'agent', to: named, took: true })
-    return json({ via: 'agent', ...(named ? { to: named } : {}) })
+  if (inbox) return await tellInbox(inbox, '/take') ? inbox.agent ?? lab.builder?.name ?? null : false
+  const listener = lab.listener
+  if (!listener?.chat || goneChats.has(listenerKey(listener))) return false
+  const claimed = claimQueued(lab.dir)
+  if (!claimed.length) return false
+  const sent = await sendToChat(listener.chat, notesText(lab, claimed))
+  if (sent === 'sent') {
+    const name = listener.name ?? lab.builder?.name ?? null
+    markTaken(lab.dir, claimed, name)
+    chatChecks.set(listener.chat, { at: Date.now(), listens: true })
+    console.log(`${new Date().toISOString()} sent ${claimed.length} ${claimed.length === 1 ? 'note' : 'notes'} of ${relative(lab.repo, lab.dir)} to its chat in Orca`)
+    return name
   }
-  const to = recipient(lab)
-  if (!to) return json({ via: 'none', ...(orcaCli() ? { orcaUnset: true } : {}) })
-  const woke = await wake(to, wakeBody(lab, to, messageKind(note.text), messageText(lab, note.text)))
-  const where = `${relative(lab.repo, lab.dir)} ${note.round}`
-  if (woke.woke) {
-    console.log(`${new Date().toISOString()} woke ${to} through its Orca link with ${where}`)
-    recordSend(lab.dir, note.text, { via: 'orca', to: botName(to) })
-    return json({ via: 'orca', to: botName(to) })
+  putBack(lab.dir, claimed)
+  chatChecks.set(listener.chat, { at: Date.now(), listens: false })
+  if (sent === 'gone') goneChats.add(listenerKey(listener))
+  console.error(`${new Date().toISOString()} could not send the notes of ${relative(lab.repo, lab.dir)} to its chat in Orca: ${sent === 'gone' ? 'Orca has no such chat' : 'Orca did not take them'}; they wait in notes/queue/`)
+  return false
+}
+
+async function deliverWaiting() {
+  for (const lab of readLabs()) {
+    if (queuedNotes(lab.dir).length && (lab.listener || existsSync(join(lab.dir, 'inbox.js')))) await deliverQueued(lab)
   }
-  console.log(`${new Date().toISOString()} ${where} for ${to} goes back to the page to copy: ${woke.why === 'unlinked' ? 'no Orca link' : woke.failure}`)
-  return json({ via: 'none', to: botName(to), why: woke.why, ...(woke.failure ? { failure: woke.failure } : {}) })
-}
-
-// inbox.js while an inbox.mjs waits and still listens: { port, token, agent }, else null. One that
-// writes a beat must have written it within BEAT_STALE_MS; one from before beats is asked alone.
-const BEAT_STALE_MS = 35000
-async function waitingInbox(dir) {
-  let info = null
-  try { info = JSON.parse(/designLabInbox\((.*)\)/s.exec(readFileSync(join(dir, 'inbox.js'), 'utf8'))[1]) }
-  catch {}
-  if (!Number.isInteger(info?.port) || typeof info.token !== 'string') return null
-  if (Number.isFinite(info.beat) && Date.now() - info.beat > BEAT_STALE_MS) return null
-  const listens = await new Promise((done) => {
-    const socket = createConnection({ host: '127.0.0.1', port: info.port, timeout: 500 })
-    socket.on('connect', () => {
-      socket.destroy()
-      done(true)
-    })
-    socket.on('timeout', () => {
-      socket.destroy()
-      done(false)
-    })
-    socket.on('error', () => done(false))
-  })
-  return listens ? info : null
-}
-
-function postToInbox({ port, token }, text) {
-  return new Promise((done) => {
-    const sending = httpRequest({ host: '127.0.0.1', port, path: `/notes?token=${encodeURIComponent(token)}`, method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, timeout: 5000 }, (response) => {
-      response.resume()
-      done(response.statusCode === 200)
-    })
-    sending.on('timeout', () => sending.destroy())
-    sending.on('error', () => done(false))
-    sending.end(text)
-  })
-}
-
-// The orca CLI: ORCA_CLI_COMMAND, as Orca sets it for its terminals, else orca on PATH.
-function orcaCli() {
-  const named = process.env.ORCA_CLI_COMMAND
-  return named && existsSync(named) ? named : onPath('orca')
 }
 
 const [command, argument] = process.argv.slice(2)

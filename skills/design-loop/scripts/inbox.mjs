@@ -1,22 +1,30 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { join, relative, resolve } from 'node:path'
-import { recordSend, withoutSendId } from './agent-status.mjs'
+import { recordSend } from './agent-status.mjs'
 import { atlasRoute } from './jobs.mjs'
-import { labId, readConfig, readToken, runningAgent, setBuilder } from './labs.mjs'
+import { labId, readConfig, readJson, readToken, runningAgent, setBuilder } from './labs.mjs'
+import { claimQueued, markTaken, notesText, queueNote, queuedNotes, readListener, tellInbox, thisChat, waitingInbox, writeListener } from './listen.mjs'
 
-// Waits for the studio's Send notes or the step's primary, saves and prints its message as it came, then
-// exits: the notes, and the decision on a line after the Round: line, for the skill to act on: Pick: for
-// a concept used or a variant to carry forward, Approve script: or Approve frames: in a storyboard, or a
-// final, whose message opens with its own title and in a storyboard has a Final export: line. Run it in the
-// background: a harness that wakes the agent when a background command ends hands it the message.
-// It runs no Make or Generate: the studio server, serve.mjs, runs every job, whether or not a helper
-// waits, so a press in the gap between two helpers is never lost and no job runs twice. A page built
-// before that still sends its jobs here: they go on to the studio server, and its answer streams back.
-// Such a page's Connect Atlas Cloud card also asks here whether there is an Atlas Cloud key, and saves
-// or removes the one in the Keychain, through the blockout skill's atlas.mjs, as jobs.mjs has it.
-// The notes it takes go into the lab's status.js as the agent's, so the studio shows them picked up.
+// Makes this agent the one that listens for a lab's studio notes, so a Send, a pick, a final or a Ready
+// to post reaches it, also after its turn has ended. The studio saves every send in the lab's
+// notes/queue/ first (listen.mjs); a listener takes it from there.
+//
+//   node inbox.mjs <lab folder>          listen
+//   node inbox.mjs <lab folder> --stop   stop listening, once the piece is final or handed off
+//
+// In a chat in Orca it records the chat as the lab's listener and returns at once: the studio server
+// sends each note to the chat with `orca agent send`, which wakes it. Run again from the same chat, it
+// changes nothing; from another, that chat listens in place of the first.
+// Anywhere else it waits up to 110 minutes on a private port, writing inbox.js, and ends with the
+// notes, or with none: run it where a background command that ends wakes the agent.
+// Either way it first takes the notes already queued and prints them. A lab has one listener: a chat
+// that listens stops a waiting inbox.mjs, and an inbox.mjs that waits takes over from a chat.
+// It runs no Make or Generate: the studio server, serve.mjs, runs every job. A page built before that
+// still sends its jobs here: they go on to the studio server, and its answer streams back. Such a
+// page's Connect Atlas Cloud card also asks here whether there is an Atlas Cloud key, and saves or
+// removes the one in the Keychain, through the blockout skill's atlas.mjs, as jobs.mjs has it.
 // A minute, shorter in tests (PRONTEND_INBOX_MINUTE_MS), so a wait ends in seconds.
 const MINUTE_MS = Number(process.env.PRONTEND_INBOX_MINUTE_MS) || 60000
 const WAIT_MINUTES = 110
@@ -24,12 +32,15 @@ const WAIT_MINUTES = 110
 // past it, the caller stops the command and tells the agent not to start it again.
 const LIMIT_MINUTES = 120
 // While it waits it writes the time into inbox.js every 10 s, so a tab knows it still listens: one
-// whose beat is older than the studio's limit, 35 s, was stopped or its Mac slept.
+// whose beat is older than the studio's limit, 35 s, was stopped or its Mac slept. At each beat it
+// also takes any note queued since.
 const BEAT_MS = MINUTE_MS / 6
 
-const folderArg = process.argv[2]
+const args = process.argv.slice(2)
+const stopping = args.includes('--stop')
+const folderArg = args.find(arg => !arg.startsWith('--'))
 if (!folderArg) {
-  console.error(`Usage: node ${process.argv[1]} <screen folder>, e.g. .design-lab/settings`)
+  console.error(`Usage: node ${process.argv[1]} <lab folder> [--stop], e.g. .design-lab/settings`)
   process.exit(1)
 }
 const screenDir = resolve(process.cwd(), folderArg)
@@ -37,14 +48,56 @@ if (!existsSync(join(screenDir, 'rounds.js'))) {
   console.error(`No rounds.js in ${screenDir}. Build a round with round.mjs first.`)
   process.exit(1)
 }
+const where = relative(process.cwd(), screenDir) || '.'
+const lab = { dir: screenDir, ...readJson('labs.json', {}).labs?.[labId(screenDir)] }
+// The Orca bot listening, by name, so the studio says who gets the notes; it builds the lab too.
+const agent = runningAgent()
+if (agent) setBuilder(screenDir, agent)
+const chat = await thisChat()
+const waiting = await waitingInbox(screenDir)
+
+// The notes queued now, printed as the agent reads them, and recorded as its own. Whether there were any.
+function takeQueued() {
+  const claimed = claimQueued(screenDir)
+  if (!claimed.length) return false
+  markTaken(screenDir, claimed, agent?.name)
+  console.log(notesText(lab, claimed, process.cwd()))
+  return true
+}
+
+if (stopping) {
+  const listener = readListener(screenDir)
+  if (listener && (!chat || listener.chat === chat)) writeListener(screenDir, null)
+  if (waiting) await tellInbox(waiting, '/stop')
+  console.log(`Stopped listening for studio notes on ${where}. A note sent from now on waits in its notes/queue/ until an agent listens again.`)
+  process.exit(0)
+}
+
+if (chat) {
+  const before = readListener(screenDir)
+  if (!writeListener(screenDir, { chat, ...(agent ? { name: agent.name } : {}), at: new Date().toISOString() })) {
+    console.error(`${where} is not in the studio's labs.json yet. Build a round first.`)
+    process.exit(1)
+  }
+  if (waiting) await tellInbox(waiting, '/stop')
+  const took = takeQueued()
+  const state = before?.chat === chat ? `Already listening for studio notes on ${where} in this chat.` : `Listening for studio notes on ${where} in this chat${before ? ' now, in place of the chat that listened before' : ''}.`
+  console.log(`${took ? '\n' : ''}${state} Prontend Studio sends each note here as a message, also after this turn ends; nothing keeps running meanwhile.${took ? ' Apply the notes above as studio notes.' : ''}`)
+  process.exit(0)
+}
+
+if (waiting) {
+  console.log(`Already listening: an inbox.mjs waits for studio notes on ${where}.`)
+  process.exit(0)
+}
+// This agent listens now, not the chat that did before.
+writeListener(screenDir, null)
+if (takeQueued()) process.exit(0)
 
 // The studio reads inbox.js like rounds.js. Only a local file can read the token, so a web page
 // cannot send notes here.
 const inboxFile = join(screenDir, 'inbox.js')
 const token = randomBytes(16).toString('hex')
-// The Orca bot waiting here, by name, so the studio says who gets the notes; it builds the lab too.
-const agent = runningAgent()
-if (agent) setBuilder(screenDir, agent)
 
 function writeInbox(info) {
   const temp = join(screenDir, '.inbox.js.tmp')
@@ -54,14 +107,26 @@ function writeInbox(info) {
 
 // What inbox.js says while this helper listens, and again with a fresh beat, while it is still its own.
 let listening = null
+const ownsInbox = () => existsSync(inboxFile) && readFileSync(inboxFile, 'utf8').includes(token)
 function beat() {
-  if (existsSync(inboxFile) && readFileSync(inboxFile, 'utf8').includes(token)) writeInbox({ ...listening, beat: Date.now() })
+  if (ownsInbox()) writeInbox({ ...listening, beat: Date.now() })
 }
 
 function finish(message) {
   console.log(message)
-  if (existsSync(inboxFile) && readFileSync(inboxFile, 'utf8').includes(token)) writeInbox(null)
+  if (ownsInbox()) writeInbox(null)
   process.exit(0)
+}
+
+// The queue taken, the wait ends with it. Nothing queued, it waits on.
+function takeAndFinish(response) {
+  const claimed = claimQueued(screenDir)
+  if (!claimed.length) return false
+  markTaken(screenDir, claimed, agent?.name)
+  const text = notesText(lab, claimed, process.cwd())
+  if (response) response.on('finish', () => finish(text))
+  else finish(text)
+  return true
 }
 
 const server = createServer(async (request, response) => {
@@ -81,22 +146,30 @@ const server = createServer(async (request, response) => {
   if (request.method === 'GET' && url.pathname === '/ping') return reply(200, 'waiting')
   // The key's routes take POST from the studio alone, which a browser always sends with its Origin.
   if (url.pathname.startsWith('/atlas/')) return request.method === 'POST' && origin === 'null' ? atlasRoute(request, url.pathname.slice('/atlas/'.length), reply) : reply(403, 'forbidden')
+  if (request.method !== 'POST') return reply(404, 'not found')
+  // The studio server queued a note and asks this helper to take it.
+  if (url.pathname === '/take') {
+    if (!takeAndFinish(response)) return reply(409, 'nothing queued')
+    return reply(200, 'taken')
+  }
+  // inbox.mjs --stop, or a chat that listens now in place of this helper.
+  if (url.pathname === '/stop') {
+    response.on('finish', () => finish(`Stopped listening for studio notes on ${where}: another listener took over, or --stop. Do not run inbox.mjs again for it; end this turn with only NO_REPLY.`))
+    return reply(200, 'stopped')
+  }
   const job = url.pathname.slice(1)
-  if (request.method === 'POST' && job !== 'notes' && /^[a-z]+$/.test(job)) return passJob(job, request, reply)
-  if (request.method !== 'POST' || url.pathname !== '/notes') return reply(404, 'not found')
+  if (job !== 'notes' && /^[a-z]+$/.test(job)) return passJob(job, request, reply)
+  if (url.pathname !== '/notes') return reply(404, 'not found')
+  // A send from a file page: queued first, as the studio server does, then taken with the rest.
   let body = ''
   request.setEncoding('utf8')
   request.on('data', (chunk) => {
     body += chunk
   })
   request.on('end', () => {
-    const notesDir = join(screenDir, 'notes')
-    mkdirSync(notesDir, { recursive: true })
-    const file = join(notesDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.md`)
-    writeFileSync(file, withoutSendId(body))
-    // The studio shows the notes as the agent's now: this helper hands them over as it ends.
-    recordSend(screenDir, body, { via: 'agent', to: agent?.name, took: true })
-    response.on('finish', () => finish(`${withoutSendId(body)}\nSaved to ${relative(process.cwd(), file)}`))
+    queueNote(screenDir, body)
+    recordSend(screenDir, body, { via: 'queue', to: agent?.name })
+    takeAndFinish(response)
     reply(200, 'sent')
   })
 })
@@ -131,9 +204,10 @@ function tick() {
   const now = Date.now()
   longestGap = Math.max(longestGap, now - lastBeat)
   lastBeat = now
+  if (queuedNotes(screenDir).length && takeAndFinish()) return
   const waited = now - started
   if (waited >= WAIT_MINUTES * MINUTE_MS || waited + longestGap >= LIMIT_MINUTES * MINUTE_MS) {
-    return finish(`No studio notes in ${Math.min(WAIT_MINUTES, Math.floor(waited / MINUTE_MS))} minutes. Run inbox.mjs again to keep waiting.`)
+    return finish(`No studio notes in ${Math.min(WAIT_MINUTES, Math.floor(waited / MINUTE_MS))} minutes. Run inbox.mjs again in the background to keep listening, and end this turn with only NO_REPLY.`)
   }
   beat()
 }
@@ -142,6 +216,6 @@ server.listen(0, '127.0.0.1', () => {
   listening = { port: server.address().port, token, ...(agent ? { agent: agent.name } : {}) }
   writeInbox({ ...listening, beat: Date.now() })
   setInterval(tick, BEAT_MS)
-  console.log(`Waiting up to ${WAIT_MINUTES} minutes for studio notes for ${relative(process.cwd(), screenDir) || '.'}`)
+  console.log(`Waiting up to ${WAIT_MINUTES} minutes for studio notes for ${where}`)
 })
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => finish('Stopped before any notes came.'))

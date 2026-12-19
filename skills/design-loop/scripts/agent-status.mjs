@@ -8,8 +8,8 @@ import { join } from 'node:path'
 //
 //   sends   [{ id, round, at, via, to, notes, took, working, built, answers }], oldest first. id is the
 //           message's "Send id:" line; round the round it was sent from; at when it reached an inbox or
-//           the studio server; via 'agent', taken by a waiting inbox.mjs, or 'orca', handed to the
-//           agent's chat; notes its refs, 'general', 'pin 3', 'pick', 'final', 'post' or 'request'; took when
+//           the studio server; via 'queue', saved in the lab's notes/queue/ for the agent, or 'agent',
+//           taken by the agent that listens (listen.mjs); notes its refs, 'general', 'pin 3', 'pick', 'final', 'post' or 'request'; took when
 //           the agent had it; working when the agent last said it works on it; built the round built
 //           after it; answers by ref, { state: 'answered' or 'not-done', text, at }.
 //   now     { text, at, since }: the agent's own line, when it last said it, and since when it says it.
@@ -17,9 +17,6 @@ import { join } from 'node:path'
 //   making  { round, started, at, done, total, unit }: a round being built, as far as its build can tell.
 //   jobs    [{ id, kind, label, round, variant, person, text, started, at, state, ended }]: the
 //           studio's Make and Generate jobs, state 'running', 'done' or 'failed'.
-//   chat    { id, bot, at }: the Orca chat that builds the piece, as its agent gave it to a round
-//           build in PRONTEND_CHAT, and the bot it is a chat of, or null when the build could not
-//           tell. The studio sends it with each message that wakes that bot, so it lands there.
 export const STATUS_FILE = 'status.js'
 const LOCK = '.status.lock'
 const KEEP_SENDS = 20
@@ -105,8 +102,8 @@ export function readSend(text) {
 // The message as the agent reads it: the send's id is for status.js alone.
 export const withoutSendId = text => text.replace(/^Send id: [\w-]+\n/m, '')
 
-// A send reached the agent: through a waiting inbox.mjs, which took it, or to its chat in Orca. The
-// inbox and the studio server may both record one send: the first time it came stays.
+// A send was saved for the agent (via 'queue'), or the agent took it (took). The inbox and the studio
+// server may both record one send: the first time it came stays.
 export function recordSend(dir, text, { via, to = null, took = false }) {
   const send = readSend(text)
   if (!send) return null
@@ -215,16 +212,6 @@ export function finishMaking(dir, round, { built }) {
       send.builtAt = Date.now()
     }
     status.now = null
-  })
-}
-
-// A round build records the Orca chat its agent works in, from PRONTEND_CHAT: an id as \`orca bot chats\`
-// prints it. A build without one keeps the chat recorded before.
-export function recordChat(dir, id, bot) {
-  const chat = String(id ?? '').trim()
-  if (!/^[\w.:-]{1,128}$/.test(chat)) return null
-  return updateStatus(dir, (status) => {
-    status.chat = { id: chat, bot: typeof bot === 'string' ? bot : null, at: Date.now() }
   })
 }
 

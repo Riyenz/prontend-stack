@@ -32,22 +32,22 @@ export function labId(dir) {
 
 // Called by every round build, so the server serves the lab from then on. dir is the lab, as the round
 // files sit in it; repo the repo it is in, folder the lab from the repo. builder is the Orca bot that
-// builds it, so notes the server sends to Orca go to that bot: the one running this build, else the one
-// before. Returns it, or null. A build never fails on it.
+// builds it, so the studio can name it: the one running this build, else the one before. listener, the
+// chat that listens for its notes (listen.mjs), stays. A build never fails on it.
 export function registerLab({ dir, repo, folder }) {
   try {
     const labs = readJson('labs.json', {}).labs ?? {}
     const id = labId(dir)
     const builder = runningAgent() ?? labs[id]?.builder ?? null
-    labs[id] = { dir, repo, folder, built: new Date().toISOString(), ...(builder ? { builder } : {}) }
+    const listener = labs[id]?.listener
+    labs[id] = { dir, repo, folder, built: new Date().toISOString(), ...(builder ? { builder } : {}), ...(listener ? { listener } : {}) }
     writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
     writeStudioScript(dir)
-    return builder
   }
-  catch { return null }
+  catch {}
 }
 
-// inbox.mjs, started by a bot, makes it the lab's builder too: the agent that waits is the one to tell.
+// inbox.mjs, started by a bot, makes it the lab's builder too: the agent that listens is the one to name.
 export function setBuilder(dir, builder) {
   try {
     const labs = readJson('labs.json', {}).labs ?? {}
@@ -155,15 +155,13 @@ export function readToken({ create = false } = {}) {
   return token
 }
 
-// config.json, all optional: { "port": 4807, "orcaTo": "bot:Scout", "atlasLimit": 10 }. PRONTEND_PORT
-// and PRONTEND_ORCA_TO win over it. orcaTo is the Orca bot that gets the notes of a lab no bot built,
-// or null: none is guessed. atlasLimit is the Atlas key's weekly limit in US dollars, as the user set
-// it in the studio, or null: not a secret, set on the Mac alone, as the key is.
+// config.json, all optional: { "port": 4807, "atlasLimit": 10 }. PRONTEND_PORT wins over it.
+// atlasLimit is the Atlas key's weekly limit in US dollars, as the user set it in the studio, or null:
+// not a secret, set on the Mac alone, as the key is.
 export function readConfig() {
   const config = readJson('config.json', {})
   return {
     port: Number(process.env.PRONTEND_PORT || config.port) || 4807,
-    orcaTo: String(process.env.PRONTEND_ORCA_TO || config.orcaTo || '').trim() || null,
     atlasLimit: Number(config.atlasLimit) > 0 ? Number(config.atlasLimit) : null,
   }
 }

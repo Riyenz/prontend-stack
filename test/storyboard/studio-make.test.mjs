@@ -87,7 +87,7 @@ const helper = spawn(process.execPath, [join(skills, 'design-loop/scripts/inbox.
 let helperOut = ''
 helper.stdout.on('data', (chunk) => { helperOut += chunk })
 helper.stderr.on('data', (chunk) => { helperOut += chunk })
-await page.waitForFunction(() => document.body.dataset.agent === 'waiting', null, { timeout: 15000 })
+await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 15000 })
 assert.match(await press(page), /^(Starting|Making)…$/)
 await settled(page)
 assert.deepEqual([made(), generated()], [2, 2], 'made once')
@@ -99,7 +99,7 @@ assert.deepEqual([made(), generated()], [3, 3], 'the old page\'s job made once')
 assert.doesNotMatch(helperOut, /Generated/, 'the helper made nothing itself')
 assert.equal(studio.output().match(/Generated /g).length, 3, 'the studio made all three')
 helper.kill('SIGTERM')
-await page.waitForFunction(() => document.body.dataset.agent !== 'waiting', null, { timeout: 15000 })
+await page.waitForFunction(() => document.body.dataset.agent !== 'listening', null, { timeout: 15000 })
 ok('a helper running: the page\'s job runs once, in the studio; a page built before sends it to the helper, which passes it to the studio, and it runs once; the helper makes nothing')
 
 // ---- A restart mid-job: stopped, with Try again; nothing runs again by itself, so nothing is paid twice.

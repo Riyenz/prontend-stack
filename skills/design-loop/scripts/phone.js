@@ -207,11 +207,9 @@ document.addEventListener('studio:show', function onPhoneShow() {
   renderPhoneBar();
   revealTab();
 });
-// Notes copied because no bot is set to get them in Orca: the sheet says so, and how to set one; or
-// because the bot's Orca link didn't wake it: the sheet says why.
-document.addEventListener('studio:copy', function onCopyShown(event) {
-  const how = phoneLayout() ? 'Copy the text, then paste it into your coding agent.' : DESKTOP_COPY_WHY;
-  copyWhy.textContent = event.detail?.orcaUnset ? 'No Orca bot is set to get this lab\'s notes yet. ' + how + ' ' + SET_ORCA_BOT : event.detail?.why ? event.detail.why + '. ' + how : how;
+// The copy sheet says what to do with the text, in the words of the layout it shows in.
+document.addEventListener('studio:copy', function onCopyShown() {
+  copyWhy.textContent = phoneLayout() ? 'Copy the text, then paste it into your coding agent.' : DESKTOP_COPY_WHY;
 });
 // Crossing 700 px swaps the layouts: no sheet or menu stays open, none slides, and the screen fits again.
 PHONE.addEventListener('change', function onLayout() {

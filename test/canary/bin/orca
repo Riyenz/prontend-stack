@@ -1,0 +1,7 @@
+#!/bin/sh
+# The canary's orca, named by ORCA_CLI_COMMAND and first on PATH in a test run (test/run.mjs): a test
+# that would message a real Orca chat lands here instead, is written to the canary's log, and fails.
+# A test's own stand-in for orca comes before it.
+if [ -n "$PRONTEND_CANARY_LOG" ]; then printf '{"what":"to run orca %s %s, a real Orca chat"}\n' "$1" "$2" >> "$PRONTEND_CANARY_LOG"; fi
+echo "Canary: a test tried to run orca." >&2
+exit 1
