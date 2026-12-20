@@ -7,7 +7,9 @@
 // board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes back.
 // Under the table, what was spent and what is left; the step bar's Make sentence counts the same. A
 // click on a row's head opens that shot's Make tab in the shot panel.
-// The title row has Play, which plays the film on the Board view, on Result, from its start, and Make
+// The title row has Play, which opens the film in the table's place and plays it from its start: the
+// board's own frame and timeline, on Result, with every picture, clip, voice-over, music and motion
+// graphic made so far and the subtitles; Close or Esc brings the table back. Beside Play is Make
 // all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
 // rows checked or else every shot. The music, the voice-over and the pictures start at once, each clip
 // as soon as its picture is made; a picture made as more than one takes waits for one to be picked.
@@ -30,6 +32,8 @@ centre.insertBefore(makeView, timeline);
 const selectedRows = new Set();
 // A clip's poster in a cell, one muted video a clip, kept across renders so it loads once.
 const makePosters = new Map();
+// Where the table was scrolled to when the film opened, to come back to.
+let tableTop = null;
 
 // What a Picture button makes for a shot: on model, by default the one picked, or one that takes every
 // image the shot sends, How many times.
@@ -764,7 +768,11 @@ function renderMakeSheet() {
 
 function renderMakeView() {
   const scroller = makeView.querySelector('.make-scroll');
-  const kept = { top: makeView.scrollTop, left: scroller?.scrollLeft ?? 0 };
+  // The table's scroll is read before the film takes its place, which scrolls it to the top.
+  if (makeFilm && tableTop === null) tableTop = makeView.scrollTop;
+  document.body.dataset.makeFilm = String(makeFilm);
+  const kept ={ top: makeFilm ? 0 : tableTop ?? makeView.scrollTop, left: scroller?.scrollLeft ?? 0 };
+  if (!makeFilm) tableTop = null;
   const focused = (makeView.contains(document.activeElement) || makeSheet.contains(document.activeElement)) ? document.activeElement.dataset.focus : null;
   const phone = phoneLayout();
   const board = currentBoard();
@@ -775,12 +783,18 @@ function renderMakeView() {
   const play = element('button', 'tool make-play' + (all ? '' : ' primary'));
   play.type = 'button';
   play.dataset.focus = 'play';
-  play.title = 'Play the film from its start on the board, with its voice and music, key Space';
+  play.title = 'Play the film here from its start, with everything made so far, its voice and music, key Space';
   play.append(element('span', 'board-play-icon', '▶'), element('span', 'label', 'Play'));
   play.addEventListener('click', playFilm);
-  actions.append(...[play, all].filter(Boolean));
-  top.append(element('h2', 'make-title', variantName(board.variant) + ' · Make'));
-  if (phone) {
+  // With the film open, the timeline under it plays and pauses, and Close brings the table back.
+  const close = element('button', 'tool make-close', 'Close');
+  close.type = 'button';
+  close.dataset.focus = 'close film';
+  close.title = 'Back to each shot\'s voice, picture and clip, key Esc';
+  close.addEventListener('click', function onClose() { showMakeFilm(false); });
+  actions.append(...(makeFilm ? [close] : [play, all].filter(Boolean)));
+  top.append(element('h2', 'make-title', variantName(board.variant) + (makeFilm ? ' · Film' : ' · Make')));
+  if (phone && !makeFilm) {
     const models = element('button', 'tool quiet make-open-sheet', 'Models');
     models.type = 'button';
     models.dataset.focus = 'open sheet';
@@ -790,7 +804,7 @@ function renderMakeView() {
     models.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
     top.append(models);
   }
-  top.append(...[actions, makeAllLimit()].filter(Boolean));
+  top.append(...[actions, makeFilm ? null : makeAllLimit()].filter(Boolean));
   const table = element('table', 'make-table');
   if (!phone) {
     const head = element('thead');

@@ -2784,7 +2784,9 @@ function placeNoteBox() {
   // A whole-screen note opens beside its pin: its outline is the size of the screen.
   const outline = editor.pin?.whole ? null : boxLayer.querySelector('[data-active="true"]:not([hidden])');
   const active = editor.pin && (outline ?? pinLayer.querySelector('[data-active="true"]'));
-  const anchor = active ? active.getBoundingClientRect() : editor.anchor ?? stage.getBoundingClientRect();
+  // With no screen in sight, as on a storyboard's Make table, it opens beside Add note.
+  const onScreen = function onScreen(rect) { return rect && (rect.width || rect.height) ? rect : null; };
+  const anchor = onScreen(active?.getBoundingClientRect()) ?? editor.anchor ?? onScreen(stage.getBoundingClientRect()) ?? annotateButton.getBoundingClientRect();
   const width = noteBox.offsetWidth;
   const height = noteBox.offsetHeight;
   const gap = 10;

@@ -4,7 +4,8 @@
 // picture with the camera move over it, shots 2 and 3 their clip and shot 4 its sketch; the slate, over the frame,
 // says only the shot and the time; paused on a picture, the picture shows only what the film shows,
 // the camera move's arrows over the sketch alone; on Blockout every shot plays its sketch; Play never turns the switch; the strip shows each shot as it
-// plays; at 1440 x 900 and 390 x 844, light and dark. Each layer is checked by its colour on screen.
+// plays; the film on Make plays the same, though Blockout was picked; at 1440 x 900 and 390 x 844, light
+// and dark. Each layer is checked by its colour on screen.
 // Run: node test/storyboard/play.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -263,6 +264,30 @@ for (const mode of [true, false]) {
 }
 await page.context().close()
 ok('play through: every shot on Result plays what was made, on Blockout its sketch, and the switch never turns')
+
+// The film on Make: Play there plays the same as Result in the table's place, with Blockout picked on
+// the board: the picture with its move, each clip, and the sketch of the shot with nothing made; then
+// the table again.
+for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+  const make = await (await browser.newContext({ ...options })).newPage()
+  make.on('pageerror', error => errors.push(error.message))
+  await make.goto(url.replace('#b=board', '#b=make'))
+  await make.waitForSelector('body[data-ready="true"]')
+  await make.evaluate(() => setResultMode(false))
+  await make.locator('#make-view .make-play').click()
+  assert.deepEqual(await make.evaluate(() => [boardView, document.body.dataset.makeFilm, Boolean(playing), resultMode]), ['make', 'true', true, true], `${name}: Play on Make plays its film, on Result`)
+  for (const [shot, , colour, layer] of ON_RESULT) {
+    const shown = await playShotMiddle(make, shot, options === PHONE)
+    assert.equal(shown.colour, colour, `${name}: on Make, shot ${shot.n} shows ${colour ?? 'its sketch'}: ${JSON.stringify(shown)}`)
+    assert.equal(shown.clip, layer === 'picture' ? null : layer, `${name}: on Make, shot ${shot.n}'s clip`)
+    assert.equal(await make.evaluate(() => boardView), 'make', `${name}: still on Make`)
+  }
+  if (shotsDir) await make.screenshot({ path: join(shotsDir, `play-make-film-${name}.png`) })
+  await make.keyboard.press('Escape')
+  assert.deepEqual(await make.evaluate(() => [document.body.dataset.makeFilm, document.querySelector('.make-table').checkVisibility()]), ['false', true], `${name}: Esc, the table again`)
+  await make.context().close()
+}
+ok('the film on Make plays what Result plays, shot by shot, though Blockout was picked on the board; Esc brings the table back')
 
 await browser.close()
 assert.deepEqual(errors, [], 'no page errors')

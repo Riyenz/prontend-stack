@@ -175,7 +175,10 @@ and the pictures at once, each clip as soon as its picture is made (with How man
 picked), for the rows ticked when some are; past this week's Atlas limit it does not start and says
 what does not fit. The line under the table says what was spent and about what is left. On a phone it
 is a list of cards, with Make all beside Play and each column's model in a sheet. Play at its
-top, or Space, plays the film on the board from its start, on Result, with its voice and music. Its
+top, or Space, shows the film in the table's place and plays it from its start, on Result, with
+everything made so far, its voice, music, motion graphics and subtitles; Close or Esc brings the
+table back. A shot with nothing made yet shows its sketch, as the rendered film does. Add note there
+notes the shot on screen, the whole film, or a spot on the frame, which opens the film to click on. Its
 first card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
 avoid), a model with its price, up to 3 takes at once that land as small players, the first made
 playing under the film at once and Use this on another, how loud it sits under the voice, and a file
@@ -407,12 +410,15 @@ pictures and clips. It opens by itself in the Make step and by M or its tab; eac
 price; no make buttons in the column heads; Make all for what is missing only, and for the rows
 selected, at the step bar's price; Stop and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; How many 2 waiting for a pick before its clip;
-a picture chosen from a cell, on the canvas and the one the clip starts from; Play while it makes; the
-totals, the step bar's sentence and « Next: Ready to post » once everything is made; the phone's cards
+a picture chosen from a cell, on the canvas and the one the clip starts from; the film played in the
+table's place, and while it makes; the totals, the step bar's sentence and « Next: Ready to post » once everything is made; the phone's cards
 and Models sheet at 390 x 844; light and dark. Then `makeall.test.mjs`, which can also run on its own:
 one press of Make all on a reel with music, a voice-over and four shots, each clip started from the
 picture the press made, a hand-made picture left alone, the film playing on meanwhile, and a pick
 starting the last clip; before, while making and all made at 1440 x 900 and 390 x 844. Then
+`make-notes.test.mjs`, which can also run on its own: from the Make view, a note on the shot on
+screen, on the whole film with a pasted picture, on a spot of the frame and at a moment, sent to the
+chat that listens in one message; the same three kinds from a phone's Notes. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
 sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
 limit, Make anyway with the warning right under it on a card while the step bar stays quiet, and it

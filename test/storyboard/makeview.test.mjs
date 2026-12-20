@@ -10,8 +10,8 @@
 // makes, Cancel and Play while it runs; jobs running 4 at a time, the rest waiting in line, landing in
 // their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; the
 // totals and the step bar's Make sentence; the step bar's Next: Ready to post →, only on Make once
-// everything is made, when Play is the primary; Play, and Space, playing the film on the board from
-// its start. Then the phone's list of cards, Make all beside Play and the Models sheet at 390 x 844,
+// everything is made, when Play is the primary; Play, and Space, playing the film in the table's place
+// from its start, on Result, and Close or Esc bringing the table back. Then the phone's list of cards, Make all beside Play and the Models sheet at 390 x 844,
 // and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
 // Run: node test/storyboard/makeview.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -266,54 +266,65 @@ assert.equal(await frames.locator('.make-row').count(), 4)
 await frames.context().close()
 ok('a frames round opens on the board, and M opens its Make view')
 
-// ---- Play at the top of the Make view: the Board view's player, on Result, plays the film from its
-// start with its sound, from whichever shot and view were on screen. There Space pauses and plays on; the Make
-// step goes back. Space on Make does what Play does, even on a button in focus, but a checkbox keeps it.
-// On a phone Play sits beside Make all.
+// ---- Play at the top of the Make view: the film in the table's place, the board's own frame and
+// timeline on Result, from its start with its sound, from whichever shot was on screen and whatever
+// the Board view's switch, the step bar still on Make. Space there pauses and plays on; Close or Esc
+// brings the table back where it was scrolled, and stops the sound. Space on the table does what Play
+// does, even on a button in focus, but a checkbox keeps it. On a phone Play sits beside Make all, and
+// the film's Close beside its title.
 {
   const viewer = await open({ agent: false })
-  const now = () => viewer.evaluate(() => ({ view: document.body.dataset.boardView, playing: document.body.dataset.playing, result: document.getElementById('show-result').getAttribute('aria-pressed'), shot: currentLabel(), at: playhead, said: speechSynthesis.said.map(line => line.text) }))
+  const now = () => viewer.evaluate(() => ({ view: document.body.dataset.boardView, film: document.body.dataset.makeFilm, playing: document.body.dataset.playing, result: resultMode, shot: currentLabel(), at: playhead, said: speechSynthesis.said.map(line => line.text), table: document.querySelector('.make-table').checkVisibility(), frame: document.getElementById('device').checkVisibility(), timeline: document.querySelector('.board-timeline').checkVisibility(), scroll: document.getElementById('make-view').scrollTop }))
   const play = viewer.locator('#make-view .make-top .make-play')
+  const topWords = () => viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim())
   assert.equal(await words(play), '▶ Play')
-  assert.equal(await play.getAttribute('title'), 'Play the film from its start on the board, with its voice and music, key Space')
-  assert.deepEqual(await viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim()), `A Tour · Make ▶ Play Make all · about ${money(leftCost)}`, 'Play and Make all, and no other words')
+  assert.equal(await play.getAttribute('title'), 'Play the film here from its start, with everything made so far, its voice and music, key Space')
+  assert.deepEqual(await topWords(), `A Tour · Make ▶ Play Make all · about ${money(leftCost)}`, 'Play and Make all, and no other words')
   const [box, title, music] = await Promise.all([play.boundingBox(), viewer.locator('.make-title').boundingBox(), viewer.locator('#make-view .make-top + *').boundingBox()])
   assert.ok(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2)) < 2 && box.y + box.height <= music.y && box.x + box.width <= 1440, `Play in the title's row, above the music and the shots: ${JSON.stringify([box, title, music])}`)
-  // Blockout picked on the board, and shot 3 on screen.
+  // Blockout picked on the board, shot 3 on screen, and the table scrolled down.
   await viewer.keyboard.press('m')
   await viewer.keyboard.press('b')
   await viewer.keyboard.press('m')
   await viewer.keyboard.press('ArrowDown')
   await viewer.keyboard.press('ArrowDown')
+  await viewer.locator('#make-view').evaluate((view) => { view.scrollTop = 240 })
   const before = await now()
-  assert.deepEqual([before.view, before.result, before.shot, before.said], ['make', 'false', 'A-tour--live', []], 'on Make, Blockout picked, shot 3 on screen, nothing heard yet')
+  assert.deepEqual([before.view, before.film, before.result, before.shot, before.said, before.table, before.frame, before.scroll], ['make', 'false', false, 'A-tour--live', [], true, false, 240], 'on the Make table, Blockout picked, shot 3 on screen, scrolled, nothing heard yet')
   await shoot(viewer, 'make-play-1440.png')
-  await play.click()
+  await viewer.keyboard.press(' ')
   const started = await now()
-  assert.deepEqual([started.view, started.playing, started.result, started.shot, started.said], ['board', 'true', 'true', 'A-tour--hook', ['Seven a.m. The cafe opens.']], 'the board plays on Result from shot 1, its line heard at once')
+  assert.deepEqual([started.view, started.film, started.playing, started.result, started.shot, started.said], ['make', 'true', 'true', true, 'A-tour--hook', ['Seven a.m. The cafe opens.']], 'Space on the table plays the film on Make, on Result, from shot 1, its line heard at once')
   assert.ok(started.at < 0.5, `from the start of the film: ${started.at}`)
-  assert.equal(await viewer.locator('#stepper [data-view="board"]').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual([started.table, started.frame, started.timeline], [false, true, true], 'the frame and the timeline in the table\'s place')
+  assert.equal(await viewer.locator('#stepper [data-view="make"]').getAttribute('aria-pressed'), 'true', 'the step bar stays on Make')
+  assert.equal(await topWords(), 'A Tour · Film Close', 'the title row says Film, with Close alone')
+  assert.equal(await viewer.locator('#result-switch').isVisible(), false, 'no Blockout to switch to: the film is what is made')
+  const [top, frame, timeline] = await Promise.all([viewer.locator('#make-view .make-top').boundingBox(), viewer.locator('#device').boundingBox(), viewer.locator('.board-timeline').boundingBox()])
+  assert.ok(top.y + top.height <= frame.y && frame.y + frame.height <= timeline.y && timeline.y + timeline.height <= 900, `the title row, the frame, then the timeline: ${JSON.stringify([top, frame, timeline])}`)
   await viewer.waitForFunction(() => playhead > 1)
   await shoot(viewer, 'make-play-playing-1440.png')
   await viewer.keyboard.press(' ')
   const paused = await now()
-  assert.equal(paused.playing, 'false', 'Space pauses')
+  assert.deepEqual([paused.view, paused.film, paused.playing], ['make', 'true', 'false'], 'Space pauses, and the film stays')
   await viewer.keyboard.press(' ')
   const resumed = await now()
   assert.deepEqual([resumed.playing, resumed.at >= paused.at], ['true', true], 'and plays on from where it paused')
-  await viewer.keyboard.press(' ')
-  await viewer.click('#stepper [data-view="make"]')
-  assert.deepEqual([(await now()).view, (await now()).playing], ['make', 'false'], 'the Make step goes back')
-  await viewer.keyboard.press(' ')
-  const spaced = await now()
-  assert.deepEqual([spaced.view, spaced.playing, spaced.result, spaced.shot], ['board', 'true', 'true', 'A-tour--hook'], 'Space on Make, the Make step in focus, plays the film as Play does')
-  assert.ok(spaced.at < 0.5, `from the start again: ${spaced.at}`)
-  await viewer.keyboard.press(' ')
+  await viewer.keyboard.press('Escape')
+  const back = await now()
+  assert.deepEqual([back.view, back.film, back.playing, back.table, back.frame, back.scroll], ['make', 'false', 'false', true, false, 240], 'Esc brings the table back where it was, and stops the film')
+  await play.click()
+  const pressed = await now()
+  assert.deepEqual([pressed.view, pressed.film, pressed.playing, pressed.result, pressed.shot], ['make', 'true', 'true', true, 'A-tour--hook'], 'Play does the same')
+  assert.ok(pressed.at < 0.5, `from the start again: ${pressed.at}`)
+  await viewer.locator('#make-view .make-close').click()
+  assert.deepEqual([(await now()).film, (await now()).playing], ['false', 'false'], 'Close brings the table back too')
+  await viewer.keyboard.press('m')
   await viewer.keyboard.press('m')
   const tick = row(viewer, 'end').locator('.make-check input')
   await tick.focus()
   await viewer.keyboard.press(' ')
-  assert.deepEqual([await tick.isChecked(), (await now()).view, (await now()).playing], [true, 'make', 'false'], 'Space on a checkbox ticks it, and plays nothing')
+  assert.deepEqual([await tick.isChecked(), (await now()).view, (await now()).film, (await now()).playing], [true, 'make', 'false', 'false'], 'Space on a checkbox ticks it, and plays nothing')
   await viewer.context().close()
 
   const phone = await open({ options: PHONE, agent: false })
@@ -325,11 +336,16 @@ ok('a frames round opens on the board, and M opens its Make view')
   await phoneFits(phone, 'Play on a phone')
   await shoot(phone, 'make-play-phone.png')
   await phonePlay.tap()
-  assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing, document.getElementById('show-result').getAttribute('aria-pressed')]), ['board', 'true', 'true'])
+  assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing, resultMode]), ['make', 'true', 'true', true])
+  const [phoneTitle, phoneClose, phoneFrame] = await Promise.all([phone.locator('.make-title').boundingBox(), phone.locator('#make-view .make-close').boundingBox(), phone.locator('#device').boundingBox()])
+  assert.ok(Math.abs(phoneTitle.y + phoneTitle.height / 2 - (phoneClose.y + phoneClose.height / 2)) < 4 && phoneClose.x + phoneClose.width <= 390 && phoneClose.height >= 44 && phoneClose.y + phoneClose.height <= phoneFrame.y, `Close beside the title, above the frame: ${JSON.stringify([phoneTitle, phoneClose, phoneFrame])}`)
   await phone.waitForFunction(() => playhead > 1)
+  await phoneFits(phone, 'The film on a phone')
   await shoot(phone, 'make-play-playing-phone.png')
+  await phone.locator('#make-view .make-close').tap()
+  assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing]), ['make', 'false', 'false'])
   await phone.context().close()
-  ok('Play at the top of the Make view plays the film on the board, on Result, from its start with its sound; Space there pauses and plays on, and the Make step goes back; Space on Make plays as Play does, a checkbox keeps it; on a phone Play sits beside Make all')
+  ok('Play at the top of the Make view plays the film in the table\'s place, on Result, from its start with its sound, the step bar still on Make; Space pauses and plays on; Esc or Close brings the table back where it was; Space on the table plays as Play does, a checkbox keeps it; on a phone Play sits beside Make all, and Close beside the film\'s title')
 }
 
 // ---- On a phone: a list of shot cards with three compact rows each, Make all beside Play, the
@@ -483,9 +499,8 @@ await page.keyboard.press('l')
 assert.notEqual(await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor), darkBackground, 'the table follows the theme')
 // Play still plays the film meanwhile.
 await page.locator('#make-view .make-play').click()
-assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing, jobs.size]), ['board', 'true', 5], 'Play plays while everything is being made')
-await page.keyboard.press(' ')
-await page.keyboard.press('m')
+assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing, jobs.size]), ['make', 'true', 'true', 5], 'Play plays while everything is being made')
+await page.keyboard.press('Escape')
 ok('one press, no confirm though over $1: the voice-over, shot 4\'s 2 pictures and shot 1\'s clip on MiniMax H3 Max at once, nothing made already; shot 4\'s clip waits for its picture; "Making · 0 of 4 done"; a picture made again and another waiting in line meanwhile, and Play playing; light and dark')
 
 // ---- A cell's own Cancel takes its job out of the line or stops it; Make all keeps going.

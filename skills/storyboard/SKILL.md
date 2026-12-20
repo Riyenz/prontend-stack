@@ -714,8 +714,12 @@ clips don't fit. » Make all makes no look in the Cast: a shot whose person has 
 so in its cell, and its picture describes them in words. Each cell keeps its own button, to make that
 one thing again. On a phone the rows are cards, Make all sits beside Play, and **Models** opens a
 sheet of each column's Model, with How many for the music and the pictures. **Play**, or Space on the
-Make view, opens the Board view on Result and plays the film from its start with its voice and music,
-the latest of everything made; there Space pauses, and the Make step goes back.
+Make view, shows the film in the table's place, the board's own frame and timeline, and plays it from
+its start: always Result, the latest of everything made, its voice, music, motion graphics and
+subtitles, whatever the Board view's switch. A shot with nothing made yet shows its sketch with its
+camera move, as the rendered film does. Space pauses; **Close** or Esc brings the table back. Add note
+on the Make view notes the shot on screen, the whole film, or a spot: a spot opens the film, paused,
+to click on.
 
 **Every take kept.** Every picture, clip and take of the voice-over is kept, failed ones included: a
 failed one keeps a `.json` named by its time, `<prefix>failed-<time>.json`, with `error` in plain
