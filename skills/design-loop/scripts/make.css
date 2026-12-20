@@ -1,15 +1,22 @@
 /* The storyboard's Make view, with make.js: Play and Make all in the title row, then a table of the
    board's shots in the canvas's place, a row a shot and a column each for its voice, picture and clip,
-   each column's Model in its head, and the totals under it. It takes viewer.css's and board.css's
+   each column's Model in its head, and the totals under it; while its film shows, the canvas and the
+   timeline under the title row in the table's place. It takes viewer.css's and board.css's
    tokens, light and dark, and writes no colour of its own. The table scrolls inside itself when the
    window is narrow. On a phone the rows are cards of three compact rows, and the Models are a sheet;
    every target is 44 px or more there. */
 .make-view { display: none; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
-body[data-board-view="make"] .board-centre > .stage, body[data-board-view="make"] .board-timeline { display: none; }
+body[data-board-view="make"]:not([data-make-film="true"]) :is(.board-centre > .stage, .board-timeline) { display: none; }
 body[data-board-view="make"] .make-view { display: flex; }
+/* The film on Make: the title row over the board's own frame and timeline, the table out of sight. */
+body[data-make-film="true"] .make-view { order: -1; flex: none; overflow: visible; padding-bottom: 0; }
+body[data-make-film="true"] .make-view > :not(.make-top) { display: none; }
+/* It shows the film as it is made: the narrator's line under the frame, which the Board view adds
+   while the subtitles are off, is not in it. */
+body[data-make-film="true"] .board-caption { display: none; }
 .make-top { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .make-title { margin: 0; font-size: 15px; font-weight: 650; }
-/* Play, which plays the film on the board, and Make all beside it: its button, or while it runs how far
+/* Play, which opens the film and plays it, and Make all beside it: its button, or while it runs how far
    it is with Stop, and past the week's limit a line under it. */
 .make-top-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .make-play { min-width: 84px; justify-content: center; }
@@ -99,6 +106,7 @@ span.make-thumb-old { cursor: default; }
   /* The title and Models on a row, then Play and Make all, which takes the rest of the width. */
   .make-title { flex: 1; min-width: 0; }
   .make-top-actions { flex: 1 1 100%; }
+  body[data-make-film="true"] .make-top-actions { flex: none; }
   .make-top-actions .make-all-part { flex: 1; }
   .make-all-button { flex: 1; justify-content: center; }
   .make-all-part:has(.make-all-state) { justify-content: space-between; }

@@ -28,14 +28,14 @@ function setSafeShown(shown) {
   safeShown = shown;
   try { localStorage.setItem(SAFE_KEY, shown ? 'on' : 'off'); }
   catch {}
-  if (shown && boardView !== 'board') setView('board');
+  if (shown && !frameOnScreen()) setView('board');
   renderSafe();
   renderTimeline();
 }
 
 function renderSafe() {
   const safe = BOARD.safe;
-  safeLayer.hidden = !safeShown || !safe || boardView !== 'board' || BOARD.stage === 'concepts';
+  safeLayer.hidden = !safeShown || !safe || !frameOnScreen() || BOARD.stage === 'concepts';
   if (safeLayer.hidden) return safeLayer.replaceChildren();
   const shot = currentShot();
   const checks = openChecks().filter(function onShot(check) { return shot && check.label === shot.label && check.box; });

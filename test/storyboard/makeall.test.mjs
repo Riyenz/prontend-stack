@@ -141,14 +141,13 @@ await page.evaluate(() => {
   })
 })
 await page.locator('#make-view .make-play').click()
-assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.playing]), ['board', 'true'])
+assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing]), ['make', 'true', 'true'])
 mock.state.mode = 'ok'
 await page.waitForFunction(() => jobs.has('A-tour--tap-in clip') || jobs.has('A-tour--end clip'), null, { timeout: 30000 })
 const filmAtClip = await page.evaluate(() => window.filmAtClip)
 assert.ok(filmAtClip.length > 0, 'a clip started as its picture came back')
 for (const [before, after] of filmAtClip) assert.equal(after, before, 'a clip started by Make all does not stop the film')
-await page.keyboard.press(' ')
-await page.keyboard.press('m')
+await page.keyboard.press('Escape')
 ok('Play plays the film while Make all runs, and a clip it starts as its picture comes back lets it play on')
 
 // ---- Each picture made as one is its clip's start, by itself; shot 1's two wait for a pick.

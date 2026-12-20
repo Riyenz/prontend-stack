@@ -104,7 +104,7 @@ function motionPinsNow(shot) {
 // The shot to hold at rest: the one on screen, with a composition, while annotating, while a motion note
 // is open, or while one of its motion notes is near the playhead.
 function shotToHold() {
-  if (playing || looking || boardView !== 'board' || BOARD.stage === 'concepts') return null;
+  if (playing || looking || !frameOnScreen() || BOARD.stage === 'concepts') return null;
   const shot = currentShot();
   if (!shot?.composition) return null;
   return annotating || (editor?.pin && isMotionPin(editor.pin) && editor.pin.label === shot.label) || motionPinsNow(shot).length ? shot : null;

@@ -20,6 +20,15 @@ const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make', 'expor
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
   : BOARD.stage === 'script' ? 'script'
     : BOARD.stage === 'board' && !start.get('b') && roundState() === 'make' ? 'make' : 'board';
+// On Make, the film in the table's place: the board's own frame and timeline, on Result, so what is
+// made so far can be watched without leaving the step. Play opens it; Close, Esc or another view goes
+// back to the table.
+let makeFilm = false;
+
+// Whether the frame is on screen: on the Board view, and on Make while its film shows.
+function frameOnScreen() {
+  return boardView === 'board' || (boardView === 'make' && makeFilm);
+}
 // Seconds into the board on screen, where Play starts and a note at a moment lands.
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
@@ -585,7 +594,7 @@ noteMenu.setAttribute('aria-label', 'Add a note');
 noteMenu.hidden = true;
 const noteSpot = element('button', 'generate-menu-row');
 noteSpot.append(element('span', 'label'), element('kbd', '', 'C'));
-const noteKinds = [[noteSpot, function onSpot() { setAnnotating(true); }], [element('button', 'generate-menu-row', 'Note on this shot'), noteScreen], [element('button', 'generate-menu-row', 'Note on the whole film'), function onFilm() { openGeneral(annotateButton); }]];
+const noteKinds = [[noteSpot, noteOnSpot], [element('button', 'generate-menu-row', 'Note on this shot'), noteScreen], [element('button', 'generate-menu-row', 'Note on the whole film'), function onFilm() { openGeneral(annotateButton); }]];
 for (const [row, onPick] of noteKinds) {
   row.type = 'button';
   row.addEventListener('click', function onNoteKind() {
@@ -2561,7 +2570,7 @@ function placeFrame(board, at, { shot, media, progress, onSet }) {
 // Whether the frame at rest shows the film at the playhead: on Result, or the plan: the shot's sketch at
 // its framing, with its labels and the camera move's arrows, on Blockout and while looking round a set.
 function restShowsFilm() {
-  return resultMode && !looking && boardView === 'board';
+  return resultMode && !looking && frameOnScreen();
 }
 
 // The frame at rest. On Result it is the film at the playhead, held: paused, scrubbed or stepped to,
@@ -2585,7 +2594,7 @@ async function drawRest() {
     if (!looking) showLive(null);
     composeMotion(null);
     hideLabels(false);
-    motionTag.hidden = !(boardView === 'board' && currentShot()?.kind === 'motion' && !looking);
+    motionTag.hidden = !(frameOnScreen() && currentShot()?.kind === 'motion' && !looking);
     renderPlayOverlays(null);
     holdGraphics();
     return;
@@ -2769,13 +2778,31 @@ function togglePlay() {
   else startPlaying();
 }
 
-// The Make view's Play, and Space there: the Board view, on Result, plays the film from its start with
-// its voice and music. The press that calls it is the one that lets the sound start.
+// The Make view's Play, and Space there: its film plays from its start with its voice and music. The
+// press that calls it is the one that lets the sound start.
 function playFilm() {
-  setView('board');
-  if (!resultMode) setResultMode(true);
+  showMakeFilm(true);
   seek(currentBoard(), 0);
   startPlaying();
+}
+
+// The film on Make, in the table's place, or with false the table again. It is always the film as it
+// is made so far, on Result, whatever the Board view's switch was; closing it stops every sound.
+function showMakeFilm(on) {
+  if (on === makeFilm) return;
+  if (on && !resultMode) setResultMode(true);
+  if (!on) hush();
+  makeFilm = on;
+  renderMakeView();
+  renderSafe();
+  drawRest();
+}
+
+// A note on a spot of the frame, from the Add note menu or key C: on Make the film opens, paused at
+// the shot on screen, so there is a frame to click.
+function noteOnSpot() {
+  if (boardView === 'make') showMakeFilm(true);
+  setAnnotating(true);
 }
 
 // Plays the board from the playhead; until, in seconds, stops it there and puts the playhead back.
@@ -2896,6 +2923,8 @@ function setView(view) {
   }
   boardView = view;
   document.body.dataset.boardView = view;
+  makeFilm = false;
+  document.body.dataset.makeFilm = 'false';
   for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   renderStep();
   if (view === 'script') renderScript();
@@ -3008,13 +3037,19 @@ function boardKey(event) {
     document.getElementById('board-transport-more')?.focus();
     return true;
   }
+  // On Make, Esc closes what is open over the film, else the film.
+  if (key === 'Escape' && makeFilm && boardView === 'make') {
+    if (!closeTopLayer()) showMakeFilm(false);
+    return true;
+  }
   if (key === 'Escape' && playing) { stopPlaying(); return true; }
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
-  // On Make, Space is its Play.
-  if (key === ' ' && boardView === 'make') { playFilm(); return true; }
-  if (key === ' ' && boardView !== 'make' && boardView !== 'export') { togglePlay(); return true; }
+  // On Make, Space is its Play, and with the film open it pauses and plays as on the board.
+  if (key === ' ' && boardView === 'make' && !makeFilm) { playFilm(); return true; }
+  if (key === ' ' && boardView !== 'export') { togglePlay(); return true; }
+  if (key.toLowerCase() === 'c' && !event.shiftKey && boardView === 'make' && !annotating) { noteOnSpot(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
   if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }
@@ -3093,7 +3128,7 @@ new MutationObserver(function onNotes() {
 // On a phone a tap on the main view plays or pauses the animatic, or closes ⋯'s menu. In annotate mode,
 // with a note open or on a pin, a tap does what it did.
 function tapToPlay(event) {
-  if (!phoneLayout() || annotating || editor || looking || boardView !== 'board' || event.target.closest?.('button, a, .pin')) return;
+  if (!phoneLayout() || annotating || editor || looking || !frameOnScreen() || event.target.closest?.('button, a, .pin')) return;
   if (transportOpen) setTransportMenu(false);
   else togglePlay();
 }
