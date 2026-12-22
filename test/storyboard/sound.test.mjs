@@ -7,6 +7,8 @@
 // a moment and the film; the sound's approval, which asks for the frames; the Board playing the made
 // voice-over and music; Make with neither, and Make all still making what never was; and a lab from
 // before this order, which opens as it was, its takes in Sound & voice, its lengths as written.
+// Last, a board drawn before its sound, whose Sound & voice says what to do there, and the narrator's
+// line under the frame, whole at two desktop sizes.
 // storyboard.test.mjs runs it after voice.test.mjs.
 // Run: node test/storyboard/sound.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -299,6 +301,75 @@ assert.equal(await barePage.evaluate(() => {
 }), true)
 await bareContext.close()
 ok('Make all with no sound yet counts the voice-over and the music too, and its clips wait for the voice-over')
+
+// ---- A board drawn before its sound, with no approval in its file: Sound & voice says what to do there.
+const drawn = { music: LINE, shots: old.shots.map(({ approved, ...shot }) => shot) }
+const buildDrawn = (name, board) => {
+  const folder = join(repo, '.storyboard', name)
+  cpSync(join(here, 'beats/brief.md'), join(folder, 'brief.md'))
+  cpSync(join(videoDir, 'drawn'), join(folder, 'round-1'), { recursive: true })
+  writeJson(join(folder, 'round-1/A-water.board.json'), board)
+  execFileSync(process.execPath, [join(scripts, 'round.mjs'), `.storyboard/${name}/round-1`], { cwd: repo, env: quiet })
+}
+buildDrawn('early', drawn)
+const now = page => page.locator('#step-now').textContent()
+// The words a phone's one line shows before it is cut.
+const seen = page => page.locator('#step-now').evaluate((node) => {
+  const [text, edge, range] = [node.firstChild, node.getBoundingClientRect().right - 14, document.createRange()]
+  let end = 0
+  while (end < text.length && (range.setStart(text, end), range.setEnd(text, end + 1), range.getBoundingClientRect().right <= edge)) end += 1
+  return text.data.slice(0, end)
+})
+const TODO = 'Make the voice-over and music, then play the board with them.'
+const FRAMES = 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.'
+const drawnFirst = await open('../early/round-1')
+assert.deepEqual([await viewOf(drawnFirst), await now(drawnFirst)], ['board', FRAMES])
+await drawnFirst.keyboard.press('j')
+assert.equal(await now(drawnFirst), TODO)
+assert.equal(await words(drawnFirst.locator('#step-primary .label')), 'Approve frames', 'the red button is the board\'s, as before')
+const small1 = await open('../early/round-1', { options: PHONE, hash: '#b=sound' })
+assert.equal(await now(small1), TODO)
+assert.match(await seen(small1), /^Make the voice-over and music/, 'a phone shows what to do before the cut')
+await small1.context().close()
+await drawnFirst.click('#voice-make')
+await drawnFirst.waitForFunction(() => BOARD.boards[0].take && !boardBusy(), null, { timeout: 60000 })
+await drawnFirst.waitForFunction(() => document.getElementById('step-now').textContent === 'Make the music, then play the board with it.')
+await drawnFirst.click('#music-make')
+await drawnFirst.waitForFunction(() => document.getElementById('step-now').textContent === 'The board now plays with the voice-over and music.', null, { timeout: 60000 })
+assert.equal(await words(drawnFirst.locator('#step-primary .label')), 'Approve frames')
+await shoot(drawnFirst, '6-made-late-desktop')
+await drawnFirst.keyboard.press('j')
+assert.deepEqual([await viewOf(drawnFirst), await now(drawnFirst)], ['board', FRAMES], 'the Board says its own again')
+await drawnFirst.context().close()
+const small2 = await open('../early/round-1', { options: PHONE, hash: '#b=sound' })
+assert.match(await seen(small2), /^The board now plays with/)
+await shoot(small2, '6-made-late-phone')
+await small2.context().close()
+ok('a board drawn before its sound: Sound & voice says to make the voice-over and music, then what is left, then that the board plays with them, the point of it before a phone\'s cut; the red button stays the board\'s')
+
+// ---- The narrator's line under the frame as it plays, where no subtitles say it: never cut.
+const LONG = 'Forgot to water again? You are not the only one, and your fern has had quite enough of waiting for a kind and thoughtful drink.'
+buildDrawn('long', { shots: drawn.shots.map((shot, index) => index ? shot : { ...shot, vo: LONG, duration: 9 }) })
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+  const at = `${viewport.width}x${viewport.height}`
+  const film = await open('../long/round-1', { options: { viewport }, hash: '#b=board' })
+  const boxes = () => film.evaluate(() => Object.fromEntries([['line', caption], ['stage', stage], ['frame', frame]].map(([name, node]) => [name, node.getBoundingClientRect().toJSON()])))
+  const still = (await boxes()).frame
+  await film.keyboard.press('Space')
+  await film.waitForFunction(() => playing && !caption.hidden)
+  const { line, stage, frame } = await boxes()
+  assert.equal(await film.evaluate(() => caption.textContent), LONG)
+  assert.ok(line.height > 40 && line.height < 60, `${at}: two rows, ${line.height} px`)
+  assert.ok(line.top >= frame.bottom && line.bottom <= stage.bottom && line.left >= stage.left && line.right <= stage.right, `${at}: the whole line between the frame and the timeline`)
+  assert.equal(frame.height, still.height, `${at}: Play does not resize the frame`)
+  // A line past two rows grows up over the frame's foot.
+  await film.evaluate(text => { BOARD.shots['A-water--hook'].vo = text }, `${LONG} ${LONG} ${LONG}`)
+  await film.waitForFunction(text => caption.textContent.length > 2 * text.length, LONG)
+  const tall = await boxes()
+  assert.ok(tall.line.height > 60 && tall.line.bottom <= tall.stage.bottom, `${at}: a longer line is whole too`)
+  await film.context().close()
+}
+ok('the narrator\'s line under the frame as it plays, at 1440x900 and 1280x720: two rows whole over the timeline, a longer one too, and the frame keeps its size')
 
 assert.deepEqual(errors, [])
 await browser.close()

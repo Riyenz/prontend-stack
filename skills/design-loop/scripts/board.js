@@ -736,11 +736,11 @@ function renderShotHead(shot) {
     bottom.append(chip);
   }
   const people = shotPeople(shot);
-  if (people.length) bottom.append(faceChips(people));
-  shotHead.append(...[top, title, kind, bottom].filter(Boolean));
+  shotHead.append(...[top, title, kind, bottom, people.length ? faceChips(people) : null].filter(Boolean));
 }
 
-// Who is in the shot: a small face and a name each, the face their approved look.
+// Who is in the shot, on a row of their own that wraps: a small face and a name each, the face their
+// approved look.
 function faceChips(people) {
   const row = element('span', 'board-faces');
   for (const person of people) {
@@ -931,10 +931,17 @@ function framingPicture(shot) {
   return box;
 }
 
+// A line without the quote marks round the whole of it, which the shot panel's own stand in for. Marks
+// inside a line stay.
+function unquoted(line) {
+  const text = line.trim();
+  return (/^["“]([^"“”]+)["”]$/.exec(text) ?? /^['‘]([^'‘]+)['’]$/.exec(text))?.[1] ?? line;
+}
+
 // The narrator's line, a button to hear it, and whether it fits the shot.
 function narratorCard(shot) {
   const card = element('div', 'board-quote');
-  card.append(element('q', 'board-vo-line', shot.vo));
+  card.append(element('q', 'board-vo-line', unquoted(shot.vo)));
   if (shot.spoken && shot.spoken !== shot.vo) card.append(element('p', 'board-note', 'Read as: ' + shot.spoken));
   if (BOARD.stage === 'concepts') return card;
   const play = element('button', 'icon-button board-round', '▶');
@@ -2930,7 +2937,18 @@ function renderMarks() {
   if (!playing) renderPlayOverlays(null);
 }
 
+// Whether the narrator's line shows under the frame as the board plays: the frame makes room for it,
+// paused too, so Play does not resize it.
+function roomForLine() {
+  const board = currentBoard();
+  const room = String(!subtitlesShown(board) && board.labels.some(function speaks(label) { return BOARD.shots[label].vo; }));
+  if (document.body.dataset.lineRoom === room) return;
+  document.body.dataset.lineRoom = room;
+  fit();
+}
+
 function renderBoard() {
+  roomForLine();
   if (BOARD_VIEWS.includes('sound')) preloadVoice(currentBoard());
   renderStep();
   renderChecks();

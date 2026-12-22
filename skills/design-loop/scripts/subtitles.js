@@ -80,6 +80,7 @@ function toggleSubtitles(board) {
   subtitlesWanted = !subtitlesShown(board);
   try { localStorage.setItem(SUBTITLES_KEY, subtitlesWanted ? 'on' : 'off'); }
   catch {}
+  roomForLine();
   renderSubtitles();
   renderTimeline();
 }

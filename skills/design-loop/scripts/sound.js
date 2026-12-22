@@ -40,6 +40,22 @@ function soundGap() {
   return noVoice && noMusic ? 'sound' : noVoice ? 'voice-over' : noMusic ? 'music' : null;
 }
 
+// The step bar's sentence while this view is open on a round past the sound: what to do here, then, once
+// both are made, that the board plays with them. A phone cuts it to a line, so it starts with the point.
+function soundSentence() {
+  const board = currentBoard();
+  const voice = voiceOverStep(board);
+  const music = musicLeft(board);
+  const makeVoice = voice.needed && !voice.done;
+  if (makeVoice && music) return (music === 'pick' ? 'Make the voice-over and pick the music' : 'Make the voice-over and music') + ', then play the board with them.';
+  if (makeVoice) return 'Make the voice-over, then play the board with it.';
+  if (voice.state === 'stale') return 'Make the voice-over again: some of its words changed.' + (music ? ' Then ' + music + ' the music.' : '');
+  if (music) return (music === 'pick' ? 'Pick' : 'Make') + ' the music, then play the board with it.';
+  const sounds = [...(voice.needed ? ['voice-over'] : []), ...(playedBed() ? ['music'] : [])];
+  if (!sounds.length) return 'Nothing to make here: the script has no narrator line and no music.';
+  return 'The board now plays with the ' + sounds.join(' and ') + '.';
+}
+
 function soundMaking() {
   const board = currentBoard();
   return Boolean(takeJob(board) || musicJob(board));

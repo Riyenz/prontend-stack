@@ -443,8 +443,9 @@ pause and scrub; and export's `voice-over.mp3`. Then `sound.test.mjs`, which can
 order from the script to Make. The script's approval asking for Sound & voice and no frames; the voice-over and the
 music made there, with the shots taking their lengths from the take; listening, and notes on a line, the
 music, a moment and the film; the board playing both under its frames, in step; a silent shot between
-two lines; Make with neither, and Make all making them only when they never were; and a lab from before
-this order; its steps' screenshots on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
+two lines; Make with neither, and Make all making them only when they never were; a lab from before
+this order; a board drawn before its sound, whose Sound & voice says what to do there; and the narrator's
+line under the frame, whole at 1440x900 and 1280x720; its steps' screenshots on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other
