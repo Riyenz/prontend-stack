@@ -1,13 +1,13 @@
 // The film's background music, added after takes.js and before make.js in a storyboard round. The
 // script writes a music line: its mood, tempo, instruments, where it lifts and what to avoid, a row under
-// the beat table with Note on each part. The Make view's first card has its bed, made from it on Atlas
-// Cloud by the view's Make all: a model and How many, the takes landing in place as small players, each
+// the beat table with Note on each part. Sound & voice's second card has its bed, made from it on Atlas
+// Cloud there, or by the Make view's Make all while it has none: a model and How many, the takes landing in place as small players, each
 // with Use this, the first made chosen by itself, Make again for more, a file of the user's own, and
 // how loud it sits under the voice. The animatic plays the chosen bed from 0:00 under the voice,
 // evened by its gain and dipping while the narrator speaks, as close as a volume comes to the carve
 // the exported film makes. BOARD.music holds the takes, the one chosen, the level and the levels'
 // values from board.mjs.
-// Nothing here costs money without a press of Make all or Make again.
+// Nothing here costs money without a press of Make, Make again or Make all.
 
 const MUSIC_COUNT_KEY = 'prontend-studio:music-count';
 const MUSIC_LEVEL_NAMES = { quiet: 'Quiet', normal: 'Normal', loud: 'Loud' };
@@ -29,7 +29,7 @@ const musicPreview = new Audio();
 let previewing = null;
 musicPreview.addEventListener('ended', function onPreviewEnd() {
   previewing = null;
-  if (boardView === 'make') renderMakeView();
+  if (boardView === 'sound') renderSoundView();
 });
 // A file of the user's own being kept: its name, while the studio evens it.
 let keepingOwn = null;
@@ -78,7 +78,7 @@ function olderLine(take, board) {
   return Boolean(take.line) && Object.keys(BOARD.music.parts).some(function differs(part) { return (take.line[part] ?? '') !== (board.music?.[part] ?? ''); });
 }
 
-// Where the music stands, as a step of the Make view: made once a take is chosen, which a make that
+// Where the music stands, as a step: made once a take is chosen, which a make that
 // failed since does not change, or while the brief's Music: file plays in its place.
 function musicStep(board) {
   const chosen = chosenBed();
@@ -251,13 +251,13 @@ function musicRow(board) {
   return box;
 }
 
-// ---- The Make view's card.
+// ---- Sound & voice's card.
 
 function musicCard() {
   const board = currentBoard();
   const step = musicStep(board);
   const card = element('section', 'music-card');
-  card.id = 'make-music';
+  card.id = 'sound-music';
   card.dataset.state = step.state;
   card.setAttribute('aria-labelledby', 'music-card-title');
   const head = element('div', 'music-head');
@@ -301,23 +301,28 @@ function musicTakesPart(board) {
 }
 
 function musicTile(take, board) {
+  const facts = [boardSeconds(take.seconds), take.own ? take.original ?? 'Your file' : shortMusicModel(take.name ?? take.model), olderLine(take, board) ? 'older line' : null];
+  return takeTile({ focus: 'music', id: take.n, name: 'Take ' + take.n, facts, chosen: take.n === BOARD.music.use, playing: previewing === take.n, onPlay: function onPlay() { previewTake(take); }, onUse: function onUse() { chooseBed(take.n); } });
+}
+
+// A take as a small player, of the music or, from sound.js, the voice-over: Play, its name and facts, and
+// Use this, or that it plays in the film. focus and id make its buttons' focus keys.
+function takeTile({ focus, id, name, facts, chosen, playing: sounding, onPlay, onUse }) {
   const tile = element('div', 'music-tile');
-  const chosen = take.n === BOARD.music.use;
   tile.dataset.chosen = String(chosen);
-  const play = element('button', 'icon-button music-play', previewing === take.n ? '❚❚' : '▶');
+  const play = element('button', 'icon-button music-play', sounding ? '❚❚' : '▶');
   play.type = 'button';
-  play.dataset.focus = 'music play ' + take.n;
-  play.setAttribute('aria-label', (previewing === take.n ? 'Pause take ' : 'Play take ') + take.n);
-  play.addEventListener('click', function onPlay() { previewTake(take); });
+  play.dataset.focus = focus + ' play ' + id;
+  play.setAttribute('aria-label', (sounding ? 'Pause ' : 'Play ') + name.toLowerCase());
+  play.addEventListener('click', onPlay);
   const about = element('div', 'music-about');
-  const facts = [boardSeconds(take.seconds), take.own ? take.original ?? 'Your file' : shortMusicModel(take.name ?? take.model), olderLine(take, board) ? 'older line' : null].filter(Boolean);
-  about.append(element('strong', '', 'Take ' + take.n), element('span', 'music-facts', facts.join(' · ')));
+  about.append(element('strong', '', name), element('span', 'music-facts', facts.filter(Boolean).join(' · ')));
   const use = element('button', chosen ? 'tool quiet music-use' : 'tool music-use', chosen ? 'Playing in the film' : 'Use this');
   use.type = 'button';
-  use.dataset.focus = 'music use ' + take.n;
+  use.dataset.focus = focus + ' use ' + id;
   use.disabled = chosen;
-  use.setAttribute('aria-label', chosen ? 'Take ' + take.n + ' plays in the film' : 'Use take ' + take.n + ' in the film');
-  use.addEventListener('click', function onUse() { chooseBed(take.n); });
+  use.setAttribute('aria-label', chosen ? name + ' plays in the film' : 'Use ' + name.toLowerCase() + ' in the film');
+  use.addEventListener('click', onUse);
   tile.append(play, about, use);
   return tile;
 }
@@ -338,7 +343,7 @@ function previewTake(take) {
     musicPreview.play().catch(function noPlay() {});
     previewing = take.n;
   }
-  renderMakeView();
+  renderSoundView();
 }
 
 // How loud the chosen take sits under the voice.
@@ -359,29 +364,27 @@ function musicLevelPart() {
   return part;
 }
 
-// The music's Model, each with its price, and How many takes, which Make's words and price follow:
-// on the card, and in the phone's Make all sheet, where focus is the start of each control's focus key,
-// so the sheet's keep their own while the card is behind it.
-function musicSettings(board, focus) {
+// The music's Model, each with its price, and How many takes, which Make's words and price follow.
+function musicSettings(board) {
   const settings = element('div', 'make-settings');
   const models = stepModelPicker('music', function price(model) {
     const each = model.prices[board.variant];
     return each ? money(each) + (model.tracks > 1 ? ' for ' + model.tracks + ' tracks' : '') : null;
-  }, focus + ' model');
+  });
   const count = element('div', 'segmented make-count');
   count.setAttribute('role', 'group');
   count.setAttribute('aria-label', 'How many takes');
   for (const number of [1, 2, 3]) {
     const button = element('button', '', String(number));
     button.type = 'button';
-    button.dataset.focus = focus + ' count ' + number;
+    button.dataset.focus = 'music count ' + number;
     button.setAttribute('aria-pressed', String(musicCount === number));
     button.setAttribute('aria-label', number + (number === 1 ? ' take' : ' takes'));
     button.addEventListener('click', function onCount() {
       musicCount = number;
       try { localStorage.setItem(MUSIC_COUNT_KEY, String(number)); }
       catch {}
-      renderMakeView();
+      renderSoundView();
       renderStep();
     });
     count.append(button);
@@ -390,8 +393,8 @@ function musicSettings(board, focus) {
   return settings;
 }
 
-// The model with its price, How many, a file of your own, and every take made; once there is a take,
-// Make again with the total. Make all makes the first. While takes are made, the job's progress.
+// The model with its price, How many, Make with the total, or Make again once there is a take, a file of
+// your own, and every take made. While takes are made, the job's progress.
 function musicMakePart(board, step) {
   const part = element('div', 'music-make');
   // With no line, the card's other side says so.
@@ -403,10 +406,11 @@ function musicMakePart(board, step) {
   }
   const buttons = element('div', 'music-buttons');
   let spend = null;
-  if (board.music && BOARD.music.takes.length) {
-    const make = priceButton('Make again', musicPrice(board), 'quiet', 'music make', function onMake() { makeMusic(board); });
+  if (board.music) {
+    const some = BOARD.music.takes.length > 0;
+    const make = priceButton(some ? 'Make again' : step.state === 'failed' ? 'Try again' : 'Make the music', musicPrice(board), some ? 'quiet' : voiceOverStep(board).state === 'todo' ? '' : 'primary', 'music make', function onMake() { makeMusic(board); });
     make.id = 'music-make';
-    make.title = (musicCount === 1 ? 'Another take' : musicCount + ' more takes') + ' with ' + musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
+    make.title = (some ? (musicCount === 1 ? 'Another take' : musicCount + ' more takes') : musicCount === 1 ? 'One take' : musicCount + ' takes') + ' with ' + musicModel().name + ': ' + musicModel().note + (studioKnown() ? '' : ' The studio isn\'t set up on this Mac, so this copies a message for your agent.');
     buttons.append(make);
     spend = spendNote(make);
   }
@@ -416,20 +420,11 @@ function musicMakePart(board, step) {
   own.title = 'An MP3, WAV, M4A, AAC, OGG or FLAC file, up to 40 MB. It costs nothing';
   own.addEventListener('click', function onOwn() { ownInput.click(); });
   buttons.append(own);
-  const tries = takesButton(null, 'music');
+  const tries = BOARD.music.attempts.length > BOARD.music.takes.length ? takesButton(null, 'music') : null;
   if (tries) buttons.append(tries);
-  if (board.music) part.append(musicSettings(board, 'music'));
+  if (board.music) part.append(musicSettings(board));
   part.append(...[buttons, spend].filter(Boolean));
   return part;
-}
-
-// The phone's Models sheet: the music's Model and How many, first.
-function musicSheetGroup() {
-  const board = currentBoard();
-  const group = element('section', 'make-sheet-group');
-  group.dataset.column = 'music';
-  group.append(element('h3', '', 'Music'), board.music ? musicSettings(board, 'sheet music') : element('p', 'make-done', 'The script has no music line yet.'));
-  return group;
 }
 
 // ---- The bed in the animatic: what playedBed says plays, from the film's 0:00, startAt seconds into
@@ -508,8 +503,8 @@ function bedVolume(plan, at) {
   return Math.min(1, 10 ** ((plan.gain + gain - dip * under) / 20) * edges);
 }
 
-// A note on the music, from the Notes list: the Make view shows it in a board round, else the script.
+// A note on the music, from the Notes list: Sound & voice shows it, or in a script round the script.
 document.addEventListener('studio:prompt', function onMusicPrompt(event) {
-  if (!String(event.detail.kind).startsWith(MUSIC_KIND) || boardView !== 'board') return;
-  setView(BOARD_VIEWS.includes('make') ? 'make' : 'script');
+  if (!String(event.detail.kind).startsWith(MUSIC_KIND) || ['script', 'sound'].includes(boardView)) return;
+  setView(BOARD_VIEWS.includes('sound') ? 'sound' : 'script');
 });

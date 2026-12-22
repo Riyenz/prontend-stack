@@ -136,17 +136,20 @@ function footageSource(shot, { videoDir, records, picture }) {
 }
 
 // The voice the film lays: the take the board plays, whole, placed so each line lands on its shot as
-// in the animatic, while the words are those it read; else each shot's cut of a line at its shot's
-// start. { take: { file, at } } or { cuts: [{ file, at }] }, null for none.
+// in the animatic, while the words are those it read; else, or byLine (board.mjs's
+// voiceTimes), each shot's cut of a line at its shot's start. { take: { file, at } } or { cuts: [{ file, at }] }, null for none.
 function voiceTrack(board, shots, missing) {
   const speaking = shots.filter(shot => shot.vo)
   if (!speaking.length) return null
   const take = board.takes.find(item => item.src === board.take)
   if (!take) {
-    missing.push('No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view')
+    missing.push('No voice-over yet, so the film is silent where the narrator speaks. Make it in Sound & voice')
     return null
   }
-  if (!take.stale && speaking.every(shot => shot.voice && typeof shot.voice.at === 'number')) return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
+  if (!take.stale && speaking.every(shot => shot.voice && typeof shot.voice.at === 'number')) {
+    if (board.byLine) return { cuts: speaking.map(shot => ({ file: shot.voice.src, at: shot.in })) }
+    return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
+  }
   missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
   for (const shot of speaking.filter(item => !item.voice)) missing.push(`Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
   return { cuts: speaking.filter(shot => shot.voice).map(shot => ({ file: shot.voice.src, at: shot.in })) }

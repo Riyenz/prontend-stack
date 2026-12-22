@@ -1,6 +1,6 @@
 // Every try at a picture, a clip, the voice-over or the music, failed ones too, added before make.js in
-// a storyboard round. A Make view cell with tries shows "3 takes · $0.84", the Voice head the board's
-// takes and the music card the film's, each opening their list: a try a row, with its model, what it cost, how long it
+// a storyboard round. A Make view cell with tries shows "3 takes · $0.84", and Sound & voice's cards the
+// voice-over's and the music's, each opening their list: a try a row, with its model, what it cost, how long it
 // is, how long it took to make, when, and what it made, or why it failed in plain words, its prompt
 // folded under it. From BOARD.shots[label].attempts, each board's attempts and BOARD.music.attempts,
 // which media.mjs reads.

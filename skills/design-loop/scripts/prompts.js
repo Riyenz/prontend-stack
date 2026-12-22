@@ -436,7 +436,7 @@ function deletePromptNote() {
 // note, and the box flashes.
 function revealPrompt(pin) {
   document.dispatchEvent(new CustomEvent('studio:prompt', { detail: { kind: pin.prompt } }));
-  if (isScriptKind(pin.prompt) || isMusicKind(pin.prompt) || (pin.prompt === 'vo' && boardView === 'script')) {
+  if (isScriptKind(pin.prompt) || isMusicKind(pin.prompt) || (pin.prompt === 'vo' && ['script', 'sound'].includes(boardView))) {
     if (phoneLayout()) setSheet(null);
   }
   else if (phoneLayout()) setSheet('image');
@@ -550,7 +550,7 @@ function musicNoteLines(picked) {
     lines.push('- Pin ' + pinNumber(pin) + ', ' + promptPlace(pin) + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '));
     lines.push('  Field: "' + kind.field + '" in ' + FOLDER + '/' + ROUND + '/' + splitLabel(pin.label).name + '.board.json.');
   }
-  lines.push('', 'Apply each to that part of the board\'s music line in the next round, and say in brief.md what changed. Music made from the old line stays as it is; make new music only when the user presses Make all or Make again on the music card.');
+  lines.push('', 'Apply each to that part of the board\'s music line in the next round, and say in brief.md what changed. Music made from the old line stays as it is; make new music only when the user presses Make in Sound & voice, or Make all.');
   return lines;
 }
 

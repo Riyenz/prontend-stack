@@ -1,7 +1,7 @@
 // The film's music bed, with serve.mjs and a mock of Atlas Cloud, so no key is needed and nothing is
 // spent, on the 5-shot Leafy reel in test/storyboard/beats. The board's music line: read from its board
 // file, a warning while it has none, a row under the script's beat table with Note on each part that
-// reaches the agent with the field to change. The Make view's music card first, above the shots, in
+// reaches the agent with the field to change. Sound & voice's music card, in
 // each state: no line yet, ready with each model priced, making with its progress, takes landing in
 // place, the first chosen by itself, No music, a take that failed, Use this on another, ringed and
 // marked Playing in the film, how loud under the voice, a file of your own;
@@ -100,7 +100,7 @@ ok('a video keeps the model its music was made with: the playing take\'s, else t
 // ---- The rounds: round 2 has no music line, and says so; round 3 is round 2 with every shot approved
 // and a take of the voice-over with its word times, first with no line, then with one.
 build('round-1')
-assert.match(build('round-2'), /music: A-water has no music line, so the Make step has nothing to make its music from/)
+assert.match(build('round-2'), /music: A-water has no music line, so Sound & voice has nothing to make the music from/)
 cpSync(join(videoDir, 'round-2'), join(videoDir, 'round-3'), { recursive: true, filter: source => !source.endsWith('changes.json') })
 const boardFile = join(videoDir, 'round-3/A-water.board.json')
 const boardJson = readJson(boardFile)
@@ -129,7 +129,7 @@ const errors = []
 const roundUrl = pathToFileURL(join(videoDir, 'round-3.html')).href
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=make', agent = true } = {}) {
+async function open({ colorScheme = 'light', options = DESKTOP, hash = '#b=sound', agent = true } = {}) {
   const context = await browser.newContext({ ...options, colorScheme })
   // Playwright sets navigator.webdriver, which stops the studio from reading inbox.js. Hide it.
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
@@ -148,7 +148,7 @@ async function reopen(page) {
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
-const card = page => page.locator('#make-music')
+const card = page => page.locator('#sound-music')
 
 // No line yet: the card says so and asks for one with a note; a file of your own still works.
 const blocked = await open({ agent: false })
@@ -194,18 +194,18 @@ await script.locator('.music-row .prompt-note textarea').fill('Faster, about 124
 await script.keyboard.press('Enter')
 const musicNotes = await script.evaluate(() => musicNoteLines({ pins: notes.pins }).join('\n'))
 assert.match(musicNotes, /## Notes on the music\n\n- Pin 1, Music · Tempo: Faster, about 124 bpm\.\n {2}Field: "music\.tempo" in \.storyboard\/beats\/round-3\/A-water\.board\.json\./)
-assert.match(musicNotes, /make new music only when the user presses Make all or Make again on the music card\.$/)
+assert.match(musicNotes, /make new music only when the user presses Make in Sound & voice, or Make all\.$/)
 assert.equal(await script.evaluate(() => promptNoteLines({ pins: notes.pins }).length), 0, 'a music note is not a prompt note')
 assert.equal(await script.locator('#notes-list .prompt-note-row .note-place').textContent(), 'Music · Tempo')
 await shoot(script, 'music-script-row.png')
 // From the Notes list on the board, the note opens where the line is.
 await script.locator('#stepper button[data-view="board"]').click()
 await script.locator('#notes-list .prompt-note-row').click()
-await script.waitForFunction(() => boardView === 'make' && document.activeElement?.closest('#make-music .prompt-note'))
+await script.waitForFunction(() => boardView === 'sound' && document.activeElement?.closest('#sound-music .prompt-note'))
 await script.context().close()
-ok('the script\'s music row: Mood, Tempo, Instruments, Lifts and hits and Avoid, each with Note; a note reaches the agent under "## Notes on the music" with "music.tempo" to change, and opens on the music card from the Notes list')
+ok('the script\'s music row: Mood, Tempo, Instruments, Lifts and hits and Avoid, each with Note; a note reaches the agent under "## Notes on the music" with "music.tempo" to change, and opens on the music card in Sound & voice from the Notes list')
 
-// ---- The Make view, with the studio server, a helper and the Atlas mock. The mock's music is 16 s of a tone.
+// ---- Sound & voice, with the studio server, a helper and the Atlas mock. The mock's music is 16 s of a tone.
 const media = join(repo, 'media')
 mkdirSync(media)
 const tone = (file, seconds) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `aevalsrc=0.4*sin(2*PI*220*t)*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=${seconds}`, '-ac', '2', file])
@@ -222,22 +222,30 @@ inbox.stdout.on('data', (chunk) => { inboxOut += chunk })
 inbox.stderr.on('data', (chunk) => { inboxOut += chunk })
 
 const page = await open()
-// The card comes first, above the shots, ready: every model with its price, Suno v6 picked, How many,
-// and no Make of its own: the title row's Make all makes the first takes, priced on them. A model
+// The card comes under the voice-over's, ready: every model with its price, Suno v6 picked, How many
+// and Make the music, priced on them; Make all in the Make view counts it too. A model
 // picked before for every video, as the studio once kept it, does not hold.
 await page.evaluate(() => localStorage.setItem('prontend-studio:music-model', 'elevenlabs/music-v2.5/text-to-music'))
 await reopen(page)
-assert.deepEqual(await page.locator('#make-view > *').evaluateAll(parts => parts.map(part => part.className)), ['make-top', 'music-card', 'make-scroll', 'make-foot'])
+assert.deepEqual(await page.locator('#sound-view .music-card').evaluateAll(cards => cards.map(each => each.id)), ['sound-voice', 'sound-music'])
 assert.equal(await card(page).getAttribute('data-state'), 'todo')
 assert.deepEqual(await card(page).locator('.make-model option').allTextContents(), ['Suno v6 · $0.13 for 2 tracks', 'ElevenLabs Music v2.5 · $0.048', 'MiniMax Music 3.0 · $0.15', 'Sonilo v1.1 · $0.048'])
 assert.equal(await card(page).locator('.make-model').inputValue(), 'suno/chirp-v6')
-assert.equal(await card(page).locator('#music-make').count(), 0, 'no first Make on the card: Make all makes it')
-const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then check its posts in Ready to post\.$/.exec(await page.locator('#step-now').textContent())?.[1])
+assert.equal(await words(card(page).locator('#music-make')), 'Make the music · $0.13')
+const makeView = async () => {
+  await page.evaluate(() => setView('make'))
+  const said = await page.locator('#step-now').textContent()
+  const all = await words(page.locator('#make-view .make-top-actions'))
+  await page.evaluate(() => setView('sound'))
+  return { said, all }
+}
+const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then check its posts in Ready to post\.$/.exec((await makeView()).said)?.[1])
 const withOne = await leftToMake()
 await card(page).locator('.make-count button', { hasText: '2' }).click()
 const withSuno = await leftToMake()
 assert.ok(Math.abs(withSuno - withOne - 0.132) < 0.01, `How many 2 adds a take to the Make sentence: $${withOne}, then $${withSuno}`)
-assert.equal(await words(page.locator('#make-view .make-all-button')), `Make all · about $${withSuno.toFixed(2)}`, 'and to Make all')
+assert.equal(await words(card(page).locator('#music-make')), 'Make the music · $0.26')
+assert.ok((await makeView()).all.endsWith(`Make all · about $${withSuno.toFixed(2)}`), 'and to Make all')
 // ElevenLabs and the others stay in the select: picking one prices Make, the Make sentence and the
 // totals by it, and the video keeps it.
 await card(page).locator('.make-model').selectOption('elevenlabs/music-v2.5/text-to-music')
@@ -248,7 +256,7 @@ await rebuiltWhen(board => board.picks.music === 'elevenlabs/music-v2.5/text-to-
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'elevenlabs/music-v2.5/text-to-music')
 await reopen(page)
 assert.equal(await card(page).locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the pick stays for this video')
-ok(`the Make view opens on the music card, above the shots: each model with its price, Suno v6 picked, no Make of its own; How many 2 adds a take to the Make sentence and Make all; ElevenLabs picked and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}`)
+ok(`Sound & voice has the music card: each model with its price, Suno v6 picked, Make the music with its price; How many 2 adds a take to the Make sentence and Make all; ElevenLabs picked and kept for the video; the Make sentence counts the music by the model, about $${withSuno} and $${withElevenLabs}`)
 
 // What use.json says, once it says what check wants.
 const useFile = join(musicDir, 'use.json')
@@ -265,14 +273,12 @@ const tiles = target => card(target).locator('.music-tile').evaluateAll(list => 
 // Making: the progress in Make's place while Atlas Cloud works; then both takes land in place, and the
 // first plays under the film by itself.
 assert.equal(existsSync(useFile), false, 'no take plays yet')
-// Make all starts the music as makeMusic does; makeall.test.mjs presses it with the pictures and clips.
-// Here the music alone is made, so the shots stay unmade for the animatic below.
 mock.state.mode = 'hold'
-await page.evaluate(() => makeMusic(currentBoard()))
-await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'making')
+await card(page).locator('#music-make').click()
+await page.waitForFunction(() => document.querySelector('#sound-music')?.dataset.state === 'making')
 await card(page).locator('.board-progress').waitFor()
 assert.match(await card(page).locator('.board-progress-line').textContent(), /Making 2 takes of the music with ElevenLabs Music v2\.5/)
-await page.waitForFunction(() => document.querySelector('#make-music .board-progress-stage')?.textContent)
+await page.waitForFunction(() => document.querySelector('#sound-music .board-progress-stage')?.textContent)
 await shoot(page, 'music-making-light.png')
 if (shotsDir) {
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -280,15 +286,15 @@ if (shotsDir) {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 const dark = await open({ colorScheme: 'dark' })
-await dark.waitForFunction(() => document.querySelector('#make-music')?.dataset.state !== undefined)
+await dark.waitForFunction(() => document.querySelector('#sound-music')?.dataset.state !== undefined)
 mock.state.mode = 'ok'
-await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 2, null, { timeout: 20000 })
-await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'made', null, { timeout: 20000 })
+await page.waitForFunction(() => document.querySelectorAll('#sound-music .music-tile').length === 2, null, { timeout: 20000 })
+await page.waitForFunction(() => document.querySelector('#sound-music')?.dataset.state === 'made', null, { timeout: 20000 })
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
 assert.deepEqual(await tiles(page), [['true', 'Take 1 16 s · ElevenLabs Music Playing in the film'], ['false', 'Take 2 16 s · ElevenLabs Music Use this']])
 await kept(use => use.use === 1)
 assert.equal(await page.evaluate(() => BOARD.music.use), 1, 'the page plays it at once, with no reload')
-assert.match(await page.locator('#step-now').textContent(), /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then check its posts in Ready to post\.$/, 'nothing to pick')
+assert.match((await makeView()).said, /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then check its posts in Ready to post\.$/, 'nothing to pick')
 const asked = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body.toString('utf8')))
 assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })
@@ -316,14 +322,14 @@ await card(page).locator('.music-none-button').click()
 await kept(use => use.use === null)
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Pick a take')
 assert.deepEqual((await tiles(page)).map(([chosen, text]) => [chosen, text.split(' ').slice(-2).join(' ')]), [['false', 'Use this'], ['false', 'Use this']])
-assert.match(await page.locator('#step-now').textContent(), /Pick the music\. Then check its posts in Ready to post\.$/)
+assert.match((await makeView()).said, /Pick the music in Sound & voice\. Then check its posts in Ready to post\.$/)
 ok('No music: no take plays, kept in music/use.json, the pill says Pick a take and the step bar Pick the music')
 
 // A take that fails: the card says so, and the take is kept with the others, at no cost.
 mock.state.mode = 'failed'
 await card(page).locator('.make-count button', { hasText: '1' }).click()
 await card(page).locator('#music-make').click()
-await page.waitForFunction(() => document.querySelector('#make-music')?.dataset.state === 'failed', null, { timeout: 20000 })
+await page.waitForFunction(() => document.querySelector('#sound-music')?.dataset.state === 'failed', null, { timeout: 20000 })
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Didn\'t work')
 assert.match(await card(page).locator('.board-step-note').textContent(), /ElevenLabs Music v2\.5/)
 mock.state.mode = 'ok'
@@ -337,7 +343,7 @@ await card(page).locator('.music-tile', { hasText: 'Take 2' }).locator('.music-u
 assert.deepEqual(await tiles(page), [['false', 'Take 1 16 s · ElevenLabs Music Use this'], ['true', 'Take 2 16 s · ElevenLabs Music Playing in the film']])
 assert.equal(await card(page).locator('.music-tile[data-chosen="true"] .music-use').isDisabled(), true)
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
-assert.doesNotMatch(await page.locator('#step-now').textContent(), /Pick the music/)
+assert.doesNotMatch((await makeView()).said, /Pick the music/)
 await kept(use => use.use === 2)
 assert.deepEqual(await card(page).locator('.music-levels button').allTextContents(), ['Quiet', 'Normal', 'Loud'])
 assert.equal(await card(page).locator('.music-levels button[aria-pressed="true"]').textContent(), 'Normal')
@@ -349,7 +355,7 @@ ok('Use this on take 2 rings it, marks it Playing in the film and plays it under
 // A file of your own: kept as the next take, evened as one made is, and played under the film.
 // The take lands when music.mjs has built the round again, its five 3D frames drawn: about 10 s.
 await page.locator('input.music-own-input').setInputFiles(join(media, 'mine.wav'))
-await page.waitForFunction(() => document.querySelectorAll('#make-music .music-tile').length === 3, null, { timeout: 60000 })
+await page.waitForFunction(() => document.querySelectorAll('#sound-music .music-tile').length === 3, null, { timeout: 60000 })
 await kept(use => use.use === 3)
 assert.equal(await words(card(page).locator('.music-tile[data-chosen="true"] .music-about')), 'Take 3 20 s · mine.wav')
 assert.deepEqual(Object.entries(readJson(join(musicDir, 'take-3.json'))).filter(([key]) => ['n', 'model', 'own', 'original', 'price', 'seconds'].includes(key)), [['n', 3], ['model', 'own'], ['original', 'mine.wav'], ['seconds', 20], ['price', 0], ['own', true]])
@@ -440,36 +446,17 @@ await page.locator('.board-voice').click()
 await page.context().close()
 ok('one Sound switch, with no Music switch beside it: off, it silences the music with the voice')
 
-// ---- A phone: the card is the first card, the takes and Make above the line, every target 44 px or
+// ---- A phone: the takes and Make above the line, every target 44 px or
 // more.
 const phone = await open({ options: PHONE })
-assert.equal(await phone.locator('#make-view > :nth-child(2)').getAttribute('id'), 'make-music')
 const top = locator => locator.evaluate(node => node.getBoundingClientRect().top)
 assert.ok(await top(card(phone).locator('.music-takes')) < await top(card(phone).locator('.music-line')), 'the takes come before the line')
 const small = await card(phone).locator('button, select').evaluateAll(controls => controls.filter(control => control.checkVisibility()).map(control => [control.className || control.tagName, Math.round(control.getBoundingClientRect().height), Math.round(control.getBoundingClientRect().width)]).filter(([, height, width]) => height < 44 || width < 44))
 assert.deepEqual(small, [], 'every target in the card is 44 px or more')
 assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll')
 await shoot(phone, 'music-phone.png')
-await phone.locator('.make-open-sheet').click()
-assert.equal(await phone.locator('#make-sheet .make-sheet-group').first().getAttribute('data-column'), 'music')
-// The Models sheet's music: the card's Model and How many. A pick there is the video's pick, on the card
-// too and kept in models.json, and a press keeps the focus in the sheet.
-const sheetMusic = phone.locator('#make-sheet .make-sheet-group[data-column="music"]')
-assert.deepEqual(await sheetMusic.locator('.make-model option').allTextContents(), await card(phone).locator('.make-model option').allTextContents(), 'the same models and prices as the card')
-assert.equal(await sheetMusic.locator('.make-model').inputValue(), 'elevenlabs/music-v2.5/text-to-music', 'the video\'s pick')
-await sheetMusic.locator('.make-count button', { hasText: '2' }).click()
-assert.equal(await phone.evaluate(() => document.activeElement.closest('#make-sheet') && document.activeElement.dataset.focus), 'sheet music count 2')
-await sheetMusic.locator('.make-model').selectOption('minimax/music-3.0')
-assert.equal(await sheetMusic.locator('button.board-main').count(), 0, 'nothing to make in the sheet')
-assert.equal(await card(phone).locator('.make-model').inputValue(), 'minimax/music-3.0', 'the card follows')
-await rebuiltWhen(board => board.picks.music === 'minimax/music-3.0')
-assert.equal(JSON.parse(readFileSync(join(videoDir, 'models.json'), 'utf8')).music, 'minimax/music-3.0')
-const sheetSmall = await sheetMusic.locator('button, select').evaluateAll(controls => controls.filter(control => control.checkVisibility()).map(control => [control.className || control.tagName, Math.round(control.getBoundingClientRect().height), Math.round(control.getBoundingClientRect().width)]).filter(([, height, width]) => height < 44 || width < 44))
-assert.deepEqual(sheetSmall, [], 'every target in the sheet\'s music is 44 px or more')
-assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll')
-await shoot(phone, 'music-sheet-phone.png')
 await phone.context().close()
-ok('phone, 390 x 844: the music card first, its takes and Make again above the line, every target 44 px or more, no sideways scroll; the Models sheet opens on the music, with the card\'s Model and How many: MiniMax Music 3.0 and 2 picked there, on the card too and kept for the video')
+ok('phone, 390 x 844: the music\'s takes and Make again above its line, every target 44 px or more, no sideways scroll')
 
 // ---- No take chosen, with a Music: file in the brief: it plays in the take's place at Normal, as the
 // export plays it, and nothing asks for music or says the film is voice only.

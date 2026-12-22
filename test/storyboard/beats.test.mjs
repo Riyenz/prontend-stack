@@ -210,11 +210,8 @@ assert.equal(await text(cell('end', 'caption').locator('.beats-caption')), 'leaf
 assert.equal(await cell('hook', 'vo').locator('.beats-said').count(), 0, 'a line read as written has no Said as')
 const accent = await script.evaluate(() => getComputedStyle(document.querySelector('.beats-accent')).textDecorationColor)
 assert.equal(accent, 'rgb(47, 158, 68)', 'the accent underline in the first brand colour')
-// The voice is off until the script is approved, its reason on the button.
-const wait = script.locator('.board-voice-all[data-wait="true"]')
-assert.deepEqual([await wait.getAttribute('aria-disabled'), await text(wait)], ['true', 'Voice-over · approve the script first'])
-await wait.click({ force: true })
-assert.equal(await script.evaluate(() => jobs.size), 0, 'it makes nothing')
+// The voice-over waits for the script's approval: no Make for it yet, and the timing says it is a guess.
+assert.deepEqual([await script.locator('#voice-make, #music-make, .board-main:visible').count(), await text(script.locator('.board-timing'))], [0, 'Estimated timing'])
 await shoot(script, 'beat-table-light.png')
 // A click on a row opens its shot in the panel, on Story; Enter on a focused row does too.
 assert.equal(await script.evaluate(() => imagePanelShown()), false, 'the table takes the panel\'s room')
@@ -440,10 +437,8 @@ assert.equal(await text(timed.locator('.beats-fit-all')), 'Fit to the voice aske
 await timed.locator('.beats-fit-all').click()
 assert.equal(await timed.evaluate(() => notes.pins.some(pin => pin.fit)), false, 'pressed again, the note goes')
 ok(`round 3: ${fits.join(', ')}; Fit shots to the voice asks for every new length in one note`)
-// Every take kept: "N takes · $X" in the Make view opens their list, failed ones with their error.
+// Every take kept: "N takes · $X" in the Make view, and in Sound & voice, opens their list, failed ones with their error.
 await timed.keyboard.press('m')
-const voiceTakes = timed.locator('.make-head[data-column="voice"] .takes-open')
-assert.equal(await text(voiceTakes), '2 takes · $0.041')
 const pictureTakes = timed.locator('.make-row[data-shot="A-water--hook"] .make-cell[data-kind="picture"] .takes-open')
 assert.equal(await text(pictureTakes), '2 takes · $0.039')
 assert.equal(await text(timed.locator('.make-row[data-shot="A-water--hook"] .make-cell[data-kind="clip"] .takes-open')), '1 take')
@@ -460,13 +455,16 @@ assert.equal(await text(takes.locator('.takes-prompt p').first()), 'Medium shot 
 await shoot(timed, 'takes-list.png')
 await timed.keyboard.press('Escape')
 assert.equal(await takes.isHidden(), true)
+assert.match(await text(timed.locator('.make-foot, .make-totals').first()), /Spent \$0\.080 so far/)
+await timed.keyboard.press('j')
+const voiceTakes = timed.locator('#sound-voice .takes-open')
+assert.equal(await text(voiceTakes), '2 takes · $0.041')
 await voiceTakes.click()
 assert.deepEqual(await takes.locator('.takes-name').allTextContents(), ['Failed take', 'Take 1'])
 assert.equal(await text(takes.locator('.takes-error')), 'The take could not be cut: no word times came back, and it has 2 pauses for 4 breaks. Make another take.')
 assert.match(await text(takes.locator('.takes-item').first().locator('.takes-facts')), / · \$0\.020 · /, 'a take read but not cut shows what it cost')
 assert.match(await text(takes.locator('.takes-item').nth(1).locator('.takes-facts')), /^Leda, google\/gemini-2\.5-pro-tts · 11\.8 s long · took 9\.5 s · about \$0\.021 · /)
 assert.equal(await takes.locator('audio.takes-media').count(), 1)
-assert.match(await text(timed.locator('.make-foot, .make-totals').first()), /Spent \$0\.080 so far/)
 ok('every take kept: "2 takes · $0.039" on a picture cell, "1 take" on a clip whose one try failed, "2 takes · $0.041" on the voice; the list names each with its model, length, time, price and the error of a failed one; what was spent counts them all')
 await timed.context().close()
 

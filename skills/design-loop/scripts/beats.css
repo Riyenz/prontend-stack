@@ -79,7 +79,6 @@ body[data-board-view="script"] .board-script { display: flex; }
 .board-phrase[data-subtitled="false"] { border-style: dashed; background: transparent; }
 .board-phrase-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .board-phrase:hover, .board-phrase:focus { z-index: 3; width: max-content; min-width: var(--phrase-width); max-width: 320px; border-color: var(--text-3); background: var(--chrome); color: var(--text); box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 16%, transparent); }
-.board-voice-all[data-wait="true"] { color: var(--text-3); text-decoration: none; cursor: not-allowed; }
 
 /* ---- The safe zones over the frame. */
 .safe-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }

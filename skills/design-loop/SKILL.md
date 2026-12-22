@@ -155,8 +155,8 @@ Next: build the next round from B-counter only, applying any notes above. Use th
 ```
 
 On the concepts page the `Next:` line reads `Next: build round-1 as 3 variants of the picked
-concept, applying any notes above.` A storyboard sends `Approve script: round-2 (A Rounds)` or
-`Approve frames: round-4 (A Rounds)` in the same place; the storyboard skill says how to apply them. Act on a `Pick:` line without asking again: it is the user's
+concept, applying any notes above.` A storyboard sends `Approve script: round-2 (A Rounds)`,
+`Approve sound: round-3 (A Rounds)` or `Approve frames: round-5 (A Rounds)` in the same place; the storyboard skill says how to apply them. Act on a `Pick:` line without asking again: it is the user's
 decision for that stage. Notes in the same message apply as [studio notes](#studio-notes); a note
 on another variant or concept, such as « take the headline from A », means mix them, taking that
 part across. Log the pick in `brief.md` with the new round's line.
@@ -220,7 +220,7 @@ the pick, the general note and a Go back included:
 - `round` is the new round and `from` the round it was built from: the round the message names,
   or after a Go back the older round. A `changes.json` that came along with a copied folder names
   the old round, and the studio ignores it.
-- `pin` is the pin's number, from 1, `"pick"` for the `Pick:`, `Approve script:` or `Approve frames:` line, `"general"` for the general
+- `pin` is the pin's number, from 1, `"pick"` for the `Pick:`, `Approve script:`, `Approve sound:` or `Approve frames:` line, `"general"` for the general
   note, `"go back"` for a Go back, or `null` for a note from chat. Never 0: the studio shows a
   number only for a pin. `variant`, `screen` and `device` come from the message's `## Variant`,
   `### Screen` and device lines; the pick's `variant` is the one picked. Leave them out for the

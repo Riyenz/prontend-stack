@@ -63,7 +63,7 @@ const settled = page => page.waitForFunction(() => jobs.size === 0, null, { time
 // The press and the pill in the same moment, before the studio can answer.
 const press = page => page.evaluate(() => {
   document.getElementById('board-picture-button').click()
-  return document.querySelector('.board-step:nth-child(2) .board-step-state').textContent
+  return document.querySelector('.board-step:nth-child(1) .board-step-state').textContent
 })
 
 const page = await open(`${pathToFileURL(join(videoDir, 'round-2.html')).href}#b=board`)
@@ -105,7 +105,7 @@ ok('a helper running: the page\'s job runs once, in the studio; a page built bef
 // ---- A restart mid-job: stopped, with Try again; nothing runs again by itself, so nothing is paid twice.
 mock.state.mode = 'hold'
 await press(page)
-await page.waitForFunction(() => document.querySelector('.board-step:nth-child(2) .board-step-state')?.textContent === 'Making…')
+await page.waitForFunction(() => document.querySelector('.board-step:nth-child(1) .board-step-state')?.textContent === 'Making…')
 while (made() < 4) await new Promise(done => setTimeout(done, 50))
 await studio.restart()
 await settled(page)

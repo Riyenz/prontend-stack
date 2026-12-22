@@ -630,19 +630,12 @@ function motionStory(shot) {
 }
 
 // A motion shot's Make tab: nothing to make or pay for. Its narrator line is read with the others.
-function motionMakeSteps(shot, voice) {
-  const steps = [];
-  if (shot.vo) {
-    const item = stepCard(1, 'Voice', 'The narrator reads this line with the others, in the Make view.', voice);
-    if (shot.voice) item.append(take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }));
-    steps.push(item);
-  }
+function motionMakeSteps(shot) {
   const card = element('li', 'board-step board-motion-step');
   card.dataset.state = 'motion';
   card.append(element('p', 'board-motion-line', 'Motion graphics · ' + (resultMode ? 'plays live here' : 'its still on Blockout, live on Result') + '. Rendered with the whole film at export.'));
   if (shot.composition) card.append(element('p', 'board-step-note', shot.composition.file + (BOARD.motionKit ? ', built with ' + BOARD.motionKit : '')), actions(playShotButton(shot)));
-  steps.push(card);
-  return steps;
+  return [card];
 }
 
 // A motion row of the Make view: one cell across the picture and the clip.

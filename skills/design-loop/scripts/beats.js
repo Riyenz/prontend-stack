@@ -155,8 +155,10 @@ function timeCell(shot) {
 // The length each voiced shot needs for the take that plays to line up with the shots, by label, for
 // the shots off by 0.2 s or more: from where its line starts in the take to where the next line
 // starts, less the silent shots between; the last line its own length, when that is longer. Nothing
-// while the take says other words than the board, or has no cut points.
+// while the take says other words than the board, or has no cut points, nor on a board whose shots follow
+// the voice by themselves.
 function voiceFits(board) {
+  if (board.followsVoice) return {};
   const played = playedTake(board);
   const shots = board.labels.map(function shotOf(label) { return BOARD.shots[label]; });
   const voiced = shots.filter(function hasCut(shot) { return shot.voice && typeof shot.voice.at === 'number'; });

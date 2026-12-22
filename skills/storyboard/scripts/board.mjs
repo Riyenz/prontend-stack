@@ -349,10 +349,10 @@ export function readBoard(file) {
     data = JSON.parse(readFileSync(file, 'utf8'))
   }
   catch (error) {
-    return { variant, file, shots: [], music: null, problems: [`not valid JSON: ${error.message}`] }
+    return { variant, file, shots: [], music: null, scriptApproved: false, problems: [`not valid JSON: ${error.message}`] }
   }
   const list = Array.isArray(data) ? data : data?.shots
-  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, problems: ['no shots: write { "shots": [ ... ] }'] }
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, scriptApproved: false, problems: ['no shots: write { "shots": [ ... ] }'] }
   const seen = new Set()
   const shots = list.map((raw, index) => {
     const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
@@ -424,7 +424,11 @@ export function readBoard(file) {
       composition,
     }
   }).filter(Boolean)
-  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), problems }
+  // "script": "approved", written once the user approves the script: the round is at Sound & voice until a
+  // frame is drawn, and its shots take their lengths from the voice-over once that is made.
+  const script = Array.isArray(data) ? undefined : data.script
+  if (script !== undefined && script !== 'approved') problems.push('script is "approved", once the user approved the script; leave it out before that')
+  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), scriptApproved: script === 'approved', problems }
 }
 
 // The board's music line, "music": { "mood", "tempo", "instruments", "lifts", "avoid" }, each words:
@@ -462,9 +466,12 @@ export function pictureText(value, { avoid = true } = {}) {
 // seconds the words take at PACE, and over, the seconds they run past the shot (0 when they fit).
 // measured holds, by shot id, the length in seconds of a VO clip made from the line as it is now: it
 // replaces the estimate at PACE.
-export function timeShots(shots, measured = {}) {
+// lengths holds, by shot id, the length a shot plays at in place of the one written in the board, from
+// voiceTimes; written keeps the board's own.
+export function timeShots(shots, measured = {}, lengths = {}) {
   let at = 0
-  return shots.map((shot) => {
+  return shots.map((raw) => {
+    const shot = { ...raw, written: raw.duration, duration: lengths[raw.id] ?? raw.duration }
     const words = countWords(shot.vo)
     const heard = shot.vo && Number.isFinite(measured[shot.id]) ? measured[shot.id] : null
     const voSeconds = heard ?? Math.round(words / PACE * 10) / 10
@@ -472,6 +479,31 @@ export function timeShots(shots, measured = {}) {
     at += shot.duration
     return timed
   })
+}
+
+// The length each shot plays at once the voice-over is made, for a board whose script is approved: a shot
+// with a line lasts as long as its line in the take, from where the line starts to where the next one
+// starts, so its pause goes with it; the last line's shot keeps its written length when that is longer;
+// a shot with no line, or whose words changed since the take, keeps its written length. shots are the
+// board's, take media.mjs's and spokenOf a shot's line as the voice reads it. { lengths, byLine }: by
+// shot id, and whether each line plays at its own shot in place of the take playing whole, as it must
+// when a shot with no line sits between two lines.
+export function voiceTimes(shots, take, spokenOf) {
+  const speaking = shots.map((shot, index) => ({ index, id: shot.id, written: shot.duration, line: shot.vo ? take?.lines.find(item => item.shot === shot.id && item.said === spokenOf(shot)) : null })).filter(item => shots[item.index].vo)
+  const lengths = {}
+  const starts = speaking.map(({ line }) => (typeof line?.at === 'number' ? line.at : null))
+  // Rounded where each line starts, not line by line, so the roundings never add up to a drift.
+  const tenth = value => Math.round(value * 10) / 10
+  speaking.forEach(({ index, id, written, line }, at) => {
+    if (!line || !Number.isFinite(line.seconds)) return
+    const next = speaking[at + 1]
+    const last = !next
+    const flows = next?.index === index + 1 && starts[at] !== null && starts[at + 1] > starts[at]
+    const length = flows ? tenth(starts[at + 1]) - tenth(starts[at]) : last ? Math.max(written, line.seconds) : line.seconds
+    lengths[id] = Math.max(0.5, tenth(length))
+  })
+  const byLine = speaking.some(({ index }, at) => at > 0 && index !== speaking[at - 1].index + 1)
+  return { lengths, byLine }
 }
 
 // "16 words · 6.4 s · shot is 5 s · 1.4 s over": the line the studio and verify.mjs show under a VO.
@@ -596,7 +628,8 @@ export function checkVoiceName(brief) {
 export function shotChanges(before, after, frameChanged) {
   if (!before) return ['new shot']
   const lines = []
-  if (before.duration !== after.duration) lines.push(`duration ${seconds(before.duration)} → ${seconds(after.duration)}`)
+  const length = shot => shot.written ?? shot.duration
+  if (length(before) !== length(after)) lines.push(`duration ${seconds(length(before))} → ${seconds(length(after))}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
   const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from', referenceImages: 'reference images' }
   const value = item => (Array.isArray(item) && !item.length ? null : JSON.stringify(item ?? null))
@@ -614,8 +647,9 @@ export function shotChanges(before, after, frameChanged) {
 }
 
 // The fields of a shot as the lock compares them: what its board says, but approved. The timing that
-// timeShots adds is left out: a VO clip's measured length is no change to the shot.
+// timeShots adds is left out: neither a VO clip's measured length nor the length the shot takes from the
+// voice-over is a change to the shot.
 export function lockedFields(shot) {
-  const { approved: _approved, in: _in, out: _out, words: _words, voSeconds: _voSeconds, measured: _measured, over: _over, ...rest } = shot
-  return JSON.stringify(rest)
+  const { approved: _approved, in: _in, out: _out, words: _words, voSeconds: _voSeconds, measured: _measured, over: _over, written, ...rest } = shot
+  return JSON.stringify({ ...rest, duration: written ?? shot.duration })
 }

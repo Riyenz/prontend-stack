@@ -51,7 +51,7 @@ primary then reads Sent, and the round list tags the round. A blockout's steps a
 Rounds, Text and logo and Final, and none can be skipped: Make the picture, with its price, while
 the variant has no picture; Use this picture once it has one, which has the agent set the headline
 and the logo on it from the brief; and Export at Text and logo only. A storyboard's steps are Idea,
-Script, Board, Make and Export: Use idea, Approve script and Approve frames are its red buttons, and
+Script, Sound & voice, Board, Make and Ready to post: Use idea, Approve script, Approve sound and Approve frames are its red buttons, and
 in a board round each step opens its view, with « Next: Make → » or « Next: Export → » at the right
 end once the step's work is done; the film is rendered and downloaded in the Export view (key X or
 F). A done step links to its newest round. On an older round the primary reads « Go to round 5 », and the step's own
@@ -153,47 +153,50 @@ the text file, not the scene. Final exports the image with its text as well.
 
 **storyboard** plans a short video with you shot by shot before a video model makes it: an app
 demo, a product ad, a social reel. It writes a brief, shows 3 concepts, then an A/V script timed at
-2.5 words of VO a second, with the lines that run past their shot flagged. From the next round,
-every shot has a grey-box frame drawn as a blockout and its prompts: a start frame for the image
+2.5 words of VO a second, with the lines that run past their shot flagged. Next you make the
+voice-over and the music, before any frame is drawn, and listen. From the round after,
+every shot is as long as its line in the voice-over and
+has a grey-box frame drawn as a blockout and its prompts: a start frame for the image
 model and one motion prompt, "The camera [one move, speed] as [subject] [one action]." A frame with
 people or a place is a 3D set whose camera comes from the shot's size and angle, with real app
 screens on its phone or laptop. Real app screens stay real: the screenshot is the start frame and
-the screen stays locked. Prontend Studio shows the shots on a timeline, plays them as an animatic
-with their camera moves drawn live in the 3D sets, VO and supers (Space), and shows the script in
+the screen stays locked. Prontend Studio shows the shots on a timeline, plays them as an animatic,
+over the made voice-over and music, with their camera moves drawn live in the 3D sets, VO and supers (Space), and shows the script in
 plain words, a row a shot with what you see and what you hear (key V). Its shot panel says each shot in plain words (Story) and lists the steps that make it,
 each with its price (Make). Notes go on a region of a frame or on a moment of the
-video (key N). The step bar walks the video through Idea, Script, Board, Make and Export. In a
-script round, Approve script approves the whole script, and the agent draws the frames from it
-without asking again. In a board round, Approve this shot (key A) locks one shot while you change
+video (key N). The step bar walks the video through Idea, Script, Sound & voice, Board, Make and Ready to post. In a
+script round, Approve script approves the whole script and opens Sound & voice (key J): the
+voice-over, one take of every line, and the music, each with its model, price, takes and notes, and
+the only place either is made again. Approve sound there has the agent draw the frames, timed to the
+voice. In a board round, Approve this shot (key A) locks one shot while you change
 the others, and verify fails a later round that changes it; Approve frames locks them all and moves
-the video to Make, where each shot's voice, picture and clip are made, and the Export view renders
+the video to Make, where each shot's picture and clip are made, and the Export view renders
 the film on this Mac, to download. The
-Make view (key M), which the Make step opens on, is a table of every shot's voice, picture and clip,
+Make view (key M), which the Make step opens on, is a table of every shot's picture and clip,
 each cell with its state and its own button to make it again. One press of Make all, beside Play,
-makes everything left with no confirm, priced as the step bar's sentence: the music, the voice-over
-and the pictures at once, each clip as soon as its picture is made (with How many over 1, once one is
+makes everything left with no confirm, priced as the step bar's sentence: the pictures at once, with the
+voice-over and the music when they were never made, each clip as soon as its picture is made (with How many over 1, once one is
 picked), for the rows ticked when some are; past this week's Atlas limit it does not start and says
 what does not fit. The line under the table says what was spent and about what is left. On a phone it
 is a list of cards, with Make all beside Play and each column's model in a sheet. Play at its
 top, or Space, shows the film in the table's place and plays it from its start, on Result, with
 everything made so far, its voice, music, motion graphics and subtitles; Close or Esc brings the
 table back. A shot with nothing made yet shows its sketch, as the rendered film does. Add note there
-notes the shot on screen, the whole film, or a spot on the frame, which opens the film to click on. Its
-first card is the film's music: the script's music line (mood, tempo, instruments, where it lifts, what to
+notes the shot on screen, the whole film, or a spot on the frame, which opens the film to click on. The
+music card in Sound & voice has the script's music line (mood, tempo, instruments, where it lifts, what to
 avoid), a model with its price, up to 3 takes at once that land as small players, the first made
 playing under the film at once and Use this on another, how loud it sits under the voice, and a file
 of your own. The animatic plays it from
 0:00, lower while the narrator speaks, as the exported film does.
-Each round lists what changed since the last. At any round the studio can read the VO with Gemini
-TTS, whose measured length then replaces the estimate, and make a shot's clip on Atlas Cloud: a
+Each round lists what changed since the last. In a board round the studio can make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
 animatic in the shot's place. When you say final, it exports each start frame as a clean PNG,
 `shots.md` with every prompt and the tool settings beside it, and `script.md`. Files live in
 `.storyboard/<video>/`, kept out of git.
 
 ```
-1 Understand → 2 Concepts → you pick → 3 Script → 4 Board rounds → feedback, approve shots …
-→ you say "final" → 5 start frames, shots.md, script.md → video model, or clips and VO at any round
+1 Understand → 2 Concepts → you pick → 3 Script → 4 Sound & voice → 5 Board rounds → feedback, approve shots …
+→ Make: pictures and clips → Ready to post, or 6 start frames, shots.md, script.md for another editor
 ```
 
 ### On a phone
@@ -217,8 +220,8 @@ one in `ATLASCLOUD_API_KEY`.
 
 It listens on the Mac's Tailscale address and 127.0.0.1 only, and every link carries a random token
 kept in `~/.cache/prontend/token`, mode 600. On the phone the step bar folds to one line under the
-top bar, « Step 3 of 5 · Board », which opens the steps. In a storyboard the top bar's tabs, Script,
-Board, Make and Export, are the steps instead, each with the step bar's mark, and the line under them
+top bar, « Step 2 of 4 · Rounds », which opens the steps. In a storyboard the top bar's tabs, Script,
+Sound, Board, Make and Post, are the steps instead, each with the step bar's mark, and the line under them
 is the sentence, whole on a tap, with the checks; ⋯ holds Idea and light or dark. A bar at the foot holds Notes with its
 count, Image or Shot, Send notes while there are new notes, and the step's primary, last; Notes and
 Image open as sheets, the Notes sheet has Pick, a swipe changes variant, and a tap in
@@ -290,11 +293,11 @@ the copied message, and Mark final copied and through a waiting `inbox.mjs`. It 
 `pick.test.mjs`, the pick: by click and key, one per page, the tab's state, the Picked line and
 Send notes' label, Use concept and Mark final, the message's Pick and Next lines on concepts and in
 rounds, copied and through a waiting `inbox.mjs`, after a reload and a new round, and the round
-list's tag. Then `step.test.mjs`, the step bar: each storyboard step with a decision, Idea, Script
-and Board, at 390 x 844 and 1440 x 900, light and dark, with the stepper, the sentence, the primary,
+list's tag. Then `step.test.mjs`, the step bar: each storyboard step with a decision, Idea, Script,
+Sound & voice and Board, at 390 x 844 and 1440 x 900, light and dark, with the stepper, the sentence, the primary,
 its confirm and message, and on the phone the tabs with the steps' marks, the one quiet line and ⋯
 with Idea and light or dark; in a board round each step opening its view,
-by click and by M, X, F and V, the Make step's « Next: Make → » not red, and Save these files sending
+by click and by M, J, X, F and V, the Make step's « Next: Make → » not red, and Save these files sending
 the export, copied and through a waiting `inbox.mjs`; Send notes only with notes, and notes going
 with an approval, also through a waiting `inbox.mjs`; Approve this shot; the round list's steps and
 the Idea step's link; and design-loop and blockout rounds. Then
@@ -434,14 +437,19 @@ pause, cut at the quietest point between the words; never a pause after the next
 after a short "at" heard early, and a cut where that word starts failing its check; the longest
 pauses when no word times come back;
 `whisper-cli` when it is on the Mac; a new take replacing every cut, and an older one picked to play; a
-line's words changed; the Voice card, the Make view's Voice column and the timeline; the animatic
+line's words changed; its card in Sound & voice and the timeline; the animatic
 playing the take in time from shot 1 and shot 3, a cut playing on past its shot under the next line,
-pause and scrub; and export's `voice-over.mp3`. Then `beats.test.mjs`, which can also run on its own,
+pause and scrub; and export's `voice-over.mp3`. Then `sound.test.mjs`, which can also run on its own: the storyboard's
+order from the script to Make. The script's approval asking for Sound & voice and no frames; the voice-over and the
+music made there, with the shots taking their lengths from the take; listening, and notes on a line, the
+music, a moment and the film; the board playing both under its frames, in step; a silent shot between
+two lines; Make with neither, and Make all making them only when they never were; and a lab from before
+this order; its steps' screenshots on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other
-options in the message, Say as in the voice text only, and the voice
-off until the script is approved; the cards on a phone; each check catching its case, their count in
+options in the message, Say as in the voice text only, and no voice-over
+to make until the script is approved; the cards on a phone; each check catching its case, their count in
 the step bar and their list; the brand colours in a picture as they look, in Lab, a charcoal or black
 never a near-black teal; the safe zones over a 9:16 frame and a 4:5 one; the phrases under the voice
 track, as blocks that never overlap, cut short with an ellipsis and whole on hover or focus, at 1440,
@@ -526,7 +534,7 @@ over motion graphics; a phrase on two lines with a clear gap between them at 108
 word being said, and the white ones, at 3:1 or more against their edge on a bright and a dark frame.
 Last `music.test.mjs`, which can also run on its own, on the same 5-shot reel as the others: the
 board's music line, its row under the beat table, Suno v6's request, with the Avoid part as
-its negative tags and a note on it in the message; the Make view's
+its negative tags and a note on it in the message; Sound & voice's
 music card in each state, Suno v6 picked first and priced in Make and the Make sentence, another
 model picked and kept for the video, and a video whose takes were made with another model opening on
 it, two takes made at once against the mock and landing in place, the first

@@ -96,8 +96,8 @@ async function shootBoth(name) {
   await page.waitForFunction(() => !document.querySelector('.make-open-sheet'))
 }
 
-// ---- Before the press: Make all says the step bar's sum, as the primary beside Play; the heads and
-// the music card have no first Make, only their Model and How many.
+// ---- Before the press: Make all says the step bar's sum, as the primary beside Play; the heads
+// have no first Make, only their Model and How many, and the voice-over and music are not here.
 assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
 const sentence = await page.locator('#step-now').textContent()
 const left = /^0 of 4 shots have a clip\. Left to make: the voice-over, the music, 3 pictures and 4 clips, about (\$\d+\.\d\d)\. Then check its posts in Ready to post\.$/.exec(sentence)
@@ -107,10 +107,10 @@ const estimate = await page.evaluate(() => leftToMake().cost)
 assert.ok(Math.abs(Number(await makeAll.getAttribute('data-price')) - estimate) < 1e-9, 'to the cent and under it')
 assert.deepEqual(await topButtons(), [['▶ Play', false], [`Make all · about ${left[1]}`, true]])
 assert.equal(await page.locator('#make-view .make-head button.board-main').count(), 0, 'no make button in a head')
-assert.deepEqual([await page.locator('#music-make').count(), await page.locator('#make-music .music-own').count(), await page.locator('#make-music select.make-model').count(), await page.locator('#make-music .make-count').count()], [0, 1, 1, 1], 'the music card: no first Make; Use my own file, its Model and How many')
+assert.equal(await page.locator('#make-view :is(.music-card, [data-kind="voice"], [data-column="voice"])').count(), 0, 'the sound is made in Sound & voice, and Make all makes it when it never was')
 assert.deepEqual(await page.locator('.make-row .make-cell[data-kind="clip"]').evaluateAll(cells => cells.map(item => item.innerText.replace(/\s+/g, ' ').trim())), ['Not made Choose a picture first', 'Not made Choose a picture first', `Not made Make clip · ${money(await page.evaluate(() => clipPrice(BOARD.shots['A-tour--live'])))}`, 'Not made Choose a picture first'])
 await shootBoth('make-all-before')
-ok(`before the press: "Make all · about ${left[1]}", the step bar's estimate, the primary beside Play; no first Make in a head or on the music card`)
+ok(`before the press: "Make all · about ${left[1]}", the step bar's estimate, the primary beside Play; no first Make in a head`)
 
 // ---- Shot 1's 2 pictures pressed by hand, with How many 2, then How many 1 and one press: the music,
 // the voice-over and shots 2 and 4's pictures start at once, and shot 3's clip, from the app screen;
@@ -124,7 +124,7 @@ assert.deepEqual(await jobStates(), ['1 picture running', '2 picture running all
 assert.equal(await runState.textContent(), 'Making · 0 of 9 done')
 assert.deepEqual(await topButtons(), [['▶ Play', false], ['Stop', false]], 'the button is its state, with Stop')
 assert.deepEqual(await Promise.all(['hook', 'tap-in', 'end'].map(id => words(cell(id, 'clip')))), Array(3).fill('Not made Make all starts it once its picture is made'))
-assert.equal(await page.locator('#make-music').getAttribute('data-state'), 'making')
+assert.equal(await page.evaluate(() => voiceOverStep(currentBoard()).state), 'making')
 await page.waitForFunction(() => [...jobs.values()].filter(job => job.state === 'running').every(job => /processing/.test(job.text)), null, { timeout: 20000 })
 await shootBoth('make-all-making')
 ok('one press: the music, the voice-over and two pictures at once, with shot 1\'s pressed by hand, 4 running and the rest in line; "Making · 0 of 9 done" with Stop; each clip waits for its picture')
@@ -162,9 +162,10 @@ for (const id of ['tap-in', 'end']) {
 }
 assert.equal(json('clips/live-clip-1.json').start.kind, 'frame', 'shot 3\'s clip from the app screen')
 assert.equal(videoRequests(), 3)
-assert.equal(await page.locator('#make-music').getAttribute('data-state'), 'made')
-assert.deepEqual(await page.locator('.make-cell[data-kind="voice"] .make-pill').allTextContents(), ['Made ✓', 'Made ✓', 'Made ✓', 'Made ✓'])
-assert.deepEqual(await page.locator('#music-make').evaluateAll(buttons => buttons.map(button => button.querySelector('.label').textContent)), ['Make again'], 'the music made: Make again on its card')
+await page.evaluate(() => setView('sound'))
+assert.deepEqual(await page.locator('#sound-view .music-card').evaluateAll(cards => cards.map(card => [card.id, card.dataset.state])), [['sound-voice', 'made'], ['sound-music', 'made']])
+assert.deepEqual(await page.locator('#voice-make .label, #music-make .label').allTextContents(), ['Make again', 'Make again'], 'both made: Make again, in Sound & voice')
+await page.evaluate(() => setView('make'))
 ok('each picture made as one starts its clip by itself, from it, after it; shot 3\'s from the app screen; the music and the voice-over made; shot 1\'s two pictures wait for a pick: "8 of 9 done · Pick a picture for shot 1"')
 
 // ---- The pick starts shot 1's clip, from that picture. Then nothing is left: Make all goes and Play is

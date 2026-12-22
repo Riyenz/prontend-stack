@@ -1,12 +1,12 @@
-// The storyboard's Make view (key M), added after board.js in a board round: music.js's card for the
-// film's music first, then cast.js's Cast, then a table of the board on screen, one row per shot and a
-// column each for its voice, its picture and its clip. Each head has the Model its column makes with,
-// picked for the whole video, each model with its price, and the Picture head How many. Each cell shows
-// its step's state and what was made, and a picture or clip cell its takes, the chosen one ringed, and
-// its own button to make that one thing, « Make again · $0.36 » once it is made. Every job is
-// board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes back.
-// Under the table, what was spent and what is left; the step bar's Make sentence counts the same. A
-// click on a row's head opens that shot's Make tab in the shot panel.
+// The storyboard's Make view (key M), added after board.js in a board round: cast.js's Cast, then a
+// table of the board on screen, one row per shot and a column each for its picture and its clip. The
+// voice-over and the music are sound.js's; Make all makes them too when they never were. Each head has
+// the Model its column makes with, picked for the whole video, each model with its price, and the
+// Picture head How many. Each cell shows its step's state and what was made, and its takes, the chosen
+// one ringed, and its own button to make that one thing, « Make again · $0.36 » once it is made. Every
+// job is board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes
+// back. Under the table, what was spent and what is left; the step bar's Make sentence counts the same.
+// A click on a row's head opens that shot's Make tab in the shot panel.
 // The title row has Play, which opens the film in the table's place and plays it from its start: the
 // board's own frame and timeline, on Result, with every picture, clip, voice-over, music and motion
 // graphic made so far and the subtitles; Close or Esc brings the table back. Beside Play is Make
@@ -19,7 +19,6 @@
 // what is left of the week and what does not fit.
 
 const MAKE_COLUMNS = [
-  { kind: 'voice', title: 'Voice', hint: 'The narrator reads every line in one take.' },
   { kind: 'picture', title: 'Picture', hint: 'The first frame. Each clip starts from it.' },
   { kind: 'clip', title: 'Clip', hint: 'The shot moving, made from its picture.' },
 ];
@@ -62,15 +61,17 @@ function sum(shots, price) {
 }
 
 // What is left before every filmed shot of shots, by default the board's, has its clip, by hasClip:
-// { voiceOver, music, pictures, clips, cost, made, total, motion }, voiceOver whether the board needs a
-// take of its voice-over, music what the music needs, as musicLeft says, the others lists of shots,
+// { voiceOver, music, pictures, clips, cost, made, total, motion }, voiceOver whether the board has no
+// take of its voice-over yet, as one whose words changed is made again in Sound & voice, music what the
+// music needs, as musicLeft says, the others lists of shots,
 // including what is being made. Pictures count only for shots with no clip, and a picture that waits
 // for the picture of the shot it continues from counts too. Each is priced on its step's model. made
 // and total count filmed shots; motion says whether any shot is motion graphics, which cost nothing
 // here: they render with the film.
 function leftToMake(shots = boardShots()) {
   const board = currentBoard();
-  const voiceOver = boardShots().some(function needsVoice(shot) { const step = voiceStep(shot); return step.needed && (!step.done || step.state === 'stale'); });
+  const voice = voiceOverStep(board);
+  const voiceOver = voice.needed && !voice.done;
   const filmedShots = filmed(shots);
   const clips = filmedShots.filter(function needsClip(shot) { return !hasClip(shot); });
   const pictures = clips.filter(function needsPicture(shot) { const step = pictureStep(shot); return ['todo', 'failed', 'making', 'waiting'].includes(step.state) || Boolean(step.follows); });
@@ -91,8 +92,8 @@ function totalsWords() {
   return (spent > 0 ? 'Spent ' + money(spent) + ' so far' : 'Nothing spent yet') + ' · ' + (left.cost > 0 ? 'about ' + money(left.cost) + ' left to make everything' : 'everything is made');
 }
 
-// Whether the Make step's work is done: nothing left to make. Picking the music among its takes is
-// asked for, and does not hold it.
+// Whether the Make step's work is done: nothing left to make. Picking the music among its takes, and a
+// new take of changed words, are asked for and do not hold it.
 function makeDone() {
   const left = leftToMake();
   return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length;
@@ -104,7 +105,7 @@ function makeDone() {
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
-  const pick = left.music === 'pick' ? ' Pick the music.' : '';
+  const pick = (left.music === 'pick' ? ' Pick the music in Sound & voice.' : '') + (voiceOverStep(currentBoard()).state === 'stale' ? ' Some narrator words changed: make the voice-over again in Sound & voice.' : '');
   const words = leftWords(left);
   if (!words) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
   return head + ' Left to make: ' + words + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
@@ -172,13 +173,20 @@ function makeAll() {
   renderBoard();
 }
 
+// Whether the voice-over being made will give the shots their lengths: a clip waits for it, to be made
+// as long as its shot will be.
+function lengthsComing() {
+  const board = currentBoard();
+  return board.followsVoice && Boolean(takeJob(board));
+}
+
 // Whether an item can start now: a picture once the picture it continues from is made and picked, a
 // clip once its start image is there, no picture of its shot is being made and none waits to be picked.
 function canStart(item) {
   if (item.kind === 'music' || item.kind === 'voice') return true;
   const shot = BOARD.shots[item.label];
   if (item.kind === 'picture') return !pictureWaits(shot) && !makeRun.picks.has(followedShot(shot)?.label);
-  return !hasClip(shot) && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
+  return !hasClip(shot) && !lengthsComing() && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
 }
 
 function startItem(item) {
@@ -194,7 +202,7 @@ function startItem(item) {
 function waitsOnLine(item) {
   const shot = BOARD.shots[item.label];
   if (item.kind === 'picture') return Boolean(jobOf(followedShot(shot)?.label, 'picture'));
-  return item.kind === 'clip' && Boolean(jobOf(item.label, 'picture') || jobOf(shotBefore(shot)?.label, 'clip'));
+  return item.kind === 'clip' && Boolean(lengthsComing() || jobOf(item.label, 'picture') || jobOf(shotBefore(shot)?.label, 'clip'));
 }
 
 function runGoing(items) {
@@ -382,19 +390,6 @@ function makeCell(shot, kind, step) {
 
 function errorLine(step) {
   return step.state === 'failed' && step.line ? element('p', 'board-step-note make-line', step.line) : null;
-}
-
-// A voice cell plays the shot's line of the take; the column's head makes the take.
-function voiceCell(shot) {
-  const step = voiceStep(shot);
-  const cell = makeCell(shot, 'voice', step);
-  if (step.state === 'none') return cell;
-  if (shot.voice) cell.append(take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice of shot ' + shot.n, function onPlay() { playVoice(shot); }));
-  const line = ['failed', 'stale'].includes(step.state) && step.line ? element('p', 'board-step-note make-line', step.line) : null;
-  if (line) line.dataset.tone = 'error';
-  cell.append(...[line].filter(Boolean));
-  if (step.job) cell.append(progressRow(step.job));
-  return cell;
 }
 
 function pictureCell(shot) {
@@ -599,43 +594,9 @@ function openShotMake(label) {
   else if (!imagePanelShown()) setImagePanel(true, false);
 }
 
-// The Voice column's head, once there is a take: Make again, a new take of every line with its price,
-// or while one is made, Making the voice-over with Cancel; and every take made. Make all makes the
-// first.
-function takeActions() {
-  const box = element('div', 'make-actions');
-  const board = currentBoard();
-  const job = takeJob(board);
-  if (!voiceShots(board).length) box.append(element('p', 'make-done', 'No shot has a narrator line.'));
-  else if (job) {
-    const line = element('p', 'make-batch');
-    line.dataset.action = 'voice';
-    const cancel = element('button', 'text-button', 'Cancel');
-    cancel.type = 'button';
-    cancel.dataset.focus = 'cancel voice';
-    cancel.addEventListener('click', function onCancel() { cancelJob(job.key); });
-    line.append(element('span', '', 'Making the voice-over · '), cancel);
-    box.append(line);
-  }
-  else if (playedTake(board)) {
-    const button = priceButton('Make again', takeCost(board), playedTake(board).stale ? '' : 'quiet', 'all voice', function onTake() {
-      if (studioKnown() && !atlasReady(takeCost(board))) return;
-      makeTake(board.variant);
-    });
-    button.classList.add('make-again');
-    button.dataset.action = 'voice';
-    button.title = 'A new take of the whole voice-over: every narrator line read again with ' + BOARD.voice.name + ', so they sound alike';
-    box.append(button, spendNote(button));
-  }
-  const tries = takesButton(null, 'voice');
-  if (tries) box.append(tries);
-  return box.childElementCount ? box : null;
-}
-
 // What a column's buttons do not say in its head: who has no approved look yet, once for the Picture
 // column, as their pictures are made all the same.
 function columnActions(kind) {
-  if (kind === 'voice') return takeActions();
   if (kind !== 'picture') return null;
   const missing = new Map(scopeShots().flatMap(missingLooks).map(function byId(person) { return [person.id, person]; }));
   if (!missing.size) return null;
@@ -645,9 +606,8 @@ function columnActions(kind) {
 }
 
 // What a column costs on a model, for its option in the Model: the shots Make all would make it for,
-// else one of every shot in the column; for the voice, a take of the board.
+// else one of every shot in the column.
 function columnPrice(kind, model) {
-  if (kind === 'voice') return takeCost(currentBoard(), model);
   const left = leftToMake(scopeShots());
   if (kind === 'picture') {
     const shots = left.pictures.length ? left.pictures : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues; });
@@ -734,7 +694,7 @@ function makeFoot() {
 }
 
 // ---- On a phone, where the table has no heads: Models at the top opens a sheet of each column's
-// Model and How many, the music's first, with the voice-over's Make again.
+// Model, and How many pictures.
 
 const makeSheet = element('aside', 'panel make-sheet');
 makeSheet.id = 'make-sheet';
@@ -753,7 +713,6 @@ function renderMakeSheet() {
   close.addEventListener('click', function onDone() { setSheet(null); });
   head.append(element('h2', '', 'Models'), close);
   const body = element('div', 'make-sheet-body');
-  body.append(musicSheetGroup());
   for (const column of MAKE_COLUMNS) {
     const group = element('section', 'make-sheet-group');
     group.dataset.column = column.kind;
@@ -790,7 +749,7 @@ function renderMakeView() {
   const close = element('button', 'tool make-close', 'Close');
   close.type = 'button';
   close.dataset.focus = 'close film';
-  close.title = 'Back to each shot\'s voice, picture and clip, key Esc';
+  close.title = 'Back to each shot\'s picture and clip, key Esc';
   close.addEventListener('click', function onClose() { showMakeFilm(false); });
   actions.append(...(makeFilm ? [close] : [play, all].filter(Boolean)));
   top.append(element('h2', 'make-title', variantName(board.variant) + (makeFilm ? ' · Film' : ' · Make')));
@@ -798,7 +757,7 @@ function renderMakeView() {
     const models = element('button', 'tool quiet make-open-sheet', 'Models');
     models.type = 'button';
     models.dataset.focus = 'open sheet';
-    models.title = 'Each column\'s Model, and How many pictures and takes';
+    models.title = 'Each column\'s Model, and How many pictures';
     models.setAttribute('aria-controls', makeSheet.id);
     models.setAttribute('aria-expanded', String(openSheet() === 'make'));
     models.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
@@ -818,8 +777,8 @@ function renderMakeView() {
     const row = element('tr', 'make-row');
     row.dataset.shot = shot.label;
     row.setAttribute('aria-current', String(shot.label === currentLabel()));
-    // A motion shot has nothing to make but its voice: one cell across the picture and the clip.
-    const cells = shot.kind === 'motion' ? [voiceCell(shot), motionMakeCell(shot)] : [voiceCell(shot), pictureCell(shot), clipCell(shot)];
+    // A motion shot has nothing to make: one cell across the picture and the clip.
+    const cells = shot.kind === 'motion' ? [motionMakeCell(shot)] : [pictureCell(shot), clipCell(shot)];
     row.dataset.kind = shot.kind ?? 'footage';
     row.append(rowHead(shot), ...cells.map(function inCell(cell) {
       const td = element('td', 'make-td');
@@ -832,7 +791,7 @@ function renderMakeView() {
   table.append(body);
   const scroll = element('div', 'make-scroll');
   scroll.append(table);
-  makeView.replaceChildren(...[top, musicCard(), castStrip(), scroll, makeFoot()].filter(Boolean));
+  makeView.replaceChildren(...[top, castStrip(), scroll, makeFoot()].filter(Boolean));
   makeView.scrollTop = kept.top;
   scroll.scrollLeft = kept.left;
   if (phone) renderMakeSheet();

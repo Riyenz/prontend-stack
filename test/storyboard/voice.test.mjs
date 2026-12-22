@@ -6,8 +6,8 @@
 // unusually short line and a breath inside a line longer than a real break, on one whose break is far
 // from its line's share of the characters, and on one whose lines run on with no pause; the longest
 // pauses when no word times come back; whisper-cli on this Mac when it is here; a new take replacing
-// every cut; --use and the studio's take menu playing an older take; the words-changed state;
-// the Voice card, the Make view's Voice column, the timeline and the animatic; and export's
+// every cut; --use and Use this in the studio playing an older take; the words-changed state;
+// its card in Sound & voice, the timeline and the animatic; and export's
 // voice-over.mp3. storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/voice.test.mjs [folder for screenshots]
 import { ledgerJob, ledgerJobs } from '../temp-cache.mjs'
@@ -254,7 +254,8 @@ async function open(round, hash = 'b=board', colorScheme = 'light') {
   return page
 }
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
-const voiceCard = page => page.locator('.board-step', { has: page.locator('h3', { hasText: /^Voice$/ }) })
+const voiceCard = page => page.locator('#sound-voice')
+const line = (page, id) => voiceCard(page).locator(`.sound-line[data-shot="A-tour--${id}"]`)
 const playing = page => page.evaluate(() => voAudio.src.replace(/^.*\/\.storyboard\/video\//, ''))
 // What the animatic sounds: the board's second, and each audio playing with the second it is at.
 const sounding = page => page.evaluate(() => ({
@@ -325,53 +326,38 @@ async function showMake(page, label) {
   await page.click('#board-tab-make')
 }
 
-// Round 3 plays take 1, picked above. The card: the shot's line with Play the whole take beside it,
-// the take menu, and a new take of the whole voice-over at its real price.
+// Round 3 plays take 1, picked above. Sound & voice, key J: each line to play, its takes with the one
+// the film plays ringed, and Make again at its real price.
 const page = await open('round-3')
-await showMake(page, 'A-tour--live')
+await page.keyboard.press('j')
 const card = voiceCard(page)
-assert.equal(await card.locator('.board-step-state').textContent(), 'Made ✓')
-assert.match(await words(card.locator('.board-take')), /^▶ 0\.\d s · Leda Play the whole take$/)
-assert.deepEqual(await card.locator('.board-take-menu option').allTextContents(), [`Take 2 · ${Math.round(take2.seconds * 10) / 10} s`, `Take 1 · ${Math.round(take1.seconds * 10) / 10} s`])
-assert.equal(await card.locator('.board-take-menu').inputValue(), 'voice-takes/take-1.mp3')
+const tiles = target => voiceCard(target).locator('.music-tile').evaluateAll(list => list.map(tile => [tile.dataset.chosen, tile.innerText.replace(/\s+/g, ' ').replace(/^[▶❚]+ /, '').trim()]))
+const tileOf = (take, chosen) => [String(chosen), `Take ${take.take} ${Math.round(take.seconds * 10) / 10} s · Leda ${chosen ? 'Playing in the film' : 'Use this'}`]
+assert.equal(await card.locator('.make-pill').textContent(), 'Made ✓')
+assert.deepEqual(await tiles(page), [tileOf(take2, false), tileOf(take1, true)])
 const price = await page.evaluate(estimate => money(estimate), take1Estimate)
-assert.equal(await words(card.locator('.board-main')), `New take of the whole voice-over · ${price}`)
+assert.equal(await words(page.locator('#voice-make')), `Make again · ${price}`)
 assert.equal(await page.evaluate(() => money(takeCost(currentBoard()))), price, 'the button\'s price is what the take is estimated at')
-await card.locator('.board-take .board-round').click()
+for (const [index, id] of ['hook', 'tap-in', 'live', 'end'].entries()) assert.equal(await line(page, id).locator('.music-facts').textContent(), `${Math.round(take1.lines[index].seconds * 10) / 10} s`)
+await line(page, 'live').locator('.board-round').click()
 assert.equal(await playing(page), 'voice/live-take1.mp3')
-await card.locator('.board-whole-take').click()
+await card.locator('.music-tile', { hasText: 'Take 1' }).locator('.music-play').click()
 assert.equal(await playing(page), 'voice-takes/take-1.mp3')
 await shoot(page, 'voice-card.png', card)
-ok(`the Voice card: "${await words(card.locator('.board-take'))}", plays the shot's cut and the whole take; the take menu; "${await words(card.locator('.board-main'))}"`)
+ok(`the voice-over's card in Sound & voice: each line with its length and ▶, each take with ▶ and Use this, "${await words(page.locator('#voice-make'))}"`)
 
-// Pick Take 2 in the menu: every line plays its cut of take 2 at once, and the studio server keeps it.
-await card.locator('.board-take-menu').selectOption('voice-takes/take-2.mp3')
+// Use this on Take 2: every line plays its cut of take 2 at once, and the studio server keeps it.
+await card.locator('.music-tile', { hasText: 'Take 2' }).locator('.music-use').click()
 assert.deepEqual(await page.evaluate(() => Object.values(BOARD.shots).map(shot => shot.voice.src)), ['hook', 'tap-in', 'live', 'end'].map(id => `voice/${id}-take2.mp3`))
-await voiceCard(page).locator('.board-take .board-round').click()
+await line(page, 'live').locator('.board-round').click()
 assert.equal(await playing(page), 'voice/live-take2.mp3')
-await page.waitForFunction(() => document.getElementById('toast').textContent === 'A tour plays Take 2.' || /plays Take 2\.$/.test(document.getElementById('toast').textContent), null, { timeout: 30000 })
+await page.waitForFunction(() => /plays Take 2\.$/.test(document.getElementById('toast').textContent), null, { timeout: 30000 })
 assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'voice-takes/use.json'), 'utf8')), { 'A-tour': 'take-2.mp3' })
-await page.selectOption('.board-take-menu', 'voice-takes/take-1.mp3')
+await card.locator('.music-tile', { hasText: 'Take 1' }).locator('.music-use').click()
 await page.waitForFunction(() => /plays Take 1\.$/.test(document.getElementById('toast').textContent), null, { timeout: 30000 })
 assert.deepEqual(JSON.parse(readFileSync(join(videoDir, 'voice-takes/use.json'), 'utf8')), { 'A-tour': 'take-1.mp3' })
 assert.equal(requests().length, 2, 'picking a take sends nothing to Atlas Cloud')
-ok('the take menu: picking take 2 plays its cuts at once and the studio server keeps it in use.json, for nothing; back to take 1 the same way')
-
-// The Make view: the Voice column's head makes the one take again; each cell plays its shot's cut.
-await page.keyboard.press('m')
-const head = page.locator('.make-head[data-column="voice"]')
-assert.equal(await head.locator('.make-hint').textContent(), 'The narrator reads every line in one take.')
-assert.equal(await words(head.locator('.make-again')), `Make again · ${price}`)
-const cell = id => page.locator(`.make-row[data-shot="A-tour--${id}"] .make-cell[data-kind="voice"]`)
-for (const [index, id] of ['hook', 'tap-in', 'live', 'end'].entries()) {
-  assert.equal(await words(cell(id).locator('.board-take')), `▶ ${Math.round(take1.lines[index].seconds * 10) / 10} s · Leda`)
-  assert.equal(await cell(id).locator('.board-main').count(), 0, 'no Make in a voice cell: the head makes the take')
-}
-await cell('tap-in').locator('.board-round').click()
-assert.equal(await playing(page), 'voice/tap-in-take1.mp3')
-await shoot(page, 'make-view-voice.png')
-await shoot(page, 'make-view-voice-column.png', page.locator('.make-table'))
-ok('the Make view: the Voice head\'s one New take of the whole voice-over with its price; each cell its cut with a play button and no Make of its own')
+ok('Use this on take 2 plays its cuts at once and the studio server keeps it in use.json, for nothing; back to take 1 the same way')
 
 // ---- The animatic, on a fresh take: the take plays as one track, sought to the cut of the shot where
 // play starts, loaded before play. From shot 1 and from shot 3 it sounds in time with the board; a
@@ -426,40 +412,34 @@ ok(`the animatic on a fresh take: the take loaded before play plays as one track
 // A new take from the card replaces every line's cut in the open page, and lands as Take 3.
 mock.state.audio = breath.wav
 mock.state.words = breath.words
-await showMake(page, 'A-tour--hook')
-await voiceCard(page).locator('.board-main').click()
+await page.keyboard.press('j')
+await page.locator('#voice-make').click()
 // Starting… until the studio server answers, then the take's own words.
 const reading = /^Reading 4 lines in one take · about \d+ s left$/
 await page.waitForFunction(reading => [...document.querySelectorAll('.board-progress-line')].some(line => new RegExp(reading).test(line.innerText.replace(/\s+/g, ' ').trim())), reading.source)
 assert.match(await words(voiceCard(page).locator('.board-progress-line')), reading)
-for (const id of ['tap-in', 'live', 'end']) assert.equal(await page.evaluate(label => voiceStep(BOARD.shots[label]).state, `A-tour--${id}`), 'making', `shot ${id} shows the one take being made`)
+assert.equal(await voiceCard(page).locator('.make-pill').textContent(), 'Making…')
 await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
 assert.deepEqual(await page.evaluate(() => Object.values(BOARD.shots).map(shot => shot.voice.src)), ['hook', 'tap-in', 'live', 'end'].map(id => `voice/${id}-take3.mp3`))
-assert.deepEqual(await page.locator('.board-take-menu option').allTextContents().then(names => names.map(name => name.split(' · ')[0])), ['Take 3', 'Take 2', 'Take 1'])
+assert.deepEqual((await tiles(page)).map(([chosen, text]) => [chosen, text.slice(0, 6)]), [['true', 'Take 3'], ['false', 'Take 2'], ['false', 'Take 1']])
 assert.equal(requests().length, 3)
-ok('a new take from the card: "Reading 4 lines in one take" on every line, then every shot plays its cut of take 3 at once')
+ok('a new take from the card: "Reading 4 lines in one take", then every shot plays its cut of take 3 at once')
 await page.context().close()
 
-// Round 4, words changed: the card says so and offers a new take; the timeline offers it too.
+// Round 4, words changed: the card says so and fills Make again; the timeline says so too.
 const changed = await open('round-4')
-await showMake(changed, 'A-tour--end')
+assert.equal(await changed.locator('.board-timing').textContent(), 'Older words in the voice-over')
+await changed.keyboard.press('j')
 const changedCard = voiceCard(changed)
-assert.equal(await changedCard.locator('.board-step-state').textContent(), 'Words changed')
-assert.equal(await changedCard.locator('.board-step-note').first().textContent(), 'Words changed since this take.')
-assert.equal(await words(changedCard.locator('.board-take')), 'Play the whole take', 'its cut says the old words, so only the whole take plays')
-assert.match(await changedCard.locator('.board-main').getAttribute('class'), /\bprimary\b/)
-assert.match(await words(changedCard.locator('.board-main')), /^New take of the whole voice-over · \$0\.\d+$/)
-assert.match(await words(changed.locator('.board-voice-all')), /^Voice-over · one take · \$0\.\d+$/)
-await showMake(changed, 'A-tour--live')
-assert.equal(await voiceCard(changed).locator('.board-step-state').textContent(), 'Words changed', 'every line of the take is marked')
-assert.match(await words(voiceCard(changed).locator('.board-take')), /^▶ 0\.\d s · Leda Play the whole take$/, 'an unchanged line still plays its cut')
-await shoot(changed, 'voice-card-words-changed.png', voiceCard(changed))
+assert.equal(await changedCard.locator('.make-pill').textContent(), 'Words changed')
+assert.equal(await changedCard.locator('.board-step-note').first().textContent(), 'Some words changed since this take. Make it again to hear them.')
+assert.deepEqual(await Promise.all(['hook', 'tap-in', 'live', 'end'].map(id => line(changed, id).locator('.board-round').count())), [1, 1, 1, 0], 'the changed line has no cut to play')
+assert.match(await changed.locator('#voice-make').getAttribute('class'), /\bprimary\b/)
+assert.match(await words(changed.locator('#voice-make')), /^Make again · \$0\.\d+$/)
+await shoot(changed, 'voice-card-words-changed.png', changedCard)
 await changed.keyboard.press('m')
-assert.match(await words(changed.locator('.make-head[data-column="voice"] .make-again')), /^Make again · \$0\.\d+$/)
-assert.doesNotMatch(await changed.locator('.make-head[data-column="voice"] .make-again').getAttribute('class'), /\bquiet\b/)
-assert.equal(await changed.locator('.make-row[data-shot="A-tour--end"] .make-cell[data-kind="voice"] .make-line').textContent(), 'Words changed since this take.')
-await shoot(changed, 'make-view-words-changed.png')
-ok('words changed: Words changed on every line\'s card with "Words changed since this take." and a filled New take of the whole voice-over; the changed line plays only the whole take; "Voice-over · one take" on the timeline')
+assert.match(await changed.evaluate(() => makeSentence()), /Some narrator words changed: make the voice-over again in Sound & voice\./)
+ok('words changed: Words changed on the card, with a filled Make again and no ▶ on the changed line; the timeline and the Make sentence say so')
 
 // ---- The animatic on a take whose words changed: each shot's cut, loaded before play, starts with its
 // shot and plays to its end. Shot 1's line runs past its 1.2 s, so it plays on over shot 2, whose line
@@ -472,8 +452,7 @@ assert.ok(hook4.over > 0, `shot 1's line, ${hook4.voSeconds} s, runs past the sh
 const overLine = `The line runs ${hook4.over} s past this shot.`
 const blockTitle = await changed.locator('.board-block[data-shot="A-tour--hook"]').getAttribute('title')
 assert.ok(blockTitle.includes(`. ${overLine.slice(0, -1)}`), blockTitle)
-await showMake(changed, 'A-tour--hook')
-assert.equal(await voiceCard(changed).locator('.board-over-note').textContent(), overLine)
+await changed.click('.board-block[data-shot="A-tour--hook"]')
 await changed.click('#board-tab-story')
 assert.ok((await changed.locator('.board-meter').first().textContent()).startsWith(`${overLine} `))
 assert.ok(await changed.evaluate(() => ['voice/hook-take1.mp3', 'voice/tap-in-take1.mp3', 'voice/live-take1.mp3'].every(src => lineAudio.get(src)?.readyState >= 2)), 'every cut is loaded before play')

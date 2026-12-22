@@ -10,7 +10,8 @@
 // makeview.test.mjs: the Make view and its film; makeall.test.mjs: one press of Make all;
 // make-notes.test.mjs: every kind of note from the Make view, sent to the chat that listens;
 // count.test.mjs: one count of the clips made, for every place;
-// voice.test.mjs: the voice-over as one take, cut per shot; word-times.test.mjs: word times fitted to
+// voice.test.mjs: the voice-over as one take, cut per shot; sound.test.mjs: the order, with the sound
+// made before the board; word-times.test.mjs: word times fitted to
 // the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
 // graphics and transitions; motion-notes.test.mjs: notes on motion graphics; pause.test.mjs: Pause
@@ -93,7 +94,7 @@ const topNames = file => new Set([...readFileSync(resolve(here, '../../skills/de
 const viewerNames = new Set(['prompts.js', 'viewer.js', 'phone.js'].flatMap(file => [...topNames(file)]))
 assert.deepEqual([...topNames('board.js')].filter(name => viewerNames.has(name)), [], 'board.js declares a name prompts.js, viewer.js or phone.js has')
 // The storyboard's studio scripts are one script: a name in two of them is a SyntaxError.
-const BOARD_SCRIPTS = ['frame-draw.js', 'board.js', 'motion.js', 'motion-notes.js', 'subtitle-draw.js', 'subtitles.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'music.js', 'film.js', 'make.js']
+const BOARD_SCRIPTS = ['frame-draw.js', 'board.js', 'motion.js', 'motion-notes.js', 'subtitle-draw.js', 'subtitles.js', 'beats.js', 'checks.js', 'takes.js', 'cast.js', 'music.js', 'sound.js', 'film.js', 'make.js']
 const boardNames = BOARD_SCRIPTS.map(topNames)
 for (const [index, names] of boardNames.entries()) {
   const others = new Set([...viewerNames, ...boardNames.filter((_, other) => other !== index).flatMap(each => [...each])])
@@ -308,8 +309,8 @@ await page.click('#board-tab-story')
 assert.match(await page.locator('.board-camera').textContent(), /Up close, looking down from above.*The camera stays still\..*CU · high · static/)
 await page.click('#board-tab-make')
 assert.equal(await page.locator('#board-tab-make').getAttribute('aria-selected'), 'true')
-assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-3] of 3 done$/)
-assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
+assert.match(await page.locator('#board-tab-make').textContent(), /^Make · [0-2] of 2 done$/)
+assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Picture', 'Moving clip'])
 assert.match(await page.locator('#board-approve').textContent(), /Approved, not sent/)
 // The Picture step says where it stands in its pill: a picture an earlier round made from the same
 // sketch is chosen by itself; one from an old sketch asks for a pick, and Use this picture chooses it;
@@ -372,8 +373,8 @@ assert.equal(await hookRow.locator('.beats-thumb').getAttribute('src'), await pa
 for (const width of [900, 600, 390]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
   const [steps, views] = await Promise.all(['#stepper button[data-view]', '.board-views button'].map(selector => page.locator(selector).evaluateAll(buttons => buttons.map(button => button.checkVisibility() && button.innerText.trim()))))
-  if (width > 700) assert.deepEqual([steps, views], [['Script', 'Board', 'Make', 'Ready to post'], [false, false, false, false]], `the step bar's views at ${width} px`)
-  else assert.deepEqual(views, ['Script', 'Board', 'Make', 'Post'], `the view switch at ${width} px, in the steps' order`)
+  if (width > 700) assert.deepEqual([steps, views], [['Script', 'Sound & voice', 'Board', 'Make', 'Ready to post'], [false, false, false, false, false]], `the step bar's views at ${width} px`)
+  else assert.deepEqual(views, ['Script', 'Sound', 'Board', 'Make', 'Post'], `the view switch at ${width} px, in the steps' order`)
   assert.ok(await page.evaluate(() => document.querySelector('.topbar').scrollWidth <= innerWidth), `the top bar fits at ${width} px`)
 }
 await page.setViewportSize({ width: 900, height: 1000 })
@@ -532,6 +533,7 @@ await import('./make-notes.test.mjs')
 await import('./count.test.mjs')
 await import('./spend.test.mjs')
 await import('./voice.test.mjs')
+await import('./sound.test.mjs')
 await import('./word-times.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')
