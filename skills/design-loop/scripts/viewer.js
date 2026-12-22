@@ -451,6 +451,7 @@ function fit() {
   document.getElementById('zoom-label').textContent = actual ? '100%' : 'Fit';
   zoomButton.setAttribute('aria-pressed', String(actual));
   frame.style.width = width + 'px';
+  stage.style.setProperty('--stage-room', stage.clientWidth - across + 'px');
   frame.style.height = height + 'px';
   frame.style.transform = 'scale(' + scale + ')';
   deviceBox.style.width = width * scale + 'px';
@@ -3459,9 +3460,11 @@ function renderStep() {
   const variant = decision?.variant ?? notes.final?.variant ?? groups[currentGroup]?.name;
   // board.js, which loads after this file, counts what is made for the Make sentence.
   const counted = key === 'make' && typeof makeSentence === 'function';
+  // Past the sound, Sound & voice open says what to do there, not in the round's own step: sound.js's.
+  const inSound = (key === 'frames' || key === 'make') && typeof boardView !== 'undefined' && boardView === 'sound';
   // In Ready to post, the line follows the send, a chip and a sentence: ready.js's.
   const line = CAPTIONS ? readyLine() : null;
-  const text = line ? line.text : fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : counted ? makeSentence() : state.now, variant);
+  const text = line ? line.text : fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : inSound ? soundSentence() : counted ? makeSentence() : state.now, variant);
   // A screen reader hears the sentence when it changes, so it is written only then.
   const now = document.getElementById('step-now');
   if (now.textContent !== (line?.chip ? line.chip + ' ' + text : text)) {

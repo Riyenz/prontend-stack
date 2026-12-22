@@ -8,7 +8,8 @@
 // picture already made used as a look, with no call to Atlas Cloud; the images each picture sends (the
 // sketch, each approved look and the shot before's chosen picture), the models a shot may use, the parts
 // with their own Note, a check warning in the shot panel and one on a picture. Last the phone at 390 x
-// 844 and the desktop at 1440 x 900, light and dark. storyboard.test.mjs runs it after makeview.test.mjs.
+// 844 and the desktop at 1440 x 900, light and dark; then the shot panel's names and the narrator's line
+// in its quote marks, with longer names. storyboard.test.mjs runs it after makeview.test.mjs.
 // Run: node test/storyboard/cast.test.mjs [folder for screenshots]
 import { ledgerJobs } from '../temp-cache.mjs'
 import assert from 'node:assert/strict'
@@ -376,6 +377,45 @@ for (const colorScheme of ['light', 'dark']) {
   await desktop.context().close()
   ok(`${colorScheme}: the Cast on a phone at 390 x 844, cards stacked, 44 px targets, no sideways scroll; on a desktop at 1440 x 900`)
 }
+
+// ---- The shot panel's names and the narrator's line, in a video of longer names, on its second round, so
+// the panel's head says what changed too.
+const folder = join(repo, '.storyboard/names')
+cpSync(join(here, 'cast'), folder, { recursive: true })
+const people = JSON.parse(readFileSync(join(folder, 'round-1/cast.json'), 'utf8')).cast
+writeFileSync(join(folder, 'round-1/cast.json'), JSON.stringify({ cast: [...people, { ...people[0], id: 'eva', name: 'Evangeline' }, { ...people[1], id: 'bart', name: 'Bartholomew' }] }))
+const buildNames = name => execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), `.storyboard/names/${name}`], { cwd: repo, env: quiet })
+buildNames('round-1')
+cpSync(join(folder, 'round-1'), join(folder, 'round-2'), { recursive: true })
+const ride = JSON.parse(readFileSync(join(folder, 'round-2/A-ride.board.json'), 'utf8'))
+const [first, second, third, last] = ride.shots
+Object.assign(first, { vo: '"Flat tyre before work?"' })
+Object.assign(second, { cast: ['theo', 'eva'], action: 'Theo and Evangeline fit a new inner tube.', vo: '“It is fixed while you wait.”' })
+Object.assign(third, { cast: ['mara', 'theo', 'eva', 'bart'], vo: '"Ready?" she asks. "Ready."' })
+Object.assign(last, { vo: 'Say "book a repair" today.' })
+writeFileSync(join(folder, 'round-2/A-ride.board.json'), JSON.stringify(ride))
+buildNames('round-2')
+for (const [size, options] of [['1500', { viewport: { width: 1500, height: 900 } }], ['phone', PHONE]]) {
+  const context = await browser.newContext(options)
+  const panel = await context.newPage()
+  await panel.goto(pathToFileURL(join(folder, 'round-2.html')).href + '#b=board')
+  await panel.waitForSelector('body[data-ready="true"]')
+  if (size === 'phone') await panel.locator('#bar-image').tap()
+  const head = id => panel.evaluate((label) => {
+    showShot(label)
+    const edge = document.querySelector('.board-shot-head').getBoundingClientRect()
+    const chips = [...document.querySelectorAll('.board-shot-head .board-face')].map(chip => chip.getBoundingClientRect())
+    return { chips: chips.length, rows: new Set(chips.map(chip => Math.round(chip.top))).size, out: chips.filter(chip => chip.left < edge.left || chip.right > edge.right - 12).length, cut: [...document.querySelectorAll('.board-shot-head .board-face-name')].filter(name => name.scrollWidth > name.clientWidth).length, line: document.querySelector('.board-vo-line').textContent }
+  }, `A-ride--${id}`)
+  assert.equal((await head('hook')).line, 'Flat tyre before work?', 'the marks round the line are the panel\'s own')
+  assert.deepEqual(await head('fix'), { chips: 2, rows: 1, out: 0, cut: 0, line: 'It is fixed while you wait.' }, size)
+  await panel.waitForTimeout(300)
+  await shoot(panel, `shot-panel-names-${size}.png`)
+  assert.deepEqual(await head('handoff'), { chips: 4, rows: 2, out: 0, cut: 0, line: '"Ready?" she asks. "Ready."' }, size)
+  assert.equal((await head('ride')).line, 'Say "book a repair" today.', 'marks inside a line stay')
+  await context.close()
+}
+ok('the shot panel at 1500 px and on a phone: the names in the shot whole and inside it, on two rows when one is short; a line with its own quote marks in one pair')
 
 // ---- Export: each start-frame prompt says which images go with it, and the approved looks come along.
 const exported = runScript('storyboard/scripts/export.mjs', ['.storyboard/bikes/round-1'], quiet)
