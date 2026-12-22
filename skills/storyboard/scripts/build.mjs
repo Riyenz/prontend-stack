@@ -60,7 +60,7 @@ async function build(roundDir, { browser, quiet }) {
   // A person's look is made with the same models: what one option costs on each.
   if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
-  // The round's step: the ideas, the script, the frames, or with every shot approved and locked, Make.
+  // The round's step: the ideas, the script, the sound, the frames, or with every shot approved and locked, Make.
   const locked = Object.values(result.board.shots).every(shot => shot.approved)
   const step = result.board.stage === 'board' ? (locked ? 'make' : 'frames') : result.board.stage
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules, quiet })

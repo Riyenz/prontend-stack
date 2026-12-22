@@ -1,0 +1,24 @@
+/* The storyboard's Sound & voice view, with sound.js: the voice-over's card and the music's, music.css's
+   both, in the canvas's place over the timeline, whose Play is the two together. It takes viewer.css's
+   and board.css's tokens, light and dark, and writes no colour of its own. On a phone the cards stack,
+   each with what is acted on first, every target 44 px or more. */
+.sound-view { display: none; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 24px; }
+body[data-board-view="sound"] .board-centre > .stage { display: none; }
+body[data-board-view="sound"] .sound-view { display: block; }
+.sound-body { display: grid; gap: 14px; max-width: 1080px; }
+.sound-line { grid-template-columns: 116px minmax(0, 1fr) auto; align-items: start; padding: 10px 0; }
+.sound-line-name { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.sound-line-name .music-part-name { display: grid; }
+.sound-line .music-facts { font-weight: 400; }
+.sound-line[aria-current="true"] .music-part-name { color: var(--text); }
+.sound-line .prompt-text { padding-top: 4px; }
+
+@media (max-width: 700px) {
+  .sound-view { padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
+  .sound-body { gap: 12px; }
+  /* The shot's play button and Note on a row, its line under them. */
+  .sound-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .sound-line-name { min-height: 44px; }
+  .sound-line > .music-note { grid-column: 2; grid-row: 1; align-self: center; }
+  .sound-line > :nth-child(2) { grid-column: 1 / -1; }
+}

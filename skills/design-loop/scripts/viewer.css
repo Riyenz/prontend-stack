@@ -222,6 +222,10 @@ button.stepper-step:hover { background: var(--chrome-2); color: var(--text); }
 .step-primary[data-sent="true"] .next-icon, .step-primary[data-sent="true"] kbd, .bar-primary[data-sent="true"] .next-icon { display: none; }
 .step-primary kbd[hidden] { display: none; }
 .step-primary[data-busy="true"] { font-variant-numeric: tabular-nums; cursor: progress; }
+/* Skip, while the sound is not made: quiet, as Make is what to press. */
+.step-primary[data-kind="soundLater"] { border-color: var(--line); background: transparent; color: var(--text); }
+.step-primary[data-kind="soundLater"]:hover { background: var(--chrome-3); }
+.step-primary[data-kind="soundLater"] kbd { border-color: var(--line); background: transparent; color: var(--text-2); }
 .step-primary[data-kind="next"] { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
 .step-primary[data-kind="next"]:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
 /* On an older round the step's own action sits before Go to round N, outlined: it sends from here,

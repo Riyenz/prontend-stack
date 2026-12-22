@@ -93,7 +93,7 @@ export function readSend(text) {
   for (const [, number] of text.matchAll(/^- Pin (\d+)\b/gm)) {
     if (!notes.includes(`pin ${number}`)) notes.push(`pin ${number}`)
   }
-  if (/^(?:Pick|Approve script|Approve frames|Use picture): /m.test(text)) notes.push('pick')
+  if (/^(?:Pick|Approve script|Approve sound|Approve frames|Use picture): /m.test(text)) notes.push('pick')
   if (/^Variant: /m.test(text)) notes.push('final')
   if (/^Ready to post: /m.test(text)) notes.push('post')
   return { id, round: /^Round: ([\w.-]+)/m.exec(text)?.[1] ?? null, notes: notes.length ? notes : ['request'] }

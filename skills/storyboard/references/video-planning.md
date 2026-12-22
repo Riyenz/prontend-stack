@@ -16,7 +16,8 @@ verify checks the ones marked (checked).
 ## Timing
 
 - VO runs at 2.5 words a second, 150 a minute (checked). A line that does not fit is cut, or the
-  shot made longer; the voice never reads faster. A measured VO clip replaces the estimate.
+  shot made longer; the voice never reads faster. The made voice-over replaces the estimate:
+  each shot then runs as long as its line.
 - Leave a breath: a line that fills its shot to the tenth feels rushed in the cut. Aim for 0.3 s
   spare.
 - Shots of 2 to 5 s for social. A real screen the viewer must read stays at least 3 s.

@@ -1,5 +1,5 @@
 /* The storyboard's Make view, with make.js: Play and Make all in the title row, then a table of the
-   board's shots in the canvas's place, a row a shot and a column each for its voice, picture and clip,
+   board's shots in the canvas's place, a row a shot and a column each for its picture and clip,
    each column's Model in its head, and the totals under it; while its film shows, the canvas and the
    timeline under the title row in the table's place. It takes viewer.css's and board.css's
    tokens, light and dark, and writes no colour of its own. The table scrolls inside itself when the
@@ -101,7 +101,7 @@ span.make-thumb-old { cursor: default; }
 
 @media (max-width: 700px) {
   /* Board, Script and Make share the top bar with the round, which drops its "of 3" for them. */
-  body[data-board-stage="board"] #round-count { display: none; }
+  body[data-board-stage] #round-count { display: none; }
   .make-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
   /* The title and Models on a row, then Play and Make all, which takes the rest of the width. */
   .make-title { flex: 1; min-width: 0; }

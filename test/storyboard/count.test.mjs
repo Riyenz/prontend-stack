@@ -136,7 +136,7 @@ assert.deepEqual(await pills(page), ['Chosen ✓', 'Chosen ✓', 'Not made', 'Ea
 assert.deepEqual(await page.locator('.make-cell[data-kind="clip"] .make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.dataset.earlier])), [['hook-draft-1.mp4', 'false'], ['tap-in-final-1.mp4', 'false'], ['end-clip-1.mp4', 'true']], 'a carried-over picture is the same picture')
 assert.equal(await page.locator('.make-earlier').count(), 1)
 assert.equal(await words(makeAll(page)), `Make all · about ${price.left}`, 'Make all: the price of what the step bar counts left')
-assert.deepEqual(await exportList(page), ['What the film shows for now', 'Shot 3 has no clip yet, so it shows its start frame.', 'No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view.'], 'Ready to post counts the same')
+assert.deepEqual(await exportList(page), ['What the film shows for now', 'Shot 3 has no clip yet, so it shows its start frame.', 'No voice-over yet, so the film is silent where the narrator speaks. Make it in Sound & voice.'], 'Ready to post counts the same')
 await shoot(page, 'count-before-1440.png')
 ok(`before: "${await page.locator('#step-now').textContent()}"; the cards, Make all at ${price.left} and Ready to post all say shot 3 alone has no clip`)
 
@@ -158,7 +158,7 @@ assert.equal(await page.evaluate(() => window.notReloaded), true, 'the same page
 assert.deepEqual(await pills(page), ['Chosen ✓', 'Chosen ✓', 'Chosen ✓', 'Earlier picture'])
 assert.equal(await page.locator('#step-now').textContent(), `4 of 4 shots have a clip. Left to make: the voice-over, about ${price.take}. Then check its posts in Ready to post.`)
 assert.equal(await words(makeAll(page)), `Make all · about ${price.take}`, 'Make all has no clip left to make, only the voice-over')
-assert.deepEqual(await exportList(page), ['What the film shows for now', 'No voice-over yet, so the film is silent where the narrator speaks. Make the take in the Make view.'], 'Ready to post has no shot without its clip')
+assert.deepEqual(await exportList(page), ['What the film shows for now', 'No voice-over yet, so the film is silent where the narrator speaks. Make it in Sound & voice.'], 'Ready to post has no shot without its clip')
 await shoot(page, 'count-after-1440.png')
 ok(`after the clip lands: "${await page.locator('#step-now').textContent()}", and Ready to post lists no shot without its clip`)
 

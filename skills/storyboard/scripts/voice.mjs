@@ -23,7 +23,7 @@ import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceC
 // replaces its line's estimate in the timing, the animatic plays the cuts and the timeline shows the
 // words. A take that fails keeps its .json, with the error, so the studio lists it and counts what it
 // cost.
-// It costs money each run: run it only when the user presses Make all or Make again in the studio, or asks.
+// It costs money each run: run it only when the user presses Make in the studio's Sound & voice, or Make all, or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 
 const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--variant <board>] [--model <id>] [--use <take>] [--json]

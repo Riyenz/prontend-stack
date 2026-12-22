@@ -205,7 +205,7 @@ assert.deepEqual(await texts(page.locator('.board-av-join')), ['In: Match', 'In:
 assert.equal(await page.locator(`.beats-shot[data-shot="${L('logo')}"] .beats-camera`).count(), 0)
 await page.keyboard.press('m')
 assert.deepEqual(await page.locator('.make-row').evaluateAll(rows => rows.map(row => row.dataset.kind)), ['footage', 'motion', 'motion', 'footage+motion', 'motion'])
-assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [1, 2])
+assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [2])
 assert.equal(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="picture"], .make-row[data-shot="${L('panel')}"] .make-cell[data-kind="clip"]`).count(), 0)
 assert.match(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="motion"]`).innerText(), /Motion graphics · plays live here/)
 assert.match(await page.evaluate(() => makeSentence()), /^1 of 2 filmed shots has a clip\./, 'Make counts the filmed shots')

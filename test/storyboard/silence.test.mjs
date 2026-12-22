@@ -171,7 +171,7 @@ ok('opening the board and building it again under it, on Make and on Board, star
 
 // ---- Play, then each way of leaving it while it plays.
 await open('round-3', 'board')
-for (const other of ['script', 'make', 'export']) {
+for (const other of ['script', 'sound', 'make', 'export']) {
   await plays('Play', playButton)
   await stops(`Play, then the ${other} view`, () => view(other))
   await view('board')
@@ -179,6 +179,7 @@ for (const other of ['script', 'make', 'export']) {
 await view('script')
 await plays('Space on the script view', () => page.keyboard.press(' '))
 await stops('Space on the script view, then the board', () => view('board'))
+await page.evaluate(() => seek(currentBoard(), 0))
 await plays('Play', playButton)
 let before = await shotNow()
 await stops('Play, then the next shot by key', () => page.keyboard.press('ArrowDown'))
@@ -193,17 +194,14 @@ await plays('Play', playButton)
 await stops('Play, then a build under it', () => buildUnder('round-3'))
 ok('a switch of view, of shot by key or by its button, Pause and a build under it stop the animatic, its voice and its music')
 
-// ---- Make: a line, a take and the music played from their cards stop as the user leaves them.
-for (const [what, button] of [['a line', '#make-view button[aria-label^="Play the voice of shot"]'], ['the music', '.music-play']]) {
+// ---- Sound & voice: a line, the whole take and the music played from their cards stop as the user leaves them.
+for (const [what, button] of [['a line', '#sound-voice .sound-line .board-round'], ['the whole take', '#sound-voice .music-play'], ['the music', '#sound-music .music-play']]) {
   for (const [away, leave] of [['the board view', () => view('board')], ['the export view', () => view('export')], ['the next shot', () => page.keyboard.press('ArrowDown')]]) {
-    await open('round-3', 'make')
-    await plays(`${what} played from Make`, () => page.click(button))
-    await stops(`${what} played from Make, then ${away}`, leave)
+    await open('round-3', 'sound')
+    await plays(`${what} played from Sound & voice`, () => page.click(button))
+    await stops(`${what} played from Sound & voice, then ${away}`, leave)
   }
 }
-await open('round-3', 'board')
-await plays('the whole take played from the shot panel', () => page.click('.board-whole-take'))
-await stops('the whole take, then the script view', () => view('script'))
 ok('a line, the whole take and the music played from their cards stop on a switch of view or of shot')
 
 // ---- Played to its end: the last line plays out, and nothing starts again.
@@ -239,9 +237,9 @@ await plays('Play', playButton)
 await stops('Play, then Pause', playButton)
 assert.equal(await page.evaluate(() => window.systemAction('play')), 'page', 'the studio takes a play from outside itself')
 await quiet('a play from outside after Pause')
-await open('round-4', 'make')
-await plays('the music played from Make', () => page.click('.music-play'))
-await stops('the music, paused by its own button', () => page.click('.music-play'))
+await open('round-4', 'sound')
+await plays('the music played from Sound & voice', () => page.click('#sound-music .music-play'))
+await stops('the music, paused by its own button', () => page.click('#sound-music .music-play'))
 await page.evaluate(() => window.systemAction('play'))
 await quiet('a play from outside after the music was paused')
 await view('board')

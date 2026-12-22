@@ -205,13 +205,13 @@ export function linePhrases(shot) {
 // words heard, timed from the cut's start. Each word goes onto the film's timeline where the film lays
 // its line: a take that says the board's words is laid whole, its first line on its shot, so every
 // line sounds where it was read, which is not its shot's start until the shots are fitted to the voice;
-// else each cut starts with its shot. A phrase starts PHRASE_LEAD before its first word and leaves TAIL
+// else, or byLine (voiceTimes), each cut starts with its shot. A phrase starts PHRASE_LEAD before its first word and leaves TAIL
 // after its last, and ends where the next starts, even inside its last word, as a line that runs on
 // into the next shot's. A word's start is when it is marked as said, WORD_LEAD before it sounds.
-export function subtitleTrack(shots, { on = false, total = Infinity } = {}) {
+export function subtitleTrack(shots, { on = false, total = Infinity, byLine = false } = {}) {
   const cards = cardsOf(shots)
   const speaking = shots.filter(shot => shot.vo)
-  const whole = speaking.length && speaking.every(shot => !shot.voiceStale && typeof shot.voice?.at === 'number')
+  const whole = !byLine && speaking.length && speaking.every(shot => !shot.voiceStale && typeof shot.voice?.at === 'number')
   const lineAt = shot => whole ? speaking[0].in - speaking[0].voice.at + shot.voice.at : shot.in
   const phrases = []
   for (const shot of shots) {

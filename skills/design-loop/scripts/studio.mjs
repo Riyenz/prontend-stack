@@ -27,8 +27,8 @@ const plain = text => text.replace(/[<>&"]/g, '')
 // transitions, motion-notes.css and motion-notes.js, notes on its motion graphics, beats.css with
 // beats.js, its script as a beat table, checks.js, the safe zones and the round's checks, takes.js,
 // every try at a picture, clip, voice-over or music, film.css and film.js, its film in Ready to post, make.css
-// and make.js, its Make view, cast.css and cast.js, its Cast, and music.css and music.js, the film's
-// music. modules is HTML put after them: for a storyboard with 3D sets, the module scripts that draw
+// and make.js, its Make view, cast.css and cast.js, its Cast, music.css and music.js, the film's
+// music, and sound.css and sound.js, its Sound & voice view. modules is HTML put after them: for a storyboard with 3D sets, the module scripts that draw
 // them live. repo is the repo the lab is in: the lab is registered with it for serve.mjs, the studio
 // server, which serves every lab built.
 // step is the state of the round in its skill's loop, a key of the studio's LOOPS, such as "frames":
@@ -49,8 +49,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   const viewer = studioFile('viewer.html')
     .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${captions ? studioFile('ready.css') : ''}\n${studioFile('phone.css')}`)
     .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
-    .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}` : ''))
-    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
+    .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}\n${studioFile('sound.css')}` : ''))
+    .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('sound.js')}\n${studioFile('film.js')}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))
     .replaceAll('__TITLE__', plain(`${name} · ${round}`))
     .replaceAll('__NAME__', plain(name))

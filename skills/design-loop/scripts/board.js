@@ -13,13 +13,12 @@
 const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
 const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
-// 'board' shows the frame; 'script' the A/V script; 'make' every shot's voice, picture and clip, which
-// make.js draws; 'export' Ready to post, the posts ready.js draws over the whole film film.js renders. A script round, with no frames yet,
-// opens on the script, and the Make step on Make. The step bar is the way between them.
-const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'make', 'export'] : ['board', 'script'];
-let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b')
-  : BOARD.stage === 'script' ? 'script'
-    : BOARD.stage === 'board' && !start.get('b') && roundState() === 'make' ? 'make' : 'board';
+// 'board' shows the frame; 'script' the A/V script; 'sound' the voice-over and the music, which sound.js
+// draws; 'make' every shot's picture and clip, which make.js draws; 'export' Ready to post, the posts ready.js draws over the whole film film.js renders. A script round, with no frames yet,
+// opens on the script, a sound round on the sound, and the Make step on Make. The step bar is the way between them.
+const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'sound', 'make', 'export'] : BOARD.stage === 'sound' ? ['board', 'script', 'sound'] : ['board', 'script'];
+const HOME_VIEW = ['script', 'sound'].includes(BOARD.stage) ? BOARD.stage : BOARD.stage === 'board' && roundState() === 'make' ? 'make' : 'board';
+let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b') : HOME_VIEW;
 // On Make, the film in the table's place: the board's own frame and timeline, on Result, so what is
 // made so far can be watched without leaving the step. Play opens it; Close, Esc or another view goes
 // back to the table.
@@ -249,7 +248,7 @@ function startImageFor(shot) {
   // The chosen picture already shows the people, so a clip waits on nothing else.
   const picture = chosenPicture(shot);
   if (picture) return { ready: true, still: picture.file, text: 'Starts from ' + picture.title + ', ' + picture.file + '.' };
-  return { ready: false, still: null, text: 'Needs the picture first, from step 2.' };
+  return { ready: false, still: null, text: 'Needs the picture first, from step 1.' };
 }
 
 // ---- The cast: the people of a shot, each kept the same from shot to shot by their approved look,
@@ -547,8 +546,8 @@ function renderSuper(shot) {
 const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
-const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], make: ['Make', 'M'], export: ['Post', 'X'] };
-for (const view of BOARD.stage === 'concepts' ? BOARD_VIEWS : ['script', 'board', 'make', 'export']) {
+const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], sound: ['Sound', 'O'], make: ['Make', 'M'], export: ['Post', 'X'] };
+for (const view of BOARD.stage === 'concepts' ? BOARD_VIEWS : ['script', 'sound', 'board', 'make', 'export']) {
   const [name, key] = VIEW_NAMES[view];
   const button = element('button');
   button.type = 'button';
@@ -637,17 +636,18 @@ document.addEventListener('keydown', function onNoteMenuEscape(event) {
 
 const helpList = help.querySelector('dl');
 const approveHelp = BOARD.stage === 'board' ? 'Approve the shot on screen: it locks that shot while you change the others' : null;
-const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s voice, picture and clip, to make many at once'], [['X'], 'Ready to post: the posts with their captions, and the film, rendered on this Mac. Key F too']] : [];
+const soundHelp = BOARD_VIEWS.includes('sound') ? [[['J'], 'Sound & voice: the voice-over and the music, to make and listen to']] : [];
+const makeHelp = BOARD_VIEWS.includes('make') ? [[['M'], 'Make view: every shot\'s picture and clip, to make many at once'], [['X'], 'Ready to post: the posts with their captions, and the film, rendered on this Mac. Key F too']] : [];
 const subtitlesHelp = BOARD.stage === 'concepts' ? [] : [[['U'], 'Subtitles in the animatic, on or off']];
-for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead' + (BOARD_VIEWS.includes('make') ? '. On Make, play the film from its start' : '')], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
+for (const [keys, text] of [[['Space'], 'Play or pause the animatic from the playhead' + (BOARD_VIEWS.includes('make') ? '. On Make, play the film from its start' : '')], ...subtitlesHelp, [['V'], 'Board or the script, a table of the beats. Each view\'s key again goes back to the board'], ...soundHelp, ...makeHelp, ...(approveHelp ? [[['A'], approveHelp]] : []), [['N'], 'A note at the playhead\'s moment']]) {
   const term = element('dt');
   for (const key of keys) term.append(element('kbd', '', key));
   helpList.append(term, element('dd', '', text));
 }
 
 // ---- The shot panel: a head with the shot's place, name and time and what changed since the round
-// before; a Story tab, what the shot shows and says in plain words, and a Make tab, its voice,
-// picture and moving clip as three steps; and Approve, pinned under both.
+// before; a Story tab, what the shot shows and says in plain words, and a Make tab, its picture and
+// moving clip as two steps; and Approve, pinned under both.
 
 function secondsWords(value) {
   const rounded = Math.round(value * 10) / 10;
@@ -691,11 +691,12 @@ function renderInspector() {
   focus();
 }
 
-// A prompt note, from the Notes list or Note: its prompt shows on the Make tab, its fold open.
+// A prompt note, from the Notes list or Note: its prompt shows on the Make tab, its fold open. One on
+// the narrator's line is sound.js's.
 document.addEventListener('studio:prompt', function onPrompt(event) {
-  if (BOARD.stage !== 'board' || isScriptKind(event.detail.kind) || (event.detail.kind === 'vo' && boardView === 'script')) return;
+  if (BOARD.stage !== 'board' || isScriptKind(event.detail.kind) || isMusicKind(event.detail.kind) || event.detail.kind === 'vo') return;
   const kind = String(event.detail.kind);
-  if (kind !== 'vo' && !kind.startsWith(PART_KIND)) openParts.add(kind === 'start' ? 'picture' : 'motion');
+  if (!kind.startsWith(PART_KIND)) openParts.add(kind === 'start' ? 'picture' : 'motion');
   if (boardTab === 'make') renderInspector();
   else setTab('make');
 });
@@ -765,7 +766,7 @@ function renderTabs(shot) {
   shotTabs.replaceChildren();
   shotTabs.hidden = !shot || BOARD.stage !== 'board';
   if (shotTabs.hidden) return;
-  const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)].filter(function isNeeded(step) { return step.needed; });
+  const steps = [pictureStep(shot), clipStep(shot)].filter(function isNeeded(step) { return step.needed; });
   const done = steps.filter(function isDone(step) { return step.done; }).length;
   for (const [tab, name] of [['story', 'Story'], ['make', steps.length ? 'Make · ' + done + ' of ' + steps.length + ' done' : 'Make']]) {
     const button = element('button', '', name);
@@ -856,6 +857,7 @@ function storyPane(shot) {
     pane.append(pairs);
   }
   if (BOARD.stage === 'script') pane.append(element('p', 'board-empty', 'A script round: sketches, pictures and clips come once the script is agreed.'));
+  else if (BOARD.stage === 'sound') pane.append(element('p', 'board-empty', 'Its sketch comes next, timed to the voice-over.'));
   else if (BOARD.stage === 'board' && !shot.drawn) pane.append(element('p', 'board-empty', 'No sketch of this shot yet.'));
   return pane;
 }
@@ -967,12 +969,11 @@ function fitBar(shot) {
   return fit;
 }
 
-// ---- Make: the three steps of making the shot, each a card with where it stands in a pill at its top
+// ---- Make: the two steps of making the shot, each a card with where it stands in a pill at its top
 // right. Not made: its button makes it, filled on the next step to make and outlined on the others,
 // and a step that needs another first says so in a line instead. Making: a bar fills against the time
 // the model usually takes, with what is being made, the time left, the step Atlas Cloud is at, and
-// Cancel. Made: the card shows what came back, the voice to play, the picture to put on the canvas or
-// the clip the animatic plays, and its button turns quiet. Didn't work: Atlas Cloud's error in a line,
+// Cancel. Made: the card shows what came back, the picture to put on the canvas or the clip the animatic plays, and its button turns quiet. Didn't work: Atlas Cloud's error in a line,
 // and Try again. What a job makes shows in the open page as it comes back; the round is built again
 // with it after, and the studio follows that build to the same shot, tab and scroll.
 
@@ -1005,19 +1006,6 @@ function jobStep(shot, kind, done) {
   if (job) return stepOf(job.state === 'waiting' ? 'waiting' : job.starting ? 'starting' : 'making', { done, job });
   const ended = jobEnds.get(jobKey(shot.label, kind));
   return ended ? stepOf('failed', { done, line: ended.text }) : null;
-}
-
-// A shot's voice is its line in the take of the whole voice-over its board plays: made while the take
-// says its words, and marked when any line of the board changed since the take, as a new take of all
-// of them is what fixes it.
-function voiceStep(shot) {
-  if (!shot.vo) return stepOf('none');
-  const done = Boolean(shot.voice);
-  const job = jobStep({ label: shot.variant }, 'voice', done);
-  if (job) return job;
-  if (shot.voiceStale) return stepOf('stale', { done, line: 'Words changed since this take.' });
-  if (done) return stepOf('made', { done });
-  return stepOf('todo');
 }
 
 function pictureStep(shot) {
@@ -1057,7 +1045,7 @@ function clipStep(shot) {
 
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
 function makeSteps(shot) {
-  const steps = [voiceStep(shot), pictureStep(shot), clipStep(shot)];
+  const steps = [pictureStep(shot), clipStep(shot)];
   const next = steps.findIndex(function canMake(step) { return !step.done && ['todo', 'failed', 'made', 'stale'].includes(step.state); });
   return steps.map(function mark(step, index) { return { ...step, next: index === next }; });
 }
@@ -1223,49 +1211,20 @@ function copyButton(text, what, key, name = 'Copy') {
 function makePane(shot) {
   const pane = element('div', 'board-pane');
   pane.dataset.tab = 'make';
-  const [voice, picture, clip] = makeSteps(shot);
+  const [picture, clip] = makeSteps(shot);
   const steps = element('ol', 'board-steps');
   if (shot.kind === 'motion') {
-    steps.append(...motionMakeSteps(shot, voice));
+    steps.append(...motionMakeSteps(shot));
     pane.append(steps);
     return pane;
   }
-  steps.append(voiceCard(shot, voice), pictureCard(shot, picture), clipCard(shot, clip));
+  steps.append(pictureCard(shot, picture), clipCard(shot, clip));
   pane.append(pictureParts.atlas, steps);
   return pane;
 }
 
 // Every card keeps one order: what was made, the settings that decide what the button makes and what
 // it costs, the button, then what the model is asked for.
-
-// The voice: the shot's line in the board's take to play, with the whole take beside it, and the takes
-// to pick the one that plays; then the button for a new take of the whole voice-over, and the
-// narrator's line to note like a prompt, with how it is read where that differs.
-function voiceCard(shot, step) {
-  const item = stepCard(1, 'Voice', shot.vo ? 'The narrator reads every line in one take; this is the shot\'s.' : 'This shot has no narrator line.', step);
-  if (!shot.vo) return item;
-  const board = boardOf(shot.variant);
-  const played = playedTake(board);
-  if (shot.voice || played) {
-    const row = shot.voice ? take(boardSeconds(shot.voice.seconds) + ' · ' + shot.voice.name, 'Play the voice', function onPlay() { playVoice(shot); }) : element('div', 'board-take');
-    if (played) row.append(wholeTakeButton(board));
-    item.append(row);
-  }
-  if (boardTakes(board).length > 1) item.append(takeMenu(board));
-  item.append(...[stepLine(step), takeNote(played), shot.over > 0 ? element('p', 'board-step-note board-over-note', overWords(shot)) : null].filter(Boolean));
-  if (step.job) item.append(progressRow(step.job));
-  else {
-    const button = mainButton(step.state === 'failed' ? 'Try again' : played ? 'New take of the whole voice-over' : 'Make the voice-over', takeCost(board), buttonLook(step));
-    button.classList.add('board-voice-button');
-    button.title = 'Read every narrator line of ' + variantName(board.variant) + ' in one take with ' + BOARD.voice.name + ', so they sound alike' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
-    button.addEventListener('click', function onVoice() { makeTake(board.variant); });
-    item.append(actions(button), spendNote(button));
-  }
-  const line = promptBox(shot.label, 'vo', shot.vo, 'The narrator\'s line');
-  if (shot.spoken && shot.spoken !== shot.vo) line.append(element('p', 'board-step-note', 'Read as: ' + shot.spoken));
-  item.append(line);
-  return item;
-}
 
 function take(text, name, onPlay) {
   const row = element('div', 'board-take');
@@ -1297,7 +1256,7 @@ function takeJob(board) {
   return jobOf(board.variant, 'voice');
 }
 
-// The voice model the takes are made with: the one picked in the Make step, for the whole video.
+// The voice model the takes are made with: the one picked in Sound & voice, for the whole video.
 function voiceModel() {
   const models = BOARD.voice.models ?? [{ id: BOARD.voice.model, name: BOARD.voice.model, pricePerThousand: BOARD.voice.pricePerThousand, typical: BOARD.voice.typical }];
   return models.find(function isModel(model) { return model.id === BOARD.picks?.voice; }) ?? models[0];
@@ -1313,13 +1272,6 @@ function takeCost(board, model = voiceModel()) {
   return spoken + speech;
 }
 
-// Why the voice cannot be made yet, or null: its lines are read once the script is approved, so a
-// script round offers it only as a reason on its button.
-function voiceWait() {
-  if (BOARD.stage !== 'script') return null;
-  return sentDecision() ? 'Script approved · the voice comes with the next round' : 'Approve the script first';
-}
-
 // The board's lines as a take says them: each shot plays its line while the take says its words.
 function useTake(board, picked) {
   board.take = picked.src;
@@ -1328,30 +1280,6 @@ function useTake(board, picked) {
     shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src, words: line.words ?? [] } : null;
     shot.voiceStale = picked.stale;
   }
-}
-
-function wholeTakeButton(board) {
-  const button = element('button', 'text-button board-whole-take', 'Play the whole take');
-  button.type = 'button';
-  button.title = 'Every line of ' + playedTake(board).name + ', as it was read in one go';
-  button.addEventListener('click', function onWhole() { playTake(board); });
-  return button;
-}
-
-// "Take 3 · 13.2 s", newest first, to pick the take the board plays.
-function takeMenu(board) {
-  const menu = element('select', 'make-model board-take-menu');
-  menu.dataset.focus = board.variant + ' take';
-  for (const each of boardTakes(board)) {
-    const option = element('option', '', each.name + (each.seconds ? ' · ' + boardSeconds(each.seconds) : '') + (each.stale ? ' · older words' : ''));
-    option.value = each.src;
-    option.selected = each.src === board.take;
-    menu.append(option);
-  }
-  menu.addEventListener('change', function onPick() { pickTake(board, menu.value); });
-  const box = element('div', 'board-settings');
-  box.append(setting('Take that plays', menu));
-  return box;
 }
 
 // How the take was cut, when not at its pauses, and a line a check heard in the wrong cut.
@@ -1378,6 +1306,7 @@ function pickTake(board, src) {
     .then(function kept(text) {
       const failed = text.split('\n').filter(Boolean).map(function parse(line) { return JSON.parse(line); }).find(function isError(event) { return event.type === 'error'; });
       showToast(failed ? 'Could not keep ' + picked.name + ': ' + failed.text : variantName(board.variant) + ' plays ' + picked.name + '.');
+      if (!failed) takeKept(board);
       followPendingRound();
     })
     .catch(function lost() { showToast(picked.name + ' plays here. Couldn\'t reach the studio on ' + studioPlace() + ': ask your agent to run ' + command + ' to keep it.'); });
@@ -1387,7 +1316,7 @@ function pickTake(board, src) {
 // with its download, and one line on the one picked; then the model and how many, the button they
 // price, and folded, what the picture model is asked for.
 function pictureCard(shot, step) {
-  const item = stepCard(2, 'Picture', 'The first frame. The clip starts from it.', step);
+  const item = stepCard(1, 'Picture', 'The first frame. The clip starts from it.', step);
   if (step.state === 'ready' && shot.realScreen) {
     item.append(...[stepLine(step)].filter(Boolean), element('p', 'board-step-note board-real-screen', 'No picture model draws a real app screen: it would bend it. For movement, make this a motion-graphics shot.'));
     return item;
@@ -1476,9 +1405,9 @@ function setting(name, control) {
   return line;
 }
 
-// ---- Each step's model: voice, picture, clip and music, each picked once for the whole video in the
-// Make step, and kept with it through the studio (models.json), so the Mac and a phone make with the
-// same one. The same select in the Make view's column heads, its phone sheet, the music card and the
+// ---- Each step's model: voice and music, picked in Sound & voice, picture and clip, in Make, each once
+// for the whole video, and kept with it through the studio (models.json), so the Mac and a phone make with the
+// same one. The same select in Sound & voice's cards, the Make view's column heads, its phone sheet and the
 // shot panel: each model by name with what its Make costs.
 
 const MODEL_STEPS = {
@@ -1594,7 +1523,7 @@ function otherTool(copy, joint, extra) {
 // play or choose; then the model, picked for the whole video, and for a shot that asks for it the
 // clip's sound; Make clip with its price; and folded, how it moves.
 function clipCard(shot, step) {
-  const item = stepCard(3, 'Moving clip', clipHint(shot), step);
+  const item = stepCard(2, 'Moving clip', clipHint(shot), step);
   const ends = matchEndLine(shot);
   if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
@@ -1759,11 +1688,13 @@ function jobLeft(job, made) {
 }
 
 // Whether a make that costs total can go out: with no key the Connect Atlas Cloud card shows instead,
-// in the shot panel's Make tab, and a balance Atlas Cloud said is too low stops it with a line.
+// in the shot panel's Make tab or in Sound & voice, and a balance Atlas Cloud said is too low stops it with a line.
 function atlasReady(total) {
   if (atlasCardShown()) {
-    if (boardTab !== 'make') setTab('make');
-    if (!imagePanelShown()) setImagePanel(true, true);
+    if (boardView !== 'sound') {
+      if (boardTab !== 'make') setTab('make');
+      if (!imagePanelShown()) setImagePanel(true, true);
+    }
     focusAtlasCard();
     return false;
   }
@@ -1994,29 +1925,8 @@ function renderTimeline() {
   }
   const spacer = element('span', 'board-spacer');
   extras.append(spacer);
-  // A take of the whole voice-over, while the board has none that says its words.
-  const played = playedTake(board);
-  const wait = voiceWait();
-  if (wait && voiceShots(board).length) {
-    const off = element('button', 'text-button board-voice-all');
-    off.type = 'button';
-    off.setAttribute('aria-disabled', 'true');
-    off.dataset.wait = 'true';
-    off.textContent = 'Voice-over · ' + wait.charAt(0).toLowerCase() + wait.slice(1);
-    off.title = 'The voice-over is read once the script is approved, so the lines it reads stay as they are. Approve script is the step bar\'s button';
-    extras.append(off);
-  }
-  else if (BOARD.stage === 'board' && voiceShots(board).length && !takeJob(board) && (!played || played.stale)) {
-    const all = element('button', 'text-button board-voice-all');
-    all.type = 'button';
-    all.textContent = 'Voice-over · one take · ' + money(takeCost(board));
-    all.title = 'Read every narrator line in one take with ' + BOARD.voice.name + ', so they sound alike' + (played ? ': the words changed since ' + played.name : '');
-    all.addEventListener('click', function onAll() {
-      setTransportMenu(false);
-      makeTake(board.variant);
-    });
-    extras.append(all);
-  }
+  const timing = timingPill(board);
+  if (timing) extras.append(timing);
   const voice = playSwitch('board-voice', 'Sound', voiceOn ? SOUND_ICON : SOUND_OFF_ICON, voiceOn, (voiceOn ? 'Sound on' : 'Sound off') + ': the narrator\'s voice and the music in the animatic, and the browser\'s voice for a line with none yet');
   voice.addEventListener('click', function onVoice() {
     voiceOn = !voiceOn;
@@ -2659,8 +2569,10 @@ function audioFor(src) {
 }
 
 // The take the board plays as one track: it says every line as the board has it, and knows where
-// each line starts in it. null when the take is missing, older than the words, or cut by hand.
+// each line starts in it. null when the take is missing, older than the words, or cut by hand, or a
+// silent shot between two lines moves the later ones on (byLine): each line then plays at its shot.
 function takeTrack(board) {
+  if (board.byLine) return null;
   const played = playedTake(board);
   const shots = voiceShots(board);
   if (!played || played.stale || !shots.length || shots.some(function unknown(shot) { return !shot.voice || typeof shot.voice.at !== 'number'; })) return null;
@@ -2907,7 +2819,7 @@ function tick(now) {
 
 // ---- The script view is beats.js's beat table.
 
-// The script, Make and Ready to post views take the shot panel's room on a desktop, and a row opens it again.
+// The script, Sound & voice, Make and Ready to post views take the shot panel's room on a desktop, and a row opens it again.
 // Going back to the board puts back a panel they folded.
 let panelBeforeMake = null;
 
@@ -2928,6 +2840,7 @@ function setView(view) {
   for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   renderStep();
   if (view === 'script') renderScript();
+  if (view === 'sound') renderSoundView();
   if (view === 'make') renderMakeView();
   if (view === 'export') renderFilmView();
   renderSafe();
@@ -2935,10 +2848,11 @@ function setView(view) {
   try { history.replaceState(null, '', stateHash() + viewHash()); }
   catch {}
   fit();
+  followLengths();
 }
 
 function viewHash() {
-  return boardView === 'board' ? '' : '&b=' + boardView;
+  return boardView === 'board' && HOME_VIEW === 'board' ? '' : '&b=' + boardView;
 }
 
 // ---- The step bar is the storyboard's way between its views. Each step after the idea opens its view
@@ -2947,9 +2861,9 @@ function viewHash() {
 // the steps before the round's own are done; the round's own and those after it once their work is,
 // Make once nothing is left to make, Ready to post once its posts went to the agent. The current one is
 // the first not done, up to the round's own step, or Ready to post after Make, which needs no agent
-// between them.
-const STEP_VIEWS = { Idea: 'board', Script: 'script', Board: 'board', Make: 'make', 'Ready to post': 'export' };
-const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', Board: 'Board', Make: 'Make, key M', 'Ready to post': 'Ready to post, key X or F' };
+// between them. A sound skipped, or its words changed since, is neither done nor the current one.
+const STEP_VIEWS = { Idea: 'board', Script: 'script', 'Sound & voice': 'sound', Board: 'board', Make: 'make', 'Ready to post': 'export' };
+const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', 'Sound & voice': 'Sound & voice, key J', Board: 'Board', Make: 'Make, key M', 'Ready to post': 'Ready to post, key X or F' };
 
 function boardStepView(name) {
   if (BOARD.stage === 'concepts') return name === 'Idea' || name === 'Script' ? STEP_VIEWS[name] : null;
@@ -2965,8 +2879,8 @@ function boardStepDone(name) {
 // went, latest the latest page of each step.
 function boardSteps(current, done, latest) {
   const reach = LOOP.steps[current] === 'Make' ? current + 1 : current;
-  const marks = LOOP.steps.map(function isDone(name, index) { return index < current || (index === current && done) || (index >= current && boardStepDone(name)); });
-  const first = marks.findIndex(function isOpen(isDone, index) { return !isDone && index <= reach; });
+  const marks = LOOP.steps.map(function isDone(name, index) { return index < current ? name !== 'Sound & voice' || !BOARD_VIEWS.includes('sound') || !soundGap() : (index === current && done) || boardStepDone(name); });
+  const first = marks.findIndex(function isOpen(isDone, index) { return !isDone && index >= current && index <= reach; });
   return LOOP.steps.map(function stepOf(name, index) {
     const view = boardStepView(name);
     return { name, state: marks[index] ? 'done' : index === first ? 'current' : 'later', view, selected: view !== null && view === boardView, title: STEP_TITLES[name], file: !view && index < current ? latest[name] : null };
@@ -3017,13 +2931,14 @@ function renderMarks() {
 }
 
 function renderBoard() {
-  if (BOARD.stage === 'board') preloadVoice(currentBoard());
+  if (BOARD_VIEWS.includes('sound')) preloadVoice(currentBoard());
   renderStep();
   renderChecks();
   renderInspector();
   renderTimeline();
   renderMarks();
   if (boardView === 'script') renderScript();
+  if (boardView === 'sound') renderSoundView();
   if (boardView === 'make') renderMakeView();
   if (boardView === 'export') renderFilmView();
   renderStepSpend();
@@ -3051,6 +2966,7 @@ function boardKey(event) {
   if (key === ' ' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'c' && !event.shiftKey && boardView === 'make' && !annotating) { noteOnSpot(); return true; }
   if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
+  if (key.toLowerCase() === 'j' && !event.shiftKey && BOARD_VIEWS.includes('sound')) { setView(boardView === 'sound' ? 'board' : 'sound'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
   if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }
   if (key.toLowerCase() === 'f' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView('export'); return true; }

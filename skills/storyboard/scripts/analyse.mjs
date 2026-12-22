@@ -7,7 +7,7 @@ import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/sce
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voMeter } from './board.mjs'
+import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voiceTimes, voMeter } from './board.mjs'
 import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
@@ -88,7 +88,10 @@ export async function analyseRound(roundDir, browser) {
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
   const timedBoards = boards.map((board) => {
     const voice = takesFor(takes, use, board.variant)
-    return { board, voice, timed: timeShots(board.shots, heard(board.shots, voice.chosen)) }
+    // Once the script is approved the shots follow the voice-over; before, or with no take, they keep the
+    // lengths written in the board.
+    const times = board.scriptApproved && voice.chosen ? voiceTimes(board.shots, voice.chosen, shot => spokenLine(shot, brief)) : { lengths: {}, byLine: false }
+    return { board, voice, byLine: times.byLine, timed: timeShots(board.shots, heard(board.shots, voice.chosen), times.lengths) }
   })
 
   // The drawn frames, by label <variant>--<shot id>, as blockout reads them. A 3D frame is drawn for
@@ -108,10 +111,10 @@ export async function analyseRound(roundDir, browser) {
   const compositionFile = shot => compositionOf(shot, videoDir).file
   if (stage === 'round') {
     for (const { board, timed } of timedBoards) {
-      for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot, size, folders }))
+      for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot: { ...shot, poster: shot.poster * shot.duration / (shot.written || 1) }, size, folders }))
     }
   }
-  for (const board of stage === 'round' ? boards.filter(item => !item.music) : []) warnings.push(`music: ${board.variant} has no music line, so the Make step has nothing to make its music from. Write "music": { "mood", "tempo", "instruments", "lifts", "avoid" } in ${board.variant}.board.json`)
+  for (const board of stage === 'round' ? boards.filter(item => !item.music) : []) warnings.push(`music: ${board.variant} has no music line, so Sound & voice has nothing to make the music from. Write "music": { "mood", "tempo", "instruments", "lifts", "avoid" } in ${board.variant}.board.json`)
   if (stage === 'round' && !brief.motionKit && timedBoards.some(({ timed }) => timed.some(hasMotion))) warnings.push('motion: brief.md has no "Motion kit:" line, so motion shots have no kit to follow. Name the folder of the repo\'s motion kit, such as .claude/skills/app-demo-3d')
   const hasFrame = (variant, shot) => shot.kind === 'motion' ? Boolean(compositions.get(`${variant}--${shot.id}`)?.found) : frames.has(`${variant}--${shot.id}`)
   const backdropOf = (variant, shot) => shot?.kind === 'motion' ? compositions.get(`${variant}--${shot.id}`)?.composition?.backdrop ?? null : null
@@ -149,7 +152,7 @@ export async function analyseRound(roundDir, browser) {
   const screens = []
   const boardsOut = []
   const pictures = {}
-  for (const { board, voice, timed } of timedBoards) {
+  for (const { board, voice, byLine, timed } of timedBoards) {
     const lines = voiceLines(board.shots)
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
@@ -326,8 +329,8 @@ export async function analyseRound(roundDir, browser) {
     }
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
     // The subtitle track, in the shape export burns in: { on, chunks }.
-    const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total })
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music })
+    const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total, byLine })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music, byLine, followsVoice: board.scriptApproved })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
@@ -357,7 +360,7 @@ export async function analyseRound(roundDir, browser) {
     screens,
     shots: shotsOut,
     board: {
-      stage: stage === 'concepts' ? 'concepts' : drawnAny ? 'board' : 'script',
+      stage: stage === 'concepts' ? 'concepts' : drawnAny ? 'board' : boards.length && boards.every(board => board.scriptApproved) ? 'sound' : 'script',
       target: brief.length,
       pace: PACE,
       look: Boolean(brief.look),
@@ -377,7 +380,7 @@ export async function analyseRound(roundDir, browser) {
       cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label), videoDir),
       // The film's music bed: its takes, the one that plays, how loud and from where, the brief's Music:
       // file that plays while no take is chosen and the gain that evens it, every try made, how the
-      // animatic plays a bed, and what the Make view's music card offers, each model priced for each
+      // animatic plays a bed, and what the music card offers, each model priced for each
       // board's length.
       music: { ...music, brief: briefBed.file, briefGain: briefBed.gain ?? 0, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, release: MUSIC_RELEASE, hold: MUSIC_HOLD, fade: MUSIC_FADE, parts: MUSIC_PARTS, model: picks.music ?? videoMusicModel(music), models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
       voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: voiceModel.id, models: VOICE_MODELS.map(({ id, name, pricePerThousand, typical }) => ({ id, name, pricePerThousand, typical })), name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: voiceModel.pricePerThousand, typical: voiceModel.typical, lead: takeText(brief.voice.direction, []).length },

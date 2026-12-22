@@ -59,15 +59,17 @@
      cut to the line until a tap shows it whole, and the checks. Each tab carries its step's mark, ✓
      done or a dot where the work is now; light or dark moves into ⋯, after the done steps with no tab. */
   body[data-board] .step-toggle, body[data-board] .stepper, body[data-board] .step-spend, body[data-board] #theme-button { display: none; }
-  body[data-board] #round-trigger { padding-right: 4px; }
+  body[data-board] #round-trigger { padding: 0 2px 0 6px; }
+  body[data-board] .topbar { gap: 2px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: env(safe-area-inset-right); }
   body[data-board] .step-detail { position: static; display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 44px; padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); border: 0; background: transparent; box-shadow: none; }
   body[data-board] .step-now { display: block; color: var(--text-2); font-size: 13px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
   body[data-board] .step-strip[data-whole="true"] .step-now { padding: 8px 0; white-space: normal; }
-  .board-views button { gap: 2px; }
+  /* The mark sits under its word, so five tabs and the round's whole name fit beside each other. */
+  .board-views button { position: relative; }
   .view-mark { display: none; }
-  .board-views button[data-state="done"] .view-mark, .board-views button[data-state="current"] .view-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 10px; height: 10px; }
+  .board-views button[data-state="done"] .view-mark, .board-views button[data-state="current"] .view-mark { position: absolute; bottom: 2px; left: calc(50% - 5px); display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; }
   .view-mark .icon { width: 10px; height: 10px; stroke-width: 2.2; }
-  .board-views button[data-state="current"] .view-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .board-views button[data-state="current"] .view-mark::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
   .more-step .icon { color: var(--text-2); }
   .more-step .label { flex: 1; }
   .more-step .detail { color: var(--text-3); font-weight: 500; }
@@ -112,6 +114,7 @@
   .bar-send { flex: 1.2 1 0; flex-direction: row; gap: 6px; border: 1px solid var(--text-3); color: var(--text); font-size: 13px; }
   .bar-primary { flex: 1.5 1 0; flex-direction: row; gap: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; }
   .bar-primary[data-sent="true"] { background: transparent; color: var(--text-2); cursor: default; }
+  .bar-primary[data-kind="soundLater"] { border: 1px solid var(--line); background: transparent; color: var(--text); }
   .bar-primary[data-kind="next"] { background: var(--selected); color: var(--selected-text); }
   .bar-primary .icon { width: 16px; height: 16px; }
   #bar-action, .bar-send { min-width: max-content; }

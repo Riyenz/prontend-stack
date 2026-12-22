@@ -19,7 +19,7 @@ import { findMusicModel, musicCost, musicRequest, musicSeconds, musicText, video
 // every take. The first take to land while none plays is chosen, so the
 // first music made plays at once. A take that fails keeps its .json, with the error, so the studio lists
 // it with what it cost.
-// It costs money each run: run it only when the user presses Make all or Make again in the studio's Make view, or asks.
+// It costs money each run: run it only when the user presses Make in the studio's Sound & voice, or Make all, or asks.
 //
 // The rest costs nothing: --use picks the take that plays under the film, or none; --level sets how
 // loud it sits under the voice; --start where in its file it begins; --file takes a track made

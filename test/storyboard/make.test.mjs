@@ -97,9 +97,13 @@ async function open({ colorScheme = 'light', options = { viewport: { width: 1440
 }
 const shoot = (page, name) => shotsDir && page.screenshot({ path: join(shotsDir, name) })
 
+// The voice-over is made in Sound & voice, and the shot's Make tab is beside the board.
+const voiceCard = page => page.locator('#sound-voice')
+const voicePill = page => voiceCard(page).locator('.make-pill').textContent()
+const voiceMake = page => page.locator('#voice-make')
+const setView = (page, view) => page.evaluate(name => window.setView(name), view)
 const card = (page, title) => page.locator('.board-step', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) })
 const pill = (page, title) => card(page, title).locator('.board-step-state').textContent()
-const mainButton = (page, title) => card(page, title).locator('.board-main, .board-clip-button.primary').first()
 const words = locator => locator.evaluate(node => node.innerText.replace(/\s+/g, ' ').trim())
 const current = page => page.evaluate(() => document.querySelector('.board-block[aria-pressed="true"]')?.dataset.shot)
 // The parts of a card in order, by what they are: result, settings, button, progress, fold, prompt.
@@ -118,25 +122,22 @@ async function showMake(page, label) {
   await page.click('#board-tab-make')
 }
 
-// ---- To make, on shot 4, End card: the voice is the next step, so its button is filled; the picture
-// is outlined; the clip says what it needs first, with no button.
+// ---- To make, on shot 4, End card: the picture is the next step, so its button is filled; the clip says
+// what it needs first, with no button. The voice-over is not here: Sound & voice has it.
 const page = await open()
 await showMake(page, 'A-tour--end')
-assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Voice', 'Picture', 'Moving clip'])
-assert.deepEqual(await Promise.all(['Voice', 'Picture', 'Moving clip'].map(title => pill(page, title))), ['Not made', 'Not made', 'Not made'])
-const voicePrice = (await words(mainButton(page, 'Voice'))).match(/^Make the voice-over · (\$0\.\d{3})$/)?.[1]
-assert.ok(voicePrice, await words(mainButton(page, 'Voice')))
-assert.match(await mainButton(page, 'Voice').getAttribute('class'), /\bprimary\b/, 'the next step to make has the filled button')
+assert.deepEqual(await page.locator('.board-step h3').allTextContents(), ['Picture', 'Moving clip'])
+assert.deepEqual(await Promise.all(['Picture', 'Moving clip'].map(title => pill(page, title))), ['Not made', 'Not made'])
 assert.match(await words(page.locator('#board-picture-button')), /^Make the picture · (about )?\$0\.\d+$/)
-assert.doesNotMatch(await page.locator('#board-picture-button').getAttribute('class'), /\bprimary\b|\bquiet\b/, 'the others are outlined')
+assert.match(await page.locator('#board-picture-button').getAttribute('class'), /\bprimary\b/, 'the next step to make has the filled button')
 assert.equal(await card(page, 'Moving clip').locator('button.board-clip-button, .board-main').count(), 0, 'a step that needs another first has no button')
-assert.equal(await words(card(page, 'Moving clip').locator(':scope > .board-step-note')), 'Needs the picture first, from step 2.')
+assert.equal(await words(card(page, 'Moving clip').locator(':scope > .board-step-note')), 'Needs the picture first, from step 1.')
 const pricesOutside = await page.locator('#image-scroll').evaluate(panel => [...panel.querySelectorAll('.board-step *')].filter(node => node.children.length === 0 && /\$\d/.test(node.textContent) && !node.closest('button, select, [role="listbox"], details, .board-step-hint, .board-picture-caption, .spend-line')).map(node => node.textContent))
 assert.deepEqual(pricesOutside, [], 'prices only inside buttons and model pickers, the caption of the picture picked and the week\'s line under Make')
 assert.equal(await page.locator('.board-more').evaluateAll(folds => folds.map(fold => getComputedStyle(fold).borderTopStyle).filter(style => style === 'dashed').length), 0, 'no dashed rules inside the cards')
 const studioText = await page.locator('#image-panel').innerText()
 assert.doesNotMatch(studioText, /\bVO\b/, 'the studio says voice, never VO')
-ok('to make: a Not made pill on each step, the next step\'s button filled with its price inside, the others outlined, and the clip saying it needs the picture first')
+ok('to make: a Not made pill on each step, the picture\'s button filled with its price inside, and the clip saying it needs the picture first')
 
 // The key is out of sight: one quiet line with the balance or "connected", and ⋮ for the rest. A key from
 // the environment shows where it is and no Change or Remove.
@@ -150,43 +151,48 @@ assert.deepEqual(await page.locator('#atlas-menu > :visible').allInnerTexts(), [
 await page.keyboard.press('Escape')
 ok('the key: one quiet line, Atlas Cloud and what is left, with ⋮; a key from the environment says so and offers no Change or Remove')
 
-// ---- Making the voice-over: the pill, a bar that fills against the usual time, the time left, the
+// ---- Making the voice-over, in Sound & voice: the pill, a bar that fills against the usual time, the time left, the
 // step Atlas Cloud is at, and Cancel; then Made at once in the same page, the shot's line of the take
 // in the card, and the button quiet.
+await setView(page, 'sound')
+const voicePrice = (await words(voiceMake(page))).match(/^Make the voice-over · (\$0\.\d{3})$/)?.[1]
+assert.ok(voicePrice, await words(voiceMake(page)))
 await page.evaluate(() => { window.samePage = true })
 const inspector = page.locator('#image-scroll')
 mock.state.mode = 'hold'
-await mainButton(page, 'Voice').click()
-await page.waitForFunction(() => document.querySelector('.board-step-state')?.textContent === 'Making…')
-const voiceProgress = card(page, 'Voice').locator('.board-progress')
+await voiceMake(page).click()
+await page.waitForFunction(() => document.querySelector('#sound-voice .make-pill')?.textContent === 'Making…')
+const voiceProgress = voiceCard(page).locator('.board-progress')
 assert.match(await voiceProgress.locator('.board-progress-line').textContent(), /^Reading 4 lines in one take · about \d+ s left$/)
 assert.equal(await voiceProgress.locator('.board-progress-cancel').innerText(), 'Cancel')
-await page.waitForFunction(() => /^(Sending|In the queue|Making)$/.test(document.querySelector('.board-progress-stage')?.textContent ?? ''))
-await page.waitForFunction(() => document.querySelector('.board-progress-stage').textContent === 'Making', null, { timeout: 8000 })
+await page.waitForFunction(() => /^(Sending|In the queue|Making)$/.test(document.querySelector('#sound-voice .board-progress-stage')?.textContent ?? ''))
+await page.waitForFunction(() => document.querySelector('#sound-voice .board-progress-stage').textContent === 'Making', null, { timeout: 8000 })
 const barWidth = () => voiceProgress.locator('.board-progress-bar i').evaluate(bar => bar.getBoundingClientRect().width)
 const firstWidth = await barWidth()
 await page.waitForTimeout(1100)
 assert.ok(await barWidth() > firstWidth, 'the bar fills')
-assert.equal(await card(page, 'Voice').locator('.board-main').count(), 0, 'the button gives way to the progress row')
+assert.equal(await voiceMake(page).count(), 0, 'the button gives way to the progress row')
 const stateRows = []
 const watch = setInterval(async () => {
-  const now = await pill(page, 'Voice').catch(() => null)
+  const now = await voicePill(page).catch(() => null)
   if (now && stateRows.at(-1) !== now) stateRows.push(now)
 }, 25)
 let loads = 0
 page.on('load', () => { loads += 1 })
 mock.state.mode = 'ok'
-await page.waitForFunction(() => window.samePage && document.querySelector('.board-step-state')?.textContent === 'Made ✓', null, { timeout: 20000 })
-assert.match(await words(card(page, 'Voice').locator('.board-take')), /^▶ 1\.\d s · Leda Play the whole take$/)
-const again = card(page, 'Voice').locator('.board-main')
-assert.equal(await words(again), `New take of the whole voice-over · ${voicePrice}`)
+await page.waitForFunction(() => window.samePage && document.querySelector('#sound-voice .make-pill')?.textContent === 'Made ✓', null, { timeout: 20000 })
+assert.match(await words(voiceCard(page).locator('.music-tile')), /Take 1.*· Leda/)
+assert.equal(await voiceCard(page).locator('.sound-line .board-round').count(), 4, 'every line to play')
+const again = voiceMake(page)
+assert.equal(await words(again), `Make again · ${voicePrice}`)
 assert.match(await again.getAttribute('class'), /\bquiet\b/)
 assert.ok(await page.evaluate(() => BOARD.shots['A-tour--end'].voice?.src.startsWith('voice/')), 'the board holds the take at once')
+if (shotsDir) await shoot(page, 'make-voice-made-in-place.png')
+await setView(page, 'board')
 await inspector.evaluate(panel => { panel.scrollTop = 140 })
 const scrolled = await inspector.evaluate(panel => panel.scrollTop)
 assert.ok(scrolled > 0, 'the panel scrolls')
-if (shotsDir) await shoot(page, 'make-voice-made-in-place.png')
-ok(`making the voice-over: Making… with the bar filling, "Reading 4 lines in one take · about N s left", the step Atlas Cloud is at and Cancel; then Made ✓ in the same page, "1.x s · Leda" with Play the whole take, and a quiet New take of the whole voice-over (${stateRows.join(' → ')})`)
+ok(`making the voice-over: Making… with the bar filling, "Reading 4 lines in one take · about N s left", the step Atlas Cloud is at and Cancel; then Made ✓ in the same page, its take and every line to play, and a quiet Make again (${stateRows.join(' → ')})`)
 
 // voice.mjs builds the round file again with the take, quietly: the tab stays, and never waits.
 await page.waitForFunction(() => jobs.size === 0, null, { timeout: 30000 })
@@ -208,28 +214,30 @@ execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.
 await following
 await page.waitForSelector('body[data-ready="true"]')
 assert.equal(await page.evaluate(() => window.samePage), undefined, 'the tab followed the agent\'s build')
-assert.deepEqual([await current(page), await page.locator('#board-tab-make').getAttribute('aria-selected'), await pill(page, 'Voice')], ['A-tour--end', 'true', 'Made ✓'])
+assert.deepEqual([await current(page), await page.locator('#board-tab-make').getAttribute('aria-selected')], ['A-tour--end', 'true'])
 assert.equal(await inspector.evaluate(panel => panel.scrollTop), scrolled, 'the panel keeps its scroll')
 ok('a round the agent builds: the tab follows it on the same shot, the Make tab and the same scroll')
 
 // Didn't work: Atlas Cloud's error in one line and Try again; Cancel stops a run and keeps the take.
 await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
 mock.state.mode = 'failed'
-await card(page, 'Voice').locator('.board-main').click()
-await page.waitForFunction(() => document.querySelector('.board-step-state')?.textContent === 'Didn\'t work', null, { timeout: 20000 })
-const failLine = card(page, 'Voice').locator('.board-step-note[data-tone="error"]')
+await setView(page, 'sound')
+await voiceMake(page).click()
+await page.waitForFunction(() => document.querySelector('#sound-voice .make-pill')?.textContent === 'Didn\'t work', null, { timeout: 20000 })
+const failLine = voiceCard(page).locator('.board-step-note[data-tone="error"]')
 assert.equal((await failLine.innerText()).split('\n').length, 1)
 assert.match(await failLine.innerText(), /voice/i)
-assert.equal(await words(card(page, 'Voice').locator('.board-main')), `Try again · ${voicePrice}`)
+assert.equal(await words(voiceMake(page)), `Try again · ${voicePrice}`)
 const failText = await failLine.innerText()
 if (shotsDir) await shoot(page, 'make-voice-failed.png')
 mock.state.mode = 'hold'
-await card(page, 'Voice').locator('.board-main').click()
-await page.waitForFunction(() => document.querySelector('.board-step-state')?.textContent === 'Making…')
-await card(page, 'Voice').locator('.board-progress-cancel').click()
-await page.waitForFunction(() => document.querySelector('.board-step-state')?.textContent === 'Made ✓')
+await voiceMake(page).click()
+await page.waitForFunction(() => document.querySelector('#sound-voice .make-pill')?.textContent === 'Making…')
+await voiceCard(page).locator('.board-progress-cancel').click()
+await page.waitForFunction(() => document.querySelector('#sound-voice .make-pill')?.textContent === 'Made ✓')
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'Cancelled the voice-over.')
 mock.state.mode = 'ok'
+await setView(page, 'board')
 ok(`didn't work: "${failText}" in one line and Try again; Cancel stops the run and the card keeps its take`)
 
 // ---- The picture: Making while the model draws, Didn't work, then Made with the picture in the card,
@@ -239,7 +247,7 @@ await setJob(page, stubJob('A-tour--end', 'picture'))
 assert.equal(await pill(page, 'Picture'), 'Making…')
 assert.match(await pictureCard.locator('.board-progress-line').textContent(), /^Drawing the picture with .+ · about \d+ s left$/)
 assert.equal(await pictureCard.locator('.board-progress-stage').textContent(), 'Making')
-assert.deepEqual(await Promise.all(['Voice', 'Picture', 'Moving clip'].map(title => pill(page, title))), ['Made ✓', 'Making…', 'Not made'])
+assert.deepEqual(await Promise.all(['Picture', 'Moving clip'].map(title => pill(page, title))), ['Making…', 'Not made'])
 await page.evaluate(() => { jobOf('A-tour--end', 'picture').started = Date.now() - 600000 })
 await page.waitForFunction(() => /^Drawing the picture with .+ · taking longer than usual · 10 min$/.test(document.querySelector('[data-state="making"] .board-progress-line')?.textContent ?? ''))
 await page.evaluate(() => {
@@ -285,7 +293,6 @@ assert.equal(await pictureCard.locator('#result-download:visible').count(), 0, '
 assert.doesNotMatch(await pictureCard.innerText(), /so far|Generated \d/, 'no count line and no done line')
 // The order: the pictures, the model and How many, the button, the prompt's parts, then the fold.
 assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'parts', 'fold'])
-assert.deepEqual(await order(card(page, 'Voice')), ['result', 'button', 'prompt'])
 assert.deepEqual(await order(card(page, 'Moving clip')), ['settings', 'button', 'fold'])
 // The button says what How many and the model make, with the price, at once.
 const pictureWords = count => page.evaluate(count => { const model = modelChoice(pickedModel); return (model.about ? 'about ' : '') + money(model.prices['A-tour--end'] * count) }, count)
@@ -357,9 +364,10 @@ async function selectWords(target, text) {
   }, text)
 }
 
-// The narrator's line: Note opens the note inline, under it, with its placeholder; Esc cancels and
+// The narrator's line, in Sound & voice: Note opens the note inline, under it, with its placeholder; Esc cancels and
 // Enter saves.
-const voiceBox = promptBox('Narrator line')
+await setView(page, 'sound')
+const voiceBox = voiceCard(page).locator('.sound-line[data-shot="A-tour--end"]')
 await voiceBox.locator('.prompt-note-button').click()
 assert.equal(await noteForm.count(), 1)
 assert.ok(await voiceBox.locator('form.prompt-note').isVisible(), 'the note opens inline under its prompt')
@@ -377,6 +385,7 @@ assert.equal(await noteForm.count(), 0)
 assert.deepEqual(await page.evaluate(() => notes.pins.filter(pin => pin.prompt).map(({ label, prompt, quote, text, device }) => ({ label, prompt, quote, text, device }))), [{ label: 'A-tour--end', prompt: 'vo', quote: undefined, text: 'Say it slower, with a smile.', device: 'image' }])
 assert.match(await words(voiceBox.locator('.prompt-note-row')), /Say it slower, with a smile\./)
 
+await setView(page, 'board')
 // The picture prompt: words selected show Add note beside them; it quotes them.
 await selectWords(pictureText, 'plain cream wall')
 const quoteButton = page.locator('.prompt-quote')
@@ -534,9 +543,9 @@ assert.equal(mock.requests.length, sentBeforeUse, 'Use sends nothing to Atlas')
 ok(`clipSound: "Clip sound: on" right above the button; the toggle moves the button's and the picker's price (${await price(KLING, true)} → ${await price(KLING, false)} on Kling); the clip sends sound on with its cues, priced with sound; the new take chosen as it lands, and Use on the older one, with its model, plays it again for nothing`)
 await clipPage.context().close()
 
-// ---- Jobs side by side: a picture on shot 1, the voice-over from shot 2, and pictures on shots 4 and
-// 2 run at once, each with its own progress and Cancel; the voice-over is one job, which every line's
-// card shows; a 5th waits in line and starts by itself; each lands in its card as it comes back, and
+// ---- Jobs side by side: a picture on shot 1, the voice-over, and pictures on shots 4 and
+// 2 run at once, each with its own progress and Cancel; the voice-over is one
+// job; a 5th waits in line and starts by itself; each lands in its card as it comes back, and
 // the tab never reloads or moves.
 const busy = await open()
 await busy.evaluate(() => { window.samePage = true })
@@ -547,18 +556,21 @@ const before = await busy.evaluate(() => Object.values(BOARD.shots).map(shot => 
 mock.state.mode = 'hold'
 await showMake(busy, 'A-tour--hook')
 await busy.click('#board-picture-button')
-await showMake(busy, 'A-tour--tap-in')
-await card(busy, 'Voice').locator('.board-main').click()
+await setView(busy, 'sound')
+await voiceMake(busy).click()
+assert.equal(await voicePill(busy).then(text => /^(Starting|Making)…$/.test(text)), true)
+await setView(busy, 'board')
 await showMake(busy, 'A-tour--end')
 await busy.click('#board-picture-button')
 assert.deepEqual(await jobStates(), ['1 picture running', 'the voice-over running', '4 picture running'])
 await busy.waitForFunction(() => [...jobs.values()].every(job => /processing/.test(job.text)), null, { timeout: 20000 })
 assert.equal(await pill(busy, 'Picture'), 'Making…')
-assert.equal(await pill(busy, 'Voice'), 'Making…', 'the voice-over is being made for every line')
 assert.equal(await card(busy, 'Picture').locator('.board-progress-cancel').count(), 1, 'each with its own Cancel')
 await showMake(busy, 'A-tour--hook')
 assert.equal(await pill(busy, 'Picture'), 'Making…')
-assert.equal(await card(busy, 'Voice').locator('.board-main').count(), 0, 'no second take while one is made')
+await setView(busy, 'sound')
+assert.equal(await voiceMake(busy).count(), 0, 'no second take while one is made')
+await setView(busy, 'board')
 await showMake(busy, 'A-tour--tap-in')
 await busy.click('#board-picture-button')
 await showMake(busy, 'A-tour--live')
@@ -576,10 +588,10 @@ assert.ok(seenStates.has('3 clip running'), `the 5th started by itself: ${[...se
 const landed = await busy.evaluate(() => ({ hookPicture: labelResults('A-tour--hook').length, endPicture: labelResults('A-tour--end').length, voices: Object.values(BOARD.shots).map(shot => shot.voice?.src) }))
 assert.deepEqual([landed.hookPicture, landed.endPicture], [1, 1], 'each picture landed in place')
 assert.ok(landed.voices.every((src, index) => src && src !== before[index] && src.split('-take')[1] === landed.voices[0].split('-take')[1]), `every line plays its cut of the new take: ${landed.voices.join(', ')}`)
-assert.deepEqual(await Promise.all(['Voice', 'Moving clip'].map(title => pill(busy, title))), ['Made ✓', 'Chosen ✓'])
+assert.equal(await pill(busy, 'Moving clip'), 'Chosen ✓')
 await busy.waitForTimeout(3000)
 assert.deepEqual([busyLoads, await busy.evaluate(() => window.samePage)], [0, true], 'no finished job reloads the tab or moves the round')
-ok('jobs side by side: a picture on shot 1, the voice-over, and pictures on shots 4 and 2 at once, each with its progress and Cancel, the voice-over on every line\'s card; a 5th waits in line and starts by itself; each lands in its card, every line its cut of the new take, and the tab never reloads')
+ok('jobs side by side: a picture on shot 1, the voice-over, and pictures on shots 4 and 2 at once, each with its progress and Cancel; a 5th waits in line and starts by itself; each lands in its card, every line its cut of the new take, and the tab never reloads')
 await busy.context().close()
 
 // ---- Keys: a saved key's line with its balance, ⋮ with Change key and Remove key; the card when no key
@@ -611,7 +623,7 @@ for (const scheme of ['light', 'dark']) {
   const themed = await open({ colorScheme: scheme })
   assert.equal(await themed.evaluate(() => document.documentElement.dataset.theme), scheme)
   await makingState(themed)
-  assert.deepEqual(await Promise.all(['Voice', 'Picture', 'Moving clip'].map(title => pill(themed, title))), ['Made ✓', 'Making…', 'Not made'])
+  assert.deepEqual(await Promise.all(['Picture', 'Moving clip'].map(title => pill(themed, title))), ['Making…', 'Not made'])
   for (const [text, ratio] of await pillContrast(themed)) assert.ok(ratio >= 4.5, `${scheme}: the ${text} pill reads at ${ratio}:1`)
   assert.equal(await themed.locator('#atlas-line').innerText(), 'Atlas Cloud · $22.70 left')
   assert.equal(await themed.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
@@ -641,7 +653,7 @@ for (const scheme of ['light', 'dark']) {
   await setJob(phone, stubJob('A-tour--end', 'picture', { started: Date.now() - 9000 }))
   await phone.evaluate(() => setSheet('image'))
   await phone.waitForTimeout(300)
-  assert.deepEqual(await Promise.all(['Voice', 'Picture', 'Moving clip'].map(title => pill(phone, title))), ['Made ✓', 'Making…', 'Not made'])
+  assert.deepEqual(await Promise.all(['Picture', 'Moving clip'].map(title => pill(phone, title))), ['Making…', 'Not made'])
   const sideways = await phone.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('#image-panel, #image-scroll, .board-step')].map(node => node.scrollWidth - node.clientWidth)])
   assert.ok(sideways.every(over => over <= 0), `no sideways scroll: ${sideways}`)
   const small = await phone.locator('#image-scroll').evaluate(panel => [...panel.querySelectorAll('button, summary, select')].filter(node => node.checkVisibility()).map(node => [node.textContent.trim().slice(0, 24) || node.getAttribute('aria-label'), Math.round(node.getBoundingClientRect().width), Math.round(node.getBoundingClientRect().height)]).filter(([, width, height]) => Math.min(width, height) < 44))
@@ -663,7 +675,7 @@ for (const scheme of ['light', 'dark']) {
   }
   await phone.context().close()
 }
-ok('a phone at 390 x 844, light and dark: the Make tab with its three states, 44 px targets, no sideways scroll; Note on a prompt quotes the selection, and Add note shows beside it')
+ok('a phone at 390 x 844, light and dark: the Make tab with its states, 44 px targets, no sideways scroll; Note on a prompt quotes the selection, and Add note shows beside it')
 
 // ---- The message: a prompt note's line, through the inbox, as Send sends it.
 const sender = await open()
@@ -715,12 +727,14 @@ served.on('load', () => { servedLoads += 1 })
 await showMake(served, 'A-tour--live')
 await served.waitForFunction(() => atlasKey?.key === 'env')
 const takeBefore = await served.evaluate(() => BOARD.shots['A-tour--live'].voice?.file ?? null)
-await mainButton(served, 'Voice').click()
-assert.match(await pill(served, 'Voice'), /^(Starting|Making)…$/)
+await setView(served, 'sound')
+await voiceMake(served).click()
+assert.match(await voicePill(served), /^(Starting|Making)…$/)
 await served.waitForFunction(() => jobs.size === 0, null, { timeout: 30000 })
 const takeAfter = await served.evaluate(() => BOARD.shots['A-tour--live'].voice?.file ?? null)
 assert.ok(takeAfter && takeAfter !== takeBefore, `a new take: ${takeBefore} → ${takeAfter}`)
-assert.equal(await pill(served, 'Voice'), 'Made ✓')
+assert.equal(await voicePill(served), 'Made ✓')
+await setView(served, 'board')
 assert.ok(existsSync(join(videoDir, 'voice', takeAfter)), 'the take is on the Mac')
 await served.waitForTimeout(2500)
 assert.deepEqual([servedLoads, await served.evaluate(() => window.samePage)], [0, true], 'the served tab never reloads')

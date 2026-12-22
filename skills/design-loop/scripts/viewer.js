@@ -92,17 +92,20 @@ const LOOPS = {
   // view, Ready to post, where key F opens: the posts with their captions over the film, rendered on
   // this Mac, and Approve and send, ready.js's.
   storyboard: {
-    steps: ['Idea', 'Script', 'Board', 'Make', 'Ready to post'],
+    steps: ['Idea', 'Script', 'Sound & voice', 'Board', 'Make', 'Ready to post'],
     states: {
       concepts: { step: 'Idea', primary: 'pick', now: 'Add notes for new ideas, or use the one on screen to get its script.', sent: 'Sent · your agent writes the script of {v}. This tab moves to it.' },
-      script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to draw the frames.', sent: 'Sent · your agent draws a frame for every shot. This tab moves to them.' },
+      script: { step: 'Script', primary: 'script', now: 'Read the script and add notes for another draft, or approve it to make its voice-over and music.', sent: 'Sent · your agent opens Sound & voice. This tab moves to it.' },
+      sound: { step: 'Sound & voice', primary: 'sound', now: 'Make the voice-over and the music, and listen. Then approve them to get the board, timed to the voice.', sent: 'Sent · your agent draws a frame for every shot, timed to the sound. This tab moves to them.' },
       frames: { step: 'Board', primary: 'frames', now: 'Add notes on a frame for another round, or approve the frames to make the pictures and clips.', sent: 'Sent · your agent locks every shot. This tab moves to Make.' },
-      make: { step: 'Make', primary: 'next', now: 'Make the voice-over, music, pictures and clips with Make all in the Make view, then get it ready to post.' },
+      make: { step: 'Make', primary: 'next', now: 'Make the pictures and clips with Make all, then get it ready to post.' },
     },
     primaries: {
       pick: { label: 'Use idea {m}', short: 'Use {m}', ask: 'Use idea {v}?', next: 'Your agent writes its A/V script, timed, and you move on to Script.', verb: 'Use' },
-      script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'Your agent draws a frame and prompts for every shot, and you move on to Board.', verb: 'Approve' },
-      frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: the voice-over, pictures and clips.', verb: 'Approve' },
+      script: { label: 'Approve script', short: 'Approve', ask: 'Approve the script?', next: 'You move on to Sound & voice, to make the voice-over and the music before any frame is drawn.', verb: 'Approve' },
+      sound: { label: 'Approve sound', short: 'Approve', ask: 'Approve the sound?', next: 'Your agent draws a frame and prompts for every shot, timed to the voice-over, and you move on to Board.', verb: 'Approve' },
+      soundLater: { label: 'Skip {x}', short: 'Skip', ask: 'Go on without the {x}?', next: 'Your agent draws the frames, and you move on to Board. You can still make the {x} later, in Sound & voice.', verb: 'Go on' },
+      frames: { label: 'Approve frames', short: 'Approve', ask: 'Approve the frames?', next: 'Your agent locks all {n} shots, and you move on to Make: the pictures and clips.', verb: 'Approve' },
       next: { label: 'Next: {step}', short: 'Next: {step}' },
     },
   },
@@ -1882,7 +1885,7 @@ function refreshSpend() {
 function renderStepSpend() {
   const line = document.getElementById('step-spend');
   if (!line) return;
-  const shown = spendTarget?.isConnected ? [spendTarget] : [...document.querySelectorAll('#image-scroll [data-price], #make-view [data-price]')].filter(function visible(button) { return button.checkVisibility(); });
+  const shown = spendTarget?.isConnected ? [spendTarget] : [...document.querySelectorAll('#image-scroll [data-price], #sound-view [data-price], #make-view [data-price]')].filter(function visible(button) { return button.checkVisibility(); });
   const target = shown.find(function isFilled(button) { return button.classList.contains('primary'); }) ?? shown[0];
   const text = BOARD && target ? weekWords(Number(target.dataset.price) || 0) : '';
   line.hidden = !text;
@@ -2225,7 +2228,8 @@ function renderAtlas() {
 
 // Key I, or a Generate that found no key: the card, with focus in its field when the studio can save.
 function focusAtlasCard() {
-  if (!imagePanelShown()) setImagePanel(true, true);
+  // In Sound & voice the card is in the view itself.
+  if (document.body.dataset.boardView !== 'sound' && !imagePanelShown()) setImagePanel(true, true);
   if (studioKnown() && keyFromHere()) atlasField.focus();
   showToast(!keyFromHere() ? 'Connect Atlas Cloud first: save the key on your Mac.' : studioKnown() ? 'Connect Atlas Cloud first: paste your API key.' : 'Connect Atlas Cloud first. The studio isn\'t set up on this Mac: ask your agent to start it.');
 }
@@ -3249,14 +3253,14 @@ function placeName(file, capital) {
   return capital ? capitalize(name) : name;
 }
 
-// The state the round is in, a key of LOOP.states: the concepts; a storyboard's script; Final sent; a
+// The state the round is in, a key of LOOP.states: the concepts; a storyboard's script, then its sound; Final sent; a
 // storyboard's frames, until every shot is approved and locked, which is Make; in a blockout, what the
 // variant on screen has; in a UI round, variants to pick between, or one left, which is Final. A
 // storyboard has no Final to send: its film is made, and its posts sent, in Ready to post.
 function roundState() {
   if (IMPROVE && ROUND === 'now') return 'review';
   if (ROUND === 'concepts' || BOARD?.stage === 'concepts') return 'concepts';
-  if (BOARD?.stage === 'script') return 'script';
+  if (BOARD?.stage === 'script' || BOARD?.stage === 'sound') return BOARD.stage;
   if (BOARD) return Object.values(BOARD.shots).every(function isLocked(shot) { return shot.approved; }) ? 'make' : 'frames';
   if (notes.final) return 'sent';
   if (WORDS.skill === 'blockout') return blockoutState();
@@ -3274,9 +3278,9 @@ function blockoutState() {
 }
 
 // The kind of decision a sent pick carries: the concept or variant picked, a blockout's picture to use,
-// or a storyboard's approval of its script or its frames.
+// or a storyboard's approval of its script, its sound or its frames.
 function pickKind(pick) {
-  return pick.variants ? 'variants' : pick.rethink ? 'rethink' : pick.picture ? 'picture' : pick.frames ? 'frames' : pick.script ? 'script' : 'pick';
+  return pick.variants ? 'variants' : pick.rethink ? 'rethink' : pick.picture ? 'picture' : pick.frames ? 'frames' : pick.sound ? 'sound' : pick.script ? 'script' : 'pick';
 }
 
 // The pick the step's primary sent, or null while it has not gone. A sent Final is the sent state itself.
@@ -3317,6 +3321,7 @@ function fillWords(text, variant) {
     .replaceAll('{m}', labelParts(variant ?? '', VARIANT_PATTERN).mark || variantName(variant ?? ''))
     .replaceAll('{v}', variantName(variant ?? ''))
     .replaceAll('{n}', String(group?.screens.length ?? 0))
+    .replaceAll('{x}', (BOARD && typeof soundGap === 'function' && soundGap()) || 'sound')
     .replaceAll('{folder}', FOLDER);
 }
 
@@ -3335,7 +3340,9 @@ function primaryAction() {
   const group = groups[currentGroup];
   if (!group) return null;
   const bare = GENERATED?.words && !GENERATED.words.text && !GENERATED.words.logo;
-  const kind = state.primary === 'picture' && bare ? 'pictureFinal' : state.primary;
+  // Sound & voice goes on without what is not made; while it is being made, the approval waits.
+  if (state.primary === 'sound' && typeof soundMaking === 'function' && soundMaking()) return { kind: 'sound', ...LOOP.primaries.sound, title: 'The sound is still being made', key: null, sent: false, disabled: true };
+  const kind = state.primary === 'picture' && bare ? 'pictureFinal' : state.primary === 'sound' && typeof soundGap === 'function' && soundGap() ? 'soundLater' : state.primary;
   const words = LOOP.primaries[kind];
   const key = primaryKey(kind);
   if (kind === 'generate') return makePictureAction(words, key);
@@ -3580,7 +3587,11 @@ function nextStep(picked) {
     return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + olderFrom + tail;
   }
   if (kind === 'script') {
-    return 'Next: build ' + next + ' with a frame and prompts per shot, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + logPick + ' in brief.md, draw each shot\'s frame, then build and check ' + next + '.' + tail;
+    return 'Next: build ' + next + ' as the Sound & voice step, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "script": "approved" beside "shots" in its board file, ' + logPick + ' in brief.md, then build and check ' + next + '. Draw no frames yet: the user makes the voice-over and the music there first.' + tail;
+  }
+  if (kind === 'sound') {
+    const gap = picked.pick.without ? ' The ' + picked.pick.without + ' is not made: go on without it' + (picked.pick.without === 'music' ? '.' : ', on the estimated timing.') : '';
+    return 'Next: build ' + next + ' with a frame and prompts per shot, timed to the voice-over, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, ' + logPick + ' in brief.md, draw each shot\'s frame for the length it plays at, then build and check ' + next + '.' + gap + tail;
   }
   if (picked.pick && ROUND === 'concepts') {
     return 'Next: build ' + next + ' ' + WORDS.fromConcept + ', applying any notes above. Use the ' + WORDS.skill + ' skill: ' + logPick + ' in ' + FOLDER + '/brief.md, then build and check ' + next + '.' + tail;
@@ -3615,11 +3626,13 @@ function agentMessage(picked) {
 }
 
 // "Pick: B Counter", or on the concepts page "Pick: concept 2 (B Counter)", by its place in the tabs.
-// A storyboard's approvals: "Approve script: round-2 (A Rounds)", "Approve frames: round-3 (A Rounds)".
+// A storyboard's approvals: "Approve script: round-2 (A Rounds)", "Approve sound: round-3 (A Rounds)",
+// "Approve frames: round-4 (A Rounds)".
 function pickLine(pick) {
   if (pick.variants || pick.rethink) return improvePickLine(pick);
   const name = variantName(pick.variant);
   if (pick.script) return 'Approve script: ' + ROUND + ' (' + name + ')';
+  if (pick.sound) return 'Approve sound: ' + ROUND + ' (' + name + ')';
   if (pick.frames) return 'Approve frames: ' + ROUND + ' (' + name + ')';
   if (ROUND !== 'concepts') return 'Pick: ' + name;
   return 'Pick: concept ' + (groups.findIndex(function isPick(group) { return group.name === pick.variant; }) + 1) + ' (' + name + ')';
@@ -3934,7 +3947,7 @@ function variantName(name) {
 
 // What a sent pick is, in a toast: "your pick of B Counter", "your approval of the script".
 function decisionName(pick) {
-  return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', frames: 'your approval of the frames', variants: 'the pins to fix in 3 variants', rethink: 'your ask for 3 concepts' }[pickKind(pick)];
+  return { pick: 'your pick of ' + variantName(pick.variant), picture: 'this picture of ' + variantName(pick.variant), script: 'your approval of the script', sound: 'your approval of the sound', frames: 'your approval of the frames', variants: 'the pins to fix in 3 variants', rethink: 'your ask for 3 concepts' }[pickKind(pick)];
 }
 
 // The step bar's primary: on an older round it goes to the newest; a storyboard's Next opens its view;
@@ -4088,7 +4101,7 @@ async function sendPrimary() {
     expect = { send, next: null };
   }
   else {
-    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'frames' ? { frames: true } : choice.kind === 'picture' ? { picture: choice.result.file } : LOOP.primaries[choice.kind]?.pins ? { [choice.kind]: true, keep: keptNumbers() } : {}) };
+    const pick = { variant: choice.group.name, sent: false, ...(choice.kind === 'script' ? { script: true } : choice.kind === 'sound' ? { sound: true } : choice.kind === 'soundLater' ? { sound: true, without: soundGap() } : choice.kind === 'frames' ? { frames: true } : choice.kind === 'picture' ? { picture: choice.result.file } : LOOP.primaries[choice.kind]?.pins ? { [choice.kind]: true, keep: keptNumbers() } : {}) };
     const picked = { ...fresh, pick, isFresh: true };
     text = choice.kind === 'picture' ? pictureMessage(picked, choice.result) : agentMessage(picked);
     notes.pick = pick;
