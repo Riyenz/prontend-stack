@@ -1,6 +1,6 @@
 // Where the subject is in pictures, by macOS's own Vision, on this Mac and for free. Run by own.mjs:
 // osascript -l JavaScript subject.js <picture>... It prints a line of JSON a picture, { faces, people,
-// eyes }, eyes where the eye goes first: each a list of boxes { x, y, w, h } in shares of the picture
+// things, eyes }, things what stands out from its background and eyes where the eye goes first: each a list of boxes { x, y, w, h } in shares of the picture
 // from its top left.
 ObjC.import('Vision')
 ObjC.import('Foundation')
@@ -21,9 +21,15 @@ function boxes(list) {
   return out
 }
 
+function salient(file, name) {
+  const seen = found(file, name)
+  return seen.count ? boxes(seen.objectAtIndex(0).salientObjects) : []
+}
+
 function run(files) {
   return files.map((file) => {
-    const seen = found(file, 'VNGenerateAttentionBasedSaliencyImageRequest')
-    return JSON.stringify({ faces: boxes(found(file, 'VNDetectFaceRectanglesRequest')), people: boxes(found(file, 'VNDetectHumanRectanglesRequest')), eyes: seen.count ? boxes(seen.objectAtIndex(0).salientObjects) : [] })
+    const things = salient(file, 'VNGenerateObjectnessBasedSaliencyImageRequest')
+    const eyes = salient(file, 'VNGenerateAttentionBasedSaliencyImageRequest')
+    return JSON.stringify({ faces: boxes(found(file, 'VNDetectFaceRectanglesRequest')), people: boxes(found(file, 'VNDetectHumanRectanglesRequest')), things, eyes })
   }).join('\n')
 }

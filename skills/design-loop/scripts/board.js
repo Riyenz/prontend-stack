@@ -241,7 +241,9 @@ function startImageFor(shot) {
     return before.composition ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s motion graphics.' } : { ready: false, still: null, text: 'Needs shot ' + before.n + '\'s motion graphics first: its last frame starts this one.' };
   }
   if (shot.continues || match) {
-    const clip = before && ((clipToPlay(before)?.lastFrame ? clipToPlay(before) : null) ?? before.clips.find(function hasLast(item) { return !item.stale && item.lastFrame; }));
+    const clip = before && ((clipToPlay(before)?.lastFrame ? clipToPlay(before) : null) ?? before.clips.find(function hasLast(item) { return !item.own && !item.stale && item.lastFrame; }));
+    // Real footage goes to a model only from a press on this shot's own button.
+    if (clip?.own) return { ready: false, own: true, still: null, text: 'Shot ' + before.n + ' is real footage. Its last picture would go to the video model.' };
     return clip ? { ready: true, still: null, text: 'Starts from the last frame of shot ' + before.n + '\'s clip.' } : { ready: false, still: null, text: 'Needs shot ' + (before ? before.n : '?') + '\'s clip first: its last frame starts this one.' };
   }
   if (shot.still === 'frame') return { ready: true, still: null, text: 'Starts from the sketch, with the real app screen in it. No picture to make.' };
@@ -1017,6 +1019,8 @@ function jobStep(shot, kind, done) {
 
 function pictureStep(shot) {
   if (shot.kind === 'motion') return stepOf('none');
+  // A shot of real footage has no picture to make, unless another shot goes with it.
+  if ((ownPlayed(shot) || ownComing(shot)) && !pictureNeededBy(shot)) return stepOf('none', { done: true });
   if (!shot.drawn) return stepOf('blocked', { line: 'Needs the sketch first. The next round draws it.' });
   if (shot.still === 'frame') return stepOf('ready', { done: true, line: startImageFor(shot).text });
   if (shot.continues || (builtJoin(shot).type === 'match' && shotBefore(shot))) {
@@ -1043,6 +1047,7 @@ function clipStep(shot) {
   const done = hasClip(shot);
   const job = jobStep(shot, 'clip', done);
   if (job) return job;
+  if (ownComing(shot)) return stepOf('blocked', { pill: 'Adding…', tone: 'accent' });
   if (played && fromEarlierPicture(shot, played)) return stepOf('earlier', { done });
   if (played) return stepOf('made', { done, pill: 'Chosen ✓' });
   const start = startImageFor(shot);
@@ -1328,7 +1333,7 @@ function pictureCard(shot, step) {
     item.append(...[stepLine(step)].filter(Boolean), element('p', 'board-step-note board-real-screen', 'No picture model draws a real app screen: it would bend it. For movement, make this a motion-graphics shot.'));
     return item;
   }
-  if ((step.state === 'blocked' && !step.waits) || step.state === 'ready') {
+  if ((step.state === 'blocked' && !step.waits) || ['ready', 'none'].includes(step.state)) {
     item.append(...[stepLine(step)].filter(Boolean));
     return item;
   }
@@ -1531,7 +1536,9 @@ function otherTool(copy, joint, extra) {
 // clip's sound; Make clip with its price; and folded, how it moves.
 function clipCard(shot, step) {
   const item = stepCard(2, 'Moving clip', clipHint(shot), step);
-  const ends = matchEndLine(shot);
+  item.dataset.own = shot.label;
+  const footage = ownPart(shot);
+  const ends = footage.alone ? null : matchEndLine(shot);
   if (ends) item.append(element('p', 'board-step-note board-match-end', ends + ': the clip is made with it as its end picture, so the cut lands on the same picture.'));
   const played = clipToPlay(shot);
   if (played) item.append(clipPoster(played, fromEarlierPicture(shot, played)));
@@ -1539,12 +1546,17 @@ function clipCard(shot, step) {
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
   if (others.length) item.append(clipList(shot, others));
   item.append(...[stepLine(step)].filter(Boolean));
+  if (footage.alone) {
+    item.append(...footage.parts);
+    return item;
+  }
   const start = startImageFor(shot);
   if (step.job) item.append(progressRow(step.job));
   else {
     if (step.state !== 'blocked' && !start.ready) item.append(element('p', 'board-step-note', start.text));
     item.append(clipSettings(shot));
-    if (start.ready) item.append(...clipButton(shot, step, start));
+    if (start.ready || start.own) item.append(...clipButton(shot, step, start));
+    item.append(...footage.parts);
   }
   const motion = shot.prompts.motion;
   const model = clipModel();
@@ -1606,7 +1618,7 @@ function clipButton(shot, step, start) {
   button.classList.add('board-clip-button');
   button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '') + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
   button.disabled = !seconds;
-  button.addEventListener('click', function onClip() { makeClip(shot.label, start.still); });
+  button.addEventListener('click', function onClip() { makeClip(shot.label, start.still, null, Boolean(start.own)); });
   const short = seconds ? null : element('p', 'board-step-note', model.name + '\'s clips are too short for this shot. Pick another model.');
   return [actions(button), ...[short].filter(Boolean), spendNote(button)];
 }
@@ -1832,13 +1844,14 @@ function landPicture(event) {
   else renderResults();
 }
 
-// Make clip: a take of the shot's clip on the model picked, which plays once it lands.
-function makeClip(label, still, batch = null) {
+// Make clip: a take of the shot's clip on the model picked, which plays once it lands. ownFrame lets it
+// start from the last frame of the real footage before it.
+function makeClip(label, still, batch = null, ownFrame = false) {
   const shot = BOARD.shots[label];
   const model = clipModel();
   const sound = clipSoundOn(shot);
   const what = 'clip of shot ' + shot.n;
-  const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + label + ' --model ' + model.id + (still ? ' --still ' + still : '') + (shot.clipSound === true ? ' --sound ' + (sound ? 'on' : 'off') : '');
+  const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + label + ' --model ' + model.id + (still ? ' --still ' + still : '') + (shot.clipSound === true ? ' --sound ' + (sound ? 'on' : 'off') : '') + (ownFrame ? ' --own-frame' : '');
   const message = ['Make a ' + what + ' in ' + roundLabel(ROUND + '.html') + ' with ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Shot: ' + label + ', ' + boardSeconds(shot.duration) + ', a ' + shot.clipSeconds[model.id] + ' s clip', 'Start image: ' + startImageFor(shot).text, '', 'Next: use the storyboard skill. Run ' + command + '. It builds the round again, so the studio shows the clip.'].join('\n');
   startJob({
     batch,
@@ -1847,7 +1860,7 @@ function makeClip(label, still, batch = null) {
     model,
     price: clipPrice(shot, model),
     path: '/clip',
-    body: { round: ROUND, label, model: model.id, still: still ?? null, sound },
+    body: { round: ROUND, label, model: model.id, still: still ?? null, sound, ...(ownFrame ? { ownFrame } : {}) },
     what,
     doing: 'Making the clip with ' + model.name,
     expected: clipTime(model),
@@ -1940,6 +1953,7 @@ function renderTimeline() {
     try { localStorage.setItem(BOARD_VOICE_KEY, voiceOn ? 'on' : 'off'); }
     catch {}
     if (playing) planVoice(boardOf(playing.variant));
+    if (!voiceOn) for (const video of clipVideos.values()) video.muted = true;
     renderTimeline();
   });
   const note = element('button', 'text-button board-note-here');
@@ -2422,7 +2436,18 @@ function showClip(clip, at) {
   if (!video) return;
   try { video.currentTime = at; }
   catch {}
-  video.play().catch(function noPlay() {});
+  playClipVideo(video, clip);
+}
+
+// Plays a clip's video in the animatic: silent, or with its sound for real footage whose sound the film
+// uses, while Sound is on. A browser that lets no sound start plays it silent.
+function playClipVideo(video, clip) {
+  video.muted = !(playing && voiceOn && clip.own?.sound);
+  video.play().catch(function noPlay() {
+    if (video.muted) return;
+    video.muted = true;
+    video.play().catch(function noSilentPlay() {});
+  });
 }
 
 // Pause stops each video on the frame it shows, a little ahead of the playhead's time or behind it.

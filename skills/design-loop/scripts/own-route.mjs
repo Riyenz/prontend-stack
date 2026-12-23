@@ -18,7 +18,8 @@ import { dropUpload, takeUpload, UPLOADS_DIR } from './upload.mjs'
 //                { look: true }                            asks alone
 //                The answer is { jobs }, the lab's now and those that ended a short while ago: { id, label,
 //                round, kind: 'add', 'stock' or 'fit', name, state: 'waiting', 'running', 'done', 'failed'
-//                or 'stopped', text, share, shown }, shown the take as the studio lists it
+//                or 'stopped', text, share, shown, ago }, shown the take as the studio lists it and ago the
+//                milliseconds since it ended
 //   POST stock/status, stock/key { key }, stock/remove     the source's free key, as the Atlas Cloud one
 //   POST stock/search { query, size }                      { videos }, or { none: true } with no key
 //
@@ -69,21 +70,24 @@ function asked(lab, ask) {
   return null
 }
 
-const shown = ({ id, label, round, kind, name, state, text, share: part, shown: take }) => ({ id, label, round, kind, name, state, text, share: Math.round(part * 100) / 100, shown: take })
+const shown = ({ id, label, round, kind, name, state, text, share: part, shown: take, ended }) => ({ id, label, round, kind, name, state, text, share: Math.round(part * 100) / 100, shown: take, ago: ended ? Date.now() - ended : null })
 
 function jobsOf(lab) {
   for (const job of jobs.values()) if (job.ended && Date.now() - job.ended > KEEP_MS) jobs.delete(job.id)
   return { jobs: [...jobs.values()].filter(job => job.lab.id === lab.id).map(shown) }
 }
 
+// A job whose take is made only builds the round again, one after another, so the next goes on meanwhile.
+const cutting = job => job.state === 'running' && !job.shown
+
 function next() {
   const all = [...jobs.values()]
-  let free = AT_ONCE - all.filter(job => job.state === 'running').length
+  let free = AT_ONCE - all.filter(cutting).length
   for (const job of all) {
     if (free <= 0) return
     if (job.state !== 'waiting') continue
     // One at a time on a shot: each picks the take it plays, and the last asked for is the one.
-    if (all.some(other => other.state === 'running' && other.lab.id === job.lab.id && other.label === job.label)) continue
+    if (all.some(other => cutting(other) && other.lab.id === job.lab.id && other.label === job.label)) continue
     free--
     work(job)
   }
@@ -122,7 +126,11 @@ function runScript(job, done) {
         try { event = JSON.parse(line) }
         catch { continue }
         if (event.type === 'status') Object.assign(job, { text: event.text, ...(Number.isFinite(event.share) ? { share: done + event.share * (1 - done) } : {}) })
-        if (event.type === 'result') job.shown = event.shown
+        if (event.type === 'result') {
+          job.shown = event.shown
+          cleanUp(job)
+          next()
+        }
         if (event.type === 'error') problem = event.text
       }
     })
@@ -136,8 +144,14 @@ function runScript(job, done) {
   })
 }
 
-function end(job, state, text) {
+// The file it came in is in the lab's own/ by now, or not wanted.
+function cleanUp(job) {
   job.after?.()
+  job.after = null
+}
+
+function end(job, state, text) {
+  cleanUp(job)
   if (job.started) jobEnded(job.lab.dir, job.id, { failed: state === 'failed', text: state === 'stopped' ? 'Stopped' : text })
   Object.assign(job, { state, text, share: state === 'done' ? 1 : job.share, ended: Date.now() })
 }

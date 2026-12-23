@@ -107,7 +107,7 @@ export function planFilm(result, variant, { videoDir, round, pictures = {} }) {
     if (shot.kind === 'footage+motion' && !composition) missing.push(`Shot ${shot.n} has no graphics yet, so it shows its footage alone`)
     const { source, line } = footageSource(shot, { videoDir, records, picture: pictures[shot.label] })
     if (line) held.push(line)
-    return { ...base, composition, source, sound: source.type === 'clip' && shot.clipSound, move: source.type === 'picture' ? shot.moveKind ?? null : null }
+    return { ...base, composition, source, sound: source.type === 'clip' && source.sound, move: source.type === 'picture' ? shot.moveKind ?? null : null }
   })
   const voice = voiceTrack(board, shots, missing)
   const effects = planned.flatMap(shot => effectsOf(shot))
@@ -125,7 +125,8 @@ function footageSource(shot, { videoDir, records, picture }) {
   const clip = shot.clips.find(item => item.file === shot.clipChosen && !item.stale)
   if (clip) {
     const lead = clip.endsOn ? Math.max(0, clip.seconds - shot.duration) : 0
-    return { source: { type: 'clip', file: clip.src, lead }, line: null }
+    // Real footage says itself whether its sound is used; a made clip's comes from the shot.
+    return { source: { type: 'clip', file: clip.src, lead, sound: clip.own ? clip.own.sound : shot.clipSound }, line: null }
   }
   const held = `Shot ${shot.n} has no clip yet, so it shows its start picture`
   if (picture && PICTURE.test(picture) && existsSync(join(videoDir, 'generated', picture))) return { source: { type: 'picture', file: `generated/${picture}` }, line: held }

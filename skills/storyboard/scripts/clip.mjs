@@ -151,7 +151,7 @@ function startImage() {
   }
   if (shot.continues || match) {
     if (!before) fail(`Shot ${shot.n} continues the shot before, but it is the first shot.`)
-    const clip = before.clips.find(item => item.file === before.clipChosen && item.lastFrame) ?? before.clips.find(item => !item.stale && item.lastFrame)
+    const clip = before.clips.find(item => item.file === before.clipChosen && item.lastFrame) ?? before.clips.find(item => !item.own && !item.stale && item.lastFrame)
     if (!clip) fail(`Shot ${shot.n} continues shot ${before.n}: make shot ${before.n}'s clip first. Its last frame starts this one.`)
     if (clip.own && !options['own-frame']) fail(`Shot ${before.n} is real footage, which never goes to a model by itself. Make shot ${shot.n}'s clip from it with the button in the studio, or with --own-frame once the user says so.`)
     return { kind: 'last frame', file: clip.lastFrame, png: readFileSync(join(videoDir, clip.lastFrame)) }

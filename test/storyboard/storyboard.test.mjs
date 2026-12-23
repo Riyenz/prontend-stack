@@ -526,6 +526,7 @@ assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
 
 await import('./reel.test.mjs')
+await import('./own.test.mjs')
 await import('./phone.test.mjs')
 await import('./play.test.mjs')
 await import('./make.test.mjs')

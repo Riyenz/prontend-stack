@@ -19,9 +19,9 @@ import { CLIPS_DIR, nextClipNumber, readClips, writeClipUse } from './media.mjs'
 //   <video folder>/clips/<shot>-clip-<n>.mp4  the take: the seconds the shot uses, at the video's size, as
 //                                        the film needs them, cut from the file as it came
 //
-// The take's record in clips/ has own: { id, from, x, y, sound, photo, name, seconds }: from the second it
+// The take's record in clips/ has own: { id, from, x, y, sound, hasSound, photo, name, seconds }: from the second it
 // starts on, x and y where the frame sits over the picture, 0 to 1 as CSS object-position has them, and
-// sound whether its own sound is used. Fitting it again cuts a new file, -clip-<n>-fit<k>.mp4, and the
+// sound whether its own sound is used, hasSound whether it has any. Fitting it again cuts a new file, -clip-<n>-fit<k>.mp4, and the
 // record names it: the cut before stays on disk, as an older round's page plays it.
 
 export const OWN_DIR = 'own'
@@ -163,12 +163,12 @@ function writeJson(path, value) {
 }
 
 // The middle of the subject over some stills, { x, y } in shares of the picture: of the faces, else of the
-// people, else of where the eye goes. The middle of the picture when this Mac cannot say.
+// people, else of what stands out, else of where the eye goes. The middle of the picture when this Mac cannot say.
 export async function subjectOf(files) {
   let seen
   try { seen = (await run('/usr/bin/osascript', ['-l', 'JavaScript', fileURLToPath(new URL('./subject.js', import.meta.url)), ...files], { timeout: 60000 })).stdout.trim().split('\n').map(line => JSON.parse(line)) }
   catch { return { x: 0.5, y: 0.5 } }
-  for (const kind of ['faces', 'people', 'eyes']) {
+  for (const kind of ['faces', 'people', 'things', 'eyes']) {
     const boxes = seen.flatMap(each => each[kind])
     // One in a single still of many may be a mistake.
     if (seen.filter(each => each[kind].length).length < Math.min(2, files.length)) continue
@@ -245,7 +245,7 @@ export async function makeOwnTake(videoDir, own, { shot, label, round: roundName
       file, shot, label, round: roundName,
       name: own.stock ? `${own.stock.source} · ${own.stock.author}` : 'Your clip',
       seconds, shotSeconds: need, cost: 0,
-      own: { id: own.id, ...held, photo: own.photo, name: own.name, seconds: own.seconds },
+      own: { id: own.id, ...held, hasSound: own.sound, photo: own.photo, name: own.name, seconds: own.seconds },
       ...(own.stock ? { stock: own.stock } : {}),
       lastFrame,
       created: take?.created ?? new Date().toISOString(),

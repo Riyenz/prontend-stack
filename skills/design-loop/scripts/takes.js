@@ -87,7 +87,7 @@ function tryRow(attempt, shot) {
     top.append(pill);
   }
   // A try that failed before it made anything costs nothing, and shows no price.
-  const price = attempt.error && !attempt.cost ? null : (attempt.reported ? '' : 'about ') + money(attempt.cost);
+  const price = !attempt.cost && (attempt.error || attempt.own) ? null : (attempt.reported ? '' : 'about ') + money(attempt.cost);
   const facts = [attempt.model, attempt.seconds ? boardSeconds(attempt.seconds) + ' long' : null, attempt.took ? 'took ' + boardSeconds(attempt.took) : null, price, whenWords(attempt.created)].filter(Boolean);
   item.append(top, element('p', 'takes-facts', facts.join(' · ')));
   if (attempt.error) item.append(element('p', 'takes-error', attempt.error));

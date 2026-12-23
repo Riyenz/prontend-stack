@@ -402,7 +402,7 @@ export function attemptsOf(videoDir) {
   }
   const clipNumbers = new Map([...readClips(videoDir).values()].flatMap(records => [...takeNumbers(records)]))
   for (const { id, record, paid, files } of shotTries(CLIPS_DIR, '.mp4', record => record.shot)) {
-    add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+    add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, own: Boolean(record.own), seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
     if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? numberOf(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
@@ -441,7 +441,7 @@ export function clipShown(record, motion, take) {
     endsOn: record.end?.shot ?? null,
     took: record.took ?? null,
     stale: !record.own && record.prompt !== motion,
-    // Real footage: { id, from, x, y, sound, photo, name, seconds }, and a stock clip's source, author,
+    // Real footage: { id, from, x, y, sound, hasSound, photo, name, seconds }, and a stock clip's source, author,
     // page and licence.
     own: record.own ?? null,
     stock: record.stock ?? null,

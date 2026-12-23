@@ -302,6 +302,12 @@ aligner, installed once with `node skills/storyboard/scripts/align.mjs --install
 `~/.cache/storyboard/aligner` and about 50 MB of Python packages. Without it, the subtitles follow
 the words as speech-to-text heard them, and the build says so.
 
+To use your own videos and photos in a storyboard: ffmpeg. Everything else it needs is in macOS. For
+free stock clips, press « Find a free clip » on a shot in the studio on your Mac and paste a free
+[Pexels API key](https://www.pexels.com/api/), which is kept in the macOS Keychain item `pexels`; the
+words you search for are all that is sent. The Pexels licence allows ads and needs no credit, but the
+people and brands in a clip must not seem to back your product.
+
 To start a storyboard from a video you like: ffmpeg, `yt-dlp` for links (`brew install yt-dlp`), and
 `whisper-cli` for the words (`brew install whisper-cpp`, with a model in `~/models/ggml-small.bin`).
 Without yt-dlp you drop the video in; without whisper-cli it is studied by its pictures alone. After
@@ -430,7 +436,13 @@ and a stand-in for yt-dlp, so no site is asked. The exact cuts, the words, Tagli
 no sound, an iPhone's HEVC `.mov`, the first 3 minutes of a longer one; a link got with no cookies or
 login, and one that can't be read; six words in a row or a still of the video refused in an idea; an
 upload in pieces with one lost; and in the studio, on a desktop, a phone and from the file, the two
-tabs, stop, a line turned off, and Make 3 ideas like this. Then `phone.test.mjs`, which can also run on its own,
+tabs, stop, a line turned off, and Make 3 ideas like this. Then `own.test.mjs`, which can also run on
+its own: real footage as a take of a shot, on videos and photos made with ffmpeg as phones save them,
+HEVC, HDR, sideways, 60 fps, with no sound, HEIC: each converted, cut from the second chosen, centred on
+its subject, and cut again when the shot gets longer; the film and the export; and in the studio, on a
+desktop and a phone, a file dropped or chosen, its progress, Trim and move, what to film, free clips from
+a stand-in for Pexels with its key saved on the Mac alone, and what the prices, the counts and Make all
+leave out. Then `phone.test.mjs`, which can also run on its own,
 with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the frame at least 45% of the
 height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
 length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that
