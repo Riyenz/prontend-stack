@@ -67,17 +67,14 @@ function renderFilm(after) {
     offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       board.film ??= { renders: {}, missing: [] };
+      board.film.renders[quality] = event.result;
       if (event.result.check) {
-        board.film.renders[quality].check = event.result.check;
         const open = openFilmChecks(board).length;
         if (open) this.done = 'Made the film. ' + filmChecksWords(open) + '.';
         if (open && after) this.done += ' Look before you send it.';
         after?.(open);
       }
-      else {
-        board.film.renders[quality] = event.result;
-        filmSave = null;
-      }
+      else filmSave = null;
       renderChecks();
       if (boardView === 'export') renderFilmView();
     },

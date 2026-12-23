@@ -306,7 +306,7 @@ for (const device of ['desktop', 'phone']) {
   })
   await shoot(tab, `checking-${device}`)
   await tab.evaluate((found) => {
-    window.studioSays({ type: 'result', result: { check: found }, text: 'Checked the film' })
+    window.studioSays({ type: 'result', result: { ...window.fresh, check: found } })
     window.studioDone(null)
   }, check)
   await tab.waitForFunction(() => document.querySelector('.film-check')?.textContent === '2 things to check in the film')
@@ -324,8 +324,9 @@ ok('while it checks: the film is there and plays on as the check comes in; all c
       onStarted()
       const film = structuredClone(BOARD.boards.find(item => item.variant === 'A-cut').film.renders.final)
       delete film.check
-      onEvent({ type: 'result', result: { ...film, created: '2026-12-09T12:00:00.000Z' } })
-      onEvent({ type: 'result', result: { check: { ...clean, failed: ['The voice: it could not be read'] } } })
+      film.created = '2026-12-09T12:00:00.000Z'
+      onEvent({ type: 'result', result: film })
+      onEvent({ type: 'result', result: { ...film, check: { ...clean, failed: ['The voice: it could not be read'] } } })
       return null
     }
     window.sent = 0

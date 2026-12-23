@@ -71,7 +71,9 @@ try {
   }
   const save = () => writeFileSync(join(finalDir, `film-${quality}.json`), `${JSON.stringify(record, null, 2)}\n`)
   save()
-  say('result', { result: { ...record, src: `${FINAL_DIR}/${file}`, stale: false } })
+  // The whole record each time, so a round built before the check takes the second as it took the first.
+  const land = () => say('result', { result: { ...record, src: `${FINAL_DIR}/${file}`, stale: false } })
+  land()
   status('Checking the film')
   record.check = await checkFilm({ film: join(finalDir, file), dir, plan, result, videoDir, browser, signal: cancel.signal })
     .catch(error => (cancel.signal.aborted ? null : { findings: [], checked: [], skipped: [], failed: [`The film: ${String(error?.message || error).split('\n')[0]}`], took: 0 }))
@@ -79,7 +81,7 @@ try {
   if (record.check) {
     save()
     const lines = findingLines(record.check)
-    say('result', { result: { check: record.check }, text: lines.length ? `Checked the film: ${lines.length} to look at` : 'Checked the film' })
+    land()
     if (options.json && lines.length) await tellAgent(lines)
   }
   say('status', { text: 'Building the round again with the film' })
