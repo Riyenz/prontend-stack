@@ -1,20 +1,20 @@
 /* The Idea step's two tabs, the ideas and a video the user likes, with reel.js. It takes viewer.css's
    and board.css's tokens, light and dark, and writes no colour of its own. */
-.idea-head { display: flex; flex: none; align-items: center; gap: 4px 16px; padding: 8px 16px 0; }
-.idea-head[hidden] { display: none; }
+/* On the row of the ideas themselves, which wraps when it is too narrow, so the frame keeps its height. */
+body[data-board] .idea-strip { display: flex; flex-wrap: wrap; gap: 4px 16px; height: auto; min-height: 48px; padding-block: 6px; }
 .idea-tabs { flex: none; }
+@media (max-width: 1500px) { .idea-strip .strip-size { display: none; } }
 body[data-uploading="true"] .idea-tabs { pointer-events: none; opacity: 0.5; }
-.idea-kept { min-width: 0; margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.35; }
+.idea-kept { flex: 0 0 100%; min-width: 0; margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.35; }
 .idea-kept strong { color: var(--text); font-weight: 650; }
 .idea-kept[hidden], body:not([data-board-view="board"]) .idea-kept { display: none; }
 
-.reel-view { display: none; flex: 1; min-width: 0; min-height: 0; margin-top: 8px; overflow: auto; border-top: 1px solid var(--line); background: var(--chrome); }
+.reel-view { display: none; flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--chrome); }
 body[data-board-view="reel"] .reel-view { display: block; }
 /* No idea is on screen to note or to open the shot panel on. The notes already there stay, and with them
    the tabs their place. */
-body[data-board-view="reel"] :is(.board-centre > .stage, .board-timeline, .variant-strip, .screens-control, #pins-toggle, #annotate-button, .note-adds, .image-panel, #bar-notes, #bar-image) { display: none; }
-body[data-reel-only="true"] .review-panel { display: none; }
-body[data-reel-only="true"] .reel-view { margin-top: 0; border-top: 0; }
+body[data-board-view="reel"] :is(.board-centre > .stage, .board-timeline, .idea-strip > :not(.idea-tabs), .screens-control, #pins-toggle, #annotate-button, .note-adds, .image-panel, #bar-notes, #bar-image) { display: none; }
+body[data-reel-only="true"] :is(.review-panel, .idea-strip) { display: none; }
 .reel-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 920px; padding: 28px 32px 40px; }
 .reel-body[data-state="empty"], .reel-body[data-state="sending"], .reel-body[data-state="working"] { max-width: 640px; gap: 16px; }
 
@@ -68,10 +68,10 @@ body[data-reel-only="true"] .reel-view { margin-top: 0; border-top: 0; }
 .reel-more dd { margin: 0; }
 
 @media (max-width: 700px) {
-  .idea-head { flex-direction: column; align-items: stretch; padding: 8px 12px; }
-  .idea-kept { padding: 2px 4px 0; }
+  body[data-board] .idea-strip { padding: 8px calc(12px + env(safe-area-inset-right)) 4px calc(12px + env(safe-area-inset-left)); }
+  .idea-tabs, .idea-strip .variant-tabs { flex: 0 0 100%; min-width: 0; }
+  .idea-kept { padding-bottom: 4px; }
   .idea-tabs button { flex: 1; justify-content: center; height: 44px; font-size: 14px; }
-  .reel-view { margin-top: 0; }
   .reel-body { gap: 20px; padding: 20px calc(16px + env(safe-area-inset-right)) 28px calc(16px + env(safe-area-inset-left)); }
   .reel-head { flex-direction: column; gap: 4px; }
   .reel-head > .text-button { min-height: 44px; }

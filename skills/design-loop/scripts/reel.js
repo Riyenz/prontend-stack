@@ -66,10 +66,10 @@ for (const [view, name] of [['board', 'Ideas'], ['reel', 'From a video you like'
   ideaTabs.append(tab);
 }
 const keptLine = element('p', 'idea-kept');
-const ideaHead = element('div', 'idea-head');
-ideaHead.hidden = BOARD.reelOnly;
-ideaHead.append(ideaTabs, keptLine);
-document.querySelector('.variant-strip').before(ideaHead);
+const ideaStrip = document.querySelector('.variant-strip');
+ideaStrip.classList.add('idea-strip');
+ideaStrip.prepend(ideaTabs);
+ideaStrip.append(keptLine);
 
 function renderIdeaTabs() {
   for (const tab of ideaTabs.children) tab.setAttribute('aria-pressed', String((boardView === 'reel') === (tab.dataset.ideaView === 'reel')));
