@@ -226,6 +226,9 @@ node <skills>/design-loop/scripts/serve.mjs status   # whether it runs, and the 
 node <skills>/design-loop/scripts/serve.mjs stop     # stops it, and it no longer starts at login
 ```
 
+While a Make, a Generate or a film render runs, `stop` and a restart do nothing but say which. Add
+`--wait` to go on once it is done, or `--anyway` to cut it off.
+
 `start` installs a LaunchAgent, `~/Library/LaunchAgents/dev.prontend.studio.plist`, so launchd runs
 the server: it outlives the agent session that started it, launchd starts it again if it stops, and
 at login it waits for Tailscale to come up. Run `start` from another checkout and the plist moves
@@ -326,7 +329,9 @@ saves every send in `notes/queue/` first and hands it to a waiting `inbox.mjs`, 
 later, or to the chat that listens, through the mocked `orca`, again once Orca answers and never to a
 chat Orca no longer has, answers a round opened from its file on 127.0.0.1 with the key in its `studio.js`,
 opens the latest round with `open`, a served tab follows a new round, at login it waits for
-Tailscale, and stop removes the LaunchAgent. Last
+Tailscale, and stop removes the LaunchAgent. Then
+`serve-jobs.test.mjs`, which can also run on its own: with a fake film render running, `stop` and a
+restart refused, waiting and forced. Then
 `phone.test.mjs`, the phone layout at 390 x 844 from the server's link: the bar, the sheets, a
 swipe, a tap that pins, 44 px targets, no sideways scroll, Send saved while no agent listens and
 taken by the chat that listens next, the copy sheet once the studio stops, both

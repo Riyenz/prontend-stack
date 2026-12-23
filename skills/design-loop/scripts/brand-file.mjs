@@ -146,22 +146,42 @@ function newestFirst(rules) {
   return placed.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at).map(({ rule }) => rule)
 }
 
-// A value of the text, from its "Name:" line to a blank line, a heading or a list item; null with none.
-function valueOf(lines, name) {
+// A line that opens with a name of its own, "Voiceover: yes", "Subject Pot: a clay pot", "Owner's rule
+// (May 2): ..." or "Say 9:15 AM: nine fifteen": up to 4 words with a capital first, then a colon and a
+// space. A colon in wrapped prose, "at this pace: slow", names nothing.
+const NAMED = /^[\s>*_-]*(?:[Ss]ay\s+\S.*?|\p{Lu}[^\s:]*(?: [^\s:(]+){0,3}(?: ?\([^)]*\))?)[*_]*\s*:[*_]*(?:\s|$)/u
+
+// Whether a line ends the value above it in a brief: a blank line, a heading, a list item, or a line with
+// a name of its own.
+export const endsValue = line => !line.trim() || /^\s*(?:[-*+]\s|#)/.test(line) || NAMED.test(line)
+
+// The lines of a value, from its "Name:" line, whose own words come first, to the line that ends it. name
+// is a pattern. A name with nothing after it states nothing, so a later line of that name counts. [] with none.
+function valueLines(text, name) {
   const pattern = new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*\\s*(.*)$`, 'i')
-  const start = lines.findIndex(line => pattern.test(line))
-  if (start < 0) return null
-  const rest = lines.slice(start + 1)
-  const end = rest.findIndex(line => !line.trim() || /^\s*(?:[-*+]\s|#)/.test(line) || FIELDS.some(field => new RegExp(`^[\\s>*_-]*${field.own ?? field.name}[*_]*\\s*:`, 'i').test(line)))
-  return flat([pattern.exec(lines[start])[1], ...(end < 0 ? rest : rest.slice(0, end))].join(' ')) || null
+  const lines = text.split('\n')
+  for (const [at, line] of lines.entries()) {
+    const own = pattern.exec(line)
+    if (!own) continue
+    const rest = lines.slice(at + 1)
+    const end = rest.findIndex(endsValue)
+    const found = [own[1], ...(end < 0 ? rest : rest.slice(0, end))].map(part => part.trim()).filter(Boolean)
+    if (found.length) return found
+  }
+  return []
 }
+
+// A value as one line of text, and its first line alone, for a value that is never longer; null with none.
+export const valueOf = (text, name) => flat(valueLines(text, name).join(' ')) || null
+export const firstLineOf = (text, name) => valueLines(text, name)[0] ?? null
 
 // The words a "Say as:" list, or "Say <word>: <spoken>" lines, give the voice: [{ word, spoken }]. The
 // list runs under its line, one a row, "- leafy.app: leafy dot app" or "- $3.99 → three ninety-nine".
-// Only the voice reads them; the script keeps the word.
+// Only the voice reads them; the script keeps the word. A colon with a digit right after it is part of
+// the word, as in 9:15 AM.
 export function sayPairs(text) {
   const lines = text.split('\n')
-  const pairs = [...text.matchAll(/^[\s>*_-]*say\s+(?!as[*_]*\s*:)(.+?)[*_]*\s*:[*_]*\s*(.+)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() }))
+  const pairs = [...text.matchAll(/^[ \t>*_-]*say[ \t]+(?!as[*_]*\s*:)(.+?)[*_]*[ \t]*:[*_]*(?:[ \t]+|(?!\d))(\S.*)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() }))
   const start = lines.findIndex(line => /^[\s>*_-]*say as[*_]*\s*:[*_]*\s*$/i.test(line))
   if (start < 0) return pairs
   let found = false
@@ -187,13 +207,13 @@ export function parseBrand(source) {
   const rules = newestFirst(rulesIn(source))
   const lines = source.replace(/<!--[\s\S]*?-->/g, '').split('\n')
   const head = lines.findIndex(line => RULES_HEAD.test(line))
-  const top = head < 0 ? lines : lines.slice(0, head)
+  const top = (head < 0 ? lines : lines.slice(0, head)).join('\n')
   const values = {}
   for (const { name, own } of FIELDS) {
     const value = valueOf(top, own ?? name)
     if (value) values[name] = value
   }
-  return { values, say: onePerWord([...rules.filter(rule => rule.say).map(rule => rule.say), ...sayPairs(top.join('\n'))]), rules }
+  return { values, say: onePerWord([...rules.filter(rule => rule.say).map(rule => rule.say), ...sayPairs(top)]), rules }
 }
 
 export function readBrand(labDir) {
@@ -201,7 +221,7 @@ export function readBrand(labDir) {
   return { file, exists: existsSync(file), ...parseBrand(read(file)) }
 }
 
-const statesOwn = (brief, { name, own, as }) => [own, ...(as ?? [name])].filter(Boolean).some(label => new RegExp(`^[\\s>*_-]*${label}[*_]*\\s*:[*_]*[ \\t]*\\S`, 'im').test(brief))
+const statesOwn = (brief, { name, own, as }) => [own, ...(as ?? [name])].filter(Boolean).some(label => valueOf(brief, label))
 
 // A piece's brief as the scripts read it: brief.md, then each value it does not state from the brand
 // file, so a value nobody copied is never lost. The readers take the first line of a name, so the

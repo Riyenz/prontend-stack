@@ -88,7 +88,9 @@ Only when the user asks for it:
 
 1. `node <design-loop skill>/scripts/brand.mjs draft <lab folder>` reads the briefs and notes of the
    main checkout's past pieces and writes `.brand/brand.draft.md`: the value most briefs agree on, the
-   others in a comment, and each note given more than once as a rule. Nothing reads the draft yet.
+   others in a comment, and each note given more than once as a rule. It leaves out a note that means
+   nothing alone: one that points at a spot or another note, quotes a script's line, or asks a question.
+   Nothing reads the draft yet.
 2. Show it to the user and change what they say.
 3. When they say it is right, `brand.mjs accept <lab folder>`. It adds to a brand file already there and
    changes nothing in it.

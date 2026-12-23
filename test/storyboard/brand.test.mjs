@@ -16,10 +16,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readStyle } from '../../skills/blockout/scripts/prompt.mjs'
 import { readColours } from '../../skills/blockout/scripts/screens.mjs'
 import { acceptDraft, brandFile, checkFor, disagree, mainCheckout, neverWords, parseBrand, readBrand, removeRule, restoreRule, rulesFor, saveRule, sayFor } from '../../skills/design-loop/scripts/brand-file.mjs'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
-import { readBrief } from '../../skills/storyboard/scripts/board.mjs'
+import { readBrief, spokenLine } from '../../skills/storyboard/scripts/board.mjs'
 import { checkBoard } from '../../skills/storyboard/scripts/checks.mjs'
 import { studioSandbox } from '../design-loop/serve-mocks/studio-server.mjs'
 
@@ -110,6 +111,35 @@ assert.deepEqual([kept.added, kept.earlier.map(pair => pair.word)], [[], ['leafy
 assert.deepEqual(sayFor(spring, ['Order at leafy dot example today.']).earlier, [], 'one that says it the brand\'s way follows it')
 ok('the brief wins, then the brand file, then the default, for the voice\'s words too; a voice-over already made is never turned stale by it')
 
+// ---- A line with a name of its own ends the value above it, in the brand file and in a brief alike.
+const packed = join(sandbox.root, 'packed/.storyboard/spring')
+const PACKED = `Logo:
+Price: $3.99/mo
+Voiceover: yes, by a neighbour
+Display font: Sprout, brand/Sprout.woff2
+Say 9:15 AM: nine fifteen A.M.
+**Voice:** Say this like a neighbour,
+slowly at first: then faster, about 9:30 in tone.
+Owner's rule (May 2): no shouting.
+Look: Soft morning light
+on wet leaves.
+Hook timing: 2 s
+`
+const values = parseBrand(PACKED).values
+assert.deepEqual([values.Logo, values.Price, values['Display font'], values.Voice], [undefined, '$3.99/mo', 'Sprout, brand/Sprout.woff2', 'Say this like a neighbour, slowly at first: then faster, about 9:30 in tone.'])
+put(join(packed, 'brief.md'), PACKED)
+brief = readBrief(packed)
+assert.deepEqual([brief.price, brief.displayFont, brief.voice.direction, brief.look], ['$3.99/mo', { family: 'Sprout', src: 'brand/Sprout.woff2' }, values.Voice, 'Soft morning light on wet leaves.'])
+assert.deepEqual(brief.say, [{ word: '9:15 AM', spoken: 'nine fifteen A.M.' }])
+assert.equal(spokenLine({ vo: 'Water at 9:15 AM.' }, brief), 'Water at nine fifteen A.M..')
+put(join(sandbox.root, 'packed/.brand/brand.md'), 'Say as:\n- 7:40 PM: seven forty\n\nSay 6:05 AM: six oh five\n\nPrice: $1\n')
+put(join(packed, 'brief.md'), 'Price:\nVoiceover: yes\n')
+assert.deepEqual([readBrief(packed).say.map(pair => pair.word).sort(), readBrief(packed).price], [['6:05 AM', '7:40 PM'], '$1'], 'an empty line states nothing, so the brand file gives it')
+put(join(sandbox.root, 'packed/.blockout/post/brief.md'), 'Style: Flat art of ferns.\nText: Ferns today\n\nColours:\nOutput: 1080x1350\n')
+assert.equal(readStyle(join(sandbox.root, 'packed/.blockout/post'), 'A'), 'Flat art of ferns.')
+assert.deepEqual(readColours(join(sandbox.root, 'packed/.blockout/post')), [])
+ok('a line with its own name ends the value above it, in a brief and in the brand file; a word with a colon in it is read whole')
+
 // ---- Rules: saving, what disagrees, undo, and the owner's own lines.
 const inSpring = { from: 'storyboard/spring, round 4, pin 2', date: '2026-03-02' }
 const top = saveRule(spring, { words: 'Put the headline\nat the top.', ...inSpring }).rule
@@ -196,22 +226,28 @@ const past = (piece, lines, notes) => {
 past('winter', 'Voice name: Kore\n\nSay Leafy: LEE-fee\n\nPrice: $3.99/mo\n', ['- Pin 1, whole shot: no text at the top, the subtitles already say it\n  Region: #super, labelled "super"', '- Pin 2: Shot 5 · motion/end.html at 2.83 s · the stage \'9:41\' (at x 636, y 456): the pot should be blue'])
 past('spring', 'Voice name: Kore\n\nSay Leafy: LAY-fee\n\nPrice: $3.99/mo\n', ['## General note\n\nremove text at the top\nsubtitles already say it\n\nReference image 1: /tmp/x.png', '- Pin 3, whole shot: Transition into shot 2: Zoom 0.5 s'])
 past('summer', 'Voice name: Puck\n\nSay Leafy: LEE-fee\n', ['- Pin 1, whole shot: Transition into shot 2: Zoom 0.5 s'])
+// Notes given twice that make no rule alone, one whose clear wording is the older, and values with a
+// named line right under them.
+put(join(repo, '.storyboard/winter/round-1/A-pots.board.json'), JSON.stringify({ shots: [{ id: 'one', vo: 'And the ferns get their water too.' }] }))
+const notes = lines => lines.map(line => `- ${line}`)
+past('autumn', 'Voice name: Kore\nVoiceover: yes\n\nSay 9:15 AM: nine fifteen\nPrice: $3.99/mo\nCTA: Come by\n', notes(['Pin 1: same leaves as this one', 'Pin 2: remove and the ferns get their water', 'Pin 3: never show empty pots on shelves', 'Pin 4: leaves look strange to readers', 'Pin 5: can you check the pots shadow']))
+past('late', 'Price: $3.99/mo\nCTA: Come by\n', [notes(['Pin 1: same leaves as this one', 'Pin 2: remove and the ferns get their water', 'Pin 3: this one shows empty pots on shelves', 'Pin 4: leaves look strange to readers', 'Pin 5: can you check the pots shadow']).join('\n')])
 const drafted = cli(['draft', '.storyboard/spring'])
 const draftFile = join(repo, '.brand/brand.draft.md')
 const draft = readFileSync(draftFile, 'utf8')
-assert.match(drafted, /A draft from 3 pieces and 3 notes, 1 of them given more than once\. Nothing reads it yet\./)
-for (const part of ['- Leafy: LEE-fee\n', 'Voice name: Kore\n', 'Voice name, in other pieces:\n  Puck  (storyboard/summer)', 'Leafy was also said:\n  LAY-fee  (storyboard/spring)', 'Price: $3.99/mo\n']) assert.ok(draft.includes(part), `${part}\nin\n${draft}`)
-assert.match(draft, /## Rules\n\n- (?:remove text at the top subtitles already say it|no text at the top, the subtitles already say it) \(2026-02-01, storyboard\/\w+, round 1(?:, pin 1)?\)\n$/)
+assert.match(drafted, /A draft from 5 pieces and 13 notes, 2 of them kept as rules\. Nothing reads it yet\./)
+for (const part of ['- Leafy: LEE-fee\n', '- 9:15 AM: nine fifteen\n', 'Voice name: Kore\n', 'Voice name, in other pieces:\n  Puck  (storyboard/summer)', 'Leafy was also said:\n  LAY-fee  (storyboard/spring)', 'Price: $3.99/mo\n']) assert.ok(draft.includes(part), `${part}\nin\n${draft}`)
+assert.match(draft, /## Rules\n\n- (?:remove text at the top subtitles already say it|no text at the top, the subtitles already say it) \(2026-02-01, storyboard\/\w+, round 1(?:, pin 1)?\)\n- never show empty pots on shelves \(2026-04-01, storyboard\/autumn, round 3, pin 3\)\n$/)
 assert.deepEqual([existsSync(file), readBrand(spring).rules], [false, []], 'a draft counts for nothing')
 assert.equal(readFileSync(join(repo, '.brand/.gitignore'), 'utf8'), '*\n', 'the skill\'s own file is never in a commit until the owner wants it')
 assert.ok(!git('status', '--porcelain').includes('.brand'))
 cli(['accept', '.storyboard/spring'])
-assert.deepEqual([existsSync(draftFile), readBrand(spring).rules.length, readBrand(spring).values['Voice name']], [false, 1, 'Kore'])
+assert.deepEqual([existsSync(draftFile), readBrand(spring).rules.length, readBrand(spring).values['Voice name']], [false, 2, 'Kore'])
 assert.ok(!/draft/i.test(readFileSync(file, 'utf8')))
 writeFileSync(file, '# Brand\n\nVoice name: Zephyr\n\n## Rules\n\n- Put text at the top. (2026-05-01)\n')
 cli(['draft', '.storyboard/spring'])
 acceptDraft(spring)
-assert.deepEqual([readBrand(spring).values['Voice name'], readBrand(spring).values.Price, readBrand(spring).rules.map(item => item.text), readBrand(spring).say.length], ['Zephyr', '$3.99/mo', ['Put text at the top.'], 1], 'an accepted draft adds to the file there and changes nothing in it')
+assert.deepEqual([readBrand(spring).values['Voice name'], readBrand(spring).values.Price, readBrand(spring).rules.map(item => item.text), readBrand(spring).say.length], ['Zephyr', '$3.99/mo', ['Put text at the top.', 'never show empty pots on shelves'], 2], 'an accepted draft adds to the file there and changes nothing in it')
 assert.match(cli(['accept', '.storyboard/spring'], { code: 1 }), /There is no draft/)
 ok('show, rule from chat, and a draft from past briefs and repeated notes that counts only once accepted, beside a file already there too')
 
