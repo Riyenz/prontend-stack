@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { queueNote, readListener, waitingInbox } from '../../design-loop/scripts/listen.mjs'
 import { analyseRound } from './analyse.mjs'
 import { buildRound } from './build.mjs'
+import { checkFilm, printCheck } from './film-check.mjs'
+import { findingLines } from './film-findings.mjs'
 import { FILM_DIR, filmStamp, filmStills, FINAL_DIR, hyperframesVersion, mediaSeconds, planFilm, QUALITIES, renderFilm, writeProject } from './film.mjs'
 import { startJob } from './job.mjs'
 
@@ -11,7 +14,9 @@ import { startJob } from './job.mjs'
 // the stamp of what it was made of and the start pictures it was given. draft is
 // quick, to watch the cut; final is full quality, to post. --picture <label>=<file in generated/>
 // names the start picture a shot with no clip shows, as the studio shows it. Run it when the user
-// presses Render in the studio's Export step, or asks.
+// presses Render in the studio's Export step, or asks. Once the film can be watched, film-check.mjs
+// checks the file, and what it finds goes into the record, to the studio, and to the agent: printed here
+// when it ran the render, or sent as a note when the studio did and an agent listens.
 
 const job = startJob(`Usage: node render.mjs <video folder> --round <n> --variant <board> --quality draft|final [--picture <label>=<file>]... [--json]
   e.g. node render.mjs .storyboard/acme-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true } })
@@ -64,9 +69,19 @@ try {
     created: new Date().toISOString(),
     took: Math.round((Date.now() - started) / 100) / 10,
   }
-  writeFileSync(join(finalDir, `film-${quality}.json`), `${JSON.stringify(record, null, 2)}\n`)
-  await browser.close()
+  const save = () => writeFileSync(join(finalDir, `film-${quality}.json`), `${JSON.stringify(record, null, 2)}\n`)
+  save()
   say('result', { result: { ...record, src: `${FINAL_DIR}/${file}`, stale: false } })
+  status('Checking the film')
+  record.check = await checkFilm({ film: join(finalDir, file), dir, plan, result, videoDir, browser, signal: cancel.signal })
+    .catch(error => (cancel.signal.aborted ? null : { findings: [], checked: [], skipped: [], failed: [`The film: ${String(error?.message || error).split('\n')[0]}`], took: 0 }))
+  await browser.close()
+  if (record.check) {
+    save()
+    const lines = findingLines(record.check)
+    say('result', { result: { check: record.check }, text: lines.length ? `Checked the film: ${lines.length} to look at` : 'Checked the film' })
+    if (options.json && lines.length) await tellAgent(lines)
+  }
   say('status', { text: 'Building the round again with the film' })
   await buildRound(roundDir, { quiet: true })
 }
@@ -74,5 +89,25 @@ catch (error) {
   await browser.close().catch(() => {})
   fail(cancel.signal.aborted ? 'Cancelled. The film was not rendered.' : error?.message || error)
 }
-if (!options.json) console.log(relative(process.cwd(), join(videoDir, FINAL_DIR, record.file)))
+if (!options.json) {
+  console.log(relative(process.cwd(), join(videoDir, FINAL_DIR, record.file)))
+  if (record.check) printCheck(record.check)
+}
 say('done', { files: [record.file] })
+
+// What the check found, to the agent that listens for the lab's notes, so it mends what is free before
+// the user looks. With none listening, the studio's list has it.
+async function tellAgent(lines) {
+  if (!readListener(videoDir) && !await waitingInbox(videoDir)) return
+  const folder = relative(process.cwd(), videoDir)
+  queueNote(videoDir, [
+    `The film of ${options.variant} in ${round} is rendered, and its check found ${lines.length === 1 ? 'one thing' : `${lines.length} things`}.`,
+    '',
+    `Video folder: ${folder}`,
+    `Round: ${round} (${folder}/${round}.html)`,
+    '',
+    ...lines.map(line => `- ${line}`),
+    '',
+    `Next: use the storyboard skill. Look at each moment in ${folder}/${FINAL_DIR}/${record.file}, mend what is free, and render again. What is for the user to decide costs money: tell them, with the price, and make nothing yet.`,
+  ].join('\n'))
+}

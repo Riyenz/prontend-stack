@@ -35,6 +35,10 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-facts, .film-stale, .film-ready, .film-loudness, .film-made { margin: 0; font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .film-facts, .film-loudness, .film-made { color: var(--text-2); }
 .film-stale, .film-ready { color: var(--text); }
+.film-check { justify-self: start; margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+.film-check-open { min-height: 32px; padding: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.film-checked { display: grid; gap: 4px; margin: 0; padding: 0 0 4px 40px; color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+.film-checked[hidden] { display: none; }
 .film-path { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--radius); background: var(--chrome-2); font-size: 12.5px; line-height: 1.45; }
 .film-path p { margin: 0; }
 .film-path-file { max-width: 100%; font: 12px/1.45 var(--mono); overflow-wrap: anywhere; user-select: all; }
@@ -67,7 +71,7 @@ body[data-board-view="export"] .film-view { display: flex; }
   .film-video, .film-card[data-shape="wide"] .film-video { justify-self: center; width: auto; height: auto; max-width: 100%; max-height: 56vh; }
   .film-save-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .film-download, .film-again, .film-path-copy { height: auto; min-height: 44px; justify-content: center; }
-  .film-handoff-head, .film-handoff-save { min-height: 44px; }
+  .film-handoff-head, .film-handoff-save, .film-check-open { min-height: 44px; }
   .film-still img { height: 96px; }
   .film-progress .text-button { min-height: 44px; }
 }

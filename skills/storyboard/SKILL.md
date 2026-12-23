@@ -96,6 +96,7 @@ there that ignores it all):
   final/            from export.mjs; and from render.mjs, Ready to post's Render buttons:
   final/film/       the whole film as a HyperFrames project: index.html, media/ and package.json
   final/film-draft.mp4, film-final.mp4   each render, with film-<draft|final>.json, its record
+                    and what the check of it found
   final/<place>/    the film for one place to post, and its caption.md, from Ready to post
   captions.json     the captions, per place and language, for Ready to post
   rounds.js, inbox.js, status.js, notes/, notes-media/   as in design-loop
@@ -521,7 +522,8 @@ the whole voice line, « Make the headline the key words, not the whole line ».
 list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
 user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
 `"allow": { "caption-long": "The client's own line" }`; the list shows it as kept with the reason,
-and say so in `brief.md`.
+and say so in `brief.md`. The finished film has [checks of its own](#the-check-of-the-film), in the
+same list.
 
 **What changed.** verify compares each frame with the round before and stores the changed areas,
 and every shot lists what changed since then, field by field. The studio shows them under
@@ -1140,6 +1142,33 @@ It writes the HyperFrames project to `final/film/` and renders it to `final/film
 - The sound is evened to about -15 LUFS, its peaks held under -2 dB, and read back. `film-<quality>.json` keeps the length, the
   loudness, the HyperFrames version, a still a shot (taken mid-subtitle, so it shows them) and what
   the film showed in place of what was missing.
+
+<a id="the-check-of-the-film"></a>
+**The check of the film.** Every render is then checked from its own file, on this Mac and for free,
+in about 5 s for a 20 s film, while the user can already watch it. It finds:
+
+- **The voice**, laid against its take: a line cut at its start or end (`film-voice-cut`), not heard
+  (`film-voice-missing`), over the next one (`film-voice-over`), or, with whisper-cli here, out of
+  order (`film-voice-order`).
+- **The picture**, every frame: black or plain (`film-blank`), a clip that ran out and holds its last
+  frame (`film-clip-held`), nothing moving for 3 s (`film-still`), a sketch (`film-sketch`).
+- **The opening**, 2 s: still (`film-open-still`), silent (`film-open-silent`), or an empty first frame,
+  the reel's cover (`film-open-empty`).
+- **Text**: a super, a subtitle or a composition's spoken words under the apps' buttons or off the
+  screen (`film-text-zone`), too small (`film-text-small`), or a subtitle over other words for 0.6 s
+  (`film-text-over`). Small print inside an app's screen is not judged.
+- **Match**: a composition's words more than 0.8 s after the voice says them, or 1.5 s before
+  (`film-words-late`). Words in a clip or a picture have no times, so they are not.
+
+`render.mjs` prints each as a `check:` line with its moment and what to do, and when the user rendered
+from the studio it sends you the same lines, if you listen. Look at each moment. Mend what is free and
+render again before the user looks. What says « For the user to decide » costs money or is a choice: tell
+them, with the price, and make nothing. One that is meant, such as a held last card, goes in its
+shot's `allow` with why; the next build shows it kept, with no new render. `film-check.mjs` checks a
+film rendered before: `node <skill>/scripts/film-check.mjs .storyboard/<video> --round 5 --variant A-rounds`.
+Under the film the studio shows « Checking the film… », then « Checked », which unfolds what was
+checked, or « 2 things to check in the film », which opens the checks' list. A press on one goes to its
+moment. When Approve and send had to render first, it stops on them; the next press sends.
 
 Under the posts, Ready to post shows the render's progress in plain words, then the film with a quiet Download film link, a
 still a shot, the loudness, the HyperFrames version, and a plain list of what is missing, such as

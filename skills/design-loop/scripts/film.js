@@ -8,6 +8,9 @@
 // still a shot that plays from it. Under it, in plain words, what the film shows in place of what is
 // still missing, one line on the music bed and one on the subtitles; last, folded, the files for
 // another editor, which the agent writes to final/. This is the one place the film is saved from.
+// Each render is checked by itself while the film can already be watched (film-check.mjs): under its facts,
+// « Checking the film… », then a quiet « Checked » that unfolds what was checked, or « 2 things to check in
+// the film », which opens checks.js's list, where a press goes to the moment.
 // render.mjs also renders a quick draft, for an agent that asks for one; the studio shows the film.
 
 const FILM_QUALITY = 'final';
@@ -22,6 +25,8 @@ filmView.append(readyElementView(), filmBody);
 centre.insertBefore(filmView, timeline);
 // Files for another editor: folded until opened, for this page.
 let handoffOpen = false;
+// What the film's check looked at, folded the same way.
+let checkedOpen = false;
 // Saving the film on screen: null, or { key, state, share }. state is 'getting' while its bytes come,
 // share of them so far, 'ready' once a phone holds them and the share sheet waits for a tap, or 'path'
 // when this page cannot save it and shows where it is instead.
@@ -41,7 +46,8 @@ function filmPictures(board) {
   return pictures;
 }
 
-// after runs once the film is in, as Approve and send does when the film comes first.
+// after runs once the film is in and checked, with how many things its check left open, as Approve and
+// send does when the film comes first. The film lands first and plays; its check lands after it.
 function renderFilm(after) {
   const board = currentBoard();
   const pictures = filmPictures(board);
@@ -61,9 +67,19 @@ function renderFilm(after) {
     offline: function offline() { copyToClipboard(message, 'message for your agent: the studio isn\'t set up on this Mac. Paste it into your agent'); },
     land: function land(event) {
       board.film ??= { renders: {}, missing: [] };
-      board.film.renders[quality] = event.result;
-      filmSave = null;
-      after?.();
+      if (event.result.check) {
+        board.film.renders[quality].check = event.result.check;
+        const open = openFilmChecks(board).length;
+        if (open) this.done = 'Made the film. ' + filmChecksWords(open) + '.';
+        if (open && after) this.done += ' Look before you send it.';
+        after?.(open);
+      }
+      else {
+        board.film.renders[quality] = event.result;
+        filmSave = null;
+      }
+      renderChecks();
+      if (boardView === 'export') renderFilmView();
     },
   });
 }
@@ -106,6 +122,78 @@ function loudnessWords(lufs) {
   const off = Math.round((lufs - FILM_LOUDNESS) * 10) / 10;
   const value = lufs.toFixed(1).replace('-', '−') + ' LUFS';
   return 'Loudness ' + value + (Math.abs(off) <= 1 ? ', on the aim of about −15.' : ', ' + Math.abs(off) + ' dB ' + (off > 0 ? 'louder' : 'quieter') + ' than the aim of about −15.');
+}
+
+// What the check of the film found, for checks.js's list, while the film is of the board as it is now.
+function filmChecks(board) {
+  const record = board.film?.renders?.final;
+  if (!record?.check || filmStale(board, record)) return [];
+  return record.check.findings.map(function filmCheck(item) { return { ...item, film: true }; });
+}
+
+function openFilmChecks(board) {
+  return filmChecks(board).filter(function isOpen(check) { return !check.kept; });
+}
+
+function filmChecksWords(count) {
+  return count === 1 ? '1 thing to check in the film' : count + ' things to check in the film';
+}
+
+function filmClock(at) {
+  return Math.floor(at / 60) + ':' + String(Math.floor(at % 60)).padStart(2, '0');
+}
+
+// The film at a moment, for a finding: paused there, or a second before for one to be heard.
+function showFilmAt(check) {
+  if (boardView !== 'export') setView('export');
+  const video = filmView.querySelector('.film-video');
+  if (!video) return;
+  const at = Math.max(0, check.at - (check.id.startsWith('film-voice') ? 1 : 0));
+  video.pause();
+  const seek = function seek() { video.currentTime = at; };
+  if (video.readyState) seek();
+  else video.addEventListener('loadedmetadata', seek, { once: true });
+  video.scrollIntoView({ block: 'nearest' });
+  video.focus({ preventScroll: true });
+}
+
+// The check of the film on screen, a line under its facts; nothing for a film rendered before there was
+// one, or one the board has moved on from.
+function filmCheckLine(board, record, job) {
+  if (job?.landed && !record.check) {
+    const line = element('p', 'film-check', 'Checking the film…');
+    line.setAttribute('role', 'status');
+    return [line];
+  }
+  if (!record.check || filmStale(board, record)) return [];
+  const open = openFilmChecks(board).length;
+  if (open) {
+    const button = element('button', 'text-button film-check film-check-open', filmChecksWords(open));
+    button.type = 'button';
+    button.dataset.focus = 'film checks';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', 'checks-panel');
+    button.addEventListener('click', function onFilmChecks() { setChecksOpen(true); });
+    return [button];
+  }
+  const { checked, skipped, failed } = record.check;
+  const head = element('button', 'film-check film-handoff-head');
+  head.type = 'button';
+  head.dataset.focus = 'checked';
+  head.setAttribute('aria-expanded', String(checkedOpen));
+  head.setAttribute('aria-controls', 'film-checked');
+  head.innerHTML = '<svg class="icon caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>';
+  head.append(element('span', 'label', failed.length ? 'Not fully checked' : 'Checked'));
+  head.addEventListener('click', function onChecked() {
+    checkedOpen = !checkedOpen;
+    renderFilmView();
+  });
+  const list = element('ul', 'film-checked');
+  list.id = 'film-checked';
+  list.hidden = !checkedOpen;
+  for (const line of checked) list.append(element('li', '', line + '.'));
+  for (const line of [...skipped, ...failed]) list.append(element('li', '', 'Not checked. ' + line + '.'));
+  return [head, list];
 }
 
 // The film Ready to post shows and Download saves, at full quality; null before any render. A draft
@@ -268,8 +356,20 @@ function filmPathNote(record) {
   return note;
 }
 
+// The film's card. The one on screen stays when it is of the same film, with only what is beside the
+// film drawn again, so a film that plays plays on.
 function filmCard(board, record) {
+  const shown = filmBody.querySelector('.film-card');
+  const beside = filmBeside(board, record);
+  if (shown?.dataset.key === filmKey(record)) {
+    const strip = shown.querySelector('.film-stills').scrollLeft;
+    shown.querySelector('.film-save').replaceWith(beside[0]);
+    shown.querySelector('.film-more').replaceWith(beside[1]);
+    shown.querySelector('.film-stills').scrollLeft = strip;
+    return shown;
+  }
   const card = element('div', 'film-card');
+  card.dataset.key = filmKey(record);
   card.dataset.shape = record.size[0] > record.size[1] ? 'wide' : 'tall';
   const video = element('video', 'film-video');
   video.controls = true;
@@ -279,6 +379,13 @@ function filmCard(board, record) {
   video.src = record.src + '?v=' + encodeURIComponent(record.created);
   const [width, height] = record.size;
   video.style.aspectRatio = width + ' / ' + height;
+  card.append(video, ...beside);
+  return card;
+}
+
+// Beside the film: Download film, Render again, its facts and its check; then its loudness and a still a shot.
+function filmBeside(board, record) {
+  const [width, height] = record.size;
   const job = jobOf(board.variant, 'render');
   const key = filmKey(record);
   const download = element('a', 'text-button film-download');
@@ -305,7 +412,7 @@ function filmCard(board, record) {
   save.append(buttons);
   if (filmSave?.key === key && filmSave.state === 'ready') save.append(element('p', 'film-ready', 'Ready. Tap Save film to keep it in Photos or Files.'));
   if (filmStale(board, record)) save.append(element('p', 'film-stale', 'Made before your last changes.'));
-  save.append(element('p', 'film-facts', ['Film', 'MP4', boardSeconds(record.seconds), width + ' × ' + height, filmMegabytes(record)].filter(Boolean).join(' · ')));
+  save.append(element('p', 'film-facts', ['Film', 'MP4', boardSeconds(record.seconds), width + ' × ' + height, filmMegabytes(record)].filter(Boolean).join(' · ')), ...filmCheckLine(board, record, job));
   if (filmSave?.key === key && filmSave.state === 'path') save.append(filmPathNote(record));
   const more = element('div', 'film-more');
   const made = element('p', 'film-made', 'Rendered ' + new Date(record.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' with HyperFrames ' + record.hyperframes + '.');
@@ -322,6 +429,7 @@ function filmCard(board, record) {
     image.alt = 'Shot ' + still.n;
     button.append(image, element('span', 'film-still-n', String(still.n)));
     button.addEventListener('click', function onStill() {
+      const video = filmView.querySelector('.film-video');
       video.currentTime = still.at;
       video.play().catch(function noPlay() {});
     });
@@ -329,8 +437,7 @@ function filmCard(board, record) {
     stills.append(item);
   }
   more.append(stills);
-  card.append(video, save, more);
-  return card;
+  return [save, more];
 }
 
 // Before any render: what the film needs, and Render film.
@@ -396,12 +503,12 @@ function renderFilmView() {
   const record = filmShown(board);
   const focused = filmView.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   const playingFilm = filmView.querySelector('.film-video');
-  const kept = playingFilm && !playingFilm.paused ? null : playingFilm?.currentTime ?? 0;
+  const kept = playingFilm?.currentTime ?? 0;
   const top = element('div', 'film-top');
   top.append(element('h2', 'make-title', 'The film'));
   const parts = [top];
   const job = jobOf(board.variant, 'render');
-  if (job) parts.push(filmProgress(job));
+  if (job && !job.landed) parts.push(filmProgress(job));
   const ended = jobEnds.get(jobKey(board.variant, 'render'));
   if (ended && !job) parts.push(element('p', 'film-failed', 'The last render stopped: ' + ended.text));
   if (record) parts.push(filmCard(board, record));
@@ -418,10 +525,17 @@ function renderFilmView() {
   if (board.film?.music) list.append(element('p', 'film-music', board.film.music + '.'));
   list.append(element('p', 'film-subtitles', board.subtitles?.chunks.length ? 'Subtitles: burned in.' : 'Subtitles: none, since the board has no subtitles track yet.'));
   parts.push(list, handoffSection());
-  filmBody.replaceChildren(...parts);
+  const card = parts.find(function onScreen(part) { return part.parentElement === filmBody; });
+  if (card) {
+    const at = parts.indexOf(card);
+    for (const part of [...filmBody.children]) if (part !== card) part.remove();
+    card.before(...parts.slice(0, at));
+    card.after(...parts.slice(at + 1));
+  }
+  else filmBody.replaceChildren(...parts);
   renderReady();
   const video = filmView.querySelector('.film-video');
-  if (video && kept) video.addEventListener('loadedmetadata', function keepTime() { video.currentTime = Math.min(kept, video.duration || kept); }, { once: true });
+  if (video && video !== playingFilm && kept) video.addEventListener('loadedmetadata', function keepTime() { video.currentTime = Math.min(kept, video.duration || kept); }, { once: true });
   if (focused) filmView.querySelector('[data-focus="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
 }
 
