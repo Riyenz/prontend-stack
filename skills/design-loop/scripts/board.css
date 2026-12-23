@@ -138,6 +138,8 @@ tr[data-over="true"] .board-meter { color: var(--board-warn); font-weight: 600; 
 .board-step-state[data-tone="ok"] { background: color-mix(in srgb, var(--board-ok) 13%, var(--chrome)); color: var(--board-ok); }
 .board-step-state[data-tone="error"] { background: color-mix(in srgb, var(--board-warn) 13%, var(--chrome)); color: var(--board-warn); }
 .board-step[data-state="none"] .board-step-head { opacity: 0.7; }
+.clip-doubts { color: var(--board-warn); }
+.clip-doubts[hidden] { display: none; }
 .board-step-note[data-tone="error"] { color: var(--board-warn); font-weight: 600; }
 .board-take { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--chrome-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .board-main { gap: 8px; }
