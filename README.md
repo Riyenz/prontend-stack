@@ -189,6 +189,11 @@ avoid), a model with its price, up to 3 takes at once that land as small players
 playing under the film at once and Use this on another, how loud it sits under the voice, and a file
 of your own. The animatic plays it from
 0:00, lower while the narrator speaks, as the exported film does.
+Each film is checked once it is rendered, on this Mac and for free, while you can already watch it: a
+line of the voice cut off, missing or over another, empty or stuck pictures, a weak first 2 seconds,
+text the apps cover, and words out of step with the voice. All clear is a quiet Checked; else the
+list of checks has each with its moment, a still, and whether your agent mends it for free or what it
+costs, and a press goes to that moment.
 Each round lists what changed since the last. In a board round the studio can make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
 animatic in the shot's place. When you say final, it exports each start frame as a clean PNG,
@@ -533,6 +538,12 @@ range, within a frame, and its sound effect in step; the Export view's Render fi
 helper, mid-render and done, at 1440 x 900 and 390 x 844 in both themes; the MP4's length, frames,
 music evened by its take's gain, the bed carved under the voice, and loudness of about -15 LUFS read
 back; and a board of a shot for each fallback, with what it says is missing.
+Then `film-check.test.mjs`, which can also run on its own: the check of a finished film, on films made
+there with known faults, a voice spoken with `say` whose line is cut, gone, over another or swapped, black
+frames, a clip that ran out, a long still, an empty, still or silent opening, and text in a zone the apps
+cover, off the screen, too small, over other words or late, and on good ones, where it finds nothing;
+then who mends each and its price, a reason that keeps one, and Ready to post at 1280 x 800 and 390 x
+844: the film playing on while it is checked, Checked, the list, and a press that goes to the moment.
 Then `bed.test.mjs`, which can also run on its own: the Quiet, Normal and Loud values; a take's
 loudness measured once and kept beside it, and the gain both the animatic and the export play it by;
 a film of one still at Normal, with a `say` voice and a made-up groove, rendered with HyperFrames,
