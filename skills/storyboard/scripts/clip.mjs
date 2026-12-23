@@ -25,11 +25,13 @@ import { clipRate, clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, videoReques
 // are laid in the edit, unless the shot sets clipSound for sound made with it, such as someone speaking
 // on camera; --sound on or off overrides that for one clip. It costs money each run: run it only when
 // the user presses Make clip, or asks. --use picks another take of the shot to play, in the studio, the
-// film and the export, and costs nothing.
+// film and the export, and costs nothing; --use none goes back from real footage to what a model made, if
+// anything. A shot that continues real footage (own.mjs) starts from its last frame, which then goes to
+// the model: only with --own-frame, which the studio sends from a press that says so.
 
-const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> [--model <id>] [--still <file in generated/>] [--sound on|off] [--json]
+const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> [--model <id>] [--still <file in generated/>] [--sound on|off] [--own-frame] [--json]
   --use <file> plays that take of the shot instead, an earlier one. It costs nothing.
-  e.g. node clip.mjs .storyboard/acme-demo --round 2 --shot A-shift--door`, { shot: { type: 'string' }, model: { type: 'string' }, still: { type: 'string' }, sound: { type: 'string' }, use: { type: 'string' } })
+  e.g. node clip.mjs .storyboard/acme-demo --round 2 --shot A-shift--door`, { shot: { type: 'string' }, model: { type: 'string' }, still: { type: 'string' }, sound: { type: 'string' }, use: { type: 'string' }, 'own-frame': { type: 'boolean' } })
 const { options, videoDir, round, say, fail, cancel } = job
 if (!options.shot) fail('Name the shot with --shot.')
 if (options.sound !== undefined && !['on', 'off'].includes(options.sound)) fail('--sound is on or off.')
@@ -124,6 +126,12 @@ say('done', { files: [record.file] })
 
 // Plays another take of the shot, a file in clips/: here, in the film and in the export.
 async function useTake(file) {
+  if (file === 'none') {
+    await writeClipUse(videoDir, shot.id, null)
+    await buildRound(join(videoDir, round), { quiet: true })
+    say('done', { files: [], use: null })
+    process.exit(0)
+  }
   const take = readClips(videoDir).get(shot.id)?.find(record => record.file === file)
   if (!take) fail(`No take ${file} of shot ${shot.n}. Its takes: ${(readClips(videoDir).get(shot.id) ?? []).map(record => record.file).join(', ') || 'none yet'}`)
   await writeClipUse(videoDir, shot.id, file)
@@ -145,6 +153,7 @@ function startImage() {
     if (!before) fail(`Shot ${shot.n} continues the shot before, but it is the first shot.`)
     const clip = before.clips.find(item => item.file === before.clipChosen && item.lastFrame) ?? before.clips.find(item => !item.stale && item.lastFrame)
     if (!clip) fail(`Shot ${shot.n} continues shot ${before.n}: make shot ${before.n}'s clip first. Its last frame starts this one.`)
+    if (clip.own && !options['own-frame']) fail(`Shot ${before.n} is real footage, which never goes to a model by itself. Make shot ${shot.n}'s clip from it with the button in the studio, or with --own-frame once the user says so.`)
     return { kind: 'last frame', file: clip.lastFrame, png: readFileSync(join(videoDir, clip.lastFrame)) }
   }
   if (options.still) {
