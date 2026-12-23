@@ -89,6 +89,7 @@ there that ignores it all):
   cast/             each person's looks, <id>-<n>.png and .json, and approved.json, from cast.mjs
   clips/            <shot id>-clip-<n>.mp4, .json and -last.png, from clip.mjs; use.json, the take
                     each shot plays
+  draft-voice/      the free draft voice, by the words it says, from draft.mjs, which runs by itself
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
                     use.json, the take each board plays
   voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
@@ -417,7 +418,25 @@ the estimate, and plays for a shot with no line, for the last shot when its line
 words changed since the take. Leave `duration` alone: the build prints the lengths it plays,
 « A-rounds plays each shot for its line: hook 2.3 s, turn 1.8 s », and a new take or « Use this » on
 another builds the round again with that take's. A silent shot between two lines keeps its length, and
-then each line plays at its own shot. With no voice-over yet the timeline says « Estimated timing ».
+then each line plays at its own shot. With no voice-over yet the [draft voice](#the-draft-voice) sets the
+lengths, and the timeline says « Draft timing », or « Estimated timing » with no draft either.
+
+### The draft voice
+
+A free voice on this Mac reads the narrator's lines until the voice-over says them: from the script
+step on, in every round, and again for a line whose words changed. It makes itself as a round is built or
+opened, all the lines in one read with the brief's `Say as` spellings, and lands in the open page;
+meanwhile the timeline says « Making the draft voice… » and the film plays with its captions. It is the
+same made-up person in every film, whatever the brief's voice. Make nothing for it and ask nothing about it.
+
+It is a draft, never a take: it is not in the takes, the spend, the film or the export, and **Make the
+voice-over** stays the one place for the real voice. A script round keeps its written lengths; on a board
+with the `script` mark the draft sets them until there is a take. Its files are in `draft-voice/`, kept by
+the words they say.
+
+It needs Apple silicon, 16 GB and a setup of its own, 3.2 GB: `node <skill>/scripts/draft.mjs --install`.
+Never run that unless the user asks. Without it the browser's voice reads the lines, in the language of
+the brief's `Language:` line (such as « Language: Taglish »), or of its `Voiceover:` line.
 
 Approve sound sends the approval, like the script's:
 

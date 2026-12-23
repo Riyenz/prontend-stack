@@ -65,7 +65,7 @@ const FIX_INSTALL = 'Install Tailscale from https://tailscale.com/download, sign
 const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.zip': 'application/zip', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
-const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'final', 'cast', 'music']
+const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'draft-voice', 'final', 'cast', 'music']
 // The renders of a storyboard's film, final/film-<quality>.mp4.
 const FILMS = ['draft', 'final']
 // What the server sends, by extension: the rounds, the media, and a storyboard's motion graphics, each
@@ -263,10 +263,10 @@ async function unload(job) {
 const xml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 // The LaunchAgent for this node and this serve.mjs. Its PATH has the folders of the CLIs the server runs
-// as found now (tailscale, orca, ffmpeg for clips and voice, node, yt-dlp and whisper-cli to study a
+// as found now (tailscale, orca, ffmpeg for clips and voice, uv for the word times, node, yt-dlp and whisper-cli to study a
 // video), then the system's.
 function plistText() {
-  const tools = [tailscaleCli(), orcaCli(), onPath('ffmpeg'), process.execPath, onPath('yt-dlp'), onPath('whisper-cli')].filter(Boolean)
+  const tools = [tailscaleCli(), orcaCli(), onPath('ffmpeg'), onPath('uv'), process.execPath, onPath('yt-dlp'), onPath('whisper-cli')].filter(Boolean)
   const env = { PATH: [...new Set([...tools.map(tool => dirname(tool)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(delimiter) }
   for (const name of CARRIED) {
     if (process.env[name]) env[name] = process.env[name]
@@ -623,6 +623,7 @@ async function fileRoute(request, response, parts, { token }) {
   if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
   if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
   if (action === 'brand' && request.method === 'POST') return askBrand(request, reply, lab)
+  if (action === 'draft' && request.method === 'POST') return draftVoice(request, reply, json, lab)
   if (request.method === 'POST') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(action)) return jobs.runJob(action, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -714,6 +715,7 @@ async function api(request, reply, json, lab, path) {
   if (first === 'upload' && path.length <= 2) return uploadRoute(request, reply, lab, second)
   if (path.length === 1 && first === 'reel') return reelRoute(request, reply, lab, text => sendNote(lab, text))
   if (path.length === 1 && first === 'brand') return askBrand(request, reply, lab)
+  if (path.length === 1 && first === 'draft') return draftVoice(request, reply, json, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -782,6 +784,17 @@ async function askBrand(request, reply, lab) {
   if (!NAME.test(String(ask?.round))) return reply(400, 'bad request')
   const { status, answer } = brandAnswer(lab, ask)
   return reply(status, JSON.stringify(answer), 'application/json')
+}
+
+// A storyboard round's free draft voice, asked for by the page that shows the round: { round }. It starts
+// what is missing, on its own beside the server, and says at once where it stands (draft.mjs's draftsNow).
+async function draftVoice(request, reply, json, lab) {
+  let round = null
+  try { round = String(JSON.parse(await readBody(request, 4096)).round) }
+  catch {}
+  if (!NAME.test(round ?? '')) return reply(400, 'bad request')
+  const { draftsNow } = await import('../../storyboard/scripts/draft.mjs')
+  return json(draftsNow(lab.dir, round))
 }
 
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
