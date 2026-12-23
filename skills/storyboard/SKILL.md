@@ -1180,7 +1180,12 @@ in about 5 s for a 20 s film, while the user can already watch it. It finds:
   screen (`film-text-zone`), too small (`film-text-small`), or a subtitle over other words for 0.6 s
   (`film-text-over`). Small print inside an app's screen is not judged.
 - **Match**: a composition's words more than 0.8 s after the voice says them, or 1.5 s before
-  (`film-words-late`). Words in a clip or a picture have no times, so they are not.
+  (`film-words-late`). A line that builds word by word is judged word by word. Words in a clip or a
+  picture have no times, so they are not judged.
+
+What it finds in a composition's page counts only once the finished film shows the same: the words are
+read in its picture, and a word out of step is timed on its own sound. What cannot be settled so is
+listed as « Not checked », which is no reason to change anything.
 
 `render.mjs` prints each as a `check:` line with its moment and what to do, and when the user rendered
 from the studio it sends you the same lines, if you listen. Look at each moment. Mend what is free and

@@ -529,7 +529,9 @@ back; and a board of a shot for each fallback, with what it says is missing.
 Then `film-check.test.mjs`, which can also run on its own: the check of a finished film, on films made
 there with known faults, a voice spoken with `say` whose line is cut, gone, over another or swapped, black
 frames, a clip that ran out, a long still, an empty, still or silent opening, and text in a zone the apps
-cover, off the screen, too small, over other words or late, and on good ones, where it finds nothing;
+cover, off the screen, too small, over other words or late, and on good ones, where it finds nothing,
+such as graphics whose line builds word by word, leaves letter by letter or slides under a cover; words
+the film's own sound cannot time are not checked;
 then who mends each and its price, a reason that keeps one, and Ready to post at 1280 x 800 and 390 x
 844: the film playing on while it is checked, Checked, the list, and a press that goes to the moment.
 Then `bed.test.mjs`, which can also run on its own: the Quiet, Normal and Loud values; a take's

@@ -35,8 +35,24 @@ const SURELY_HEARD = 0.6
 // where the line's cut starts in it, at where the film lays that, both in seconds, words the line's
 // words timed from its cut's start. Returns { found: [{ id, label, at, text, end }], by }, by what it could use.
 export function checkVoice(input, signal) {
+  return onThread({ filmVoice: input }, signal)
+}
+
+// Where the film's own sound says each line's words: per line, [{ word, start, end, sure }] in seconds of
+// the film, sure false where the aligner only shared the time out; null when this Mac cannot place them.
+export function filmWords(input, signal) {
+  return onThread({ filmWords: input }, signal)
+}
+
+function placedLines({ film, lines }) {
+  const said = lines.map(line => line.said)
+  const [placed] = placeWords(film, [{ words: said.flatMap(saidWords) }]) ?? []
+  return placed ? byLine(placed, said) : null
+}
+
+function onThread(work, signal) {
   return new Promise((done, fail) => {
-    const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { filmVoice: input } })
+    const worker = new Worker(fileURLToPath(import.meta.url), { workerData: work })
     const stop = () => worker.terminate()
     signal?.addEventListener('abort', stop, { once: true })
     worker.once('message', done)
@@ -227,3 +243,4 @@ function short(line) {
 }
 
 if (!isMainThread && workerData?.filmVoice) parentPort.postMessage(readVoice(workerData.filmVoice))
+if (!isMainThread && workerData?.filmWords) parentPort.postMessage(placedLines(workerData.filmWords))
