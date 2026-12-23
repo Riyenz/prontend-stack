@@ -1,3 +1,4 @@
+import { neverWords } from '../../design-loop/scripts/brand-file.mjs'
 import { countWords, seconds } from './board.mjs'
 import { FILM_CHECKS } from './film-findings.mjs'
 import { subtitleBox } from './subtitles.mjs'
@@ -21,6 +22,8 @@ export const CHECKS = {
   'length': 'Length against the brief',
   'voice-long': 'Voice line longer than its shot',
   'subtitles-headline': 'Subtitles on a headline or caption',
+  'no-headline': 'Headline where your rule wants none',
+  'never-words': 'Words your rule leaves out',
 }
 
 // Where TikTok's and Instagram Reels' buttons and text cover a 9:16 frame at 1080 x 1920, as measured
@@ -112,11 +115,15 @@ const percentWords = share => `about ${Math.max(1, Math.round(share * 100))}%`
 // #caption boxes in pixels as [{ id, box }], subtitleState, whether it shows subtitles (subtitles.mjs),
 // and colours, the share of its picture in each brand colour by hex, or null when it has no picture to
 // look at. Returns [{ id, label, n, text, kept }],
-// kept the shot's reason for keeping it, and problems, each an allow that names no check.
-export function checkBoard({ shots, brief, size, total }) {
+// kept the shot's reason for keeping it, and problems, each an allow that names no check. rules are the
+// user's from the brand file: no-headline and never-words run only for a rule that asks for them, and
+// what a rule asks for is said with it.
+export function checkBoard({ shots, brief, size, total, rules = [] }) {
   const found = []
   const problems = []
-  const add = (shot, id, text, more = {}) => found.push({ id, name: CHECKS[id], label: shot.label, n: shot.n, text, kept: shot.allow?.[id] ?? null, ...more })
+  const ruleFor = id => rules.find(rule => rule.check === id)
+  const never = rules.filter(rule => rule.check === 'never-words' && neverWords(rule.text))
+  const add = (shot, id, text, { rule = ruleFor(id), ...more } = {}) => found.push({ id, name: CHECKS[id], label: shot.label, n: shot.n, text: withRule(text, rule), kept: shot.allow?.[id] ?? null, ...more })
   // A text's box in percent of the frame, for the studio to outline over the safe zones.
   const shown = box => ({ x: box.x / size[0] * 100, y: box.y / size[1] * 100, w: box.w / size[0] * 100, h: box.h / size[1] * 100 })
   const { zones, centre } = safeZones(size)
@@ -145,6 +152,11 @@ export function checkBoard({ shots, brief, size, total }) {
     if (shot.caption && countWords(shot.caption) > 3) add(shot, 'caption-long', `The caption has ${countWords(shot.caption)} words: “${shot.caption}”. Keep it to one phrase of 3.`)
     if (shot.caption && shot.super && repeats(shot.caption, shot.super)) add(shot, 'caption-repeats', `The caption “${shot.caption}” says what the headline “${shot.super}” says. Drop the caption here.`)
     if (subtitles && ['shown', 'unheard'].includes(shot.subtitleState) && shot.super && saysLine(shot.super, shot.vo)) add(shot, 'headline-line', `The headline “${shot.super}” says the whole voice line, which the subtitles carry. Make the headline the key words, not the whole line.`)
+    if (ruleFor('no-headline') && shot.super && ['shown', 'unheard'].includes(shot.subtitleState)) add(shot, 'no-headline', `The headline “${shot.super}” shows over a line the subtitles carry. Take it out.`)
+    for (const rule of never) {
+      const where = [['voice line', shot.vo], ['headline', shot.super], ['caption', shot.caption]].filter(([, text]) => ` ${words(text).join(' ')} `.includes(` ${words(neverWords(rule.text)).join(' ')} `)).map(([name]) => name)
+      if (where.length) add(shot, 'never-words', `The ${listWords(where)} ${where.length > 1 ? 'have' : 'has'} “${neverWords(rule.text)}”.`, { rule })
+    }
     if (showsPrice(shot.super, brief.price) || showsPrice(shot.caption, brief.price)) priced.push(shot)
     if (shot.over > 0) add(shot, 'voice-long', `The voice line takes ${seconds(shot.voSeconds)} in a ${seconds(shot.duration)} shot, ${seconds(shot.over)} too long.`)
   }
@@ -162,6 +174,9 @@ export function checkBoard({ shots, brief, size, total }) {
   found.sort((a, b) => order.get(a.label) - order.get(b.label) || Object.keys(CHECKS).indexOf(a.id) - Object.keys(CHECKS).indexOf(b.id))
   return { checks: found, problems }
 }
+
+// What a check found, with the user's rule that asked for it, if one did.
+const withRule = (text, rule) => (rule ? `${text} Your rule: “${rule.text.replace(/\.$/, '')}”.` : text)
 
 function listWords(items) {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`

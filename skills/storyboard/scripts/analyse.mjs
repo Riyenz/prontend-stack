@@ -6,9 +6,10 @@ import { regionsOf } from '../../blockout/scripts/scene.mjs'
 import { moveEnd, reach, SHOT_SIZES, shotSize } from '../../blockout/scripts/scene/camera.mjs'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
+import { brandLines, readBrand, rulesFor } from '../../design-loop/scripts/brand-file.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voiceTimes, voMeter } from './board.mjs'
-import { checkBoard, colourShares, safeZonesShown } from './checks.mjs'
+import { checkBoard, CHECKS, colourShares, safeZonesShown } from './checks.mjs'
 import { keptNow } from './film-findings.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
@@ -115,7 +116,8 @@ export async function analyseRound(roundDir, browser) {
       for (const shot of timed.filter(hasMotion)) compositions.set(`${board.variant}--${shot.id}`, await renderComposition(browser, { videoDir, shot: { ...shot, poster: shot.poster * shot.duration / (shot.written || 1) }, size, folders }))
     }
   }
-  for (const board of stage === 'round' ? boards.filter(item => !item.music) : []) warnings.push(`music: ${board.variant} has no music line, so Sound & voice has nothing to make the music from. Write "music": { "mood", "tempo", "instruments", "lifts", "avoid" } in ${board.variant}.board.json`)
+  const recipe = readBrand(videoDir).values['Music recipe']
+  for (const board of stage === 'round' ? boards.filter(item => !item.music) : []) warnings.push(`music: ${board.variant} has no music line, so Sound & voice has nothing to make the music from. Write "music": { "mood", "tempo", "instruments", "lifts", "avoid" } in ${board.variant}.board.json${recipe ? `, from the brand file's Music recipe: ${recipe}` : ''}`)
   if (stage === 'round' && !brief.motionKit && timedBoards.some(({ timed }) => timed.some(hasMotion))) warnings.push('motion: brief.md has no "Motion kit:" line, so motion shots have no kit to follow. Name the folder of the repo\'s motion kit, such as .claude/skills/app-demo-3d')
   const hasFrame = (variant, shot) => shot.kind === 'motion' ? Boolean(compositions.get(`${variant}--${shot.id}`)?.found) : frames.has(`${variant}--${shot.id}`)
   const backdropOf = (variant, shot) => shot?.kind === 'motion' ? compositions.get(`${variant}--${shot.id}`)?.composition?.backdrop ?? null : null
@@ -359,6 +361,8 @@ export async function analyseRound(roundDir, browser) {
     folders,
     problems,
     warnings,
+    // What the brand file gives this video, and the user's rules no check here tests, for round.mjs to print.
+    brandNotes: brandLines(videoDir, { say: brief.brandSay, tested: rule => stage === 'round' && rule.check in CHECKS && (rule.check !== 'no-headline' || brief.subtitles) }),
     screens,
     shots: shotsOut,
     board: {
@@ -412,7 +416,7 @@ async function boardChecks(shots, { brief, size, total, browser, videoDir, probl
   for (const shot of shots) {
     looked.push({ ...shot, colours: hooks.has(shot.label) && brief.brand.length ? await colourShares(browser, newestPicture(videoDir, shot.label) ?? shot.thumb, brief.brand) : null })
   }
-  const { checks, problems: wrong } = checkBoard({ shots: looked, brief, size, total })
+  const { checks, problems: wrong } = checkBoard({ shots: looked, brief, size, total, rules: rulesFor(videoDir).rules })
   problems.push(...wrong)
   for (const check of checks.filter(item => !item.kept)) warnings.push(`check: shot ${check.n}: ${check.text}  (${check.label})`)
   return checks

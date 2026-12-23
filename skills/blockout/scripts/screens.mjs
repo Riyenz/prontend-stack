@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { assetUrls, inlinePage, measurePage } from './page.mjs'
+import { briefText } from '../../design-loop/scripts/brand-file.mjs'
 import { readStyle } from './prompt.mjs'
 import { loadScene, sceneToSvg } from './scene.mjs'
 
@@ -135,11 +136,10 @@ export function readKind(imageDir) {
 }
 
 // The brand colours of the brief's "Colours: Paper #F4EFE6, Ink #1E2A24" line, for a Design's
-// Background swatches: [{ name, hex }], hex as #RRGGBB in capitals, the line's order. [] without one.
+// Background swatches, else of the repo's brand file: [{ name, hex }], hex as #RRGGBB in capitals, the
+// line's order. [] with neither.
 export function readColours(imageDir) {
-  const brief = join(imageDir, 'brief.md')
-  if (!existsSync(brief)) return []
-  const line = /^[\s>*_-]*colou?rs[*_]*\s*:[*_]*\s*(.+)$/im.exec(readFileSync(brief, 'utf8'))?.[1] ?? ''
+  const line = /^[\s>*_-]*colou?rs[*_]*\s*:[*_]*\s*(.+)$/im.exec(briefText(imageDir))?.[1] ?? ''
   const long = hex => (hex.length === 3 ? [...hex].map(digit => digit + digit).join('') : hex).toUpperCase()
   return [...line.matchAll(/([^,;#]*?)\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map(([, name, hex]) => ({ name: name.replace(/^[\s(,;:-]+|[\s(:-]+$/g, '') || `#${long(hex)}`, hex: `#${long(hex)}` }))
 }

@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { finishMaking, startMaking } from './agent-status.mjs'
+import { brandLines } from './brand-file.mjs'
 import { forgetNow, frozenScreen, isImprove, NOW, readImprove, saveScreen } from './improve.mjs'
 import { inlineSite } from './inline.mjs'
 import { writeStudioRound } from './studio.mjs'
@@ -105,4 +106,4 @@ const megabytes = (bytes / 1024 / 1024).toFixed(2)
 const images = inlinedAssets.length ? `, ${inlinedAssets.length} files inlined` : ''
 const how = frozen ? `Now frozen since ${frozen.built ?? 'its first build'}, from the page as it was then; --again builds it from the code as it is` : `lab ${((built - started) / 1000).toFixed(1)} s`
 console.log(`${relative(process.cwd(), htmlFile)}  ${megabytes} MB  built in ${((Date.now() - started) / 1000).toFixed(1)} s (${how})${images}`)
-for (const line of [...warnings, ...improveProblems]) console.log(`  ${line}`)
+for (const line of [...warnings, ...improveProblems, ...brandLines(designDir)]) console.log(`  ${line}`)

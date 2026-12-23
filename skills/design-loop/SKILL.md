@@ -94,6 +94,11 @@ so the user can go back.
 
 ## 1. Understand
 
+Start from the repo's [brand file](references/brand-file.md), the user's rules and values for every
+piece: `node <skill>/scripts/brand.mjs show .design-lab/<screen>`. Do not ask for what it holds, and
+say in the brief what came from it. Each build prints the rules; go through them before the user sees
+the round.
+
 Find the repo's own description of its users (a users or personas doc, the README, the
 project's CLAUDE.md or AGENTS.md) and name the screen's user. Read the current screen and its
 components, its stories or tests with demo data, and the repo's UI rules. If the screen exists,
@@ -227,8 +232,15 @@ the pick, the general note and a Go back included:
   general note and a Go back.
 - `note` is the note's text. `status` is `applied`, `partly` or `not applied`. `change` is one line
   on what changed; `reason` says why when the note is not fully applied.
+- `say` and `check` go on a note about how the voice says a word, `"say": { "word": "leafy.example",
+  "spoken": "leafy dot example" }`, or one a storyboard check tests, `"check": "no-headline"`. The
+  studio saves them with the note when the user presses Always do this.
 - `box` is the note's `Box:` line as `[across, down, wide, high]`; leave it out for a whole-screen
   note. A click on the entry then outlines the changed areas nearest it.
+
+Under an applied note the user can press **Always do this**, which saves its words as a rule for every
+later piece; it then reads « Saved for every video », with Undo. Only the user saves a rule: see
+[The brand file](references/brand-file.md#who-saves-a-rule).
 
 `verify.mjs` adds `areas` to the file: it compares each screen with the same variant, screen and
 device in `from` and keeps the boxes that changed. Leave them; the next check writes them again.

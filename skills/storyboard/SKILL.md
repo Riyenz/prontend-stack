@@ -110,6 +110,12 @@ are kept by shot id, not by round, so a shot keeps them while it stays the same.
 
 ## 1. Understand
 
+Start from the repo's [brand file](../design-loop/references/brand-file.md), the user's rules and
+values for every piece: `node <design-loop skill>/scripts/brand.mjs show .storyboard/<video>`. Do not
+ask for what it holds. Write its `From the brand file: …` line in the brief in place of copies: the
+scripts read the values from there, and the brief wins where it states its own. Each build prints the
+rules; go through them before the user sees the round.
+
 Ask what you cannot read from the repo, a few questions at a time, and write the answers to
 `brief.md`:
 
@@ -170,6 +176,8 @@ Subject Phone: a black phone in a clear case, its screen dark.
   repo's root, `Display font: Sora, motion/assets/fonts/Sora.woff2`, the family optional; the
   subtitles and supers are set in it at its boldest weight. Ask for it and for **Brand colours** with
   any brand reel: without them the subtitles fall back to a system font and yellow.
+- **Music recipe**, in the brand file, is what the brand's music sounds like. Write each script's music
+  line from it.
 - **Facts** lists what the video may claim, each with where it comes from: a screen, a page, the
   user. Every super and every VO claim traces to one. **Left out** lists what it must not show or
   say, and why.
@@ -518,7 +526,9 @@ brand colours in the hook, by name in its prompts or in its picture, where a pix
 looks like the colour, close in Lab and as tinted, so a charcoal or black is never a near-black teal;
 the length against the brief;
 a voice line longer than its shot; a headline or caption where the subtitles go; a headline that says
-the whole voice line, « Make the headline the key words, not the whole line ». The step bar counts them, « 2 things to check », and opens their
+the whole voice line, « Make the headline the key words, not the whole line ». Rules in the brand file
+add 2 more: `no-headline`, a headline over a line the subtitles carry, so leave `super` out there; and
+`never-words`, words the user never wants said or shown. The step bar counts them, « 2 things to check », and opens their
 list; a click on one opens its shot, with the safe zones on for a text. Clear every check before the
 user sees the round. One that stays on purpose goes in the shot's `allow` with why, such as
 `"allow": { "caption-long": "The client's own line" }`; the list shows it as kept with the reason,
