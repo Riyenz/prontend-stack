@@ -3,7 +3,8 @@
 // one with the real app on a phone), the lock on an approved shot, the studio (the shot panel's
 // tabs, timeline, approve, a note at a moment, the animatic and a shot's camera move drawn live),
 // clips and the voice-over made against a mock of Atlas Cloud, so no key is needed and nothing is
-// spent, and the export. Then phone.test.mjs: the studio on a phone, and the ruler at every width;
+// spent, and the export. Then reel.test.mjs: starting from a video you like, studied on this Mac;
+// phone.test.mjs: the studio on a phone, and the ruler at every width;
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; studio-make.test.mjs: Make in the studio server,
 // with or without a helper, across a restart, each failure in plain words, annotating and on a phone;
@@ -524,6 +525,7 @@ await mock.close()
 assert.deepEqual(errors, [], 'no page errors')
 console.log('all checks passed')
 
+await import('./reel.test.mjs')
 await import('./phone.test.mjs')
 await import('./play.test.mjs')
 await import('./make.test.mjs')

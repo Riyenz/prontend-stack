@@ -12,8 +12,8 @@ import { pictureKey } from './media.mjs'
 import { CAST_SIZE } from './people.mjs'
 import { castPrompt } from './picture.mjs'
 
-// A broken board or frame keeps a round from being built; rule breaks build, and verify.mjs fails on them.
-const BLOCKING = /not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
+// A broken board or frame, or a file of the video the user likes in one, keeps a round from being built; rule breaks build, and verify.mjs fails on them.
+const BLOCKING = /is taken from the video the user likes|learned\.json: |not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
 
 // Builds one storyboard round into Prontend Studio: every shot's frame, the timeline, the animatic,
 // the script, each shot's prompts, clips and voice, in one HTML file next to the round folder. round.mjs

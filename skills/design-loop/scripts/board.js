@@ -14,9 +14,9 @@ const BOARD_VOICE_KEY = 'prontend-studio:storyboard-voice';
 const BOARD_TAB_KEY = 'prontend-studio:storyboard-tab';
 const BOARD_LABELS = Object.keys(BOARD.shots);
 // 'board' shows the frame; 'script' the A/V script; 'sound' the voice-over and the music, which sound.js
-// draws; 'make' every shot's picture and clip, which make.js draws; 'export' Ready to post, the posts ready.js draws over the whole film film.js renders. A script round, with no frames yet,
+// draws; 'reel', on the concepts page, a video the user likes, which reel.js draws; 'make' every shot's picture and clip, which make.js draws; 'export' Ready to post, the posts ready.js draws over the whole film film.js renders. A script round, with no frames yet,
 // opens on the script, a sound round on the sound, and the Make step on Make. The step bar is the way between them.
-const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'sound', 'make', 'export'] : BOARD.stage === 'sound' ? ['board', 'script', 'sound'] : ['board', 'script'];
+const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'sound', 'make', 'export'] : BOARD.stage === 'sound' ? ['board', 'script', 'sound'] : BOARD.reelOnly ? ['reel'] : BOARD.stage === 'concepts' ? ['board', 'script', 'reel'] : ['board', 'script'];
 const HOME_VIEW = ['script', 'sound'].includes(BOARD.stage) ? BOARD.stage : BOARD.stage === 'board' && roundState() === 'make' ? 'make' : 'board';
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b') : HOME_VIEW;
 // On Make, the film in the table's place: the board's own frame and timeline, on Result, so what is
@@ -59,7 +59,7 @@ function jobOf(label, kind) {
 }
 
 function boardBusy() {
-  return jobs.size > 0;
+  return jobs.size > 0 || document.body.dataset.uploading === 'true';
 }
 
 function boardSeconds(value) {
@@ -547,7 +547,7 @@ const viewSwitch = element('div', 'segmented board-views');
 viewSwitch.setAttribute('role', 'group');
 viewSwitch.setAttribute('aria-label', 'View');
 const VIEW_NAMES = { board: [BOARD.stage === 'concepts' ? 'Idea' : 'Board', 'V'], script: ['Script', 'V'], sound: ['Sound', 'O'], make: ['Make', 'M'], export: ['Post', 'X'] };
-for (const view of BOARD.stage === 'concepts' ? BOARD_VIEWS : ['script', 'sound', 'board', 'make', 'export']) {
+for (const view of BOARD.stage === 'concepts' ? (BOARD.reelOnly ? [] : ['board', 'script']) : ['script', 'sound', 'board', 'make', 'export']) {
   const [name, key] = VIEW_NAMES[view];
   const button = element('button');
   button.type = 'button';
@@ -2844,12 +2844,15 @@ function setView(view) {
   document.body.dataset.boardView = view;
   makeFilm = false;
   document.body.dataset.makeFilm = 'false';
-  for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  // The video the user likes is the Idea step too.
+  for (const button of viewSwitch.children) button.setAttribute('aria-pressed', String(button.dataset.view === (view === 'reel' ? 'board' : view)));
   renderStep();
   if (view === 'script') renderScript();
   if (view === 'sound') renderSoundView();
   if (view === 'make') renderMakeView();
   if (view === 'export') renderFilmView();
+  if (view === 'reel') renderReelView();
+  if (BOARD.stage === 'concepts') renderIdeaTabs();
   renderSafe();
   drawRest();
   try { history.replaceState(null, '', stateHash() + viewHash()); }
@@ -2873,6 +2876,7 @@ const STEP_VIEWS = { Idea: 'board', Script: 'script', 'Sound & voice': 'sound', 
 const STEP_TITLES = { Idea: 'The ideas', Script: 'Script, key V', 'Sound & voice': 'Sound & voice, key J', Board: 'Board', Make: 'Make, key M', 'Ready to post': 'Ready to post, key X or F' };
 
 function boardStepView(name) {
+  if (BOARD.reelOnly) return name === 'Idea' ? 'reel' : null;
   if (BOARD.stage === 'concepts') return name === 'Idea' || name === 'Script' ? STEP_VIEWS[name] : null;
   return name !== 'Idea' && BOARD_VIEWS.includes(STEP_VIEWS[name]) ? STEP_VIEWS[name] : null;
 }
@@ -2890,7 +2894,7 @@ function boardSteps(current, done, latest) {
   const first = marks.findIndex(function isOpen(isDone, index) { return !isDone && index >= current && index <= reach; });
   return LOOP.steps.map(function stepOf(name, index) {
     const view = boardStepView(name);
-    return { name, state: marks[index] ? 'done' : index === first ? 'current' : 'later', view, selected: view !== null && view === boardView, title: STEP_TITLES[name], file: !view && index < current ? latest[name] : null };
+    return { name, state: marks[index] ? 'done' : index === first ? 'current' : 'later', view, selected: view !== null && (view === boardView || (name === 'Idea' && boardView === 'reel')), title: STEP_TITLES[name], file: !view && index < current ? latest[name] : null };
   });
 }
 
@@ -2979,11 +2983,13 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
+  // The video the user likes has no frame, no film and no idea on screen for these to act on.
+  if (boardView === 'reel' && /^(?:[ abcehinsuz1-9]|Arrow(?:Up|Down))$/i.test(key)) return key !== ' ' || !/^(?:BUTTON|INPUT|SUMMARY|OL)$/.test(event.target.tagName ?? '');
   // On Make, Space opens the film and plays it, and with the film open it pauses and plays as on the board.
   if (key === ' ' && boardView === 'make' && !makeFilm) { playFilm(); return true; }
   if (key === ' ' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'c' && !event.shiftKey && boardView === 'make' && !annotating) { noteOnSpot(); return true; }
-  if (key.toLowerCase() === 'v' && !event.shiftKey) { setView(boardView === 'script' ? 'board' : 'script'); return true; }
+  if (key.toLowerCase() === 'v' && !event.shiftKey) { if (!BOARD.reelOnly) setView(boardView === 'script' ? 'board' : 'script'); return true; }
   if (key.toLowerCase() === 'j' && !event.shiftKey && BOARD_VIEWS.includes('sound')) { setView(boardView === 'sound' ? 'board' : 'sound'); return true; }
   if (key.toLowerCase() === 'm' && !event.shiftKey && BOARD_VIEWS.includes('make')) { setView(boardView === 'make' ? 'board' : 'make'); return true; }
   if (key.toLowerCase() === 'x' && !event.shiftKey && BOARD_VIEWS.includes('export')) { setView(boardView === 'export' ? 'board' : 'export'); return true; }

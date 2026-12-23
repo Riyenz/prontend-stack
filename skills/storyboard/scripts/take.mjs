@@ -197,15 +197,16 @@ export function planCuts(file, lines, words) {
 
 // The whole take as a speech-to-text model on this Mac hears it: { by, words }, words [{ word, start,
 // end }] in seconds of the take, as it times them, a tenth of a second off or worse (align.mjs times
-// them from the sound); null when this Mac has none, or it heard nothing.
-export function hearTake(file) {
+// them from the sound); null when this Mac has none, or it heard nothing. wordsOnly keeps whisper-cli
+// from writing "(speaking in foreign language)" in place of the words, as it does for Taglish.
+export function hearTake(file, { wordsOnly = false } = {}) {
   const speech = localSpeech()
   if (!speech) return null
   const work = mkdtempSync(join(tmpdir(), 'voice-words-'))
   try {
     const wav = join(work, 'take.wav')
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-ar', '16000', '-ac', '1', wav])
-    const words = speech.words(wav, join(work, 'take'))
+    const words = speech.words(wav, join(work, 'take'), wordsOnly)
     return words?.length ? { by: speech.by, words } : null
   }
   finally {
@@ -215,7 +216,7 @@ export function hearTake(file) {
 
 // The speech-to-text on this Mac: whisper.cpp's whisper-cli with a ggml model, from WHISPER_MODEL or
 // a usual place, else OpenAI's whisper. WHISPER_CLI names the whisper-cli to run, or "none" for none.
-// { by, words(wav, out) } or null.
+// { by, words(wav, out, wordsOnly) } or null.
 const GGML_MODELS = [join(homedir(), 'models', 'ggml-small.bin'), join(homedir(), 'models', 'ggml-base.bin'), join(homedir(), '.cache', 'hyperframes', 'whisper', 'models', 'ggml-small.bin')]
 export function localSpeech() {
   const named = process.env.WHISPER_CLI
@@ -225,8 +226,8 @@ export function localSpeech() {
   if (model && existsSync(model) && !spawnSync(cpp, ['--help'], { stdio: 'ignore' }).error) {
     return {
       by: 'whisper-cli',
-      words(wav, out) {
-        const run = spawnSync(cpp, ['-m', model, '-f', wav, '-l', 'auto', '-ml', '1', '-sow', '-oj', '-np', '-of', out], { encoding: 'utf8' })
+      words(wav, out, wordsOnly) {
+        const run = spawnSync(cpp, ['-m', model, '-f', wav, '-l', 'auto', '-ml', '1', '-sow', ...(wordsOnly ? ['-sns'] : []), '-oj', '-np', '-of', out], { encoding: 'utf8' })
         return run.status === 0 && existsSync(`${out}.json`) ? wordsOfWhisperCpp(JSON.parse(readFileSync(`${out}.json`, 'utf8'))) : null
       },
     }

@@ -326,16 +326,21 @@ export function readBoards(roundDir) {
 
 export function readBoard(file) {
   const variant = basename(file, BOARD_SUFFIX)
-  const problems = []
   let data
   try {
     data = JSON.parse(readFileSync(file, 'utf8'))
   }
   catch (error) {
-    return { variant, file, shots: [], music: null, scriptApproved: false, problems: [`not valid JSON: ${error.message}`] }
+    return { variant, file, shots: [], music: null, like: null, scriptApproved: false, problems: [`not valid JSON: ${error.message}`] }
   }
+  return parseBoard(variant, file, data)
+}
+
+// A board from what its file holds.
+export function parseBoard(variant, file, data) {
+  const problems = []
   const list = Array.isArray(data) ? data : data?.shots
-  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, scriptApproved: false, problems: ['no shots: write { "shots": [ ... ] }'] }
+  if (!Array.isArray(list) || !list.length) return { variant, file, shots: [], music: null, like: null, scriptApproved: false, problems: ['no shots: write { "shots": [ ... ] }'] }
   const seen = new Set()
   const shots = list.map((raw, index) => {
     const where = `shot ${index + 1}${raw?.id ? ` (${raw.id})` : ''}`
@@ -411,7 +416,18 @@ export function readBoard(file) {
   // frame is drawn, and its shots take their lengths from the voice-over once that is made.
   const script = Array.isArray(data) ? undefined : data.script
   if (script !== undefined && script !== 'approved') problems.push('script is "approved", once the user approved the script; leave it out before that')
-  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), scriptApproved: script === 'approved', problems }
+  return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), like: readLike(Array.isArray(data) ? undefined : data.like, problems), scriptApproved: script === 'approved', problems }
+}
+
+// An idea made in the shape of a video the user likes (reels.mjs), "like": { "reel": "reel-1", "kept":
+// ["Opens on a question"] }: the video, and what the idea kept of it. null for any other board.
+function readLike(raw, problems) {
+  if (raw === undefined || raw === null) return null
+  if (!/^reel-\d+$/.test(String(raw.reel)) || !Array.isArray(raw.kept) || !raw.kept.length || !raw.kept.every(line => typeof line === 'string' && line.trim())) {
+    problems.push('like is the video the idea is shaped on: { "reel": "reel-1", "kept": ["Opens on a question"] }, with what it kept in short lines')
+    return null
+  }
+  return { reel: raw.reel, kept: raw.kept.map(flat) }
 }
 
 // The board's music line, "music": { "mood", "tempo", "instruments", "lifts", "avoid" }, each words:

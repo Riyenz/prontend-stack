@@ -1,0 +1,93 @@
+/* The Idea step's two tabs, the ideas and a video the user likes, with reel.js. It takes viewer.css's
+   and board.css's tokens, light and dark, and writes no colour of its own. */
+/* On the row of the ideas themselves, which wraps when it is too narrow, so the frame keeps its height. */
+body[data-board] .idea-strip { display: flex; flex-wrap: wrap; gap: 4px 16px; height: auto; min-height: 48px; padding-block: 6px; }
+.idea-tabs { flex: none; }
+@media (max-width: 1500px) { .idea-strip .strip-size { display: none; } }
+body[data-uploading="true"] .idea-tabs { pointer-events: none; opacity: 0.5; }
+.idea-kept { flex: 0 0 100%; min-width: 0; margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.35; }
+.idea-kept strong { color: var(--text); font-weight: 650; }
+.idea-kept[hidden], body:not([data-board-view="board"]) .idea-kept { display: none; }
+
+.reel-view { display: none; flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--chrome); }
+body[data-board-view="reel"] .reel-view { display: block; }
+/* No idea is on screen to note or to open the shot panel on. The notes already there stay, and with them
+   the tabs their place. */
+body[data-board-view="reel"] :is(.board-centre > .stage, .board-timeline, .idea-strip > :not(.idea-tabs), .screens-control, #pins-toggle, #annotate-button, .note-adds, .image-panel, #bar-notes, #bar-image) { display: none; }
+body[data-reel-only="true"] :is(.review-panel, .idea-strip) { display: none; }
+.reel-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 920px; padding: 28px 32px 40px; }
+.reel-body[data-state="empty"], .reel-body[data-state="sending"], .reel-body[data-state="working"] { max-width: 640px; gap: 16px; }
+
+.reel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.reel-head > .text-button { flex: none; padding: 4px 0; font-size: 12.5px; }
+.reel-title { margin: 0; font-size: 18px; font-weight: 650; }
+.reel-line { max-width: 62ch; margin: 8px 0 0; font-size: 14px; line-height: 1.5; }
+.reel-facts { margin: 8px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.reel-form { display: flex; gap: 8px; }
+.reel-link { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font: 500 14px/1.2 var(--font); }
+.reel-link::placeholder { color: var(--text-3); }
+.reel-form .button { height: 40px; padding: 0 16px; }
+.reel-form .button:disabled { opacity: 0.45; cursor: default; }
+.reel-problem { margin: 0; color: var(--accent-text); font-size: 14px; line-height: 1.5; }
+.reel-drop { display: grid; gap: 12px; justify-items: center; padding: 36px 16px; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--chrome-2); }
+.reel-drop-words { color: var(--text-2); font-size: 14px; }
+.reel-drop .button { height: 36px; background: var(--chrome); }
+.reel-view[data-over="true"] .reel-drop { border-color: var(--selected); background: var(--chrome-3); }
+
+.reel-wait { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; }
+.reel-wait-line { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.reel-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--chrome-3); }
+.reel-bar i { display: block; width: 30%; height: 100%; border-radius: inherit; background: var(--selected); animation: reel-working 1.6s ease-in-out infinite alternate; }
+@keyframes reel-working { to { transform: translateX(233%); } }
+@media (prefers-reduced-motion: reduce) { .reel-bar i { animation: none; } }
+
+/* The parts in a row, each its stills over its name; a row too long scrolls inside itself. */
+.reel-strip { display: flex; gap: 20px; margin: 0; padding: 0 0 6px; overflow-x: auto; list-style: none; }
+.reel-part { flex: 1 0 150px; min-width: 0; max-width: 300px; }
+.reel-stills { display: flex; gap: 4px; }
+.reel-still { display: block; width: auto; height: 132px; border-radius: 6px; background: var(--chrome-3); }
+.reel-part .reel-still { min-width: 0; max-width: calc((100% - 8px) / 2); object-fit: cover; }
+.reel-part .reel-still:only-child { max-width: 100%; }
+.reel-part .reel-still:nth-last-child(3), .reel-part .reel-still:nth-last-child(3) ~ .reel-still { max-width: calc((100% - 8px) / 3); }
+.reel-part-name { margin: 10px 0 0; font-size: 13.5px; font-weight: 650; }
+.reel-part-what { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.reel-next { margin: 0; font-size: 14px; line-height: 1.5; }
+
+.reel-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+.reel-keep { min-width: 0; margin: 0; padding: 0; border: 0; }
+.reel-label { margin: 0 0 8px; padding: 0; font-size: 14px; font-weight: 650; }
+.reel-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 6px 0; font-size: 14px; line-height: 1.4; cursor: pointer; }
+.reel-row input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--selected); cursor: pointer; }
+.reel-row:has(input:not(:checked)) span { color: var(--text-3); text-decoration: line-through; }
+.reel-change ul { margin: 0; padding: 0; list-style: none; }
+.reel-change li { padding: 6px 0; font-size: 14px; line-height: 1.4; }
+.reel-more summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.reel-more dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 20px; margin: 14px 0 0; font-size: 13.5px; line-height: 1.5; }
+.reel-more dt { color: var(--text-2); }
+.reel-more dd { margin: 0; }
+
+@media (max-width: 700px) {
+  body[data-board] .idea-strip { padding: 8px calc(12px + env(safe-area-inset-right)) 4px calc(12px + env(safe-area-inset-left)); }
+  .idea-tabs, .idea-strip .variant-tabs { flex: 0 0 100%; min-width: 0; }
+  .idea-kept { padding-bottom: 4px; }
+  .idea-tabs button { flex: 1; justify-content: center; height: 44px; font-size: 14px; }
+  .reel-body { gap: 20px; padding: 20px calc(16px + env(safe-area-inset-right)) 28px calc(16px + env(safe-area-inset-left)); }
+  .reel-head { flex-direction: column; gap: 4px; }
+  .reel-head > .text-button { min-height: 44px; }
+  .reel-line { font-size: 15px; }
+  /* 16 px, or iOS zooms the page in on the field. */
+  .reel-link { height: 48px; font-size: 16px; }
+  .reel-form .button, .reel-drop .button { height: 48px; font-size: 15px; }
+  .reel-drop-words { display: none; }
+  .reel-drop { padding: 24px 16px; }
+  .reel-wait .text-button { min-height: 44px; }
+  .reel-part { flex: 0 0 210px; }
+  .reel-choices { grid-template-columns: minmax(0, 1fr); }
+  .reel-row { align-items: center; min-height: 44px; font-size: 15px; }
+  .reel-row input { width: 22px; height: 22px; margin: 0; }
+  .reel-change li { font-size: 15px; }
+  .reel-more summary { min-height: 44px; line-height: 44px; }
+  .reel-more dl { grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 4px; }
+  .reel-more dd { margin-bottom: 12px; }
+}

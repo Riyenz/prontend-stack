@@ -99,7 +99,7 @@ const settle = () => page.evaluate(() => new Promise((done) => {
 }))
 
 let pinned = 0
-for (const label of ready ? Object.keys(result.shots) : []) {
+for (const label of ready && !result.board.reelOnly ? Object.keys(result.shots) : []) {
   const shot = result.shots[label]
   const say = line => problems.push(`${label}: studio: ${line}`)
   const block = page.locator(`.board-block[data-shot="${label}"]`)
@@ -111,7 +111,7 @@ for (const label of ready ? Object.keys(result.shots) : []) {
   await settle()
   if (await page.evaluate(() => document.body.dataset.variant) !== label) say('a click on its block did not show it')
   const count = (await page.locator('.board-count').textContent()).trim()
-  if (!count.startsWith(`Shot ${shot.n} of `)) say(`the shot panel shows "${count}"`)
+  if (!count.startsWith(`${result.board.stage === 'concepts' ? 'Panel' : 'Shot'} ${shot.n} of `)) say(`the shot panel shows "${count}"`)
   // A pin on every region names it.
   const box = await page.locator('#screen').boundingBox()
   const scale = box.width / result.size[0]
@@ -133,7 +133,11 @@ for (const label of ready ? Object.keys(result.shots) : []) {
   await page.keyboard.press('Escape')
 }
 
-if (ready) {
+if (ready && result.board.reelOnly) {
+  // No ideas yet: the page opens on the video the user likes and what it teaches.
+  if (!await page.locator('.reel-keep input').first().isVisible()) problems.push('studio: the video the user likes does not show what to keep')
+}
+else if (ready) {
   // The animatic plays from the start, moves the playhead and stops on Esc.
   const first = Object.keys(result.shots)[0]
   await page.locator(`.board-block[data-shot="${first}"]`).click()
