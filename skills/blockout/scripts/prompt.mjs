@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { panelScene } from './scene.mjs'
+import { endsValue } from '../../design-loop/scripts/brand-file.mjs'
 
 // The prompt that goes to an image model, such as Gemini Image or GPT Image, with the clean PNG of
 // one screen. Three plain paragraphs: what the image is and how it looks, from the Style paragraph of
@@ -18,8 +19,8 @@ export function promptFor(imageDir, variant, screen, regions) {
 }
 
 // The look of a variant, from brief.md: the paragraph that starts "Style B-counter:" for that
-// variant, or else the one that starts "Style:". A paragraph runs to a blank line, a heading or a
-// list item. null when the brief has neither.
+// variant, or else the one that starts "Style:". A paragraph runs to a blank line, a heading, a
+// list item or a line with a name of its own. null when the brief has neither.
 export function readStyle(imageDir, variant) {
   const brief = join(imageDir, 'brief.md')
   if (!existsSync(brief)) return null
@@ -28,7 +29,7 @@ export function readStyle(imageDir, variant) {
   lines.forEach((line, index) => {
     const match = /^[\s>*_-]*style(?:\s+([\w-]+))?[*_]*\s*:[*_]*\s*(.*)$/i.exec(line)
     if (!match) return
-    const end = lines.findIndex((next, at) => at > index && (!next.trim() || /^\s*([-*+]\s|#)/.test(next)))
+    const end = lines.findIndex((next, at) => at > index && endsValue(next))
     const text = [match[2], ...lines.slice(index + 1, end < 0 ? undefined : end)].join(' ')
     styles[match[1] ?? ''] = text.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim()
   })

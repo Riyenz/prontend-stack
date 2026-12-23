@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { assetUrls, inlinePage, measurePage } from './page.mjs'
-import { briefText } from '../../design-loop/scripts/brand-file.mjs'
+import { briefText, firstLineOf } from '../../design-loop/scripts/brand-file.mjs'
 import { readStyle } from './prompt.mjs'
 import { loadScene, sceneToSvg } from './scene.mjs'
 
@@ -139,7 +139,7 @@ export function readKind(imageDir) {
 // Background swatches, else of the repo's brand file: [{ name, hex }], hex as #RRGGBB in capitals, the
 // line's order. [] with neither.
 export function readColours(imageDir) {
-  const line = /^[\s>*_-]*colou?rs[*_]*\s*:[*_]*\s*(.+)$/im.exec(briefText(imageDir))?.[1] ?? ''
+  const line = firstLineOf(briefText(imageDir), 'colou?rs') ?? ''
   const long = hex => (hex.length === 3 ? [...hex].map(digit => digit + digit).join('') : hex).toUpperCase()
   return [...line.matchAll(/([^,;#]*?)\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map(([, name, hex]) => ({ name: name.replace(/^[\s(,;:-]+|[\s(:-]+$/g, '') || `#${long(hex)}`, hex: `#${long(hex)}` }))
 }
