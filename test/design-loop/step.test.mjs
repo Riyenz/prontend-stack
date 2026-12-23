@@ -176,7 +176,7 @@ const STORYBOARD = [
     short: 'Approve',
     confirm: ['Approve the script?', 'You move on to Sound & voice, to make the voice-over and the music before any frame is drawn.', null, 'Approve and copy'],
     toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
-    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: round-2 (.storyboard/script/round-2.html)\nApprove script: round-2 (A Tour)\n\nNext: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.\n',
+    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: round-2 (.storyboard/script/round-2.html)\nApprove script: round-2 (A Tour)\n\nNext: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/script, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, write the captions in .storyboard/script/captions.json, as Ready to post says, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.\n',
     sent: 'Sent · your agent opens Sound & voice. This tab moves to it.',
   },
   {

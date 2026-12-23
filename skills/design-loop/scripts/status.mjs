@@ -10,7 +10,7 @@ import { runningAgent } from './labs.mjs'
 //   node status.mjs <lab folder> --not-done <note> '<reason>'      a note you did not apply, and why
 //   node status.mjs <lab folder> --done                            done for now, with no round to build
 //
-// <note> is general, pick, final, post (Ready to post's Approve and send), a pin's number such as 3, or
+// <note> is general, pick, final, post (Ready to post's Approve and send), captions (the captions it asks for), a pin's number such as 3, or
 // all, for every note of the newest send.
 // The line is plain words for the user, such as "retiming the subtitles to the voice". A round build
 // marks the notes it carries by itself, and clears the line.

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { finishMaking, makingProgress, startMaking } from '../../design-loop/scripts/agent-status.mjs'
 import { brandLines } from '../../design-loop/scripts/brand-file.mjs'
+import { captionsGap } from '../../design-loop/scripts/captions.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
@@ -62,6 +63,13 @@ const design = screens.every(screen => screen.kind === 'html')
 // What the studio needs of the kind: which one brief.md picks, for the concepts' kind switch, and for a
 // Design the brief's colours, for its Background swatches.
 const mediumInfo = { kind: kind?.kind ?? null, design, colours: design ? readColours(imageDir) : [] }
+// A Design's variants can go to Ready to post, so its captions come with them. The studio's own quiet
+// builds go on, and print what is missing.
+const gap = captionsGap(imageDir, { step: round === 'concepts' ? 'concepts' : 'rounds', design, sizes: canvas, name: folder })
+if (gap.length && !quiet) {
+  console.error(`Not built:\n  ${gap.join('\n  ')}`)
+  process.exit(1)
+}
 const browser = await launchChromium()
 let prompts = null
 let generated = null
@@ -107,7 +115,7 @@ for (const screen of screens.filter(screen => screen.ms)) console.log(`  ${basen
 for (const screen of screens) {
   for (const line of screen.warnings) console.log(`  ${basename(screen.source)}: ${line}`)
 }
-for (const line of [...warnings, ...textWarnings(imageDir, round)]) console.log(`  ${line}`)
+for (const line of [...gap, ...warnings, ...textWarnings(imageDir, round)]) console.log(`  ${line}`)
 if (medium) console.log(`  ${medium}`)
 // A Graphic that asks for a photo, or holds one: verify.mjs fails on it.
 for (const line of design ? [] : photoInGraphic(roundDir, screens, svgRegions)) console.log(`  ${line}`)

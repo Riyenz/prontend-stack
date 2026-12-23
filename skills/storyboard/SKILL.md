@@ -370,12 +370,20 @@ a line after the `Round:` line, like a pick, with any new notes, then the next s
 Round: round-2 (.storyboard/branches/round-2.html)
 Approve script: round-2 (A Rounds)
 
-Next: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/branches, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.
+Next: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/branches, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, write the captions in .storyboard/branches/captions.json, as Ready to post says, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.
 ```
 
 Act on it without asking again. Lock that script: keep every shot's words, timing and order as
 they are, except where a note in the same message asks for a change, and apply those notes. Then
-build the [Sound & voice](#4-sound--voice) round from it. Log the approval with
+build the [Sound & voice](#4-sound--voice) round from it.
+
+**Write the captions now.** The script is settled, so write `captions.json` with this round, one
+caption for each place the video posts to and each language, as
+[Ready to post](../design-loop/references/ready-to-post.md#give-the-step-its-captions) says. The user
+never writes them, only edits them. `round.mjs` will not build a round with every shot approved while
+one is missing. If a later script change makes a caption wrong, change it in the same round.
+
+Log the approval with
 the round's line in `brief.md`, and in its `changes.json` as `"pin": "pick"`.
 
 **Propose brand rules.** For an applied note that can hold for every later video, a look, a word, a layout
@@ -579,7 +587,8 @@ Act on it without asking again. The lock check compares a round with the one it 
 `from` of its `changes.json`, else the one before by number, so the approval needs a new round:
 copy it, set `approved` on every shot, and build. A round with every shot approved is the Make
 step. With notes, the Next line asks for two rounds: the first applies the notes, the second copies
-it and locks every shot. Log the approval in `changes.json` as `"pin": "pick"`.
+it and locks every shot. That build stops if a caption is missing: write it, never ask the user for it.
+Log the approval in `changes.json` as `"pin": "pick"`.
 
 The line names the round the user approved: copy that one, even when a newer round exists. The
 studio asks first on an older round (« You're on round 4. Round 5 is newer. Send from round 4
@@ -1264,8 +1273,10 @@ another editor », folded, holds Save these files: the job of 5. Final, sent to 
 user to paste when no agent listens.
 
 **Ready to post.** Over the film, each place the video posts to shows as people will see it there,
-the film's first shot as its picture and its caption under it, which the user edits in place. Give it
-the captions in `captions.json` before the board is locked. **Approve and send** renders the film
+the film's first shot as its picture and its caption under it, which the user edits in place. You write
+the captions in `captions.json` once the script is approved ([Script round](#3-script-round)). When a
+message says `Write captions:`, the user is waiting on that page: write them at once and build the round
+again, with no new render. **Approve and send** renders the film
 first when the board changed since its last render, then saves it and each caption to
 `final/<place>/` and sends you a message: post them and answer with `status.mjs --answered post`.
 [Ready to post](../design-loop/references/ready-to-post.md) has the file's format, the message and
@@ -1283,7 +1294,7 @@ node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # listen, after each
 ```
 
 `round.mjs` packs every board, frame, real screen and still into the round file and prints one
-line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
+line. With every shot approved it stops while a caption is missing in `captions.json`, and says which. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
 and stops, each 3D set draws live, and each composition loads with its timeline. The studio may load

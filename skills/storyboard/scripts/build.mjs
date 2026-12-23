@@ -5,6 +5,7 @@ import { estimatePrice, MODELS } from '../../blockout/scripts/models.mjs'
 import { importMap } from '../../blockout/scripts/scene.mjs'
 import { screenPage } from '../../blockout/scripts/screens.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
+import { captionsGap } from '../../design-loop/scripts/captions.mjs'
 import { withRoundLock, writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
 import { pictureKey } from './media.mjs'
@@ -19,6 +20,8 @@ const BLOCKING = /is taken from the video the user likes|learned\.json: |not val
 // runs it, and clip.mjs and voice.mjs after they save, so the round shows what they made: theirs are
 // quiet, so open tabs stay where they are, as the tab that made it shows it already. Builds of a round
 // run one at a time, each reading what the others saved.
+// A round that can go to Ready to post with a caption missing is not built for the agent, who writes them;
+// a quiet build is the studio's own, so it goes on and prints what is missing.
 export async function buildRound(roundDir, { browser, quiet = false } = {}) {
   return withRoundLock(dirname(roundDir), basename(roundDir), () => build(roundDir, { browser, quiet }))
 }
@@ -43,6 +46,12 @@ async function build(roundDir, { browser, quiet }) {
   const repoDir = basename(workRoot) === '.storyboard' ? dirname(workRoot) : process.cwd()
   const folder = relative(repoDir, videoDir).split(sep).join('/')
   const round = basename(roundDir)
+  // The round's step: the ideas, the script, the sound, the frames, or with every shot approved and locked, Make.
+  const locked = Object.values(result.board.shots).every(shot => shot.approved)
+  const step = result.board.stage === 'board' ? (locked ? 'make' : 'frames') : result.board.stage
+  const gap = captionsGap(videoDir, { step, board: true, name: folder })
+  if (gap.length && !quiet) return { blocking: gap, result }
+  for (const line of gap) console.error(line)
   const canvas = Object.fromEntries(result.screens.map(screen => [screen.label, result.size]))
   // Make the picture is blockout's Generate: the clean frame and its start-frame prompt to an image model,
   // with the references the prompt names after it, and the picture check on what comes back. A shot that
@@ -60,9 +69,6 @@ async function build(roundDir, { browser, quiet }) {
   // A person's look is made with the same models: what one option costs on each.
   if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
-  // The round's step: the ideas, the script, the sound, the frames, or with every shot approved and locked, Make.
-  const locked = Object.values(result.board.shots).every(shot => shot.approved)
-  const step = result.board.stage === 'board' ? (locked ? 'make' : 'frames') : result.board.stage
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules, quiet })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
 }

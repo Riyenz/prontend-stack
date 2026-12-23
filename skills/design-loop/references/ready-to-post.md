@@ -3,13 +3,18 @@
 Ready to post is the last step of a blockout Design and of a storyboard. It shows each place the piece
 posts to, side by side, as people will see it there: the post, with its caption under it. The user
 edits a caption in place and presses **Approve and send to <agent>**. That saves each place's files and
-captions to `final/<place>/` and sends you a message. Your job is to give the step its captions, then
+captions to `final/<place>/` and sends you a message. Your job is to write its captions, then
 post what it sends you and answer.
 
 ## Give the step its captions
 
-Write `captions.json` in the piece's folder, beside `brief.md`, before you build the round the user
-will approve. One caption per place and language:
+You write the captions, always. The user only edits them. Write `captions.json` in the piece's folder,
+beside `brief.md`, as soon as the words are settled:
+
+- **A storyboard:** when the user approves the script, with the Sound & voice round.
+- **A Design:** with `round-1`, its first round of variants.
+
+Write one caption per place and language:
 
 ```json
 {
@@ -36,10 +41,40 @@ will approve. One caption per place and language:
   feed cuts it there. The step warns past either. A link shows as a note: Facebook opens it,
   Instagram does not.
 
-With no `captions.json`, the step shows empty captions for the places the piece's sizes fit, and the
-user types them. A round build prints any problem in `captions.json` as a warning.
+**The build checks.** `round.mjs` stops with « Not built » when the round's next step can be Ready to
+post and a caption is missing. That is a storyboard with every shot approved, and a Design from
+`round-1`. Every place needs a caption in every language the file uses; with no file, the places are
+those the piece's sizes fit. The lines name what is missing and the file to write. Write it, then build
+again. The builds the studio starts itself, such as after a clip, go on and print the same lines. Any
+other problem in `captions.json` is a warning.
 
-Build the round again after you change `captions.json`: the page reads it when it is built.
+Build the round again after you change `captions.json`: the page reads it when it is built. The rendered
+film stays as it is: captions are not part of it, so never render again for them.
+
+## When the studio asks for them
+
+A round built before this check can still open with no captions. The studio then asks you by itself,
+once, when the user opens Ready to post. The step says « <agent> is writing the captions », and the
+button waits. The message comes as any studio note does:
+
+```text
+Captions needed, from the storyboard studio.
+
+Video folder: .storyboard/morning-bake
+Round: round-6 (.storyboard/morning-bake/round-6.html)
+Write captions: Facebook · Instagram, TikTok
+
+Next: use the storyboard skill, Ready to post. The user opened Ready to post and these captions are not written. …
+```
+
+Do it at once, ahead of other work on the piece, as the user is waiting on that page:
+
+1. Write each caption it names in `captions.json`, and keep the ones already there.
+2. Build that round again with `round.mjs`, or the newest round if you built one since. Change nothing
+   else and render nothing. The page then shows the captions, ready to edit.
+3. If you cannot write them, say why: `status.mjs <piece folder> --not-done captions '<reason>'`.
+
+Never ask the user to write a caption, or to send you one.
 
 ## The message
 

@@ -3,8 +3,10 @@
 // under it. Approve and send saves each place's files and the captions as approved to final/<place>/
 // through the studio server's post job, then sends the agent that made the piece a message with all of
 // it. The step's line then follows that send: sent, the agent has it, its reply. Download stays, as a
-// quiet link. CAPTIONS is what captions.mjs's captionsForPage read for the page. A Design opens the view
-// from Rounds, key F; a storyboard shows it on top of its film, in the view key X or F opens. Loaded
+// quiet link. The agent writes the captions and the user only edits them: opened with one missing, the
+// step asks the agent for it by itself, once, as notes go, and the press waits. CAPTIONS is what
+// captions.mjs's captionsForPage read for the page. A Design opens the view from Rounds, key F; a
+// storyboard shows it on top of its film, in the view key X or F opens. Loaded
 // before viewer.js, so it uses viewer.js's names only inside its functions; startReady() runs once the
 // studio is up.
 
@@ -19,6 +21,12 @@ let readyEdits = {};
 let readyJob = null;
 // The newest Approve and send from this browser, { send, at, round, variant, via, to }, kept for the folder.
 let readySent = null;
+// The request for the captions still missing, { send, at, round, via, to }, kept for the folder, and when
+// this page last tried to send it, 0 before.
+let readyAsk = null;
+let readyAskTried = 0;
+const ASK_EVERY_MS = 1500;
+const ASK_AGAIN_MS = 10000;
 // A press that waits for the film to render first: the board's variant.
 let readyFilmWait = null;
 let readyView = null;
@@ -79,11 +87,11 @@ function readyVariant() {
   return BOARD ? currentBoard().variant : groups[currentGroup]?.name ?? null;
 }
 
-// Every language a caption has, in the order they come, typed ones too; English for a piece with none.
+// Every language the piece's captions use, in the order they come, typed ones too; English for a piece
+// with none.
 function readyLanguages() {
-  const all = [];
+  const all = [...CAPTIONS.languages];
   for (const place of CAPTIONS.places) {
-    for (const caption of place.captions) if (!all.includes(caption.language)) all.push(caption.language);
     for (const language of Object.keys(readyEdits[place.key] ?? {})) if (!all.includes(language)) all.push(language);
   }
   return all.length ? all : ['English'];
@@ -116,6 +124,22 @@ function captionsApproved() {
   });
 }
 
+// The captions with no words, as [{ place, language }]: with written false, those the agent has not
+// written and the user has not typed; with written true, those the user emptied, which Undo puts back.
+function captionsWithout(written) {
+  return CAPTIONS.places.flatMap(function inPlace(place) {
+    return readyLanguages().filter(function isEmpty(language) {
+      const caption = readyCaption(place, language);
+      return !caption.text.trim() && Boolean(caption.original) === written;
+    }).map(function name(language) { return { place, language }; });
+  });
+}
+
+// "Facebook · Instagram", or with several languages "Facebook · Instagram in Filipino".
+function captionName({ place, language }) {
+  return place.title + (readyLanguages().length > 1 ? ' in ' + language : '');
+}
+
 // What Approve and send approves: { place: { language: text } }, the words not empty.
 function captionsToSend() {
   const out = {};
@@ -128,13 +152,17 @@ function captionsToSend() {
   return out;
 }
 
-// Where the step stands: draft, captions to check and send; sending; sent, from this round and variant;
+// Where the step stands: writing, a caption the agent still owes; emptied, one the user cleared; draft,
+// captions to check and send; sending; sent, from this round and variant;
 // approved, captions approved with an earlier round or elsewhere, and this round's files not sent.
 function readyPhase() {
   const board = BOARD ? currentBoard() : null;
   if (readyJob || (board && readyFilmWait === board.variant && jobOf(board.variant, 'render'))) return 'sending';
-  if (readyEdited()) return 'draft';
-  if (readySent?.round === ROUND && readySent.variant === readyVariant()) return 'sent';
+  const edited = readyEdited();
+  if (!edited && readySent?.round === ROUND && readySent.variant === readyVariant()) return 'sent';
+  if (captionsWithout(false).length) return 'writing';
+  if (captionsWithout(true).length) return 'emptied';
+  if (edited) return 'draft';
   return captionsApproved() ? 'approved' : 'draft';
 }
 
@@ -158,6 +186,12 @@ function readyAction() {
     const to = readySent.to || agent;
     return { kind: 'post', label: 'Sent to ' + to, short: 'Sent', title: 'Sent to ' + to + ' at ' + clockTime(readySent.at) + '. Change a caption to send it again.', key: null, sent: true };
   }
+  if (phase === 'writing') {
+    // From a file with no studio to pass the request on, the press copies it for the agent's chat.
+    if (sendsTo() === 'copy') return { kind: 'post', label: 'Copy the request for ' + agent, short: 'Copy the request', title: 'Copy the request for the captions, to paste in ' + agent + '\'s chat', key: null, sent: false };
+    return { kind: 'post', label: 'Waiting for the captions', short: 'Waiting for captions', title: writingLine().text, key: null, sent: false, disabled: true };
+  }
+  if (phase === 'emptied') return { kind: 'post', label: 'Approve and send to ' + agent, short: 'Approve and send', title: readyLine().text, key: null, sent: false, disabled: true };
   const label = phase === 'approved' ? 'Send ' + placeName(HERE) + ' to ' + agent : 'Approve and send to ' + agent;
   return { kind: 'post', label, short: phase === 'approved' ? 'Send ' + placeName(HERE) : 'Approve and send', title: 'Save each place\'s files and captions to ' + FOLDER + '/final and send them to ' + agent + ', who posts them', key: null, sent: false };
 }
@@ -168,6 +202,8 @@ function readyLine() {
   const phase = readyPhase();
   const agent = readySent?.to || agentName();
   if (phase === 'sending') return { text: readyJob ? (readyJob.text || 'Saving the files and the captions') + '…' : 'Rendering the film first. The posts go once it is done.' };
+  if (phase === 'writing') return writingLine();
+  if (phase === 'emptied') return { text: 'The caption for ' + captionName(captionsWithout(true)[0]) + ' is empty. Undo puts it back.' };
   if (phase === 'sent') {
     const record = sendRecord(readySent.send);
     const answer = Object.values(record?.answers ?? {}).sort(function newest(a, b) { return b.at - a.at; })[0];
@@ -183,6 +219,56 @@ function readyLine() {
   }
   if (BOARD && !filmDone(currentBoard())) return { text: 'Check each post as people will see it. The film renders on this Mac when you send it.' };
   return { text: READY_HINT };
+}
+
+// The line while the agent owes captions: it writes them, the request waits for it, or why it did not.
+function writingLine() {
+  const agent = agentName();
+  if (isOlderRound()) return { text: 'This round has no captions.' };
+  const ask = captionsAsked();
+  if (!ask) return { text: sendsTo() === 'copy' ? 'No captions yet. Paste the request in ' + agent + '\'s chat.' : 'Asking ' + agent + ' for the captions.' };
+  if (ask.answer) return { ...(ask.answer.state === 'not-done' ? { chip: 'Not done', state: 'not-done' } : { chip: capitalize(agent) + ' has it', state: '' }), text: ask.answer.text };
+  if (ask.via === 'queue' && !ask.took) return { chip: 'Saved ' + clockTime(ask.at), state: 'sent', text: capitalize(agent) + ' gets the request for the captions when it listens again.' };
+  return { text: capitalize(agent) + ' is writing the captions. They show here for you to edit.' };
+}
+
+// The request for this round's captions, from this browser or another, { at, via, took, answer }, or null
+// when none is out. status.js has every request; one a build answered is over.
+function captionsAsked() {
+  const sends = agentStatus?.sends ?? [];
+  const send = [...sends].reverse().find(function isRequest(item) { return item.id.startsWith('captions-') && !item.built && (item.round === ROUND || openSend(item)); });
+  if (send) return { at: send.at, via: send.via, took: send.took, answer: Object.values(send.answers ?? {})[0] ?? null };
+  return readyAsk?.round === ROUND && !sendRecord(readyAsk.send) ? { at: readyAsk.at, via: readyAsk.via, took: null, answer: null } : null;
+}
+
+// Asks the agent for the captions still missing, by itself, once a round: on the newest one, once
+// status.js and rounds.js say none is out. Its id is the same from every page that asks, so the studio
+// server keeps one. A request that did not get through goes again a little later.
+async function askForCaptions() {
+  if (!readyShown() || readyPhase() !== 'writing') return;
+  refreshReady();
+  if (!statusReadAt || document.body.dataset.live !== 'true' || isOlderRound() || sendsTo() === 'copy') return;
+  readyAsk = readyStored('ask');
+  if (captionsAsked() || Date.now() - readyAskTried < ASK_AGAIN_MS) return;
+  readyAskTried = Date.now();
+  const before = (agentStatus?.sends ?? []).filter(function isRequest(item) { return item.id.startsWith('captions-' + ROUND + '-'); }).length;
+  const send = 'captions-' + ROUND + '-' + (before + 1);
+  const text = withSendId(captionsMessage(), send);
+  const sent = SERVED ? await deliverServed(text) : await deliverFromFile(text);
+  if (sent.via === 'copy') return;
+  readyAsk = { send, at: Date.now(), round: ROUND, via: sent.via, to: sent.to ?? agentName() };
+  storeReady('ask', readyAsk);
+  renderStep();
+  refreshReady();
+}
+
+// The request: which captions, where to write them, and to build the round again.
+function captionsMessage() {
+  const lines = messageHead('Captions needed, from the ' + WORDS.skill + ' studio.');
+  lines.push('Write captions: ' + captionsWithout(false).map(captionName).join(', '));
+  if (CAPTIONS.problems.length) lines.push('Problems in captions.json: ' + CAPTIONS.problems.join('; '));
+  lines.push('', 'Next: use the ' + WORDS.skill + ' skill, Ready to post. The user opened Ready to post and these captions are not written. Write them in ' + FOLDER + '/captions.json, one for each place and language, as the design-loop skill\'s references/ready-to-post.md says, and keep the ones already there. Then build ' + ROUND + ' again with round.mjs, or the newest round if you built one since.' + (BOARD ? ' Change nothing else and render nothing: the film stays as it is.' : ' Change nothing else.') + ' Do not ask the user to write any: they read and edit them in the studio. If you cannot write them, say why: status.mjs ' + FOLDER + ' --not-done captions \'<reason>\'.');
+  return lines.join('\n') + '\n';
 }
 
 function readyChip(line) {
@@ -213,6 +299,7 @@ function setReadyOpen(open) {
   }
   readyOpen = open;
   document.body.dataset.readyView = String(open);
+  saveState();
   // Words edited on the canvas since show in the pictures.
   readyBuilt = '';
   if (open) renderReady();
@@ -262,9 +349,6 @@ function buildReady(view, variant, record) {
     head.append(switcher);
   }
   parts.push(head);
-  const said = [...CAPTIONS.problems.map(function problem(text) { return 'captions.json: ' + text + '.'; })];
-  if (!CAPTIONS.file) said.push('No captions.json yet: type each caption here, or ask ' + agentName() + ' for them.');
-  if (said.length) parts.push(readyElement('p', 'ready-problems', said.join(' ')));
   const cards = readyElement('div', 'ready-cards');
   for (const place of CAPTIONS.places) cards.append(placeCard(place, variant, record));
   parts.push(cards);
@@ -336,7 +420,7 @@ function postPreview(place, record, language) {
   text.setAttribute('role', 'textbox');
   text.setAttribute('aria-multiline', 'true');
   text.setAttribute('aria-label', 'Caption for ' + place.title + (readyLanguages().length > 1 ? ', ' + language : ''));
-  text.dataset.placeholder = 'Write the caption';
+  text.dataset.placeholder = 'No caption yet';
   text.textContent = readyCaption(place, language).text;
   const caption = readyElement('p', 'post-caption');
   caption.append(readyElement('span', 'post-name', accountName()), ' ', text);
@@ -479,7 +563,7 @@ function captionChecks(text) {
   const first = captionWords(text.split('\n')[0] ?? '').length;
   const link = CAPTION_LINK.test(text);
   return {
-    length: { state: total > 25 || total < 10 ? 'warn' : 'ok', text: !total ? 'No caption yet' : total > 25 ? total + ' words, keep to 25' : total < 10 ? total + (total === 1 ? ' word' : ' words') + ', add a few' : total + ' words', title: 'A caption is 10 to 25 words. Hashtags don\'t count.' },
+    length: { state: total > 25 || total < 10 ? 'warn' : 'ok', text: !total ? 'No caption' : total > 25 ? total + ' words, keep to 25' : total < 10 ? total + (total === 1 ? ' word' : ' words') + ', add a few' : total + ' words', title: 'A caption is 10 to 25 words. Hashtags don\'t count.' },
     first: { state: first > 10 ? 'warn' : 'ok', text: 'First line ' + first + ' words, keep to 10', title: 'The first line shows before "more": 10 words or fewer.' },
     link: { state: link ? 'note' : 'ok', text: link ? 'Link: Facebook opens it, Instagram does not' : 'No link', title: 'Instagram shows a link in a caption as plain words.' },
   };
@@ -495,7 +579,7 @@ function refreshReady() {
     const caption = readyCaption(place, card.dataset.language);
     const text = card.querySelector('[data-caption-text]');
     if (document.activeElement !== text && text.textContent !== caption.text) text.textContent = caption.text;
-    card.dataset.state = caption.edited ? 'edited' : caption.approved ? 'approved' : 'draft';
+    card.dataset.state = !caption.original && !caption.text.trim() ? 'missing' : caption.edited ? 'edited' : caption.approved ? 'approved' : 'draft';
     const checks = captionChecks(caption.text);
     for (const check of card.querySelectorAll('[data-check]')) {
       const found = checks[check.dataset.check];
@@ -554,10 +638,8 @@ async function approveAndSend() {
   if (readyJob) return;
   const variant = readyVariant();
   const captions = captionsToSend();
-  const missing = CAPTIONS.places.find(function hasNone(place) { return !captions[place.key]; });
-  if (missing) {
-    showToast('Write a caption for ' + missing.title + ' first.');
-    readyView?.querySelector('.caption-card[data-place="' + CSS.escape(missing.key) + '"] [data-caption-text]')?.focus();
+  if (readyPhase() === 'writing') {
+    await copyOut(captionsMessage(), 'The request for the captions is copied. Paste it in ' + agentName() + '\'s chat.');
     return;
   }
   const board = BOARD ? currentBoard() : null;
@@ -657,8 +739,13 @@ function readyStatusChanged() {
 function startReady() {
   readyEdits = readyStored('edits') ?? {};
   readySent = readyStored('sent');
+  readyAsk = readyStored('ask');
+  setInterval(askForCaptions, ASK_EVERY_MS);
   if (DESIGN && ROUND !== 'concepts') {
     document.getElementById('centre').append(readyElementView());
+    // Ready to post open as the round was built again, or the page reloaded: it opens there.
+    readyOpen = start.get('p') === '1';
+    document.body.dataset.readyView = String(readyOpen);
     document.addEventListener('studio:show', function onReadyShow() { if (readyOpen) renderReady(); });
   }
 }

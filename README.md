@@ -200,6 +200,9 @@ animatic in the shot's place. When you say final, it exports each start frame as
 `shots.md` with every prompt and the tool settings beside it, and `script.md`. Files live in
 `.storyboard/<video>/`, kept out of git.
 
+The agent writes the captions for Ready to post, in a storyboard and in a Design; you only edit them. If
+one is missing when you open the step, the studio asks the agent for it by itself.
+
 ```
 1 Understand → 2 Concepts → you pick → 3 Script → 4 Sound & voice → 5 Board rounds → feedback, approve shots …
 → Make: pictures and clips → Ready to post, or 6 start frames, shots.md, script.md for another editor
@@ -466,6 +469,10 @@ chat that listens in one message; the same three kinds from a phone's Notes. The
 `brand.test.mjs`, which can also run on its own: one brand file for every worktree, what wins over it,
 the rules each skill's build prints and the checks test, a rule that replaces one it disagrees with, the
 draft from past pieces, and Always do this and Your rules in the studio at 1280 x 860 and 390 x 844. Then
+`ready-captions.test.mjs`, which can also run on its own: a locked board with no captions that an agent's
+build stops on and the studio's own build goes past; Ready to post asking the agent for them once, from
+two pages at once, saved and then being written; the captions there to edit after the build, with the
+rendered film still good; one the user emptied; and why, when the agent cannot. Then
 `brand-ask.test.mjs`, which can also run on its own: the question under a note or a pick, saved, undone,
 refused and not asked again, a value or rule that replaces another, and a round with none. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make

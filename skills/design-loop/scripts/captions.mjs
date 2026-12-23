@@ -14,6 +14,10 @@ import { extname, join, resolve, sep } from 'node:path'
 // language as the user reads it. A place is a folder name under final/; the ones below the studio knows
 // by look and by the sizes they take, and any other shows as a feed post and takes every size.
 //
+// The agent writes them, and the user only edits: round.mjs stops an agent's build of a round that can go
+// to Ready to post while one is missing (captionsGap), and the studio asks the agent for them if a page
+// still opens without.
+//
 // Approve and send writes each caption to final/<place>/caption.md, or caption-<language>.md when the
 // place has more than one, beside that place's files. A caption is approved while its file says the
 // same words. Nothing else in final/<place>/ is a caption, and an export never removes one.
@@ -57,14 +61,15 @@ export function captionFile(place, language, languages) {
   return join('final', place, languages > 1 ? `caption-${slug(language)}.md` : 'caption.md')
 }
 
-// captions.json as written, checked: { account, avatar, posts, places: { place: { language: text } } }
-// and the problems that kept a part out. null when there is no file.
+// captions.json as written, checked: { account, avatar, posts, places: { place: { language: text } } },
+// the places and languages it names, with words or not, and the problems that kept a part out. null when
+// there is no file.
 export function readCaptions(folder) {
   const file = join(folder, CAPTIONS_FILE)
   if (!existsSync(file)) return null
   let data
   try { data = JSON.parse(readFileSync(file, 'utf8')) }
-  catch (error) { return { account: null, avatar: null, posts: null, places: {}, problems: [`${CAPTIONS_FILE} is not JSON: ${error.message}`] } }
+  catch (error) { return { account: null, avatar: null, posts: null, places: {}, named: { places: [], languages: [] }, problems: [`${CAPTIONS_FILE} is not JSON: ${error.message}`] } }
   return checkCaptions(data)
 }
 
@@ -77,6 +82,7 @@ export function checkCaptions(data) {
     return null
   }
   const places = {}
+  const named = { places: [], languages: [] }
   const given = data && typeof data === 'object' ? data : {}
   if (!data || typeof data !== 'object' || Array.isArray(data)) problems.push(`${CAPTIONS_FILE} is not an object`)
   for (const [place, captions] of Object.entries(given.places ?? {})) {
@@ -84,29 +90,32 @@ export function checkCaptions(data) {
       problems.push(`place "${place}" is not a folder name such as facebook-instagram`)
       continue
     }
+    named.places.push(place)
     if (!captions || typeof captions !== 'object' || Array.isArray(captions)) {
       problems.push(`${place} is not { "<language>": "<caption>" }`)
       continue
     }
     const kept = {}
     for (const [language, caption] of Object.entries(captions)) {
+      if (language.trim() && !named.languages.includes(language.trim())) named.languages.push(language.trim())
       const words = text(caption, `${place}'s ${language} caption`)
       if (words && language.trim()) kept[language.trim()] = words.replace(/\r\n?/g, '\n')
     }
     if (Object.keys(kept).length) places[place] = kept
     else problems.push(`${place} has no caption`)
   }
-  return { account: text(given.account, 'account'), avatar: text(given.avatar, 'avatar'), posts: text(given.posts, 'posts'), places, problems }
+  return { account: text(given.account, 'account'), avatar: text(given.avatar, 'avatar'), posts: text(given.posts, 'posts'), places, named, problems }
 }
 
-// What the studio page needs: the account, its face as a data: URL, when it posts, and each place with
+// What the studio page needs: the account, its face as a data: URL, when it posts, each place with
 // its title, look and ratios, its captions, each with whether it is approved and since when, and the
-// files in final/<place>/. sizes are the screens' sizes, for the places of a piece with no captions.json;
-// a video, a storyboard's film, goes to every place. repo is the folder an avatar path may also start from.
+// files in final/<place>/, the languages, and the captions still missing. sizes are the screens' sizes,
+// for the places of a piece with no captions.json; a video, a storyboard's film, goes to every place.
+// repo is the folder an avatar path may also start from.
 export function captionsForPage(folder, { sizes = {}, repo = null, video = false } = {}) {
   const read = readCaptions(folder)
   const problems = [...(read?.problems ?? [])]
-  const keys = read && Object.keys(read.places).length ? Object.keys(read.places) : video ? Object.keys(PLACES) : placesForSizes(sizes)
+  const keys = read?.named.places.length ? read.named.places : video ? Object.keys(PLACES) : placesForSizes(sizes)
   const places = keys.map((key) => {
     const languages = Object.entries(read?.places[key] ?? {})
     const captions = languages.map(([language, text]) => {
@@ -118,7 +127,35 @@ export function captionsForPage(folder, { sizes = {}, repo = null, video = false
     const files = existsSync(dir) ? readdirSync(dir).filter(name => !name.startsWith('.') && !CAPTION_FILE.test(name)).sort() : []
     return { key, ...placeInfo(key), captions, files }
   })
-  return { account: read?.account ?? null, avatar: avatarUrl(folder, repo, read?.avatar, problems), posts: read?.posts ?? null, places, file: Boolean(read), problems }
+  const languages = read?.named.languages ?? []
+  return { account: read?.account ?? null, avatar: avatarUrl(folder, repo, read?.avatar, problems), posts: read?.posts ?? null, places, languages, missing: missingCaptions(places, languages), problems }
+}
+
+// The captions no one has written, as [{ place, language }]: every place needs one in every language the
+// piece's captions use; language is null for a piece with none yet.
+function missingCaptions(places, languages) {
+  return places.flatMap(place => (languages.length ? languages : [null])
+    .filter(language => !place.captions.some(caption => caption.language === language))
+    .map(language => ({ place: place.key, language })))
+}
+
+// What stops an agent's build of a round that can go to Ready to post next, a storyboard once its frames
+// are approved and a Design from its first round of variants, while a caption is missing: the lines to
+// print, which captions, where to write them and how; none when nothing is missing or the round is not
+// there yet. step is the round's, a key of the studio's LOOPS, name the folder as the agent names it.
+export function captionsGap(folder, { step, board = false, design = false, sizes = {}, name }) {
+  if (board ? step !== 'make' : !design || step === 'concepts') return []
+  const { places, languages, missing, problems } = captionsForPage(folder, { sizes, video: board })
+  if (!missing.length) return []
+  const which = missing.map(({ place, language }) => `${placeInfo(place).title}${language ? ` in ${language}` : ''}`)
+  const texts = Object.fromEntries((languages.length ? languages : ['English']).map(language => [language, '…']))
+  const shape = { places: Object.fromEntries(places.map(place => [place.key, texts])) }
+  return [
+    `captions: none yet for ${which.join(', ')}. Write them yourself; the user only edits them, in Ready to post.`,
+    `captions: in ${name}/${CAPTIONS_FILE}, one for each place and language, 10 to 25 words with a first line of 10 or fewer: ${JSON.stringify(shape)}`,
+    'captions: then build the round again. The format is in the design-loop skill\'s references/ready-to-post.md.',
+    ...problems.filter(line => !line.startsWith('avatar')).map(line => `captions.json: ${line}`),
+  ]
 }
 
 // The avatar as a data: URL, so the page shows it from a file or the studio server alike; null for none.

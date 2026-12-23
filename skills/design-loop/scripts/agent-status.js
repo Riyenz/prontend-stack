@@ -113,7 +113,7 @@ function agoWords(ms) {
 
 function refName(ref) {
   const pin = /^pin (\d+)$/.exec(ref);
-  return pin ? 'Pin ' + pin[1] : { general: 'General note', pick: 'Pick', final: 'Final', post: 'Ready to post', request: 'Request' }[ref] ?? ref;
+  return pin ? 'Pin ' + pin[1] : { general: 'General note', pick: 'Pick', final: 'Final', post: 'Ready to post', captions: 'Captions', request: 'Request' }[ref] ?? ref;
 }
 
 // The text of a sent note, from this browser's notes of the round it came from; '' when it has none.
