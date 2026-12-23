@@ -76,6 +76,9 @@ for (const [id, said] of lines) {
   at += seconds + 0.4
 }
 await ffmpeg(['-f', 'lavfi', '-i', `sine=f=300:d=${at}`, join(videoDir, 'voice-takes/take-1.mp3')])
+// draft-voice/: a line of the free draft voice.
+folder('draft-voice')
+cpSync(join(videoDir, 'voice-takes/take-1.mp3'), join(videoDir, 'draft-voice/0123456789ab.mp3'))
 writeFileSync(join(videoDir, 'voice-takes/take-1.json'), JSON.stringify({ file: 'take-1.mp3', take: 1, variant: 'A-cut', voice: 'Kore', seconds: at, created: '2026-12-01T10:00:00.000Z', cost: 0, lines: takeLines }))
 // music/: the brief's bed, and take 1 chosen, which the film plays instead.
 folder('music')
@@ -113,7 +116,7 @@ const board = readBuiltBoard(htmlFile)
 assert.deepEqual([board.music.use, board.music.brief], [1, 'music/bed.wav'], 'take 1 chosen, the brief\'s bed beside it')
 assert.deepEqual(board.cast.map(person => [person.id, person.approved, person.options[0].src, person.options[0].thumb]), [['mara', 'mara-1.png', 'cast/mara-1.png', null]], 'the look shows from cast/, with no thumbnail')
 assert.equal(board.boards.find(item => item.variant === 'A-cut').takes[0].src, 'voice-takes/take-1.mp3')
-ok('the film fixture with a file in clips/, voice/, voice-takes/, music/, cast/, generated/, final/, notes-media/ and motion/, and one in a folder that holds no media')
+ok('the film fixture with a file in clips/, voice/, voice-takes/, draft-voice/, music/, cast/, generated/, final/, notes-media/ and motion/, and one in a folder that holds no media')
 
 // ---- verify: nothing blocked, the music and the voice-over playing in the animatic.
 const verified = await run('verify.mjs', ['.storyboard/film/round-1.html'])
@@ -125,7 +128,7 @@ ok('verify.mjs passes with the music take chosen and a take of the voice-over: n
 // ---- studioFiles lets the round load a file from each folder that holds media, and no other.
 const brief = readBrief(join(videoDir, 'brief.md'))
 const allowed = studioFiles(htmlFile, board, motionFolders(videoDir, brief, readBoards(roundDir).flatMap(item => item.shots)))
-assert.deepEqual([...MEDIA_FOLDERS].sort(), ['cast', 'clips', 'final', 'generated', 'motion', 'music', 'notes-media', 'voice', 'voice-takes'])
+assert.deepEqual([...MEDIA_FOLDERS].sort(), ['cast', 'clips', 'draft-voice', 'final', 'generated', 'motion', 'music', 'notes-media', 'voice', 'voice-takes'])
 const browser = await launchChromium()
 const context = await browser.newContext()
 const requests = await blockNetwork(context, allowed)
@@ -133,7 +136,7 @@ const page = await context.newPage()
 await page.goto(pathToFileURL(htmlFile).href)
 await page.waitForSelector('body[data-ready="true"]')
 // Each file through the element that would show it, as the studio does: loaded or not.
-const files = ['clips/open-final-1.mp4', 'voice/open-take1.mp3', 'voice-takes/take-1.mp3', 'music/take-1.mp3', 'music/bed.wav', 'cast/mara-1.png', 'generated/round-0-A-cut--open-1.png', 'final/film-draft.mp4', 'notes-media/0a1b2c3d4e5f6a7b8c9d0e1f.png', 'motion/frames/grow-0-start.png', 'elsewhere/stray.png']
+const files = ['clips/open-final-1.mp4', 'voice/open-take1.mp3', 'voice-takes/take-1.mp3', 'draft-voice/0123456789ab.mp3', 'music/take-1.mp3', 'music/bed.wav', 'cast/mara-1.png', 'generated/round-0-A-cut--open-1.png', 'final/film-draft.mp4', 'notes-media/0a1b2c3d4e5f6a7b8c9d0e1f.png', 'motion/frames/grow-0-start.png', 'elsewhere/stray.png']
 const loaded = await page.evaluate(files => Promise.all(files.map(file => new Promise((done) => {
   const kind = /\.png$/.test(file) ? 'img' : /\.mp4$/.test(file) ? 'video' : 'audio'
   const element = document.createElement(kind)

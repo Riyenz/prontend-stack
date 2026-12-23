@@ -261,7 +261,7 @@ export function readBrief(videoDir) {
     exists: Boolean(text),
     output: readOutputSizes(videoDir)[0] ?? null,
     length,
-    voice: { direction: paragraph(text, 'voice'), name: field('voice name')?.split(/\s/)[0] ?? null },
+    voice: { direction: paragraph(text, 'voice'), name: field('voice name')?.split(/\s/)[0] ?? null, language: spokenLanguage(field('language') ?? field('voice-?over')) },
     say: words.say,
     brandSay: words,
     type: field('type'),
@@ -293,6 +293,19 @@ function linesHeard(videoDir) {
   const use = readUse(videoDir)
   return [...new Set(takes.map(take => take.variant))].flatMap(variant => takesFor(takes, use, variant).chosen.lines.map(line => line.said ?? ''))
 }
+
+// The language of the narrator, from "Voiceover: yes, Taglish, warm" or a "Language:" line of its own, as the
+// browser's voice takes it: 'fil-PH' for Filipino and Taglish, 'en' for English; null when it names none.
+const FILIPINO = /\b(?:taglish|tagalog|filipino)\b/i
+function spokenLanguage(line) {
+  if (!line) return null
+  if (FILIPINO.test(line)) return 'fil-PH'
+  const names = new Intl.DisplayNames(['en'], { type: 'language' })
+  const words = new Set(line.toLowerCase().match(/\p{L}+/gu) ?? [])
+  const tag = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?$/.exec(line.trim())?.[0]
+  return tag ?? LANGUAGES.find(code => words.has(names.of(code).toLowerCase())) ?? null
+}
+const LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'pl', 'sv', 'da', 'nb', 'fi', 'el', 'tr', 'ru', 'uk', 'ar', 'he', 'hi', 'id', 'ms', 'th', 'vi', 'zh', 'ja', 'ko']
 
 // "Display font: Sora, motion/assets/fonts/Sora.woff2": the family and its file, { family, src }, else null.
 function displayFont(line) {

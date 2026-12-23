@@ -307,6 +307,18 @@ To start a storyboard from a video you like: ffmpeg, `yt-dlp` for links (`brew i
 Without yt-dlp you drop the video in; without whisper-cli it is studied by its pictures alone. After
 installing one, run `node skills/design-loop/scripts/serve.mjs start` again so the studio finds it.
 
+For the free draft voice, which reads a storyboard's lines until its voice-over is made: a Mac with
+Apple silicon and 16 GB of memory, `uv`, `ffmpeg`, and this once:
+
+```bash
+node skills/storyboard/scripts/draft.mjs --install
+```
+
+It downloads VoxCPM2 (Apache-2.0), 3.2 GB, and about 500 MB of Python packages into
+`~/.cache/prontend/draft-voice`; delete that folder to remove it. The word aligner above makes its cuts
+better. Nothing downloads it by itself: without it, or on another machine, the browser's voice reads the
+lines, in the brief's language. `PRONTEND_DRAFT_VOICE=none` turns it off.
+
 ## Tests
 
 `node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by
@@ -503,7 +515,11 @@ music made there, with the shots taking their lengths from the take; listening, 
 music, a moment and the film; the board playing both under its frames, in step; a silent shot between
 two lines; Make with neither, and Make all making them only when they never were; a lab from before
 this order; a board drawn before its sound, whose Sound & voice says what to do there; and the narrator's
-line under the frame, whole at 1440x900 and 1280x720; its steps' screenshots on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
+line under the frame, whole at 1440x900 and 1280x720; its steps' screenshots on a desktop and a phone. Then
+`draft.test.mjs`, which can also run on its own, with a script in place of the model: the draft voice made by
+itself while the film plays with its captions, landing in the open page, read once for the same words and
+again for changed ones, one read at a time, setting the lengths where the voice does; in no take, spend log
+or export; the browser's voice where it can't be made; and one press on a phone. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other
