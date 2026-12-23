@@ -8,7 +8,7 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { parentRound } from '../../design-loop/scripts/changes.mjs'
 import { brandLines, readBrand, rulesFor } from '../../design-loop/scripts/brand-file.mjs'
 import { readRound } from '../../blockout/scripts/screens.mjs'
-import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voiceTimes, voMeter } from './board.mjs'
+import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseBoard, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voiceTimes, voMeter } from './board.mjs'
 import { checkBoard, CHECKS, colourShares, safeZonesShown } from './checks.mjs'
 import { keptNow } from './film-findings.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
@@ -19,6 +19,7 @@ import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { readPicks } from './picks.mjs'
 import { checkPrompt, joinParts, pictureParts, shotReferences } from './picture.mjs'
 import { plainShot } from './plain.mjs'
+import { copyProblems, readLearned, reelInUse, reelShots, reelShown } from './reels.mjs'
 import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
 import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
@@ -52,7 +53,17 @@ export async function analyseRound(roundDir, browser) {
   const size = brief.output ?? [1920, 1080]
 
   const boards = readBoards(roundDir)
-  if (!boards.length) problems.push(`no <variant>.board.json in ${round}: write the shots there`)
+  // The video the user likes, if any, for the Idea step; a page with no ideas yet stands on its parts.
+  const reel = stage === 'concepts' ? reelInUse(videoDir) : null
+  const { learned, problems: unread } = reel?.state === 'studied' ? readLearned(reel) : { learned: null, problems: [] }
+  problems.push(...unread)
+  const reelOnly = Boolean(learned) && !boards.length
+  if (reelOnly) boards.push(parseBoard('Video', join(reel.dir, 'learned.json'), { shots: reelShots(learned) }))
+  problems.push(...copyProblems(videoDir, boards, [
+    ...(brief.music ? [{ name: 'brief.md: the Music: file', file: join(videoDir, brief.music) }] : []),
+    ...boards.flatMap(board => board.shots.flatMap(shot => [...(shot.realUI ? [shot.realUI] : []), ...shot.referenceImages].map(file => ({ name: `${board.variant}--${shot.id}: ${file}`, file: join(videoDir, file) })))),
+  ]))
+  if (!boards.length) problems.push(`no <variant>.board.json in ${round}: write the shots there${reel?.state === 'studied' && !learned ? `, or to start from the video the user likes, reels/${reel.id}/learned.json` : ''}`)
   // The cast, and each person's looks made so far: a shot sends the approved look of everyone in it.
   const cast = readCast(roundDir)
   problems.push(...cast.problems)
@@ -333,7 +344,7 @@ export async function analyseRound(roundDir, browser) {
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
     // The subtitle track, in the shape export burns in: { on, chunks }.
     const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total, byLine })
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music, byLine, followsVoice: board.scriptApproved })
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music, like: board.like, byLine, followsVoice: board.scriptApproved })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
@@ -367,7 +378,10 @@ export async function analyseRound(roundDir, browser) {
     shots: shotsOut,
     board: {
       stage: stage === 'concepts' ? 'concepts' : drawnAny ? 'board' : boards.length && boards.every(board => board.scriptApproved) ? 'sound' : 'script',
-      target: brief.length,
+      // The video the user likes, as the Idea step shows it, and whether the page has no ideas yet.
+      reel: stage === 'concepts' ? reelShown(videoDir) : null,
+      reelOnly,
+      target: reelOnly ? null : brief.length,
       pace: PACE,
       look: Boolean(brief.look),
       size: shape(size),

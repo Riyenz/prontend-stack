@@ -3314,6 +3314,8 @@ function primaryAction() {
   // Ready to post, and in its view Approve and send: ready.js's.
   const ready = CAPTIONS ? readyAction() : null;
   if (ready) return ready;
+  // The video the user likes, in a storyboard's Idea step: reel.js's.
+  if (inReelView()) return reelAction();
   const state = LOOP.states[roundState()];
   if (!state.primary || sentDecision()) return { kind: null, label: 'Sent', short: 'Sent', title: outbox?.via === 'queue' ? 'Saved for ' + agentName() + ', who gets it when it listens again' : 'Sent to ' + (outbox?.to ?? agentName()), key: null, sent: true };
   const group = groups[currentGroup];
@@ -3327,6 +3329,11 @@ function primaryAction() {
   if (kind === 'generate') return makePictureAction(words, key);
   if (kind === 'next') return nextAction(words);
   return { kind, label: fillWords(words.label, group.name), short: fillWords(words.short, group.name), title: fillWords(words.next, group.name).replace(/:$/, '.') + (key ? ' Key ' + key : ''), key, sent: false };
+}
+
+// Whether a storyboard's Idea step shows the video the user likes: its sentence and primary are its own.
+function inReelView() {
+  return Boolean(BOARD) && document.body.dataset.boardView === 'reel';
 }
 
 // A storyboard's Next: the view of the step after the one on screen, once that step's work is done, as
@@ -3442,7 +3449,7 @@ function renderStep() {
   const inSound = (key === 'frames' || key === 'make') && typeof boardView !== 'undefined' && boardView === 'sound';
   // In Ready to post, the line follows the send, a chip and a sentence: ready.js's.
   const line = CAPTIONS ? readyLine() : null;
-  const text = line ? line.text : fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : inSound ? soundSentence() : counted ? makeSentence() : state.now, variant);
+  const text = line ? line.text : inReelView() ? reelSentence() : fillWords(decision ? LOOP.primaries[pickKind(decision)]?.sent ?? state.sent : inSound ? soundSentence() : counted ? makeSentence() : state.now, variant);
   // A screen reader hears the sentence when it changes, so it is written only then.
   const now = document.getElementById('step-now');
   if (now.textContent !== (line?.chip ? line.chip + ' ' + text : text)) {
@@ -3966,6 +3973,10 @@ function openPrimary(byKey, kind) {
   }
   if (action.kind === 'ready') {
     setReadyOpen(true);
+    return true;
+  }
+  if (action.kind === 'reel') {
+    sendReelIdeas();
     return true;
   }
   if (action.kind === 'post') {

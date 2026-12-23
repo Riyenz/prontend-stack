@@ -12,6 +12,7 @@ import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { chatState, claimQueued, markTaken, notesText, orcaCli, putBack, queuedNotes, queueNote, sendToChat, tellInbox, waitingInbox } from './listen.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
+import { reelRoute, stopStudies, studiesRunning, uploadRoute } from './reel-route.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
@@ -23,8 +24,9 @@ import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, render
 // Generate runs here with the Keychain key, whether or not an agent listens: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
-// the network off; and api/brand lists, saves, edits and removes the owner's rules in the repo's brand
-// file (brand-file.mjs). The key itself is saved and
+// the network off; api/upload takes a video in pieces (upload.mjs); api/reel studies one the user likes
+// for a storyboard's ideas (reel-route.mjs); and api/brand lists, saves, edits and removes the owner's
+// rules in the repo's brand file (brand-file.mjs). The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
 // and Atlas Cloud key from them, with the key in the lab's studio.js, and hands them the rendered film to
@@ -190,7 +192,7 @@ async function jobsRunning() {
   return readLabs().flatMap(lab => readStatus(lab.dir).jobs.filter(job => job.state === 'running').map(job => ({ ...job, folder: lab.folder, repo: lab.repo })))
 }
 
-const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post' }
+const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post', reel: 'studying a video the user likes' }
 
 function jobLine({ folder, repo, kind, round, label, variant, person, started }) {
   const seconds = Math.max(0, Math.round((Date.now() - started) / 1000))
@@ -261,9 +263,10 @@ async function unload(job) {
 const xml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 // The LaunchAgent for this node and this serve.mjs. Its PATH has the folders of the CLIs the server runs
-// as found now (tailscale, orca, ffmpeg for clips and voice, node), then the system's.
+// as found now (tailscale, orca, ffmpeg for clips and voice, node, yt-dlp and whisper-cli to study a
+// video), then the system's.
 function plistText() {
-  const tools = [tailscaleCli(), orcaCli(), onPath('ffmpeg'), process.execPath].filter(Boolean)
+  const tools = [tailscaleCli(), orcaCli(), onPath('ffmpeg'), process.execPath, onPath('yt-dlp'), onPath('whisper-cli')].filter(Boolean)
   const env = { PATH: [...new Set([...tools.map(tool => dirname(tool)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(delimiter) }
   for (const name of CARRIED) {
     if (process.env[name]) env[name] = process.env[name]
@@ -473,7 +476,7 @@ async function serveForever() {
     console.log(`${new Date().toISOString()} stopped on ${signal}${runningJobs.size ? `, with ${runningJobs.size} ${runningJobs.size === 1 ? 'job' : 'jobs'} running` : ''}`)
     for (const server of servers) server.close()
     if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
-    await stopJobs(runningJobs)
+    await Promise.all([stopJobs(runningJobs), stopStudies()])
     process.exit(0)
   }
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit)
@@ -558,7 +561,7 @@ async function handle(request, response, { token, knownHost }) {
   if (!knownHost(request.headers.host) || (origin !== undefined && origin !== `http://${request.headers.host}`)) return reply(403, 'forbidden')
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
-  if (labPart === 'health') return json({ pid: process.pid, jobs: [...runningJobs].map(live => live.job) })
+  if (labPart === 'health') return json({ pid: process.pid, jobs: [...[...runningJobs].map(live => live.job), ...studiesRunning()] })
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
@@ -612,7 +615,9 @@ async function fileRoute(request, response, parts, { token }) {
   if (action === 'film' && (request.method === 'GET' || request.method === 'HEAD') && FILMS.includes(extra)) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="film-${extra}.mp4"` }, lab.dir, ['final', `film-${extra}.mp4`])
   // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
   if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
+  if (action === 'upload' && request.method === 'POST') return uploadRoute(request, reply, lab, extra)
   if (extra !== undefined) return reply(404, 'not found')
+  if (action === 'reel' && request.method === 'POST') return reelRoute(request, reply, lab, text => sendNote(lab, text))
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab)
   if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
@@ -706,6 +711,8 @@ async function api(request, reply, json, lab, path) {
   if (path.length === 1 && first === 'notes') return deliverNotes(request, reply, json, lab)
   if (path.length === 1 && first === 'media') return takeImage(request, reply, json, lab)
   if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
+  if (first === 'upload' && path.length <= 2) return uploadRoute(request, reply, lab, second)
+  if (path.length === 1 && first === 'reel') return reelRoute(request, reply, lab, text => sendNote(lab, text))
   if (path.length === 1 && first === 'brand') return askBrand(request, reply, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
@@ -788,13 +795,17 @@ async function deliverNotes(request, reply, json, lab) {
   try { note = JSON.parse(body) }
   catch {}
   if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
-  const id = readSend(note.text)?.id
+  return json(await sendNote(lab, note.text))
+}
+
+async function sendNote(lab, text) {
+  const id = readSend(text)?.id
   const known = id && readStatus(lab.dir).sends.find(send => send.id === id)
-  if (known) return json(known.took ? { via: 'agent', ...(known.to ? { to: known.to } : {}) } : { via: 'queue' })
-  const name = queueNote(lab.dir, note.text)
-  recordSend(lab.dir, note.text, { via: 'queue' })
+  if (known) return known.took ? { via: 'agent', ...(known.to ? { to: known.to } : {}) } : { via: 'queue' }
+  const name = queueNote(lab.dir, text)
+  recordSend(lab.dir, text, { via: 'queue' })
   const to = await deliverQueued(lab)
-  return json(to !== false && !queuedNotes(lab.dir).includes(name) ? { via: 'agent', ...(to ? { to } : {}) } : { via: 'queue' })
+  return to !== false && !queuedNotes(lab.dir).includes(name) ? { via: 'agent', ...(to ? { to } : {}) } : { via: 'queue' }
 }
 
 // Hands the lab's queued notes to the agent that listens: a waiting inbox.mjs takes them all and ends

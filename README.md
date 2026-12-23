@@ -152,7 +152,8 @@ the text file, not the scene. Final exports the image with its text as well.
 ```
 
 **storyboard** plans a short video with you shot by shot before a video model makes it: an app
-demo, a product ad, a social reel. It writes a brief, shows 3 concepts, then an A/V script timed at
+demo, a product ad, a social reel. It writes a brief, shows 3 concepts, or 3 in the shape of a reel you like, given as a link or a video
+and studied on this Mac for free, never copied, then an A/V script timed at
 2.5 words of VO a second, with the lines that run past their shot flagged. Next you make the
 voice-over and the music, before any frame is drawn, and listen. From the round after,
 every shot is as long as its line in the voice-over and
@@ -301,6 +302,11 @@ aligner, installed once with `node skills/storyboard/scripts/align.mjs --install
 `~/.cache/storyboard/aligner` and about 50 MB of Python packages. Without it, the subtitles follow
 the words as speech-to-text heard them, and the build says so.
 
+To start a storyboard from a video you like: ffmpeg, `yt-dlp` for links (`brew install yt-dlp`), and
+`whisper-cli` for the words (`brew install whisper-cpp`, with a model in `~/models/ggml-small.bin`).
+Without yt-dlp you drop the video in; without whisper-cli it is studied by its pictures alone. After
+installing one, run `node skills/design-loop/scripts/serve.mjs start` again so the studio finds it.
+
 ## Tests
 
 `node test/run.mjs [design-loop|blockout|storyboard ...] [--shots <folder>]` runs every suite side by
@@ -418,7 +424,13 @@ the animatic with a 3D set drawn live, a shot's camera move, the script's beat t
 and the voice-over, one take of every line cut per shot, against a mock of Atlas Cloud, so it needs no key and spends nothing, checks
 what is sent per model and that no file holds the key, plays the clip in the animatic, and
 exports the final round. A round built from an older round is checked against the round its
-`changes.json` names in `from`. It needs ffmpeg, and macOS's `say` for speech. Then `phone.test.mjs`, which can also run on its own,
+`changes.json` names in `from`. It needs ffmpeg, and macOS's `say` for speech. Then `reel.test.mjs`,
+which can also run on its own: starting from a video you like, on videos made with ffmpeg and `say`
+and a stand-in for yt-dlp, so no site is asked. The exact cuts, the words, Taglish, no one talking,
+no sound, an iPhone's HEVC `.mov`, the first 3 minutes of a longer one; a link got with no cookies or
+login, and one that can't be read; six words in a row or a still of the video refused in an idea; an
+upload in pieces with one lost; and in the studio, on a desktop, a phone and from the file, the two
+tabs, stop, a line turned off, and Make 3 ideas like this. Then `phone.test.mjs`, which can also run on its own,
 with a 9:16 reel of 3 concepts of 5 shots: at 390 x 844 in both themes, the frame at least 45% of the
 height and whole, a tap on it that plays and pauses, the transport row with Sound, Note at and the
 length under ⋯, one strip of the selected concept that scrolls inside itself, a tap on a card that
