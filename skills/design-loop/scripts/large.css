@@ -1,0 +1,38 @@
+/* The large view of a made picture or clip, with large.js: over the whole window, dark in both themes,
+   so nothing round the picture changes how it looks. It takes board.css's tokens and writes no colour
+   of its own but black. On a phone every target is 44 px. */
+.large { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 12px 16px 16px; box-sizing: border-box; border: 0; background: transparent; color: var(--board-caption-text); overflow: hidden; }
+.large[open] { display: grid; grid-template: "head head head" auto "previous stage next" minmax(0, 1fr) "foot foot foot" auto / auto minmax(0, 1fr) auto; gap: 12px; }
+.large:focus { outline: none; }
+.large::backdrop { background: color-mix(in srgb, var(--board-caption) 70%, black); }
+.large-head { grid-area: head; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.large-words { display: grid; gap: 2px; min-width: 0; }
+.large-title { margin: 0; font-size: 15px; font-weight: 650; }
+.large-about, .large-count { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; opacity: .8; }
+.large-stage { grid-area: stage; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.large-media { display: block; max-width: 100%; max-height: 100%; }
+.large-button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--board-caption-text) 14%, transparent); color: inherit; cursor: pointer; }
+.large-button:hover { background: color-mix(in srgb, var(--board-caption-text) 24%, transparent); }
+.large-button .icon { width: 20px; height: 20px; }
+.large-button[hidden], .large-use[hidden], .large-controls[hidden] { display: none; }
+.large-button[aria-disabled="true"] { opacity: .35; cursor: default; }
+.large :is(button, input):focus-visible { outline: 2px solid var(--board-caption-text); outline-offset: 2px; }
+.large-previous { grid-area: previous; align-self: center; }
+.large-next { grid-area: next; align-self: center; }
+.large-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; min-height: 44px; }
+.large-controls { display: flex; flex: 0 1 420px; align-items: center; gap: 10px; min-width: 200px; }
+.large-scrub { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--board-caption-text); cursor: pointer; }
+.large-use { height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius); background: var(--board-caption-text); color: black; font: inherit; font-weight: 650; cursor: pointer; }
+.large-use[data-chosen="true"] { background: transparent; color: inherit; cursor: default; }
+
+@media (max-width: 700px) {
+  .large { padding: calc(8px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom)); }
+  /* The picture takes the whole width, and the arrows sit by the count. */
+  .large[open] { grid-template: "head head head" auto "stage stage stage" minmax(0, 1fr) "previous foot next" auto / auto minmax(0, 1fr) auto; gap: 8px 0; }
+  .large-head { padding: 0 12px 0 16px; }
+  .large-stage { touch-action: none; }
+  .large-previous { margin-left: 12px; align-self: end; }
+  .large-next { margin-right: 12px; align-self: end; }
+  .large-foot { gap: 4px 12px; padding: 0 8px; }
+  .large-controls { flex: 1 1 100%; }
+}

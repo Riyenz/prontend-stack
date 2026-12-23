@@ -208,7 +208,7 @@ assert.deepEqual(await page.locator('.make-row').evaluateAll(rows => rows.map(ro
 assert.deepEqual(await page.locator(`.make-row[data-shot="${L('panel')}"] td`).evaluateAll(cells => cells.map(cell => cell.colSpan)), [2])
 assert.equal(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="picture"], .make-row[data-shot="${L('panel')}"] .make-cell[data-kind="clip"]`).count(), 0)
 assert.match(await page.locator(`.make-row[data-shot="${L('panel')}"] .make-cell[data-kind="motion"]`).innerText(), /Motion graphics · plays live here/)
-assert.match(await page.evaluate(() => makeSentence()), /^1 of 2 filmed shots has a clip\./, 'Make counts the filmed shots')
+assert.match(await page.evaluate(() => makeSentence()), /(^|\. )1 of 2 filmed shots has a clip\./, 'Make counts the filmed shots')
 assert.match(await page.locator(`.make-row[data-shot="${L('hook')}"] .make-cell[data-kind="clip"]`).innerText(), /Ends on shot 2's first frame/)
 await shoot(page, 'motion-make-view.png')
 await page.keyboard.press('m')
