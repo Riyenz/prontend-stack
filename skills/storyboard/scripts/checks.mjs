@@ -1,11 +1,13 @@
 import { neverWords } from '../../design-loop/scripts/brand-file.mjs'
 import { countWords, seconds } from './board.mjs'
+import { FILM_CHECKS } from './film-findings.mjs'
 import { subtitleBox } from './subtitles.mjs'
 
 // The round's checks: what the reels got wrong before they were delivered, in plain words, each on
 // the shot it is about, so the studio lists them and opens the shot on a click, and verify.mjs prints
 // them. A shot keeps one open on purpose with "allow": { "<check id>": "why it stays" }, and the
-// studio shows it as kept, with the reason, and counts it no more.
+// studio shows it as kept, with the reason, and counts it no more. What the check of the finished film
+// finds (film-check.mjs) joins the same list, and is kept the same way.
 
 // Every check, by id, with its name in the list.
 export const CHECKS = {
@@ -31,7 +33,7 @@ export const CHECKS = {
 // keep only the side margins, and no centre line.
 const REEL = { width: 1080, height: 1920, top: 270, bottom: 380, buttons: { x: 900, y: 780, to: 1560 }, side: 50 }
 export const ZONE_NAMES = { top: 'Top bar · tabs and search', bottom: 'Bottom bar · caption and music', buttons: 'Buttons · like, comment, share', left: 'Side margin', right: 'Side margin' }
-const ZONE_WORDS = { top: 'the top bar', bottom: 'the bottom bar', buttons: 'the buttons at the right', left: 'the side margin', right: 'the side margin' }
+export const ZONE_WORDS = { top: 'the top bar', bottom: 'the bottom bar', buttons: 'the buttons at the right', left: 'the side margin', right: 'the side margin' }
 
 // The zones of a frame [width, height] in pixels: { reel, zones: [{ id, name, x, y, w, h }], centre },
 // centre the x every text is centred on, or null.
@@ -133,7 +135,7 @@ export function checkBoard({ shots, brief, size, total, rules = [] }) {
   const subtitles = brief.subtitles ? subtitleBox(size) : null
   for (const shot of shots) {
     for (const id of Object.keys(shot.allow ?? {})) {
-      if (!CHECKS[id]) problems.push(`${shot.label}: allow names "${id}", which is no check. The checks: ${Object.keys(CHECKS).join(', ')}`)
+      if (!CHECKS[id] && !FILM_CHECKS[id]) problems.push(`${shot.label}: allow names "${id}", which is no check. The checks: ${Object.keys({ ...CHECKS, ...FILM_CHECKS }).join(', ')}`)
     }
     for (const { id, box } of shot.texts ?? []) {
       const hit = zones.filter(zone => overlaps(box, zone))

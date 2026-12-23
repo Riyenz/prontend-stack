@@ -313,15 +313,26 @@ const card = await exporter.evaluate(() => ({
   loudness: document.querySelector('.film-loudness').textContent,
 }))
 assert.deepEqual({ ...card, facts: card.facts.split(' · ').slice(0, 4), made: /with HyperFrames 0\.8\.231\.$/.test(card.made) }, { src: 'final/film-final.mp4', download: ['final/film-final.mp4', 'film-A-cut-final.mp4', 'Download film'], stills: 3, facts: ['Film', 'MP4', '6 s', '270 × 480'], made: true, stale: 0, loudness: card.loudness })
+// The film shows while its check runs; the round is built again once it ends. The fixture's shots are
+// plain colours, so the check says they are empty and the opening is still, and finds the voice whole; the
+// helper that waits for notes gets the same list.
+await exporter.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
 // The record keeps the film's size and the stamp of what it was made of; the build after the render
 // plans the same film, so the render is not stale.
 const rendered = built().boards.find(item => item.variant === 'A-cut').film.renders.final
 assert.deepEqual([rendered.bytes, rendered.stale, /^[0-9a-f]{16}$/.test(rendered.stamp)], [statSync(join(videoDir, 'final/film-final.mp4')).size, false, true], 'the render is made from the board as it is')
+assert.deepEqual(rendered.check.failed, [])
+const foundIn = rendered.check.findings.map(item => item.id)
+assert.ok(foundIn.includes('film-open-empty') && foundIn.includes('film-open-still') && !foundIn.some(id => /voice|silent|text|sketch|held/.test(id)), `what the check found: ${foundIn}`)
+assert.match(await exporter.locator('.film-check').innerText(), /^\d+ things to check in the film$/)
+const notes = ['notes/queue', 'notes'].flatMap(folder => { try { return readdirSync(join(videoDir, folder)).filter(name => name.endsWith('.md')).map(name => readFileSync(join(videoDir, folder, name), 'utf8')) } catch { return [] } })
+assert.equal(notes.length, 1, 'one note to the agent')
+assert.match(notes[0], /its check found \d things\.[\s\S]*- 0:00 shot 1 film-open-empty: [\s\S]*Next: use the storyboard skill\./)
 assert.match(card.loudness, /^Loudness −1[45]\.\d LUFS, on the aim of about −15\.$/)
 await exporter.evaluate(() => new Promise(done => document.querySelector('.film-video').readyState >= 2 ? done() : document.querySelector('.film-video').addEventListener('loadeddata', done, { once: true })))
 await shoot(exporter, 'film-export-done.png')
 await exporter.context().close()
-ok('Ready to post: Render film runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is')
+ok('Ready to post: Render film runs on this Mac through the studio server, its progress in plain words, then the film with Download film, its facts, a still a shot and its loudness, made from the board as it is; then its check, in the studio and to the agent')
 
 for (const [size, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   for (const colorScheme of ['light', 'dark']) {

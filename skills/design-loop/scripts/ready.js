@@ -547,7 +547,8 @@ function undoCaption(place, language) {
 // ---- Approve and send.
 
 // Saves each place's files and the captions to final/<place>/ through the studio server, then sends the
-// agent the message. A storyboard's film renders first when the board changed since its last render.
+// agent the message. A storyboard's film renders first when the board changed since its last render, and
+// is not sent when its check finds something: the next press sends it.
 // With no studio on this Mac, the message asks the agent to save them itself.
 async function approveAndSend() {
   if (readyJob) return;
@@ -563,10 +564,11 @@ async function approveAndSend() {
   if (board && !filmDone(board) && studioKnown()) {
     readyFilmWait = board.variant;
     if (!jobOf(board.variant, 'render')) {
-      renderFilm(function sendOnceRendered() {
+      renderFilm(function sendOnceRendered(open) {
         if (readyFilmWait !== board.variant) return;
         readyFilmWait = null;
-        approveAndSend();
+        if (open) renderStep();
+        else approveAndSend();
       });
     }
     renderStep();

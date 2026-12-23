@@ -3,7 +3,9 @@
 // cover it, from BOARD.safe: a soft tint and a thin line, each zone's name only on hover or focus, and
 // on a 9:16 frame the centre line. A text a check finds in a zone, or off the centre, is outlined. The
 // round's checks, from the storyboard's checks.mjs at build, count in the step bar's sentence, « 2
-// things to check », which opens their list: each names its shot and opens it on a click.
+// things to check », which opens their list: each names its shot and opens it on a click. What the check of
+// the finished film found (film.js) is in the same list, with its moment, a still and who mends it, free or
+// for how much, and a press goes to that moment of the film.
 
 const SAFE_KEY = 'prontend-studio:safe-zones';
 let safeShown = false;
@@ -14,9 +16,10 @@ safeLayer.hidden = true;
 safeLayer.setAttribute('aria-label', 'Safe zones');
 deviceWrap.append(safeLayer);
 
-// The checks of the board on screen, open ones first, each { id, name, label, n, text, kept, zones, box }.
+// The checks of the board on screen and of its film, open ones first, each { id, name, label, n, text,
+// kept, zones, box }, and for the film's { film, at, still, fix } too.
 function boardChecks() {
-  const checks = currentBoard().checks ?? [];
+  const checks = [...filmChecks(currentBoard()), ...(currentBoard().checks ?? [])];
   return checks.filter(function isOpen(check) { return !check.kept; }).concat(checks.filter(function isKept(check) { return check.kept; }));
 }
 
@@ -138,7 +141,15 @@ function checkRow(check) {
   const button = element('button', 'checks-open');
   button.type = 'button';
   const shot = BOARD.shots[check.label];
-  button.append(element('span', 'checks-where', 'Shot ' + check.n + (shot ? ' · ' + (shot.beat || pretty(shot.id)) : '')), element('strong', 'checks-name', check.name), element('span', 'checks-text', check.text));
+  button.append(element('span', 'checks-where', 'Shot ' + check.n + (shot ? ' · ' + (shot.beat || pretty(shot.id)) : '') + (check.film ? ' · ' + filmClock(check.at) : '')), element('strong', 'checks-name', check.name), element('span', 'checks-text', check.text));
+  if (check.film) {
+    button.dataset.film = 'true';
+    const still = element('img', 'checks-still');
+    still.src = check.still;
+    still.alt = '';
+    button.prepend(still);
+    if (!check.kept) button.append(element('span', 'checks-fix', check.fix.by === 'owner' ? check.fix.text : 'Your agent can fix this for free.'));
+  }
   if (check.kept) button.append(element('span', 'checks-kept', 'Kept: ' + check.kept));
   button.addEventListener('click', function onOpen() { openCheck(check); });
   item.append(button);
@@ -148,6 +159,7 @@ function checkRow(check) {
 function openCheck(check) {
   setChecksOpen(false);
   stopPlaying();
+  if (check.film) return showFilmAt(check);
   if (check.label !== currentLabel()) showShot(check.label);
   if (check.box && !safeShown) setSafeShown(true);
   else if (check.box && boardView !== 'board') setView('board');

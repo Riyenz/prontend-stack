@@ -10,6 +10,7 @@ import { brandLines, readBrand, rulesFor } from '../../design-loop/scripts/brand
 import { readRound } from '../../blockout/scripts/screens.mjs'
 import { checkShot, checkVoiceName, hasFootage, hasMotion, lockedFields, motionPrompt, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, PACE, parseMove, pictureText, readBoards, readBrief, seconds, shotChanges, spokenLine, timeShots, TRANSITION_EASE, transitionName, TRANSITIONS, voiceTimes, voMeter } from './board.mjs'
 import { checkBoard, CHECKS, colourShares, safeZonesShown } from './checks.mjs'
+import { keptNow } from './film-findings.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
 import { attemptsOf, chosenClip, clipsFor, cutFor, pictureKey, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
@@ -348,6 +349,7 @@ export async function analyseRound(roundDir, browser) {
     const renders = films[out.variant] ?? {}
     for (const render of Object.values(renders)) {
       const now = Object.keys(render.pictures ?? {}).length ? planFilm(planned, out.variant, { videoDir, round, pictures: render.pictures }) : plan
+      render.check = keptNow(render.check, shotsOut)
       render.stale = render.stamp ? filmStamp(now, videoDir) !== render.stamp : render.round !== round
     }
     out.film = { renders, missing: plan.missing, music: plan.music.line }
