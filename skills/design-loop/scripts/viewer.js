@@ -865,11 +865,11 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash(false);
 }
 
-// A note box or a prompt's note, the copy box, the Final panel, a Generate under way, or a storyboard's
+// A note box or a prompt's note, a picture or clip open large, the copy box, the Final panel, a Generate under way, or a storyboard's
 // pictures, voices or clips being made, holds the tab on this round until it ends: moving would cancel
 // it. Jobs build their round quietly, so only a round the agent builds waits.
 function holdsRound() {
-  return Boolean(editor) || Boolean(promptEditor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
+  return Boolean(editor) || Boolean(promptEditor) || Boolean(document.querySelector('dialog[open]')) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
 }
 
 function followPendingRound() {

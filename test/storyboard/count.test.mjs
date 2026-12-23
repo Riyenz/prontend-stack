@@ -4,7 +4,8 @@
 // under its own name, as an agent copies them: shot 1 plays an old preview and shot 2 an old final,
 // each made in round 2 from the picture round 3 carries; shot 3, on the real app screen, has no clip;
 // shot 4 plays a take on another model made from an earlier picture than the one chosen now. 3 of 4
-// have a clip, in every place, and Make all makes the 1 left and the voice-over for their price. Then
+// have a clip, in every place, each cell names the model its take was made on, and a copy is no take of
+// its own, in the count, the large view or what was spent. Make all makes the 1 left and the voice-over for their price. Then
 // that clip is made with the fake Atlas Cloud and lands, and the voice-over, which the fake sends no
 // sound for, does not: the step bar, Ready to post and Make all agree at once, with no reload.
 // storyboard.test.mjs runs it after makeview.test.mjs.
@@ -69,6 +70,14 @@ for (const [id, colour] of [['hook', '#7b4bd6'], ['tap-in', '#2aa198'], ['end', 
   await paint(picture('round-3', id, 1), 'round-3', id, colour, '2026-12-01T10:00:00.000Z', picture('round-2', id, 1))
 }
 await paint(picture('round-3', 'end', 2), 'round-3', 'end', '#3355aa', '2026-12-02T10:00:00.000Z')
+// Round 3 also holds a copy of its own copy of shot 1's picture, and shot 2's as older rounds copied
+// one, which says only the job it came from.
+await paint(picture('round-3', 'hook', 2), 'round-3', 'hook', '#7b4bd6', '2026-12-01T10:00:00.000Z', picture('round-3', 'hook', 1))
+for (const round of ['round-2', 'round-3']) {
+  const path = join(videoDir, 'generated', picture(round, 'tap-in', 1).replace(/\.png$/, '.json'))
+  const { copiedFrom, ...record } = JSON.parse(readFileSync(path, 'utf8'))
+  writeFileSync(path, JSON.stringify({ ...record, prediction: 'job-of-shot-2' }))
+}
 await painter.close()
 
 // The takes, all made in round 2: an old preview and an old final, as clip.mjs saved them before takes,
@@ -97,7 +106,7 @@ run('round.mjs', '.storyboard/video/round-3')
 // with none, and round 3's own pictures, the copies and shot 4's new one.
 const board = builtBoard()
 assert.deepEqual(['hook', 'tap-in', 'live', 'end'].map(id => board.shots[`A-tour--${id}`].clipChosen), ['hook-draft-1.mp4', 'tap-in-final-1.mp4', null, 'end-clip-1.mp4'])
-assert.deepEqual(builtResults().map(result => result.file).sort(), [picture('round-3', 'end', 1), picture('round-3', 'end', 2), picture('round-3', 'hook', 1), picture('round-3', 'tap-in', 1)])
+assert.deepEqual(builtResults().map(result => result.file).sort(), [picture('round-3', 'end', 1), picture('round-3', 'end', 2), picture('round-3', 'hook', 1), picture('round-3', 'hook', 2), picture('round-3', 'tap-in', 1)])
 ok('the round: an old preview, an old final and a take on Veo 3.1 chosen, shot 3 with none; round 3 holds the copies of round 2\'s pictures and shot 4\'s new one')
 
 const errors = []
@@ -137,6 +146,17 @@ assert.deepEqual(await page.locator('.make-cell[data-kind="clip"] .make-poster')
 assert.equal(await page.locator('.make-earlier').count(), 1)
 assert.equal(await words(makeAll(page)), `Make all · about ${price.left}`, 'Make all: the price of what the step bar counts left')
 assert.deepEqual(await exportList(page), ['What the film shows for now', 'Shot 3 has no clip yet, so it shows its start frame.', 'No voice-over yet, so the film is silent where the narrator speaks. Make it in Sound & voice.'], 'Ready to post counts the same')
+// Each cell names the model its chosen take was made on, from the take, not the picker's.
+const madeBy = target => Promise.all(IDS.map(id => target.locator(`.make-row[data-shot="A-tour--${id}"] .make-thumbs`).evaluateAll(rows => rows.map(row => row.querySelector('[aria-current="true"] + .make-made-by')?.textContent ?? null))))
+const MADE_BY = [['Nano Banana 2.1', 'Kling 3.0 Pro'], ['Nano Banana 2.1', 'Seedance 2.0'], [], ['Nano Banana 2.1', 'Veo 3.1']]
+assert.deepEqual(await madeBy(page), MADE_BY, 'the model each chosen take was made on, right by it')
+assert.equal(await page.evaluate(() => clipModel().name), 'Kling 3.0 Std', 'none is the picker\'s')
+// A picture and its copy in a later round are one take, paid for once.
+const takesOf = target => Promise.all(IDS.map(id => target.locator(`.make-row[data-shot="A-tour--${id}"] .takes-open`).allTextContents()))
+const TAKES = [['1 take · $0.039', '1 take · $0.30'], ['1 take · $0.039', '1 take · $0.30'], [], ['2 takes · $0.078', '1 take · $0.30']]
+assert.deepEqual(await takesOf(page), TAKES, 'a copy a round carries is not one more take')
+assert.equal(await page.locator('.make-row[data-shot="A-tour--hook"] .make-thumb').count(), 1, 'nor one more thumbnail')
+assert.equal(board.spent, 1.056, 'four pictures and three clips, each paid for once')
 await shoot(page, 'count-before-1440.png')
 ok(`before: "${await page.locator('#step-now').textContent()}"; the cards, Make all at ${price.left} and Ready to post all say shot 3 alone has no clip`)
 
@@ -145,6 +165,12 @@ const phone = await open(PHONE)
 assert.deepEqual(await pills(phone), ['Chosen ✓', 'Chosen ✓', 'Not made', 'Earlier picture'])
 assert.equal(await words(makeAll(phone)), `Make all · about ${price.left}`)
 assert.equal(await phone.locator('#step-now').textContent(), await page.locator('#step-now').textContent())
+assert.deepEqual(await madeBy(phone), MADE_BY)
+assert.deepEqual(await takesOf(phone), TAKES)
+// Shot 4 has two different pictures here, one of them the copy: the large view steps through the two.
+await phone.locator('.make-row[data-shot="A-tour--end"] .make-thumb').first().click()
+assert.deepEqual(await phone.locator('#large-view .large-count, #large-view .large-about').allTextContents(), ['Picture 2 · Nano Banana 2.1', '1 of 2'])
+await phone.locator('#large-view .large-close').click()
 await shoot(phone, 'count-phone.png')
 await phone.context().close()
 ok('the phone: the same cards, Make all at the same price, and the same count')

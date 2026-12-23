@@ -23,6 +23,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { startStudio } from '../studio.mjs'
+import { chooseLarge } from './choose-large.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -177,7 +178,7 @@ ok('the Make view opens by itself in the Make step: a row per shot, the Picture 
 // ---- Each cell's states at rest.
 const price = await prices(page)
 assert.deepEqual(await pills(page, 'picture'), ['Chosen ✓', 'Chosen ✓', 'Ready ✓', 'Not made'])
-assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => [thumb.dataset.file, thumb.getAttribute('aria-pressed')])), [['round-3-A-tour--hook-2.png', 'true'], ['round-3-A-tour--hook-1.png', 'false']], 'the made pictures, the newest chosen and ringed')
+assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => [thumb.dataset.file, thumb.getAttribute('aria-current')])), [['round-3-A-tour--hook-2.png', 'true'], ['round-3-A-tour--hook-1.png', 'false']], 'the made pictures, the newest chosen and ringed')
 assert.equal(await words(cell(page, 'live', 'picture')), 'Ready ✓ Uses the app screen')
 assert.equal(await cell(page, 'live', 'picture').locator('button').count(), 0, 'nothing to make for the app screen')
 assert.equal(await words(cell(page, 'end', 'picture').locator('.board-main')), `Make · ${money(price.picture.end)}`)
@@ -185,7 +186,7 @@ assert.deepEqual(await pills(page, 'clip'), ['Not made', 'Chosen ✓', 'Chosen �
 const buttonsIn = locator => locator.locator('.board-main').evaluateAll(buttons => buttons.map(button => button.innerText.replace(/\s+/g, ' ').trim()))
 assert.deepEqual(await buttonsIn(cell(page, 'hook', 'clip')), [`Make clip · ${money(price.clip.hook)}`], 'one Make for a clip')
 assert.deepEqual(await buttonsIn(cell(page, 'live', 'clip')), [`Make again · ${money(price.clip.live)}`], 'once made, Make again')
-assert.deepEqual(await cell(page, 'live', 'clip').locator('.make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.getAttribute('aria-pressed')])), [['live-draft-1.mp4', 'false'], ['live-final-1.mp4', 'true']], 'a poster a take, the one that plays ringed')
+assert.deepEqual(await cell(page, 'live', 'clip').locator('.make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.getAttribute('aria-current')])), [['live-draft-1.mp4', 'false'], ['live-final-1.mp4', 'true']], 'a poster a take, the one that plays ringed')
 assert.equal(await page.locator('.make-cell[data-kind="clip"] .make-pass').count(), 0, 'no P or F on a poster')
 // The takes list names each take's model, and marks the one that plays.
 await cell(page, 'live', 'clip').locator('.takes-open').click()
@@ -201,7 +202,7 @@ ok('the cells: Not made with Make and its price; Chosen ✓ with the pictures an
 const sumOf = (table, ids) => ids.reduce((total, id) => total + table[id], 0)
 assert.equal(await page.locator('#make-view .make-head button.board-main').count(), 0, 'no make button in a head')
 assert.equal(await page.locator('#make-view .make-head', { hasText: /Make the voice-over|Make pictures for|Make clips for/ }).count(), 0)
-assert.deepEqual(await Promise.all(['picture', 'clip'].map(column => page.locator(`.make-head[data-column="${column}"] .board-setting .board-label`).allTextContents())), [['Model', 'How many'], ['Model']], 'a Model in each head, and How many for the pictures')
+assert.deepEqual(await Promise.all(['picture', 'clip'].map(column => page.locator(`.make-head[data-column="${column}"] .board-setting .board-label`).allTextContents())), [['Make the next ones with', 'How many'], ['Make the next ones with']], 'a model in each head, and How many for the pictures')
 const options = column => page.locator(`.make-head[data-column="${column}"] select.make-model option`).allTextContents()
 assert.deepEqual((await options('clip')).map(option => option.replace(/ · \$[\d.]+$/, '')), ['Kling 3.0 Std', 'Kling 3.0 Pro', 'Seedance 2.0', 'Veo 3.1', 'Wan 3.0 Prime', 'MiniMax H3 Max'], 'every clip model the studio makes with')
 assert.equal((await options('clip'))[0], `Kling 3.0 Std · ${money(sumOf(price.clip, ['hook', 'end']))}`, 'each priced as Make all makes the column on it')
@@ -426,8 +427,8 @@ ok('a click on a row\'s head opens that shot\'s Make tab in the shot panel, and 
 
 // ---- A picture chosen from a cell: ringed, on the canvas in the Board view, the clip starting from
 // it, and kept after a reload.
-await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-1.png"]').click()
-assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.getAttribute('aria-pressed'))), ['false', 'true'])
+await chooseLarge(cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-1.png"]'))
+assert.deepEqual(await cell(page, 'hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.getAttribute('aria-current'))), ['false', 'true'])
 assert.equal(await page.evaluate(() => startImageFor(BOARD.shots['A-tour--hook']).still), 'round-3-A-tour--hook-1.png', 'the clip starts from the chosen picture')
 await page.keyboard.press('m')
 assert.equal(await page.evaluate(() => document.getElementById('result-image').dataset.file), 'round-3-A-tour--hook-1.png', 'the chosen picture is on the canvas')
@@ -436,7 +437,7 @@ await page.keyboard.press('m')
 await page.reload()
 await page.waitForSelector('body[data-ready="true"]')
 await page.waitForFunction(() => document.body.dataset.agent === 'listening', null, { timeout: 8000 })
-assert.equal(await cell(page, 'hook', 'picture').locator('.make-thumb[aria-pressed="true"]').getAttribute('data-file'), 'round-3-A-tour--hook-1.png', 'the choice is kept for the round')
+assert.equal(await cell(page, 'hook', 'picture').locator('.make-thumb[aria-current="true"]').getAttribute('data-file'), 'round-3-A-tour--hook-1.png', 'the choice is kept for the round')
 ok('a picture chosen from its cell: ringed, on the canvas in the Board view, the one the clip starts from, and kept after a reload')
 
 // ---- Rows checked: Make all says how many, and makes what is left for them, with the voice-over,
@@ -550,7 +551,7 @@ await page.keyboard.press('m')
 await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })
 await shoot(page, 'make-all-pick-1440.png')
 const picked = endPictures.at(-1)
-await cell(page, 'end', 'picture').locator(`.make-thumb[data-file="${picked}"]`).click()
+await chooseLarge(cell(page, 'end', 'picture').locator(`.make-thumb[data-file="${picked}"]`))
 assert.deepEqual(await jobStates(), ['4 clip running all'], 'the pick starts the clip')
 assert.equal(await makeAllState(page).textContent(), 'Making · 3 of 4 done')
 await runOver()
@@ -579,7 +580,7 @@ ok(`what comes back lands at once, the tab never reloading: the take in Sound & 
 // that picture small and its poster dimmed, and still counts: the shot has its clip, so Make all and the
 // step bar leave it out and Make again is not the button to press. The animatic plays the old clip,
 // marked on the timeline, until a new one exists; the old take stays, with Use.
-await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-2.png"]').click()
+await chooseLarge(cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-2.png"]'))
 const hookClipCell = cell(page, 'hook', 'clip')
 const hookPrice = await page.evaluate(() => money(clipPrice(BOARD.shots['A-tour--hook'])))
 assert.equal(await pill(page, 'hook', 'clip'), 'Earlier picture')
@@ -615,7 +616,7 @@ await cell(page, 'hook', 'clip').locator('.board-main').click()
 await page.waitForFunction(() => jobs.size === 0, null, { timeout: 60000 })
 assert.equal(JSON.parse(readFileSync(join(videoDir, 'clips/hook-clip-2.json'), 'utf8')).start.file, 'round-3-A-tour--hook-2.png', 'the new clip starts from the new picture')
 assert.equal(await pill(page, 'hook', 'clip'), 'Chosen ✓')
-assert.deepEqual(await cell(page, 'hook', 'clip').locator('.make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.getAttribute('aria-pressed'), poster.dataset.earlier])), [['hook-clip-2.mp4', 'true', 'false'], ['hook-clip-1.mp4', 'false', 'true']])
+assert.deepEqual(await cell(page, 'hook', 'clip').locator('.make-poster').evaluateAll(posters => posters.map(poster => [poster.dataset.file, poster.getAttribute('aria-current'), poster.dataset.earlier])), [['hook-clip-2.mp4', 'true', 'false'], ['hook-clip-1.mp4', 'false', 'true']])
 assert.equal(await cell(page, 'hook', 'clip').locator('.make-earlier').count(), 0)
 assert.equal(await page.evaluate(() => playedMedia(BOARD.shots['A-tour--hook']).clip.file), 'hook-clip-2.mp4', 'the animatic plays the new clip')
 await page.keyboard.press('m')
@@ -624,9 +625,9 @@ assert.equal(await page.locator('.board-block[data-shot="A-tour--hook"] .board-e
 // Back to the picture the first take was made from: the take that plays is now the earlier one, until a
 // click on the first take's poster chooses it.
 await page.keyboard.press('m')
-await cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-1.png"]').click()
+await chooseLarge(cell(page, 'hook', 'picture').locator('.make-thumb[data-file="round-3-A-tour--hook-1.png"]'))
 assert.equal(await pill(page, 'hook', 'clip'), 'Earlier picture')
-await cell(page, 'hook', 'clip').locator('.make-poster[data-file="hook-clip-1.mp4"]').click()
+await chooseLarge(cell(page, 'hook', 'clip').locator('.make-poster[data-file="hook-clip-1.mp4"]'))
 assert.equal(await pill(page, 'hook', 'clip'), 'Chosen ✓')
 assert.equal(await cell(page, 'hook', 'clip').locator('.make-earlier').count(), 0)
 await page.waitForFunction(() => jobs.size === 0)

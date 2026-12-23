@@ -30,6 +30,8 @@
 .cast-face { display: grid; place-items: center; width: 112px; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--chrome-2); overflow: hidden; }
 /* Whole, not cropped: a look taken from a tall picture would show only wall. */
 .cast-face img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cast-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
+.cast-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cast-initial { color: var(--text-3); font-size: 28px; font-weight: 650; }
 .cast-body { display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; }
 .cast-body > * { max-width: 100%; }
@@ -49,7 +51,7 @@
 
 .cast-options { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .cast-option { display: grid; gap: 6px; align-content: start; min-width: 0; }
-.cast-option img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: var(--chrome-2); box-shadow: 0 0 0 1px var(--line); }
+.cast-option img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 6px; background: var(--chrome-2); box-shadow: 0 0 0 1px var(--line); }
 .cast-option[data-approved="true"] img { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--board-ok); }
 .cast-option-words { margin: 0; overflow: hidden; color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .cast-stale { color: var(--board-warn); }

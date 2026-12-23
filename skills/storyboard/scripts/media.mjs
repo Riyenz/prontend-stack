@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { jobRecord } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { withRoundLock } from '../../design-loop/scripts/studio.mjs'
@@ -316,17 +316,43 @@ export function takeShown(take, lines) {
   }
 }
 
+const costOf = record => Number(record.cost ?? record.estimate) || 0
+const numberOf = file => Number(/-(\d+)\.\w+$/.exec(file)?.[1]) || null
+
+// The different tries among a folder's records, each the list of its records, the one it was made as
+// first. A round carries a picture forward as a copy under its own name, whose record keeps the cost and
+// says copiedFrom, or, from older rounds, only the same job: they are one try, paid for once.
+function differentTries(records) {
+  const byFile = new Map(records.map(record => [record.file, record]))
+  const originOf = (record) => {
+    const seen = new Set()
+    while (record.copiedFrom && !seen.has(record.file)) {
+      seen.add(record.file)
+      const from = basename(record.copiedFrom)
+      if (!byFile.has(from)) return from
+      record = byFile.get(from)
+    }
+    return record.prediction && !record.error ? `${record.prediction} ${numberOf(record.file)}` : record.file
+  }
+  const tries = new Map()
+  for (const record of records) {
+    const origin = originOf(record)
+    if (!tries.has(origin)) tries.set(origin, [])
+    tries.get(origin).push(record)
+  }
+  return [...tries.values()].map(copies => copies.sort((a, b) => Boolean(a.copiedFrom) - Boolean(b.copiedFrom) || a.file.localeCompare(b.file, undefined, { numeric: true })))
+}
+
 // What the video has cost so far, in US dollars: every picture with its check, clip, take, person's
 // look and take of the music made for it in any round, failed ones too, and every line read on its own
 // before takes, at what Atlas Cloud billed, else the estimate made when it was sent. A take's cuts cost
-// nothing of their own. The studio's Make view adds what lands while it is open.
+// nothing of their own, nor does a copy a later round carries. The studio's Make view adds what lands while it is open.
 export function spentOn(videoDir) {
   let total = 0
   for (const [dir, media] of [[GENERATED_DIR, '.png'], [CLIPS_DIR, '.mp4'], [VOICE_DIR, '.mp3'], [TAKES_DIR, '.mp3'], [CAST_DIR, '.png'], [MUSIC_DIR, '.mp3']]) {
     const folder = join(videoDir, dir)
-    for (const record of readJson(folder)) {
-      if (!record?.file?.endsWith(media) || !(record.error || existsSync(join(folder, record.file)))) continue
-      total += (Number(record.cost ?? record.estimate ?? 0) || 0) + (Number(record.check?.cost) || 0)
+    for (const copies of differentTries(readJson(folder).filter(record => record?.file?.endsWith(media)))) {
+      total += Math.max(0, ...copies.filter(record => record.error || existsSync(join(folder, record.file))).map(record => costOf(record) + (Number(record.check?.cost) || 0)))
     }
   }
   return Math.round(total * 10000) / 10000
@@ -346,7 +372,8 @@ export function keepFailure(dir, prefix, media, fields, error) {
 // Every try at a video's pictures, clips and voice-over, failed ones too, newest first, as the Make
 // view lists them: { pictures, clips } by shot id, { takes } by board and { music } for the film,
 // each try { kind, name, model, prompt, cost, reported, seconds, took, created, src, error }, src null
-// for a failed one. cost is what Atlas Cloud billed when reported, else the estimate.
+// for a failed one. cost is what Atlas Cloud billed when reported, else the estimate. A picture or clip
+// and its copies in later rounds are one try, files the names of them all.
 export function attemptsOf(videoDir) {
   const out = { pictures: new Map(), clips: new Map(), takes: new Map(), music: new Map() }
   const add = (map, key, attempt) => {
@@ -354,25 +381,27 @@ export function attemptsOf(videoDir) {
     map.get(key).push(attempt)
   }
   const tries = (dir, media) => readJson(join(videoDir, dir)).filter(record => record?.file?.endsWith(media) && (record.error || existsSync(join(videoDir, dir, record.file))))
-  const number = file => Number(/-(\d+)\.\w+$/.exec(file)?.[1]) || null
-  const named = (record, kind) => record.error ? `Failed ${kind.toLowerCase()}` : `${kind} ${number(record.file)}`
+  const named = (record, kind) => record.error ? `Failed ${kind.toLowerCase()}` : `${kind} ${numberOf(record.file)}`
+  const shotTries = (dir, media, shotOf) => [...Map.groupBy(tries(dir, media).filter(shotOf), shotOf)].flatMap(([id, records]) => differentTries(records).map((copies) => {
+    const paid = copies.reduce((most, record) => costOf(record) > costOf(most) ? record : most)
+    return { id, record: copies[0], paid: { cost: costOf(paid), reported: paid.cost !== undefined && paid.cost !== null }, files: copies.filter(record => !record.error).map(record => record.file) }
+  }))
   const base = record => ({
     model: record.name ?? record.model ?? null,
-    cost: Number(record.cost ?? record.estimate) || 0,
+    cost: costOf(record),
     reported: record.cost !== undefined && record.cost !== null,
     created: record.created ?? null,
     error: record.error ?? null,
   })
-  for (const record of tries(GENERATED_DIR, '.png')) {
-    const id = String(record.label ?? '').split('--')[1]
-    if (id) add(out.pictures, id, { ...base(record), kind: 'picture', name: named(record, 'Picture'), prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
+  for (const { id, record, paid, files } of shotTries(GENERATED_DIR, '.png', record => String(record.label ?? '').split('--')[1])) {
+    add(out.pictures, id, { ...base(record), ...paid, files, kind: 'picture', name: named(record, 'Picture'), prompt: record.prompt ?? null, seconds: null, took: record.seconds ?? null, src: record.error ? null : `${GENERATED_DIR}/${record.file}` })
   }
   const clipNumbers = new Map([...readClips(videoDir).values()].flatMap(records => [...takeNumbers(records)]))
-  for (const record of tries(CLIPS_DIR, '.mp4')) {
-    if (record.shot) add(out.clips, record.shot, { ...base(record), kind: 'clip', file: record.error ? null : record.file, name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? number(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+  for (const { id, record, paid, files } of shotTries(CLIPS_DIR, '.mp4', record => record.shot)) {
+    add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
-    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? number(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
+    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? numberOf(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
   }
   for (const record of tries(MUSIC_DIR, '.mp3')) add(out.music, 'film', musicAttempt(record))
   for (const map of Object.values(out)) for (const list of map.values()) list.sort((a, b) => String(b.created).localeCompare(String(a.created)))

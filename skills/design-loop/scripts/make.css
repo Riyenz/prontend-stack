@@ -71,18 +71,16 @@ body[data-make-film="true"] .board-caption { display: none; }
 .make-cell .board-progress { width: 100%; }
 .make-cell .board-take { padding: 4px 10px 4px 4px; }
 .make-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.make-thumb { position: relative; display: block; height: 44px; min-width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; cursor: pointer; }
-.make-thumb img { display: block; height: 100%; width: auto; min-width: 44px; object-fit: cover; }
-.make-thumb[aria-pressed="true"], .make-thumb-old[data-chosen="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
-.make-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-span.make-thumb-old { cursor: default; }
+/* A made picture or take of the clip, whole, in its own shape: a tall one is as wide as a finger. */
+.make-thumb, .make-poster { position: relative; display: grid; place-items: center; box-sizing: border-box; height: var(--make-thumb, 44px); min-width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; cursor: zoom-in; }
+.make-view[data-tall="true"] { --make-thumb: 78px; }
+.make-thumb img, .make-poster video { display: block; width: auto; height: calc(var(--make-thumb, 44px) - 2px); max-width: none; object-fit: contain; pointer-events: none; }
+.make-thumb[aria-current="true"], .make-poster[aria-current="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
+/* The model the chosen take was made on. */
+.make-made-by { margin-right: 6px; color: var(--text-2); font-size: 12.5px; line-height: 1.3; }
+.make-thumb:focus-visible, .make-poster:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .make-looks-line { display: block; line-height: 1.45; }
 .make-use-look { align-self: flex-start; }
-/* A take of the clip: a thumbnail the pictures' height, its first frame, ringed when it plays. */
-.make-poster { position: relative; display: block; height: 44px; min-width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--board-caption); overflow: hidden; cursor: pointer; }
-.make-poster video { display: block; height: 100%; width: auto; min-width: 44px; max-width: 80px; object-fit: cover; pointer-events: none; }
-.make-poster[aria-pressed="true"] { border-color: var(--selected); box-shadow: 0 0 0 2px var(--selected); }
-.make-poster:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .make-poster[data-earlier="true"] video { opacity: .45; }
 .make-earlier { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
 .make-earlier img, .board-earlier img { width: 32px; height: 18px; border-radius: 3px; object-fit: cover; flex: none; }
@@ -133,8 +131,7 @@ span.make-thumb-old { cursor: default; }
   .make-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .make-choice .tool { justify-content: center; min-width: 0; }
   .make-cell .board-take .board-round { width: 44px; height: 44px; }
-  .make-poster { height: 56px; min-width: 56px; }
-  .make-poster video { min-width: 56px; max-width: 100px; }
+  .make-view, .make-view[data-tall="true"] { --make-thumb: 56px; }
   .make-use-look { min-height: 44px; }
   .make-foot .make-totals { margin-left: 0; }
 

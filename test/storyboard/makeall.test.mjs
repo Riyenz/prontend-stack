@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { startStudio } from '../studio.mjs'
+import { chooseLarge } from './choose-large.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { sayTake } from './say-take.mjs'
 
@@ -171,7 +172,7 @@ ok('each picture made as one starts its clip by itself, from it, after it; shot 
 // ---- The pick starts shot 1's clip, from that picture. Then nothing is left: Make all goes. Nothing was made twice.
 const hookPictures = await cell('hook', 'picture').locator('.make-thumb').evaluateAll(thumbs => thumbs.map(thumb => thumb.dataset.file))
 assert.equal(hookPictures.length, 2)
-await cell('hook', 'picture').locator(`.make-thumb[data-file="${hookPictures.at(-1)}"]`).click()
+await chooseLarge(cell('hook', 'picture').locator(`.make-thumb[data-file="${hookPictures.at(-1)}"]`))
 assert.deepEqual(await jobStates(), ['1 clip running all'])
 await page.waitForFunction(() => makeRun === null && jobs.size === 0, null, { timeout: 60000 })
 assert.equal(json('clips/hook-clip-1.json').start.file, hookPictures.at(-1), 'from the picture picked')

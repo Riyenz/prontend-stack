@@ -81,7 +81,7 @@ function tryRow(attempt, shot) {
     pill.dataset.tone = 'error';
     top.append(pill);
   }
-  else if (attempt.kind === 'clip' && attempt.file === shot?.clipChosen) {
+  else if (attempt.kind === 'clip' && attempt.files.includes(shot?.clipChosen)) {
     const pill = element('span', 'board-step-state make-pill', 'Chosen ✓');
     pill.dataset.tone = 'ok';
     top.append(pill);

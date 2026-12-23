@@ -734,21 +734,21 @@ one rule.
 **The Make view** (key M, or Make in the step bar) opens with
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
 a table of the board on screen: a row a shot, its sketch, number, name and length at its head, and
-two columns. Each column's head has a **Model** picker, and Picture's How many: the model Make all
-and every shot's Make in it use, each option with its name and what Make all would make the column
+two columns. Each column's head has a picker, **Make the next ones with**, and Picture's How many: the
+model Make all and every shot's Make in it use, each option with its name and what Make all would make the column
 for on it. The pick is kept with the
 video in `models.json`, so the Mac and the phone show the same, and the takes made before keep the
-model they were made on. Picture offers the picture models of blockout's
+model they were made on, named in the cell right by the chosen thumbnail. Picture offers the picture models of blockout's
 [Generate](../blockout/SKILL.md#generate); Clip Kling 3.0 Std, the default, Kling 3.0 Pro, Seedance
 2.0, Veo 3.1, Wan 3.0 Prime and MiniMax H3 Max. The voice-over and the music are not here: [Sound & voice](#4-sound--voice)
 has them.
 Picture: the state, « Chosen ✓ » with a picture chosen, « Made · pick one » with takes and none
 chosen, the pictures made as small thumbnails, the chosen one ringed, and Make, « Make again » once one
-is chosen; a click on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
+is chosen. A click on a thumbnail opens it large (below). A shot whose real app screen is its
 start image says « Uses the app screen ». Clip, « The shot moving, made from its picture. »: the
 state, « Chosen ✓ » with a take that plays, the takes as small posters, the chosen one ringed, and one
 button, « Make clip · $0.36 », or « Make again · $0.36 » once there is a take, priced on the picked
-model; a click on a poster chooses that take and plays it. A shot with no picture yet says « Choose a
+model; a click on a poster opens that take large, playing. A shot with no picture yet says « Choose a
 picture first », or while Make all makes its picture « Make all starts it once its picture is made ». A clip made from another picture than the one chosen now is marked « Made from an
 earlier picture », with that picture small and its poster dimmed, and still counts as the shot's
 clip: Make again makes one from the new picture, and the animatic plays the old clip, marked «
@@ -769,8 +769,8 @@ what is being made already is not paid for twice. The music, the voice-over and 
 at once, up to 4 jobs at a time and the rest in line; each clip starts by itself as soon as its
 picture is made, from that picture, and a clip that continues another once that clip is made. Where the
 voice sets the lengths, the clips wait for the voice-over too. With
-How many over 1, a shot's clip waits and its cell says « Pick a picture to make its clip »; a click on
-one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
+How many over 1, a shot's clip waits and its cell says « Pick a picture to make its clip »; Use this
+picture on one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
 done · Pick a picture for shot 4 », with **Stop**, which stops what it started and keeps what came
 back. Every job shows in its cell and in the status bar's queue, and anything else can be made, made
 again, cancelled or played meanwhile. Once nothing is left the button goes.
@@ -779,7 +779,18 @@ line under it says « $1.80 is left of this week's $10 Atlas limit, and Make all
 clips don't fit. » Make all makes no look in the Cast: a shot whose person has no approved look says
 so in its cell, and its picture describes them in words. Each cell keeps its own button, to make that
 one thing again. On a phone the rows are cards, and **Models** opens a
-sheet of each column's Model, with How many for the pictures.
+sheet of each column's « Make the next ones with », with How many for the pictures.
+
+**Open it large.** A click on any made picture, clip or look on the Make view opens it over the page,
+whole and as tall as the window, with its shot, its model and which take it is; a clip plays at once in
+a loop, muted, with play, a scrubber and a sound button when it has sound. The arrows, ← → or a swipe
+step through that shot's takes, « 2 of 4 ». **Use this picture**, **Use this clip** or **Use this
+look** (Enter) chooses it, at no cost, and the Board view shows the chosen picture on the canvas;
+« Chosen ✓ » marks the one in use. Esc, the X, a click outside or a phone's Back closes it. A take that
+lands meanwhile joins the steps and never swaps the one on screen. A picture a round carries
+forward is the same take: copy its `.png` and `.json` under the new round's name, with `copiedFrom`, the
+file it is a copy of, added to the `.json`, and it is counted, stepped through and paid for once. It is `large.js`: `openLarge()`
+opens any list of pictures and clips.
 
 **Shots | Film** beside the title switches the view between the table and the film, in the same place
 in both, the open one marked; Make all stays where it is. **Film**, or Space on the table, shows the

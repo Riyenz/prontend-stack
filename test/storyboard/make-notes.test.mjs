@@ -128,6 +128,8 @@ const paste = (page, bytes) => page.evaluate((base64) => {
 async function clickFrame(page, phone = false) {
   const frame = await page.locator('#device').boundingBox()
   const [x, y] = [frame.x + frame.width * 0.6, frame.y + frame.height * 0.4]
+  // The Notes sheet slides away over it first.
+  await page.waitForFunction(([x, y]) => document.getElementById('device').contains(document.elementFromPoint(x, y)) || document.elementFromPoint(x, y)?.id === 'screen', [x, y])
   if (phone) await page.touchscreen.tap(x, y)
   else await page.mouse.click(x, y)
 }

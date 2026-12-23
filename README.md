@@ -178,8 +178,9 @@ makes everything left with no confirm, priced as the step bar's sentence: the pi
 voice-over and the music when they were never made, each clip as soon as its picture is made (with How many over 1, once one is
 picked), for the rows ticked when some are; past this week's Atlas limit it does not start and says
 what does not fit. The line under the table says what was spent and about what is left. On a phone it
-is a list of cards, with each column's model in a sheet. Shots | Film beside the title, in the same
-place in both, switches between the table and the film: Film, or Space, plays it from its start in the
+is a list of cards, with each column's model in a sheet. A click on a
+made picture or clip opens it large, over the page, to judge it, step through its takes and choose
+one. Shots | Film beside the title, in the same place in both, switches between the table and the film: Film, or Space, plays it from its start in the
 table's place, on Result, with everything made so far, its voice, music, motion graphics and
 subtitles; Shots or Esc stops it and brings the table back. A shot with nothing made yet shows its sketch, as the rendered film does. Add note there
 notes the shot on screen, the whole film, or a spot on the frame, which opens the film to click on. The
@@ -444,7 +445,9 @@ selected, at the step bar's price; Stop and a cell's own Cancel; 4 jobs at a tim
 waiting in line, landing in their cells with no reload; How many 2 waiting for a pick before its clip;
 a picture chosen from a cell, on the canvas and the one the clip starts from; Shots | Film in the same
 place in both, by click, key and tap, the film in the table's place, and while it makes; the totals, the step bar's sentence and « Next: Ready to post » once everything is made; the phone's cards
-and Models sheet at 390 x 844; light and dark. Then `makeall.test.mjs`, which can also run on its own:
+and Models sheet at 390 x 844; light and dark. Then `large.test.mjs`, which can also run on its own: a picture and a clip opened
+large, whole and in their own shape, the takes stepped through and chosen, by key, click, swipe, pinch
+and Back, and a take that lands meanwhile. Then `makeall.test.mjs`, which can also run on its own:
 one press of Make all on a reel with music, a voice-over and four shots, each clip started from the
 picture the press made, a hand-made picture left alone, the film playing on meanwhile, and a pick
 starting the last clip; before, while making and all made at 1440 x 900 and 390 x 844. Then

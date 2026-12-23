@@ -163,7 +163,7 @@ function fromEarlierPicture(shot, clip) {
 // shot's takes. null when neither has it.
 function stillSrc(shot, file) {
   if (!file) return null;
-  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.src?.endsWith('/' + file); })?.src ?? null;
+  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.files?.includes(file); })?.src ?? null;
 }
 
 // "Made from an earlier picture", with that picture small, under a clip the chosen picture replaced.
@@ -1580,7 +1580,7 @@ function clipSoundOn(shot) {
 
 function clipSettings(shot) {
   const settings = element('div', 'board-settings');
-  settings.append(setting('Model', stepModelPicker('clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
+  settings.append(setting('Make the next ones with', stepModelPicker('clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
   if (shot.clipSound === true && BOARD.models.some(function hasSound(model) { return model.audio; })) {
     const on = clipSoundOn(shot);
     const sound = element('button', 'tool board-sound', 'Clip sound: ' + (on ? 'on' : 'off'));
