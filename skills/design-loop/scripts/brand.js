@@ -1,10 +1,11 @@
-// The owner's rules, kept in the repo's brand file by the studio server (brand-api.mjs). « Always do this »
-// sits under a note that was applied, in Changes from round N: a press saves its words for every later
-// piece, and it then reads « Saved for every video », with Undo. « Your rules », a button in the top bar
+// The owner's rules, kept in the repo's brand file by the studio server (brand-api.mjs). In Changes from
+// round N, the studio asks under a note or a pick what the agent proposed to keep, « Save as a brand
+// rule? », with Save and Not this time. A note with no question has « Always do this », which saves its own
+// words. Either then reads « Saved for every video », with Undo. « Your rules », a button in the top bar
 // or a row under ⋯ on a phone, there only once a rule is, lists them, each with where it came from, Edit
 // and Remove. It runs before viewer.js, so what it needs of the studio is read once the page is ready.
 
-// The server's last answer, { rules, saved }, or null while none came: then nothing here shows.
+// The server's last answer, { rules, saved, asks }, or null while none came: then nothing here shows.
 let brandAnswer = null;
 // The rule taken out or being edited in the open list: { id, removed } or { id }.
 let brandRemoved = null;
@@ -55,32 +56,51 @@ function renderBrand() {
 
 // ---- Always do this
 
-// A change's row with what the owner can do with its note under it: only a note, never the pick, a Go back
-// or an edit, and only once it was applied in full.
+// A change's row with what the owner can do with its note under it. The agent's question, when it has one,
+// under a note or a pick; else, under a note applied in full, « Always do this ». Never both.
 function withAlways(entry, row) {
   const index = CHANGES.notes.indexOf(entry);
-  if (!brandAnswer || entry.status !== 'applied' || !entry.note || !['pin', 'note'].includes(changeKind(entry))) return row;
+  const ask = brandAnswer?.asks?.[index];
+  const rule = brandAnswer?.rules.find(function isSaved(item) { return item.id === brandAnswer.saved[index]; });
+  const canSave = entry.status === 'applied' && entry.note && ['pin', 'note'].includes(changeKind(entry));
+  if (!brandAnswer || !(ask || canSave || (rule && entry.propose))) return row;
   const card = brandNode('div', 'change-entry');
   card.dataset.note = index;
   card.dataset.selected = row.getAttribute('aria-pressed');
   const line = brandNode('div', 'always-line');
-  const rule = brandAnswer.rules.find(function isSaved(item) { return item.id === brandAnswer.saved[index]; });
-  line.dataset.saved = String(Boolean(rule));
-  if (rule) {
-    const said = brandNode('span', 'always-saved', 'Saved for every ' + brandKind());
+  const press = function press(action) { return function onPress(event) { pressAlways(event.currentTarget, index, { action, index, note: entry.note }); }; };
+  const more = function more(text) { line.append(brandNode('span', 'always-more', text)); };
+  line.dataset.saved = String(Boolean(rule) || ask?.state === 'saved');
+  if (rule || ask?.state === 'saved' || ask?.state === 'refused') {
+    const said = brandNode('span', 'always-saved', ask?.state === 'refused' ? 'Not saved' : 'Saved for every ' + brandKind());
     said.setAttribute('role', 'status');
-    line.append(said, brandButton('text-button always-undo', 'Undo', function onUndo(event) { pressAlways(event.currentTarget, index, { action: 'undo', id: rule.id }); }));
-    if (rule.say) line.append(brandNode('span', 'always-more', 'The voice says ' + rule.say.word + ' as “' + rule.say.spoken + '”.'));
-    if (rule.replaced.length) line.append(brandNode('span', 'always-more', 'It disagrees with an older rule, so this one wins and takes its place: ' + rule.replaced.map(function quote(text) { return '“' + text + '”'; }).join(', ')));
+    line.append(said, brandButton('text-button always-undo', 'Undo', press('undo')));
+    if (rule && entry.propose?.rule) more(rule.text);
+    if (rule?.say) more('The voice says ' + rule.say.word + ' as “' + rule.say.spoken + '”.');
+    if (rule?.replaced.length) more('It disagrees with an older rule, so this one wins and takes its place: ' + quoteAll(rule.replaced));
+    if (ask) ask.lines.forEach(more);
+  }
+  else if (ask) {
+    line.classList.add('ask-line');
+    line.append(brandNode('span', 'ask-question', ask.question));
+    for (const text of ask.lines) line.append(brandNode('span', 'ask-words', text));
+    if (ask.replaces.length) more('It would replace: ' + quoteAll(ask.replaces));
+    const answers = brandNode('div', 'ask-answers');
+    answers.append(brandButton('button primary', 'Save', press('accept')), brandButton('button', 'Not this time', press('refuse')));
+    line.append(answers);
   }
   else {
-    const button = brandButton('text-button always-button', 'Always do this', function onAlways(event) { pressAlways(event.currentTarget, index, { action: 'save', index, note: entry.note }); });
+    const button = brandButton('text-button always-button', 'Always do this', press('save'));
     button.title = 'Save this note as a rule for every later piece';
     line.append(button);
   }
   if (brandTrouble?.index === index) line.append(brandNode('span', 'always-more always-trouble', brandTrouble.text));
   card.append(row, line);
   return card;
+}
+
+function quoteAll(texts) {
+  return texts.map(function quote(text) { return '“' + text + '”'; }).join(', ');
 }
 
 async function pressAlways(button, index, ask) {
@@ -119,9 +139,9 @@ function brandRow(rule) {
     item.append(brandForm(rule));
     return item;
   }
-  item.append(brandNode('p', 'brand-words', rule.text));
+  item.append(brandNode('p', 'brand-words', (rule.name ? rule.name + ': ' : '') + rule.text));
   if (rule.say) item.append(brandNode('p', 'brand-from', 'The voice says ' + rule.say.word + ' as “' + rule.say.spoken + '”'));
-  item.append(brandNode('p', 'brand-from', brandSource(rule)));
+  if (!rule.name) item.append(brandNode('p', 'brand-from', brandSource(rule)));
   const actions = brandNode('div', 'brand-actions');
   actions.append(
     brandButton('text-button', 'Edit', function onEdit() {
@@ -158,7 +178,7 @@ function brandForm(rule) {
   const words = brandNode('textarea');
   words.value = rule.text;
   words.rows = 3;
-  words.setAttribute('aria-label', 'The rule');
+  words.setAttribute('aria-label', rule.name ?? 'The rule');
   form.append(words);
   const spoken = rule.say ? brandNode('input') : null;
   if (spoken) {

@@ -235,6 +235,16 @@ the variant and size it names, log one line per note in `brief.md` and, in the s
 round's [`changes.json`](../design-loop/SKILL.md#what-changed), with no `device`, build and check,
 and give the change per pin in the reply.
 
+**Propose brand rules.** For an applied note that can hold for every later image, a look, a word, a layout
+or a way of saying something, add `propose` to its entry in `changes.json`, with the rule in short plain
+words that make sense alone. The studio asks « Save as a brand rule? » under it. Good: « Leave no empty band
+above the photo. » from "no white space up here". Bad, so no `propose`: "move this pot left", a fix to one
+picture. After a pick, propose the choice in it that could be the brand's own, on the `"pick"` entry, as
+`"propose": { "values": { "Brand colours": "leaf green #2f9e44, sun #fcc419" } }`. At most 3 a round, the
+most useful. Nothing is saved until the user says yes, there or in chat: for « always … » or « never …
+again », ask « Save this as a brand rule? » with its words first. The format and more examples:
+[The brand file](../design-loop/references/brand-file.md#who-saves-a-rule).
+
 **Reference images.** A note can carry up to 6 images the user pasted, dropped or added, listed under
 its words as `Reference image 1: /abs/path/.blockout/<image>/notes-media/<id>.png`. Open every one
 with the Read tool before you act on its note. When a note asks the picture to look like its image

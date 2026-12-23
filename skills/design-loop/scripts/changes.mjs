@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { FIELDS, pointsAway } from './brand-file.mjs'
 
 // What changed in a round since the round it came from, kept in <round>/changes.json:
 //
@@ -16,7 +17,8 @@ import { basename, dirname, join } from 'node:path'
 // number, from 1, "pick" for the pick, "general" for the general note, "go back" for a Go back, "edit"
 // for an edit made in a Design's studio, or null for a note from chat.
 // variant is null for a note on every variant. status is one of STATUSES. box is the pin's Box line
-// as [across, down, wide, high] in percent, or null. An area is { x, y, w, h } in percent of the
+// as [across, down, wide, high] in percent, or null. propose is what the studio asks the user to keep for
+// every piece, { rule } or { values: { "Voice name": "Kore" } }. An area is { x, y, w, h } in percent of the
 // frame, with why "new" or "size" when the whole screen is new or changed size.
 export const STATUSES = ['applied', 'partly', 'not applied']
 const FILE = 'changes.json'
@@ -54,12 +56,38 @@ function pinOf(entry, say) {
   return named
 }
 
+// How many questions a round asks at most, so the panel stays calm.
+const MAX_ASKS = 3
+const RULE_WORDS = 20
+
+// What an entry proposes for the brand file, { rule } or { values }, or null for none that can be asked.
+function proposalOf(entry, status, say) {
+  const propose = entry?.propose
+  if (propose === undefined || propose === null) return null
+  if (status !== 'applied') return void say('propose goes on a note applied in full, so it is not asked')
+  const rule = text(propose.rule).replace(/\s+/g, ' ')
+  if (rule) {
+    if (rule.split(' ').length > RULE_WORDS) say(`the proposed rule has over ${RULE_WORDS} words; write it short: ${rule}`)
+    if (pointsAway(rule)) say(`the proposed rule seems to point at one spot, so it may say nothing alone; write it plainer or take it out: ${rule}`)
+    return { rule }
+  }
+  const values = {}
+  for (const [name, value] of Object.entries(Object(propose.values))) {
+    const field = FIELDS.find(item => item.name.toLowerCase() === name.toLowerCase())
+    if (field && text(value)) values[field.name] = text(value).replace(/\s+/g, ' ')
+    else say(`propose has no value the brand file keeps as "${name}"; write ${FIELDS.map(item => item.name).join(', ')}`)
+  }
+  if (Object.keys(values).length) return { values }
+  return void say('propose holds nothing to ask: write { "rule": "..." } or { "values": { "Voice name": "..." } }')
+}
+
 function readNote(entry, index, problems) {
   const say = line => problems.push(`${FILE}: note ${index + 1}: ${line}`)
   const pin = pinOf(entry, say)
   const status = text(entry?.status).toLowerCase()
   if (!STATUSES.includes(status)) say(`status is "${entry?.status ?? ''}"; write ${STATUSES.map(name => `"${name}"`).join(', ')}`)
   if (!text(entry?.note)) say('no note text')
+  const propose = proposalOf(entry, STATUSES.includes(status) ? status : 'applied', say)
   const box = Array.isArray(entry?.box) && entry.box.length === 4 && entry.box.every(Number.isFinite) ? entry.box : null
   return {
     pin,
@@ -75,6 +103,7 @@ function readNote(entry, index, problems) {
     // check that tests it.
     ...(text(entry?.say?.word) && text(entry.say.spoken) ? { say: { word: text(entry.say.word), spoken: text(entry.say.spoken) } } : {}),
     ...(text(entry?.check) ? { check: text(entry.check) } : {}),
+    ...(propose ? { propose } : {}),
   }
 }
 
@@ -88,6 +117,9 @@ export function readChanges(roundDir) {
   if (!text(data.from) && data.notes === undefined && data.areas === undefined) return { changes: null, problems }
   const notes = Array.isArray(data.notes) ? data.notes.map((entry, index) => readNote(entry, index, problems)) : []
   if (data.notes !== undefined && !Array.isArray(data.notes)) problems.push(`${FILE}: notes is not a list`)
+  const asked = notes.filter(note => note.propose)
+  if (asked.length > MAX_ASKS) problems.push(`${FILE} proposes ${asked.length} things for the brand file; the studio asks about the first ${MAX_ASKS}. Keep the most useful`)
+  for (const note of asked.slice(MAX_ASKS)) delete note.propose
   const areas = readAreas(data.areas)
   // A round edited in the studio before any notes, such as round 1, comes from none.
   if (!text(data.from) && parentRound(roundDir)) problems.push(`${FILE} names no "from" round`)

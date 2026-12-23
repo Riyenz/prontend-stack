@@ -203,17 +203,20 @@ animatic in the shot's place. When you say final, it exports each start frame as
 ### Your rules, on every piece
 
 A note you keep giving, such as « no text at the top, the subtitles already say it », needs giving
-once. In Changes from round N, press **Always do this** under a note that was applied. It then reads
-« Saved for every video », with Undo, and every later video, image and screen in the repo follows it. A
-new rule that disagrees with an older one wins, and the studio says which it replaced. **Your rules**, in
-the top bar once you have one, lists them with where each came from, to edit or remove.
+once. When a note could hold for every later piece, the studio asks under it, in Changes from round N,
+« Save as a brand rule? », with the rule in plain words. **Save** keeps it for every later video, image and
+screen in the repo, with Undo; **Not this time** keeps nothing and is not asked again in that piece. It asks
+the same about your choices, « Use this voice for every video? », at most 3 questions a round. Any other
+applied note has a quiet **Always do this**. A rule or a value that would replace another says which.
+**Your rules**, in the top bar once you have one, lists them with where each came from, to edit or remove.
 
 The rules sit in `.brand/brand.md` in the repo's main checkout, with your brand's values: how words are
 said, colours, font, logo, looks, voice, music and price. It is plain Markdown to read and edit, shared
 by every worktree, and out of git until you delete the `.gitignore` beside it. A new piece starts from
 it; its own `brief.md` wins where the two differ. Builds test the rules they can, and list the rest for
-the agent to go through. Only you save a rule, with that press or in chat. Ask your agent to draft a first
-brand file from your past pieces; it counts once you say it is right.
+the agent to go through. It starts empty, and nothing goes in it unless you were asked and said yes, in the
+studio or in chat. If you want one, your agent can draft a first file from your past pieces; it counts
+once you say it is right.
 [The brand file](skills/design-loop/references/brand-file.md) has the details.
 
 ### On a phone
@@ -458,6 +461,8 @@ chat that listens in one message; the same three kinds from a phone's Notes. The
 `brand.test.mjs`, which can also run on its own: one brand file for every worktree, what wins over it,
 the rules each skill's build prints and the checks test, a rule that replaces one it disagrees with, the
 draft from past pieces, and Always do this and Your rules in the studio at 1280 x 860 and 390 x 844. Then
+`brand-ask.test.mjs`, which can also run on its own: the question under a note or a pick, saved, undone,
+refused and not asked again, a value or rule that replaces another, and a round with none. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
 sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
 limit, Make anyway with the warning right under it on a card while the step bar stays quiet, and it
