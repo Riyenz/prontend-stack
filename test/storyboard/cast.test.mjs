@@ -238,10 +238,17 @@ if (shotsDir) {
   await page.locator('#cast').scrollIntoViewIfNeeded()
   await shoot(page, 'cast-strip-options-1440.png')
 }
-// Use this look on the second option.
+// Use this look on the second option, from the large view; its button under it does the same.
 const chosen = await castCard(page, 'mara').locator('.cast-option').nth(1).getAttribute('data-file')
-await castCard(page, 'mara').locator('.cast-option').nth(1).locator('.cast-use').click()
+await castCard(page, 'mara').locator('.cast-option').first().locator('.cast-open').click()
+const largeWords = () => page.locator('#large-view').evaluate(view => ['.large-title', '.large-about', '.large-count', '.large-use'].map(part => view.querySelector(part).textContent))
+assert.deepEqual([(await largeWords())[0], ...(await largeWords()).slice(2)], ['Mara\'s look', '1 of 2', 'Use this look'], 'a look opens large')
+await page.keyboard.press('ArrowRight')
+await page.keyboard.press('Enter')
 await settle(page)
+await page.waitForFunction(() => document.querySelector('#large-view .large-use').textContent === 'Chosen ✓')
+await page.keyboard.press('Escape')
+assert.ok(await page.evaluate(() => document.activeElement.classList.contains('cast-open')), 'back on the look that opened it')
 assert.equal(await castCard(page, 'mara').locator('.cast-pill').textContent(), 'Approved ✓')
 assert.equal(await words(castCard(page, 'mara').locator('.cast-line')), 'Every picture of Mara is made with this look.')
 assert.equal(await castCard(page, 'mara').locator(`.cast-option[data-file="${chosen}"] .cast-use`).textContent(), 'Using this look ✓')

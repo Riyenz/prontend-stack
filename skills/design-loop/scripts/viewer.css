@@ -533,7 +533,19 @@ body[data-skill="blockout"] .generate-fill { background: var(--text-2); }
 .spend-line { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .spend-line[data-over="true"] { color: var(--board-warn, var(--text)); font-weight: 600; }
 .spend-line[hidden] { display: none; }
-.step-spend { flex: 0 1 auto; max-width: 36ch; }
+/* One line at every width: the sentence gives way, not the week. */
+.step-spend { flex: none; white-space: nowrap; }
+/* A storyboard's sentence is said whole, on a row of its own in a narrow window. */
+body[data-board] .step-now { -webkit-line-clamp: unset; }
+@media (min-width: 701px) and (max-width: 1080px) {
+  body[data-board] .step-detail { flex-wrap: wrap; row-gap: 4px; }
+  body[data-board] .step-detail:has(.step-now) .step-now { flex: 1 1 100%; order: 1; }
+}
+/* So too in Make up to a wider window, where the week stands by it. */
+@media (min-width: 1081px) and (max-width: 1360px) {
+  body[data-board] .step-detail:has(.step-spend:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+  body[data-board] .step-detail:has(.step-spend:not([hidden])) .step-now { flex: 1 1 100%; order: 1; }
+}
 @media not all and (max-width: 700px) {
   .spend-note:not([data-over="true"]) { display: none; }
 }

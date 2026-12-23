@@ -128,6 +128,8 @@ const paste = (page, bytes) => page.evaluate((base64) => {
 async function clickFrame(page, phone = false) {
   const frame = await page.locator('#device').boundingBox()
   const [x, y] = [frame.x + frame.width * 0.6, frame.y + frame.height * 0.4]
+  // The Notes sheet slides away over it first.
+  await page.waitForFunction(([x, y]) => document.getElementById('device').contains(document.elementFromPoint(x, y)) || document.elementFromPoint(x, y)?.id === 'screen', [x, y])
   if (phone) await page.touchscreen.tap(x, y)
   else await page.mouse.click(x, y)
 }
@@ -173,10 +175,11 @@ assert.deepEqual(await now(page), { view: 'make', film: 'false', table: true, fr
 // Key C on the table opens the film to click on too.
 await page.keyboard.press('c')
 assert.deepEqual(await now(page), { view: 'make', film: 'true', table: false, frame: true, annotating: true, note: null }, 'C opens the film to mark a spot')
+assert.equal(await page.locator('#make-view .make-tabs button[aria-pressed="true"]').textContent(), 'Film', 'the switch shows Film')
 await page.keyboard.press('Escape')
-await page.locator('#make-view .make-close').click()
-assert.deepEqual((await now(page)).film, 'false', 'Close brings the table back')
-ok('a spot opens the film in the table\'s place, paused, still on Make, from Add note or key C; Note at the playhead in its timeline; Esc or Close brings the table back')
+await page.locator('#make-view .make-tabs button:text("Shots")').click()
+assert.deepEqual((await now(page)).film, 'false', 'Shots brings the table back')
+ok('a spot opens the film in the table\'s place, paused, still on Make, from Add note or key C; Note at the playhead in its timeline; Esc or Shots brings the table back')
 
 // Send: saved first, then to the chat in Orca that listens, every note in the message.
 const sentBefore = sends().length

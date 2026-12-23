@@ -142,8 +142,8 @@ function castCard(person) {
   if (look) {
     const image = element('img');
     image.src = look.thumb ?? look.src;
-    image.alt = person.name + '\'s approved look';
-    face.append(image);
+    image.alt = '';
+    face.append(openLook(person, look.file, 'cast face ' + person.id, image, person.name + '\'s approved look', looksOf));
   }
   else face.append(element('span', 'cast-initial', person.name.charAt(0)));
   const top = element('div', 'cast-card-top');
@@ -170,6 +170,37 @@ function castCard(person) {
   return card;
 }
 
+// A person's options as large.js steps through them, newest first, the approved one chosen.
+function looksOf(person) {
+  const making = castState(person).state === 'making';
+  return person.options.map(function asItem(option, index) {
+    return { id: option.file, kind: 'picture', src: option.src, name: 'Look ' + (person.options.length - index), model: option.name, chosen: option.file === person.approved, use: making ? null : function use() { useLook(person.id, option.file); } };
+  });
+}
+
+// The pictures made of a person's shots, the same way. Using one makes it an option, so the view closes.
+function madeLooksOf(person) {
+  const making = castState(person).state === 'making';
+  return madePictures(person).map(function asItem(picture) {
+    return { id: picture.file, kind: 'picture', src: picture.src, name: 'A picture of shot ' + picture.n, model: '', chosen: false, closes: true, use: making ? null : function use() { useAsLook(person.id, picture.file); } };
+  });
+}
+
+// A look's image, which opens it large.
+function openLook(person, file, focus, image, name, itemsOf) {
+  const button = element('button', 'cast-open');
+  button.type = 'button';
+  button.dataset.focus = focus;
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-label', name + '. Open it large');
+  button.title = 'Open it large';
+  button.append(image);
+  button.addEventListener('click', function onOpen() {
+    openLarge({ title: person.name + '\'s look', items: function items() { return itemsOf(person); }, id: file, opener: focus, use: 'Use this look' });
+  });
+  return button;
+}
+
 // The pictures made of the shots a person is in, one a file: each shot's chosen picture first, then by
 // shot this round's, newest first, and the takes of earlier rounds. [{ file, src, n, chosen }].
 function madePictures(person) {
@@ -187,7 +218,7 @@ function madePictures(person) {
     const takes = (shot.attempts?.picture ?? []).filter(function isMade(attempt) { return !attempt.error && attempt.src; });
     for (const picture of [...labelResults(shot.label), ...takes.map(function asPicture(attempt) { return { file: attempt.src.split('/').pop(), src: attempt.src }; })]) {
       if (seen.has(picture.file)) continue;
-      seen.add(picture.file);
+      for (const file of takeOf(shot, 'picture', picture.file)?.files ?? [picture.file]) seen.add(file);
       others.push({ file: picture.file, src: picture.src, n: shot.n, chosen: false });
     }
   }
@@ -232,7 +263,7 @@ function castMade(person, made, state) {
     item.dataset.file = picture.file;
     const image = element('img');
     image.src = picture.src;
-    image.alt = 'Shot ' + picture.n + ', ' + picture.file;
+    image.alt = '';
     image.loading = 'lazy';
     const use = element('button', 'tool cast-made-use', 'Use this look');
     use.type = 'button';
@@ -240,7 +271,7 @@ function castMade(person, made, state) {
     use.disabled = state.state === 'making';
     use.setAttribute('aria-label', 'Use ' + picture.file + ' as ' + person.name + '\'s look');
     use.addEventListener('click', function onUse() { useAsLook(person.id, picture.file); });
-    item.append(image, element('p', 'cast-option-words', 'Shot ' + picture.n + (picture.chosen ? ' · chosen' : '')), use);
+    item.append(openLook(person, picture.file, 'cast open ' + picture.file, image, 'The picture ' + picture.file + ' of shot ' + picture.n, madeLooksOf), element('p', 'cast-option-words', 'Shot ' + picture.n + (picture.chosen ? ' · chosen' : '')), use);
     list.append(item);
   }
   return box;
@@ -269,9 +300,9 @@ function castOptions(person, state) {
     item.dataset.approved = String(approved);
     const image = element('img');
     image.src = option.thumb ?? option.src;
-    image.alt = person.name + ', ' + option.file;
+    image.alt = '';
     const about = element('p', 'cast-option-words', [option.name, option.cost ? money(option.cost) : ''].filter(Boolean).join(' · '));
-    item.append(image, about);
+    item.append(openLook(person, option.file, 'cast look ' + option.file, image, person.name + '\'s ' + option.file, looksOf), about);
     if (option.stale) item.append(element('p', 'cast-option-words cast-stale', 'From an older description'));
     const use = element('button', approved ? 'tool quiet cast-use' : 'tool cast-use', approved ? 'Using this look ✓' : 'Use this look');
     use.type = 'button';
