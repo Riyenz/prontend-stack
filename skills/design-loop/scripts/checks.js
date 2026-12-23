@@ -194,7 +194,7 @@ window.addEventListener('keydown', function onChecksEscape(event) {
 // O shows or hides the safe zones, ahead of the studio's keys.
 window.addEventListener('keydown', function onSafeKey(event) {
   if (String(event.key).toLowerCase() !== 'o' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-  if (event.target.closest?.('input, textarea, select, [contenteditable="true"]') || !noteBox.hidden || editor || BOARD.stage === 'concepts') return;
+  if (isTyping(event.target) || !noteBox.hidden || editor || BOARD.stage === 'concepts') return;
   setSafeShown(!safeShown);
   event.preventDefault();
 });

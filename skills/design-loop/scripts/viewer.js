@@ -415,11 +415,13 @@ function startIndex(name) {
 // the result on the canvas (r), stays with this round: another round opens on its own step's view.
 function stateHash(withView = true) {
   const view = withView && userView ? '&k=' + userView.state + '&w=' + userView.view + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') : '';
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (IMPROVE ? improveHash() : '') + view;
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (IMPROVE ? improveHash() : '') + (CAPTIONS && DESIGN && readyOpen ? '&p=1' : '') + view;
 }
 
+// A storyboard's view, from board.js once it loads, stays in the address too, so a round built again
+// opens on it.
 function saveState() {
-  try { history.replaceState(null, '', stateHash()); }
+  try { history.replaceState(null, '', stateHash() + (typeof viewHash === 'function' ? viewHash() : '')); }
   catch {}
 }
 
@@ -3590,7 +3592,7 @@ function nextStep(picked) {
     return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + olderFrom + tail;
   }
   if (kind === 'script') {
-    return 'Next: build ' + next + ' as the Sound & voice step, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "script": "approved" beside "shots" in its board file, ' + logPick + ' in brief.md, then build and check ' + next + '. Draw no frames yet: the user makes the voice-over and the music there first.' + tail;
+    return 'Next: build ' + next + ' as the Sound & voice step, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "script": "approved" beside "shots" in its board file, ' + logPick + ' in brief.md, write the captions in ' + FOLDER + '/captions.json, as Ready to post says, then build and check ' + next + '. Draw no frames yet: the user makes the voice-over and the music there first.' + tail;
   }
   if (kind === 'sound') {
     const gap = picked.pick.without ? ' The ' + picked.pick.without + ' is not made: go on without it' + (picked.pick.without === 'music' ? '.' : ', on the estimated timing.') : '';

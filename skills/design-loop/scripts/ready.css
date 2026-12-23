@@ -15,7 +15,6 @@ body[data-ready-view="true"] .variant-strip, body[data-ready-view="true"] .kind-
 .ready-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 16px; }
 .ready-title { margin: 0; font-size: 15px; font-weight: 650; }
 .lang-switch { flex: none; margin-left: auto; }
-.ready-problems { margin: -6px 0 16px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .ready-state { display: none; }
 .ready-foot { display: flex; justify-content: center; margin: 18px 0 0; }
 .step-now .note-chip { margin-right: 4px; }
@@ -80,6 +79,10 @@ body[data-ready-view="true"] .variant-strip, body[data-ready-view="true"] .kind-
 .caption-mark .text-button { padding: 2px 4px; }
 .caption-card:not([data-state="edited"]) .caption-edited, .caption-card:not([data-state="approved"]) .caption-approved { display: none; }
 .caption-approved { color: var(--text); }
+/* The press waits, for the captions or for one the user emptied. */
+.step-primary[data-kind="post"][aria-disabled="true"][data-sent="false"][data-busy="false"], .bar-primary[data-kind="post"][aria-disabled="true"][data-sent="false"][data-busy="false"] { opacity: 0.5; cursor: default; }
+/* The agent still writes it: nothing to check yet. */
+.caption-card[data-state="missing"] .caption-foot { visibility: hidden; }
 
 @media (max-width: 700px) {
   body[data-ready-view="true"] #ready-view { padding: 16px 12px 28px; }
