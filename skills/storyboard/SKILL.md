@@ -314,6 +314,18 @@ they are, except where a note in the same message asks for a change, and apply t
 build the [Sound & voice](#4-sound--voice) round from it. Log the approval with
 the round's line in `brief.md`, and in its `changes.json` as `"pin": "pick"`.
 
+**Propose brand rules.** For an applied note that can hold for every later video, a look, a word, a layout
+or a way of saying something, add `propose` to its entry in `changes.json`, with the rule in short plain
+words that make sense alone. The studio asks « Save as a brand rule? » under it. Good: « Keep the top of the
+video free of text. » from "no text up here". Bad, so no `propose`: "cut the word pots from this line" or
+"move Mara left", fixes to one line and one shot. After an approval, propose the choice in it that could
+be the brand's own, on the `"pick"` entry, as `"propose": { "values": { "Voice name": "Kore", "Voice": "…" } }`:
+the voice or the music's style after Approve sound, the people's look after Approve frames. The studio
+asks « Use this voice for every video? » only when the brand file has none or another. At most 3 a round,
+the most useful. Nothing is saved until the user says yes, there or in chat: for « always … » or « never …
+again », ask « Save this as a brand rule? » with its words first. The format and more examples:
+[The brand file](../design-loop/references/brand-file.md#who-saves-a-rule).
+
 ## 4. Sound & voice
 
 The same board with `"script": "approved"` beside `shots`, and still no frames: draw none, and make no

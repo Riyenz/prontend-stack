@@ -234,13 +234,21 @@ the pick, the general note and a Go back included:
   on what changed; `reason` says why when the note is not fully applied.
 - `say` and `check` go on a note about how the voice says a word, `"say": { "word": "leafy.example",
   "spoken": "leafy dot example" }`, or one a storyboard check tests, `"check": "no-headline"`. The
-  studio saves them with the note when the user presses Always do this.
+  studio saves them with the note when the user keeps it.
+- `propose` is what the studio asks the user to keep for every later piece, `{ "rule": "…" }` or, for a
+  choice they made, `{ "values": { "Display font": "…" } }`. See below.
 - `box` is the note's `Box:` line as `[across, down, wide, high]`; leave it out for a whole-screen
   note. A click on the entry then outlines the changed areas nearest it.
 
-Under an applied note the user can press **Always do this**, which saves its words as a rule for every
-later piece; it then reads « Saved for every video », with Undo. Only the user saves a rule: see
-[The brand file](references/brand-file.md#who-saves-a-rule).
+**Propose brand rules.** For an applied note that can hold for every later piece, a look, a word, a layout
+or a way of saying something, add `propose` with the rule in short plain words that make sense alone. The
+studio asks « Save as a brand rule? » under it. Good: « Put the main button at the bottom right. » from
+"the button should be down here like on the basket". Bad, so no `propose`: "make this total bigger", a
+fix to one screen, or « Same as this one », which says nothing alone. Do the same for a pick that could be the
+brand's own, such as its colours or font. At most 3 a round, the most useful. Nothing is saved until the
+user says yes, there or in chat: for « always … » or « never … again », ask « Save this as a brand rule? »
+with its words first. [The brand file](references/brand-file.md#who-saves-a-rule) has the format and more
+examples. A note with no question has a quiet **Always do this**.
 
 `verify.mjs` adds `areas` to the file: it compares each screen with the same variant, screen and
 device in `from` and keeps the boxes that changed. Leave them; the next check writes them again.

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { brandRoot, FIELDS, parseBrand, pieceOf, sayPairs } from './brand-file.mjs'
+import { brandRoot, FIELDS, parseBrand, pieceOf, pointsAway, sayPairs } from './brand-file.mjs'
 
 // A first brand file from a repo's past pieces, as a draft: the values its briefs share, the words they
 // spell for the voice, and the notes the owner gave more than once, in their own words. It guesses at
@@ -12,9 +12,7 @@ const LABS = ['.storyboard', '.blockout', '.design-lab']
 const STUDIO_WORDS = /^(?:Transition into shot|Approve this shot|Edited here|Ratio:|Use headline|Use the headline)/i
 const COMMON = new Set('the a an is are be was it its this that these those of in on at to for with and or we you i they our your have has can could should would will need needs make please want just also so there here all some more less too very when what then than like as not no dont don\'t do does did from into but if'.split(' '))
 
-// What makes no rule alone: a note that points at a spot or at another note, « same as this one », « no
-// voice here »; one that asks or looks at something once; and one longer than a rule is.
-const POINTS = /\bsame (?:\w+ )?(?:this|that|here|above|before|one)\b|\b(?:pin|shot|round) \d|\bother one\b|\babove\b|\bhere\b|\b(?:that|these|those) (?:one|ones|screen|shot|scene|part|line)\b|\bthis\b(?! (?:text|word|headline|title|caption|subtitle|logo|price|music|song|voice|colou?r|font)s?\b)/i
+// Nor does a note that asks, or looks at something once; or one longer than a rule is.
 const ASKS_ONCE = /\?|\b(?:can|could) you\b|\bwhy (?:is|are|does|do)\b|\blook at\b|^check\b|\bthe (?:whole )?script\b|\bremove\b.*\bin the (?:vo|voice-?over)\b/i
 // A rule tells what to do or not to do, which « doesn't make sense for the readers » does not.
 const TELLS = /\b(?:no|not|never|always|only|don't|dont|without|remove|avoid|should|must|needs?|keep|use|make(?! sense)|add|put|show|say|start|end|all|every)\b/i
@@ -96,7 +94,7 @@ const quotes = (text, script) => {
 // script the lines of every piece's scripts.
 function standsAlone(note, { spoken, script }) {
   const words = plainWords(note.text).join(' ')
-  return TELLS.test(note.text) && !POINTS.test(note.text) && !ASKS_ONCE.test(note.text) && words.split(' ').length <= MAX_WORDS && !quotes(note.text, script) && !spoken.some(said => ` ${words} `.includes(` ${said} `))
+  return TELLS.test(note.text) && !pointsAway(note.text) && !ASKS_ONCE.test(note.text) && words.split(' ').length <= MAX_WORDS && !quotes(note.text, script) && !spoken.some(said => ` ${words} `.includes(` ${said} `))
 }
 
 const keyWords = text => new Set((text.toLowerCase().replace(/’/g, '\'').match(/[\p{L}\p{N}']+/gu) ?? []).map(word => word.replace(/(?<=.{3})s$/, '')).filter(word => word.length > 1 && !COMMON.has(word)))
