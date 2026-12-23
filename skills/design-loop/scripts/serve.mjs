@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { endRunningJobs, readStatus, recordSend } from './agent-status.mjs'
+import { endRunningJobs, readSend, readStatus, recordSend } from './agent-status.mjs'
 import { brandAnswer } from './brand-api.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
@@ -780,13 +780,17 @@ async function askBrand(request, reply, lab) {
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the
 // studio made. It goes into the lab's notes/queue/ first, so it is never lost, and status.js has it as
 // saved; then to the agent that listens, if one does. The answer says which: { via: 'agent', to },
-// to by name when known, or { via: 'queue' }, saved for when an agent listens again.
+// to by name when known, or { via: 'queue' }, saved for when an agent listens again. A send with an id
+// status.js has already, as the request for captions from a second page, is not saved again.
 async function deliverNotes(request, reply, json, lab) {
   const body = await readBody(request, 1 << 20)
   let note = null
   try { note = JSON.parse(body) }
   catch {}
   if (typeof note?.text !== 'string' || !note.text.trim() || !NAME.test(String(note.round))) return reply(400, 'bad request')
+  const id = readSend(note.text)?.id
+  const known = id && readStatus(lab.dir).sends.find(send => send.id === id)
+  if (known) return json(known.took ? { via: 'agent', ...(known.to ? { to: known.to } : {}) } : { via: 'queue' })
   const name = queueNote(lab.dir, note.text)
   recordSend(lab.dir, note.text, { via: 'queue' })
   const to = await deliverQueued(lab)

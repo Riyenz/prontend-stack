@@ -20,8 +20,8 @@ const BOARD_VIEWS = BOARD.stage === 'board' ? ['board', 'script', 'sound', 'make
 const HOME_VIEW = ['script', 'sound'].includes(BOARD.stage) ? BOARD.stage : BOARD.stage === 'board' && roundState() === 'make' ? 'make' : 'board';
 let boardView = BOARD_VIEWS.includes(start.get('b')) ? start.get('b') : HOME_VIEW;
 // On Make, the film in the table's place: the board's own frame and timeline, on Result, so what is
-// made so far can be watched without leaving the step. Play opens it; Close, Esc or another view goes
-// back to the table.
+// made so far can be watched without leaving the step. The Film tab or Space opens it; the Shots
+// tab, Esc or another view goes back to the table.
 let makeFilm = false;
 
 // Whether the frame is on screen: on the Board view, and on Make while its film shows.
@@ -163,7 +163,7 @@ function fromEarlierPicture(shot, clip) {
 // shot's takes. null when neither has it.
 function stillSrc(shot, file) {
   if (!file) return null;
-  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.src?.endsWith('/' + file); })?.src ?? null;
+  return resultByFile(file)?.src ?? (shot.attempts?.picture ?? []).find(function isFile(attempt) { return attempt.files?.includes(file); })?.src ?? null;
 }
 
 // "Made from an earlier picture", with that picture small, under a clip the chosen picture replaced.
@@ -1090,7 +1090,7 @@ function mainButton(label, price, look) {
 
 // The line under a card's Make buttons, or a Make all. On a desktop it shows only to say a Make would go
 // past the weekly limit, since the step bar says the week; on a phone, where the step bar folds away, it
-// says the week and the price as well.
+// says the week as well. Each price is on its button.
 function spendNote(...buttons) {
   const line = spendLineFor(buttons);
   line.classList.add('spend-note');
@@ -1580,7 +1580,7 @@ function clipSoundOn(shot) {
 
 function clipSettings(shot) {
   const settings = element('div', 'board-settings');
-  settings.append(setting('Model', stepModelPicker('clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
+  settings.append(setting('Make the next ones with', stepModelPicker('clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
   if (shot.clipSound === true && BOARD.models.some(function hasSound(model) { return model.audio; })) {
     const on = clipSoundOn(shot);
     const sound = element('button', 'tool board-sound', 'Clip sound: ' + (on ? 'on' : 'off'));
@@ -2697,7 +2697,7 @@ function togglePlay() {
   else startPlaying();
 }
 
-// The Make view's Play, and Space there: its film plays from its start with its voice and music. The
+// The Make view's Film tab, and Space on its table: the film plays from its start with its voice and music. The
 // press that calls it is the one that lets the sound start.
 function playFilm() {
   showMakeFilm(true);
@@ -2979,7 +2979,7 @@ function boardKey(event) {
   if (key === 'Escape' && looking) { setLooking(null); return true; }
   if (key === 'Escape' && clipPreview) { drawRest(); return true; }
   if (!copyDialog.hidden || !finalDialog.hidden || editor) return false;
-  // On Make, Space is its Play, and with the film open it pauses and plays as on the board.
+  // On Make, Space opens the film and plays it, and with the film open it pauses and plays as on the board.
   if (key === ' ' && boardView === 'make' && !makeFilm) { playFilm(); return true; }
   if (key === ' ' && boardView !== 'export') { togglePlay(); return true; }
   if (key.toLowerCase() === 'c' && !event.shiftKey && boardView === 'make' && !annotating) { noteOnSpot(); return true; }

@@ -7,7 +7,7 @@
 // play.test.mjs: what the animatic plays on Result and on Blockout; make.test.mjs: the Make tab, its
 // jobs side by side, and notes on a shot's prompts; studio-make.test.mjs: Make in the studio server,
 // with or without a helper, across a restart, each failure in plain words, annotating and on a phone;
-// makeview.test.mjs: the Make view and its film; makeall.test.mjs: one press of Make all;
+// makeview.test.mjs: the Make view and its film; large.test.mjs: a picture or clip opened large; makeall.test.mjs: one press of Make all;
 // make-notes.test.mjs: every kind of note from the Make view, sent to the chat that listens;
 // count.test.mjs: one count of the clips made, for every place;
 // voice.test.mjs: the voice-over as one take, cut per shot; sound.test.mjs: the order, with the sound
@@ -529,6 +529,7 @@ await import('./play.test.mjs')
 await import('./make.test.mjs')
 await import('./studio-make.test.mjs')
 await import('./makeview.test.mjs')
+await import('./large.test.mjs')
 await import('./makeall.test.mjs')
 await import('./make-notes.test.mjs')
 await import('./brand.test.mjs')
@@ -544,6 +545,7 @@ await import('./motion-notes.test.mjs')
 await import('./pause.test.mjs')
 await import('./film.test.mjs')
 await import('./film-save.test.mjs')
+await import('./ready-captions.test.mjs')
 await import('./film-check.test.mjs')
 await import('./bed.test.mjs')
 await import('./heard.test.mjs')

@@ -1,20 +1,22 @@
 // The storyboard's Make view (key M), added after board.js in a board round: cast.js's Cast, then a
 // table of the board on screen, one row per shot and a column each for its picture and its clip. The
 // voice-over and the music are sound.js's; Make all makes them too when they never were. Each head has
-// the Model its column makes with, picked for the whole video, each model with its price, and the
-// Picture head How many. Each cell shows its step's state and what was made, and its takes, the chosen
-// one ringed, and its own button to make that one thing, « Make again · $0.36 » once it is made. Every
+// « Make the next ones with », the model its column makes with, picked for the whole video, each with its
+// price, and the Picture head How many. Each cell shows its step's state and what was made, and its
+// different takes, a copy a round carries forward never twice, the chosen one ringed with the model that
+// made it, and its own button to make that one thing, « Make again · $0.36 » once it is made. Every
 // job is board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes
 // back. Under the table, what was spent and what is left; the step bar's Make sentence counts the same.
-// A click on a row's head opens that shot's Make tab in the shot panel.
-// The title row has Play, which opens the film in the table's place and plays it from its start: the
-// board's own frame and timeline, on Result, with every picture, clip, voice-over, music and motion
-// graphic made so far and the subtitles; Close or Esc brings the table back. Beside Play is Make
-// all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
+// A click on a picture or clip opens it large, with large.js, where it is chosen; on a row's head, that
+// shot's Make tab in the shot panel.
+// The title row has Shots | Film, in the same place in both. Film opens the film in the table's place
+// and plays it from its start: the board's own frame and timeline, on Result, with every picture, clip,
+// voice-over, music and motion graphic made so far and the subtitles; Shots or Esc brings the table
+// back. At the end of the row, in both, is Make all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
 // rows checked or else every shot. The music, the voice-over and the pictures start at once, each clip
 // as soon as its picture is made; a picture made as more than one takes waits for one to be picked.
-// While it runs the button says how far it is, with Stop; once nothing is left it goes and Play is the
-// primary. On a phone the rows are cards, and Models opens a sheet of each column's Model.
+// While it runs the button says how far it is, with Stop; once nothing is left it goes.
+// On a phone the rows are cards, and Models opens a sheet of each column's Model.
 // Nothing here runs without a press. Make all past this week's Atlas limit does not start, and says
 // what is left of the week and what does not fit.
 
@@ -99,16 +101,20 @@ function makeDone() {
   return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length;
 }
 
-// The Make step's sentence in the step bar: how many shots have their clip, then what is left, as the
-// totals under the Make view and Make all count it, and the music to pick when it has takes and none
-// chosen. Once nothing is left, where the film is: to render, or rendered from the board as it is.
+// The Make step's sentence in the step bar, the most useful part first: the voice-over to make again and
+// the music to pick, which Make all leaves alone, then what is left, as the totals under the Make view
+// and Make all count it, then, with nothing to ask for, how many shots have their clip. Once nothing is
+// left, where the film is: to render, or rendered from the board as it is.
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
-  const pick = (left.music === 'pick' ? ' Pick the music in Sound & voice.' : '') + (voiceOverStep(currentBoard()).state === 'stale' ? ' Some narrator words changed: make the voice-over again in Sound & voice.' : '');
+  const asks = [
+    ...(voiceOverStep(currentBoard()).state === 'stale' ? ['Narrator words changed: make the voice-over again in Sound & voice.'] : []),
+    ...(left.music === 'pick' ? ['Pick the music in Sound & voice.'] : []),
+  ];
   const words = leftWords(left);
-  if (!words) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
-  return head + ' Left to make: ' + words + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
+  if (words) return [...asks, 'Left to make: ' + words + ', about ' + money(left.cost) + '.', ...(asks.length ? [] : [head])].join(' ');
+  return [...asks, head, filmDone(currentBoard()) ? 'The film is rendered: check its posts in Ready to post.' : 'Check its posts in Ready to post, where the film renders.'].join(' ');
 }
 
 // ---- Make all: one press for everything left.
@@ -405,47 +411,13 @@ function pictureCell(shot) {
     cell.append(element('p', 'make-line', shot.continues ? (step.state === 'ready' ? 'Starts where shot ' + (shot.n - 1) + ' ends' : 'Needs shot ' + (shot.n - 1) + '\'s clip first') : step.line));
     return cell;
   }
-  const made = labelResults(shot.label);
   const chosen = chosenResult(shot.label);
-  if (made.length) {
-    const row = element('div', 'make-thumbs');
-    for (const result of made) {
-      const thumb = element('button', 'make-thumb');
-      thumb.type = 'button';
-      thumb.dataset.file = result.file;
-      thumb.dataset.focus = result.file;
-      thumb.setAttribute('aria-pressed', String(result === chosen));
-      thumb.title = resultName(result.file) + ', by ' + result.name + (result === chosen ? ': the chosen one, which the clip starts from' : ': click to choose it, so the clip starts from it');
-      thumb.setAttribute('aria-label', resultName(result.file) + ' of shot ' + shot.n + (result === chosen ? ', chosen' : ''));
-      const image = element('img');
-      image.src = result.src;
-      image.alt = '';
-      thumb.append(image);
-      thumb.addEventListener('click', function onPick() { pickPicture(result); });
-      row.append(thumb);
-    }
+  const pictures = picturesOf(shot);
+  if (pictures.length) {
+    const row = thumbRow(shot, pictures, picturesOf, 'Use this picture');
+    const old = pictures[0].old;
+    if (old) row.append(element('span', 'make-line', old));
     cell.append(row);
-  }
-  else if (shot.oldPicture) {
-    // A picture an earlier round made: chosen by itself while the sketch is the same, else a click
-    // chooses it.
-    const old = element('div', 'make-thumbs');
-    const chosenOld = chosenPicture(shot)?.file === oldPictureFile(shot);
-    const thumb = element(shot.oldPicture.sameSketch ? 'span' : 'button', 'make-thumb make-thumb-old');
-    thumb.dataset.chosen = String(chosenOld);
-    if (!shot.oldPicture.sameSketch) {
-      thumb.type = 'button';
-      thumb.dataset.focus = shot.label + ' old picture';
-      thumb.setAttribute('aria-pressed', String(chosenOld));
-      thumb.title = 'Made from the old sketch' + (chosenOld ? ': the chosen one, which the clip starts from' : ': click to choose it, so the clip starts from it');
-      thumb.addEventListener('click', function onPick() { pickOldPicture(shot); });
-    }
-    const image = element('img');
-    image.src = shot.oldPicture.src;
-    image.alt = 'The picture ' + roundLabel(shot.oldPicture.round + '.html') + ' made';
-    thumb.append(image);
-    old.append(thumb, element('span', 'make-line', shot.oldPicture.sameSketch ? 'Made in ' + roundLabel(shot.oldPicture.round + '.html') : 'Made from the old sketch'));
-    cell.append(old);
   }
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
@@ -474,37 +446,93 @@ function pictureCheckLine(chosen) {
   return [line];
 }
 
-// A take of the clip as a small poster, a muted video kept across renders so it loads once. A click on
-// the chosen one plays it in place; on another, chooses it, so the animatic, the film and the export
-// play it, and plays it. Its model is in the takes list.
-function posterOf(shot, clip, chosen, earlier = false) {
-  if (!makePosters.has(clip.src)) {
+// A shot's pictures as large.js steps through them: this round's, newest first, else the one an earlier
+// round made, chosen by itself while the sketch is the same.
+function picturesOf(shot) {
+  const chosen = chosenResult(shot.label);
+  const made = labelResults(shot.label).map(function asItem(result) {
+    return { id: result.file, kind: 'picture', src: result.src, name: resultName(result.file), model: result.name, chosen: result === chosen, use: function use() { pickPicture(result); } };
+  });
+  const old = shot.oldPicture;
+  if (made.length || !old) return differentTakes(shot, 'picture', made);
+  const from = roundLabel(old.round + '.html');
+  return [{ id: oldPictureFile(shot), kind: 'picture', src: old.src, name: 'Picture from ' + from.toLowerCase(), model: takeOf(shot, 'picture', oldPictureFile(shot))?.model ?? '', chosen: chosenPicture(shot)?.file === oldPictureFile(shot), old: old.sameSketch ? 'Made in ' + from : 'Made from the old sketch', use: function use() { pickOldPicture(shot); } }];
+}
+
+// A shot's takes of its clip, but those of an older motion prompt.
+function clipsOf(shot) {
+  const played = clipToPlay(shot);
+  return differentTakes(shot, 'clip', shot.clips.filter(function isFresh(clip) { return !clip.stale; }).map(function asItem(clip) {
+    return { id: clip.file, kind: 'clip', src: clip.src, name: takeName(clip), model: clip.name, chosen: clip === played, earlier: fromEarlierPicture(shot, clip), use: function use() { chooseClip(shot, clip); } };
+  }));
+}
+
+// The take a file is of, among those the round was built with: a later round's copy is the same take.
+function takeOf(shot, kind, file) {
+  return (shot.attempts?.[kind] ?? []).find(function isOf(attempt) { return attempt.files.includes(file); });
+}
+
+// Items, each take once, by the id of its newest copy: chosen when any of its copies is.
+function differentTakes(shot, kind, items) {
+  const byTake = new Map();
+  for (const item of items) {
+    const take = takeOf(shot, kind, item.id) ?? item.id;
+    const seen = byTake.get(take);
+    if (!seen) byTake.set(take, item);
+    else if (item.chosen) byTake.set(take, { ...item, id: seen.id });
+  }
+  return [...byTake.values()];
+}
+
+// A cell's takes, small, with the model that made the chosen one right by it.
+function thumbRow(shot, items, itemsOf, use) {
+  const row = element('div', 'make-thumbs');
+  for (const item of items) {
+    row.append(thumbOf(shot, item, itemsOf, use));
+    if (item.chosen && item.model) row.append(element('span', 'make-made-by', item.model));
+  }
+  return row;
+}
+
+// A small picture or clip in a cell, whole in its own shape, the chosen one ringed. A click opens it
+// large, where it is chosen. A clip's is a muted video on its first frame, kept across renders so it
+// loads once.
+function thumbOf(shot, item, itemsOf, use) {
+  const thumb = element('button', item.kind === 'clip' ? 'make-poster' : 'make-thumb');
+  thumb.type = 'button';
+  thumb.dataset.file = item.id;
+  thumb.dataset.focus = shot.label + ' ' + item.id;
+  thumb.setAttribute('aria-current', String(item.chosen));
+  thumb.setAttribute('aria-haspopup', 'dialog');
+  thumb.setAttribute('aria-label', item.name + ' of shot ' + shot.n + (item.chosen ? ', chosen' : '') + '. Open it large');
+  thumb.title = [item.name, item.model].filter(Boolean).join(', ') + (item.chosen ? ', the chosen one' : '') + ': open it large';
+  if (item.kind === 'clip') {
+    thumb.dataset.earlier = String(item.earlier);
+    thumb.append(posterVideo(item.src));
+  }
+  else {
+    const image = element('img');
+    image.src = item.src;
+    image.alt = '';
+    thumb.append(image);
+  }
+  thumb.addEventListener('click', function onOpen() {
+    openLarge({ title: 'Shot ' + shot.n + ' · ' + (shot.beat || pretty(shot.id)), items: function items() { return itemsOf(shot); }, id: item.id, opener: thumb.dataset.focus, use });
+  });
+  return thumb;
+}
+
+function posterVideo(src) {
+  if (!makePosters.has(src)) {
     const video = element('video');
     video.muted = true;
     video.playsInline = true;
     video.preload = 'metadata';
-    video.src = clip.src + '#t=0.1';
+    video.src = src + '#t=0.1';
     video.setAttribute('aria-hidden', 'true');
-    video.addEventListener('ended', function onEnded() { video.currentTime = 0.1; });
-    makePosters.set(clip.src, video);
+    makePosters.set(src, video);
   }
-  const video = makePosters.get(clip.src);
-  const poster = element('button', 'make-poster');
-  poster.type = 'button';
-  poster.dataset.file = clip.file;
-  poster.dataset.earlier = String(earlier);
-  poster.dataset.focus = shot.label + ' ' + clip.file;
-  poster.setAttribute('aria-pressed', String(chosen));
-  poster.title = takeName(clip) + ', ' + clip.name + ', ' + clip.seconds + ' s' + (chosen ? ': the chosen one, which the film plays. Click to play it here' : ': click to choose it and play it here');
-  poster.setAttribute('aria-label', takeName(clip) + ' of shot ' + shot.n + ', ' + clip.seconds + ' seconds' + (chosen ? ', chosen. Play it' : '. Choose it'));
-  poster.append(video);
-  poster.addEventListener('click', function onPoster() {
-    if (!chosen) chooseClip(shot, clip);
-    const playing = makePosters.get(clip.src);
-    if (playing.paused) playing.play().catch(function cannotPlay() {});
-    else playing.pause();
-  });
-  return poster;
+  return makePosters.get(src);
 }
 
 function clipCell(shot) {
@@ -512,11 +540,9 @@ function clipCell(shot) {
   const cell = makeCell(shot, 'clip', step);
   const played = clipToPlay(shot);
   const earlier = Boolean(played) && fromEarlierPicture(shot, played);
-  const takes = shot.clips.filter(function isFresh(clip) { return !clip.stale; });
+  const takes = clipsOf(shot);
   if (takes.length) {
-    const row = element('div', 'make-thumbs make-posters');
-    for (const clip of takes) row.append(posterOf(shot, clip, clip === played, fromEarlierPicture(shot, clip)));
-    cell.append(row);
+    cell.append(thumbRow(shot, takes, clipsOf, 'Use this clip'));
   }
   if (earlier) cell.append(earlierPictureNote(shot, played, 'make-line make-earlier'));
   const error = errorLine(step);
@@ -621,7 +647,7 @@ function columnPrice(kind, model) {
 function columnSettings(kind) {
   if (kind === 'picture' && !GENERATED) return null;
   const settings = element('div', 'make-settings');
-  settings.append(setting('Model', stepModelPicker(kind, function price(model) { return columnPrice(kind, model); })));
+  settings.append(setting('Make the next ones with', stepModelPicker(kind, function price(model) { return columnPrice(kind, model); })));
   if (kind === 'picture') {
     const count = element('div', 'segmented make-count');
     count.setAttribute('role', 'group');
@@ -725,6 +751,27 @@ function renderMakeSheet() {
 
 // ---- Drawing it, keeping the scroll and the focus.
 
+// The two parts of the view beside its title, the open one marked: Shots, the table, and Film, which
+// opens the film in the table's place and plays it from its start. A press on the open one does nothing.
+function makeTabs() {
+  const tabs = element('div', 'segmented make-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Show');
+  for (const [name, film, title, open] of [
+    ['Shots', false, 'Each shot\'s picture and clip, key Esc from the film', function toShots() { showMakeFilm(false); }],
+    ['Film', true, 'Play the film here from its start, with everything made so far, its voice and music, key Space', playFilm],
+  ]) {
+    const tab = element('button', '', name);
+    tab.type = 'button';
+    tab.title = title;
+    tab.dataset.focus = 'tab ' + name;
+    tab.setAttribute('aria-pressed', String(makeFilm === film));
+    tab.addEventListener('click', function onTab() { if (makeFilm !== film) open(); });
+    tabs.append(tab);
+  }
+  return tabs;
+}
+
 function renderMakeView() {
   const scroller = makeView.querySelector('.make-scroll');
   // The table's scroll is read before the film takes its place, which scrolls it to the top.
@@ -735,25 +782,14 @@ function renderMakeView() {
   const focused = (makeView.contains(document.activeElement) || makeSheet.contains(document.activeElement)) ? document.activeElement.dataset.focus : null;
   const phone = phoneLayout();
   const board = currentBoard();
+  const [wide, tall] = sizeOf(boardShots()[0].label, 'image');
+  makeView.dataset.tall = String(tall > wide);
   const top = element('div', 'make-top');
   const actions = element('div', 'make-top-actions');
   const all = makeAllPart();
-  // Play is the primary once nothing is left for Make all.
-  const play = element('button', 'tool make-play' + (all ? '' : ' primary'));
-  play.type = 'button';
-  play.dataset.focus = 'play';
-  play.title = 'Play the film here from its start, with everything made so far, its voice and music, key Space';
-  play.append(element('span', 'board-play-icon', '▶'), element('span', 'label', 'Play'));
-  play.addEventListener('click', playFilm);
-  // With the film open, the timeline under it plays and pauses, and Close brings the table back.
-  const close = element('button', 'tool make-close', 'Close');
-  close.type = 'button';
-  close.dataset.focus = 'close film';
-  close.title = 'Back to each shot\'s picture and clip, key Esc';
-  close.addEventListener('click', function onClose() { showMakeFilm(false); });
-  actions.append(...(makeFilm ? [close] : [play, all].filter(Boolean)));
-  top.append(element('h2', 'make-title', variantName(board.variant) + (makeFilm ? ' · Film' : ' · Make')));
-  if (phone && !makeFilm) {
+  if (all) actions.append(all);
+  top.append(element('h2', 'make-title', variantName(board.variant)), makeTabs());
+  if (phone) {
     const models = element('button', 'tool quiet make-open-sheet', 'Models');
     models.type = 'button';
     models.dataset.focus = 'open sheet';
@@ -763,7 +799,8 @@ function renderMakeView() {
     models.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
     top.append(models);
   }
-  top.append(...[actions, makeFilm ? null : makeAllLimit()].filter(Boolean));
+  // A phone's step bar has no room for the week: it says it here.
+  top.append(...[all && actions, makeAllLimit(), phone ? spendLineFor([]) : null].filter(Boolean));
   const table = element('table', 'make-table');
   if (!phone) {
     const head = element('thead');
@@ -797,6 +834,7 @@ function renderMakeView() {
   if (phone) renderMakeSheet();
   else makeSheet.replaceChildren();
   if (focused) document.querySelector('[data-focus="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+  refreshLarge();
 }
 
 // ---- Wiring.

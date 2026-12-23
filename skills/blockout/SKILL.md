@@ -213,7 +213,10 @@ headline from A », means mix them: build from the picked concept and take that 
 ## 3. Variants and rounds
 
 `round-1/` holds 3 variants of the chosen concept in the same medium, as the Medium line says,
-that differ in scale, placement or crop; for 3D, in camera and placement. For each
+that differ in scale, placement or crop; for 3D, in camera and placement. A Design's `round-1` comes
+with its captions: write `captions.json`, one for each place and language, as
+[Ready to post](../design-loop/references/ready-to-post.md#give-the-step-its-captions) says, or
+`round.mjs` stops. For each
 round, write one line in `brief.md` before you build it, as `- round-2: <what the user said, what
 changed>` (`- concepts: ...` for the concepts). The studio shows that line when the user points at
 the round's title. Copy the chosen round to the next folder, apply the feedback, and repeat until
@@ -472,8 +475,9 @@ note, such as `Change the words to: "Warm rolls at 6"`. When notes come, copy th
 usual: it already holds the user's edits, so keep them.
 
 **Ready to post** (key F) is the primary of every round. It shows the variant on screen as each
-place will post it, with its caption under the post, which the user edits in place. Give it the
-captions in `captions.json` before the round the user approves. **Approve and send** saves each
+place will post it, with its caption under the post, which the user edits in place. You write the
+captions in `captions.json` with `round-1`; the user never does. When a message says `Write captions:`,
+the user is waiting on that page: write them at once and build the round again. **Approve and send** saves each
 place's PNGs and caption to `final/<place>/` and sends you a message: post them and answer with
 `status.mjs --answered post`. [Ready to post](../design-loop/references/ready-to-post.md) has the
 file's format, the message and what to do with it. Its quiet **Download** link renders every screen
@@ -807,7 +811,8 @@ node <design-loop>/scripts/serve.mjs open .blockout/<image> || open .blockout/<i
 
 `round.mjs` packs every SVG, scene and page of the round into the studio, prints one line and
 exits. For a Design it also renders each page to `round-1-shots/` in a muted Chromium, at the exact
-size and scale 1, once its fonts and images load.
+size and scale 1, once its fonts and images load, and from `round-1` it stops while a caption is
+missing in `captions.json`, and says which.
 `verify.mjs` opens each SVG on its own at its exact size, saves its PNG to `round-1-shots/`, then
 drives the studio and pins every region. It exits 1 on each problem it prints: a size the Output
 line does not list, unless the file name gives it or it is a 3D scene; a file name whose size or

@@ -140,12 +140,33 @@ async function reference(name, face) {
   ok(`Medium: HTML with .html pages builds and passes; every shot is 1080 x 1350; the shot is the page with its font (${loaded.differ} pixels from a loaded render, ${fallback.differ} from the fallback font); nothing in generated/`)
 }
 
+// ---- A Design's first round of variants stops without its captions; its concepts do not need any, and
+// the studio's own quiet build goes on and prints it.
+{
+  const image = join(repo, '.blockout/forgot')
+  for (const round of ['concepts', 'round-1']) {
+    mkdirSync(join(image, round), { recursive: true })
+    writeFileSync(join(image, round, 'A-warm.html'), page())
+  }
+  writeFileSync(join(image, 'brief.md'), 'Output: 1080x1350\nMedium: HTML\n')
+  assert.equal(run('round.mjs', '.blockout/forgot/concepts').code, 0)
+  const stopped = run('round.mjs', '.blockout/forgot/round-1')
+  assert.equal(stopped.code, 1, stopped.out)
+  assert.match(stopped.out, /Not built:\n\s+captions: none yet for Facebook · Instagram\. Write them yourself.*\n.*in \.blockout\/forgot\/captions\.json/)
+  assert.ok(!existsSync(join(image, 'round-1.html')))
+  const quiet = run('round.mjs', '.blockout/forgot/round-1', '--quiet')
+  assert.equal(quiet.code, 0, quiet.out)
+  assert.match(quiet.out, /captions: none yet for Facebook · Instagram/)
+  ok('a Design\'s round-1 is not built without its captions, and says which and where; its concepts are, and so is the studio\'s own quiet build')
+}
+
 // ---- verify.mjs fails a page of the wrong size, a missing font or image, and files of another kind.
 {
   const fails = (name, brief, files) => {
     const image = join(repo, '.blockout', name)
     mkdirSync(join(image, 'round-1'), { recursive: true })
     writeFileSync(join(image, 'brief.md'), brief)
+    writeFileSync(join(image, 'captions.json'), JSON.stringify({ places: { 'facebook-instagram': { English: CAPTION } } }))
     for (const [file, html] of Object.entries(files)) writeFileSync(join(image, 'round-1', file), html)
     const built = run('round.mjs', `.blockout/${name}/round-1`)
     assert.equal(built.code, 0, built.out)
@@ -398,6 +419,10 @@ const studio = await startStudio()
   assert.ok(done.some(text => text.startsWith('Ready to post: Approve and send · round 1 Answered')), done.join('\n'))
   assert.equal(await tab.locator('#queue-waiting > li').count(), 0, await tab.locator('#queue-waiting').innerText())
   await tab.keyboard.press('Escape')
+  // Reloaded, as when the round is built again, it opens in Ready to post still.
+  await tab.reload()
+  await tab.waitForSelector('#ready-view .caption-card')
+  assert.deepEqual([await tab.locator('#ready-view').isVisible(), await tab.locator('#stage').isVisible()], [true, false])
   // Rounds, the step before, is the canvas again.
   await tab.click('#stepper [data-view="canvas"]')
   assert.equal(await tab.locator('#stage').isVisible(), true)

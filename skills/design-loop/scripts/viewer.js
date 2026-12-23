@@ -369,8 +369,6 @@ let atlasKey = null;
 // that ran since, until it says the week again, as { price, started }.
 let weekRead = 0;
 const ranSince = [];
-// The Make button under the pointer or the focus, whose price the step bar's line says.
-let spendTarget = null;
 let atlasChanging = false;
 let atlasConfirm = false;
 let atlasBusy = '';
@@ -415,11 +413,13 @@ function startIndex(name) {
 // the result on the canvas (r), stays with this round: another round opens on its own step's view.
 function stateHash(withView = true) {
   const view = withView && userView ? '&k=' + userView.state + '&w=' + userView.view + (resultOnCanvas ? '&r=' + resultNumber(resultOnCanvas.file) : '') : '';
-  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (IMPROVE ? improveHash() : '') + view;
+  return '#v=' + (currentGroup + 1) + '&s=' + (currentScreen + 1) + '&d=' + document.body.dataset.device + (annotating ? '&n=1' : '') + (zoom === 'actual' ? '&z=1' : '') + (pinsShown ? '' : '&h=1') + (changesShown ? '&c=1' : '') + (IMPROVE ? improveHash() : '') + (CAPTIONS && DESIGN && readyOpen ? '&p=1' : '') + view;
 }
 
+// A storyboard's view, from board.js once it loads, stays in the address too, so a round built again
+// opens on it.
 function saveState() {
-  try { history.replaceState(null, '', stateHash()); }
+  try { history.replaceState(null, '', stateHash() + (typeof viewHash === 'function' ? viewHash() : '')); }
   catch {}
 }
 
@@ -867,11 +867,11 @@ function goToRound(file) {
   else location.href = encodeURIComponent(file) + stateHash(false);
 }
 
-// A note box or a prompt's note, the copy box, the Final panel, a Generate under way, or a storyboard's
+// A note box or a prompt's note, a picture or clip open large, the copy box, the Final panel, a Generate under way, or a storyboard's
 // pictures, voices or clips being made, holds the tab on this round until it ends: moving would cancel
 // it. Jobs build their round quietly, so only a round the agent builds waits.
 function holdsRound() {
-  return Boolean(editor) || Boolean(promptEditor) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
+  return Boolean(editor) || Boolean(promptEditor) || Boolean(document.querySelector('dialog[open]')) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
 }
 
 function followPendingRound() {
@@ -1814,50 +1814,37 @@ function overLimit(price) {
   return Boolean(limit) && spent !== undefined && price > 0 && spent + price > limit + 1e-9;
 }
 
-// "This week $6.40 of $10 · this costs $0.36"; '' when the studio hasn't said the week. Without a price,
-// the week alone.
-function weekWords(price) {
+// "This week $6.40", or with a weekly limit "This week $6.40 of $10"; '' when the studio hasn't said the week. It names no price: each is on the
+// button of what it buys.
+function weekWords() {
   const spent = weekSpent();
   if (spent === undefined) return '';
   const limit = atlasKey.week.limit;
-  return 'This week ' + cents(spent) + (limit ? ' of ' + limitText(limit) : '') + (price > 0 ? ' · this costs ' + money(price) : '');
+  return 'This week ' + cents(spent) + (limit ? ' of ' + limitText(limit) : '');
 }
 
-// The week, or past the limit, what that means.
-function spendWords(price) {
-  if (!overLimit(price)) return weekWords(price);
-  return 'This would go past your ' + limitText(atlasKey.week.limit) + ' weekly Atlas limit (' + cents(weekSpent()) + ' used). Atlas will likely refuse it.';
-}
-
-// The line under a row of Make buttons that cost prices, filled the index of the filled one or -1: past
-// the limit when any of them would go past it, else the week with the price of the filled one, or of
-// the first. Hidden until the studio says the week; refreshSpend writes it again when the week moves.
-function spendLine(prices, filled = -1) {
+// The line under a row of Make buttons: past the limit when any of them would go past it, what that
+// means, else the week. Hidden until the studio says the week; refreshSpend writes it again when the
+// week moves.
+function spendLineFor(buttons) {
   const line = document.createElement('p');
   line.className = 'spend-line';
-  line.dataset.prices = prices.join(' ');
-  line.dataset.filled = String(filled);
+  line.dataset.prices = buttons.map(function priceOf(button) { return button.dataset.price || '0'; }).join(' ');
   sayWeek(line);
   return line;
 }
 
-function spendLineFor(buttons) {
-  return spendLine(buttons.map(function priceOf(button) { return Number(button.dataset.price) || 0; }), buttons.findIndex(function isFilled(button) { return button.classList.contains('primary'); }));
-}
-
 function sayWeek(line) {
-  const prices = line.dataset.prices.split(' ').filter(Boolean).map(Number);
-  const price = prices.find(overLimit) ?? prices[Math.max(0, Number(line.dataset.filled))] ?? 0;
-  const text = spendWords(price);
+  const over = line.dataset.prices.split(' ').map(Number).some(overLimit);
+  const text = over ? 'This would go past your ' + limitText(atlasKey.week.limit) + ' weekly Atlas limit (' + cents(weekSpent()) + ' used). Atlas will likely refuse it.' : weekWords();
   line.hidden = !text;
   if (line.textContent !== text) line.textContent = text;
-  line.dataset.over = String(overLimit(price));
+  line.dataset.over = String(over);
 }
 
 // A Make button's label: what it makes, then anyway when it would go past the limit, except Try again,
 // which stays.
-// Its price goes in data-price, so the step bar can say what it costs while the pointer or the focus is
-// on it, and the line under it can say when it would go past the limit.
+// Its price goes in data-price, so the line under it can say when it would go past the limit.
 function priced(button, price) {
   button.dataset.price = String(price);
   const words = button.querySelector('.label');
@@ -1880,25 +1867,16 @@ function refreshSpend() {
   renderStepSpend();
 }
 
-// The step bar's sentence ends with the week, quietly, while a storyboard's Make buttons are on screen:
-// with what the Make under the pointer or the focus costs, else the filled one on screen, or the first.
+// The step bar's sentence ends with the week, quietly, all through the Make view, and elsewhere while a
+// storyboard's Make buttons are on screen.
 // Past the limit it says the same; the line under the Make says what that means.
 function renderStepSpend() {
   const line = document.getElementById('step-spend');
   if (!line) return;
-  const shown = spendTarget?.isConnected ? [spendTarget] : [...document.querySelectorAll('#image-scroll [data-price], #sound-view [data-price], #make-view [data-price]')].filter(function visible(button) { return button.checkVisibility(); });
-  const target = shown.find(function isFilled(button) { return button.classList.contains('primary'); }) ?? shown[0];
-  const text = BOARD && target ? weekWords(Number(target.dataset.price) || 0) : '';
+  const making = BOARD && (document.body.dataset.boardView === 'make' || [...document.querySelectorAll('#image-scroll [data-price], #sound-view [data-price], #make-view [data-price]')].some(function visible(button) { return button.checkVisibility(); }));
+  const text = making ? weekWords() : '';
   line.hidden = !text;
   if (line.textContent !== text) line.textContent = text;
-}
-for (const [type, on] of [['pointerover', true], ['focusin', true], ['pointerout', false], ['focusout', false]]) {
-  document.addEventListener(type, function onSpendTarget(event) {
-    const button = event.target.closest?.('[data-price]');
-    if (!button) return;
-    spendTarget = on ? button : null;
-    renderStepSpend();
-  });
 }
 
 // When the week starts again, in this Mac's time: "Monday 8:00 AM".
@@ -3590,7 +3568,7 @@ function nextStep(picked) {
     return 'Next: build ' + next + ' with the notes above, then ' + after + ' as the Make step, with every shot locked. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, apply every note above there, ' + logPick + ' in brief.md, build and check ' + next + '; then copy ' + next + '/ to ' + after + '/, set "approved": true on every shot, build and check ' + after + '.' + olderFrom + tail;
   }
   if (kind === 'script') {
-    return 'Next: build ' + next + ' as the Sound & voice step, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "script": "approved" beside "shots" in its board file, ' + logPick + ' in brief.md, then build and check ' + next + '. Draw no frames yet: the user makes the voice-over and the music there first.' + tail;
+    return 'Next: build ' + next + ' as the Sound & voice step, applying any notes above. Use the ' + WORDS.skill + ' skill: in ' + FOLDER + ', copy ' + ROUND + '/ to ' + next + '/, set "script": "approved" beside "shots" in its board file, ' + logPick + ' in brief.md, write the captions in ' + FOLDER + '/captions.json, as Ready to post says, then build and check ' + next + '. Draw no frames yet: the user makes the voice-over and the music there first.' + tail;
   }
   if (kind === 'sound') {
     const gap = picked.pick.without ? ' The ' + picked.pick.without + ' is not made: go on without it' + (picked.pick.without === 'music' ? '.' : ', on the estimated timing.') : '';

@@ -239,7 +239,7 @@ const makeView = async () => {
   await page.evaluate(() => setView('sound'))
   return { said, all }
 }
-const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. Then check its posts in Ready to post\.$/.exec((await makeView()).said)?.[1])
+const leftToMake = async () => Number(/Left to make: the music, 5 pictures and 5 clips, about \$([\d.]+)\. 0 of 5 shots have a clip\.$/.exec((await makeView()).said)?.[1])
 const withOne = await leftToMake()
 await card(page).locator('.make-count button', { hasText: '2' }).click()
 const withSuno = await leftToMake()
@@ -294,7 +294,7 @@ assert.equal(await card(page).locator('.make-pill').textContent(), 'Chosen ✓')
 assert.deepEqual(await tiles(page), [['true', 'Take 1 16 s · ElevenLabs Music Playing in the film'], ['false', 'Take 2 16 s · ElevenLabs Music Use this']])
 await kept(use => use.use === 1)
 assert.equal(await page.evaluate(() => BOARD.music.use), 1, 'the page plays it at once, with no reload')
-assert.match((await makeView()).said, /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. Then check its posts in Ready to post\.$/, 'nothing to pick')
+assert.match((await makeView()).said, /Left to make: 5 pictures and 5 clips, about \$[\d.]+\. 0 of 5 shots have a clip\.$/, 'nothing to pick')
 const asked = mock.requests.filter(request => request.path === '/api/v1/model/generateAudio').map(request => JSON.parse(request.body.toString('utf8')))
 assert.equal(asked.length, 2)
 assert.deepEqual({ ...asked[0], prompt: undefined }, { model: 'elevenlabs/music-v2.5/text-to-music', prompt: undefined, duration: 16, force_instrumental: true })
@@ -322,7 +322,7 @@ await card(page).locator('.music-none-button').click()
 await kept(use => use.use === null)
 assert.equal(await card(page).locator('.make-pill').textContent(), 'Pick a take')
 assert.deepEqual((await tiles(page)).map(([chosen, text]) => [chosen, text.split(' ').slice(-2).join(' ')]), [['false', 'Use this'], ['false', 'Use this']])
-assert.match((await makeView()).said, /Pick the music in Sound & voice\. Then check its posts in Ready to post\.$/)
+assert.match((await makeView()).said, /^Pick the music in Sound & voice\. Left to make: /)
 ok('No music: no take plays, kept in music/use.json, the pill says Pick a take and the step bar Pick the music')
 
 // A take that fails: the card says so, and the take is kept with the others, at no cost.

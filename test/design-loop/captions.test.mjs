@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { approveCaptions, captionFile, captionsForPage, checkCaptions, isCaptionFile, placesForSizes, readCaptions, screensFor } from '../../skills/design-loop/scripts/captions.mjs'
+import { approveCaptions, captionFile, captionsForPage, captionsGap, checkCaptions, isCaptionFile, placesForSizes, readCaptions, screensFor } from '../../skills/design-loop/scripts/captions.mjs'
 
 const ok = text => console.log(`ok  ${text}`)
 
@@ -52,7 +52,7 @@ const ok = text => console.log(`ok  ${text}`)
   const places = { 'facebook-instagram': { English: 'Fresh loaves at 7.', Filipino: 'Bagong tinapay tuwing 7.' }, 'tiktok': { English: 'Fresh at 7. #Bakery' } }
   writeFileSync(join(folder, 'captions.json'), JSON.stringify({ account: 'fernhillbakery', avatar: 'brand/logo.svg', posts: 'Thu, Jan 21', places }))
   let page = captionsForPage(folder)
-  assert.equal(page.file, true)
+  assert.deepEqual([page.languages, page.missing], [['English', 'Filipino'], [{ place: 'tiktok', language: 'Filipino' }]], 'a language one place has, every place needs')
   assert.match(page.avatar, /^data:image\/svg\+xml;base64,/)
   assert.deepEqual(page.places.map(place => [place.key, place.title, place.look, place.captions.map(caption => [caption.language, caption.approved])]), [
     ['facebook-instagram', 'Facebook · Instagram', 'feed', [['English', false], ['Filipino', false]]],
@@ -80,11 +80,35 @@ const ok = text => console.log(`ok  ${text}`)
   const folder = mkdtempSync(join(tmpdir(), 'captions-'))
   assert.deepEqual(captionsForPage(folder, { sizes: { 'A--1': [1080, 1920] }, video: true }).places.map(place => place.key), ['facebook-instagram', 'tiktok'])
   const empty = captionsForPage(folder, { sizes: { 'A--1': [1080, 1350] } })
-  assert.deepEqual([empty.file, empty.account, empty.avatar, empty.places.map(place => [place.key, place.captions.length])], [false, null, null, [['facebook-instagram', 0]]])
+  assert.deepEqual([empty.missing, empty.account, empty.avatar, empty.places.map(place => [place.key, place.captions.length])], [[{ place: 'facebook-instagram', language: null }], null, null, [['facebook-instagram', 0]]])
   writeFileSync(join(folder, 'big.png'), Buffer.alloc(300 * 1024))
   writeFileSync(join(folder, 'captions.json'), JSON.stringify({ avatar: 'big.png', places: {} }))
   assert.deepEqual(captionsForPage(folder).problems, ['avatar big.png is over 256 KB: use a small square picture'])
   writeFileSync(join(folder, 'captions.json'), JSON.stringify({ avatar: 'gone.svg', places: {} }))
   assert.deepEqual(captionsForPage(folder).problems, ['avatar gone.svg is not in the piece\'s folder or the repo'])
   ok('a film posts to every place; with no captions.json the places come from the sizes, empty; a missing or big avatar is a problem')
+}
+
+// ---- What stops an agent's build: a round that can go to Ready to post with a caption missing, and
+// only then. A place or a language named with no words is missing too.
+{
+  const folder = mkdtempSync(join(tmpdir(), 'captions-'))
+  const gap = options => captionsGap(folder, { name: '.storyboard/bake', ...options })
+  const write = places => writeFileSync(join(folder, 'captions.json'), JSON.stringify({ places }))
+  for (const step of ['concepts', 'script', 'sound', 'frames']) assert.deepEqual(gap({ step, board: true }), [], step)
+  assert.deepEqual(gap({ step: 'concepts', design: true }), [])
+  assert.deepEqual(gap({ step: 'rounds' }), [], 'a Photo or a Graphic has no Ready to post')
+  const none = gap({ step: 'make', board: true }).join('\n')
+  assert.match(none, /none yet for Facebook · Instagram, TikTok\. Write them yourself/)
+  assert.ok(none.includes('in .storyboard/bake/captions.json') && none.includes('{"places":{"facebook-instagram":{"English":"…"},"tiktok":{"English":"…"}}}'), none)
+  assert.match(gap({ step: 'rounds', design: true, sizes: { 'A--1': [1080, 1350] } })[0], /none yet for Facebook · Instagram\. /)
+  write({ 'facebook-instagram': { English: 'Fresh at 7.', Filipino: 'Bago tuwing 7.' }, 'tiktok': { English: 'Fresh at 7.' } })
+  assert.match(gap({ step: 'make', board: true })[0], /none yet for TikTok in Filipino\. /)
+  write({ 'facebook-instagram': { English: 'Fresh at 7.' }, 'tiktok': {} })
+  assert.match(gap({ step: 'make', board: true })[0], /none yet for TikTok in English\. /)
+  write({ tiktok: { English: 'Fresh at 7.' } })
+  assert.deepEqual(gap({ step: 'make', board: true }), [], 'the agent names the places')
+  writeFileSync(join(folder, 'captions.json'), '{ nope')
+  assert.match(gap({ step: 'make', board: true }).at(-1), /is not JSON/)
+  ok('a build stops for a missing caption only once the round can go to Ready to post, and says which, where and how')
 }

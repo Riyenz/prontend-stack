@@ -307,12 +307,20 @@ a line after the `Round:` line, like a pick, with any new notes, then the next s
 Round: round-2 (.storyboard/branches/round-2.html)
 Approve script: round-2 (A Rounds)
 
-Next: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/branches, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.
+Next: build round-3 as the Sound & voice step, applying any notes above. Use the storyboard skill: in .storyboard/branches, copy round-2/ to round-3/, set "script": "approved" beside "shots" in its board file, log the approval in brief.md, write the captions in .storyboard/branches/captions.json, as Ready to post says, then build and check round-3. Draw no frames yet: the user makes the voice-over and the music there first.
 ```
 
 Act on it without asking again. Lock that script: keep every shot's words, timing and order as
 they are, except where a note in the same message asks for a change, and apply those notes. Then
-build the [Sound & voice](#4-sound--voice) round from it. Log the approval with
+build the [Sound & voice](#4-sound--voice) round from it.
+
+**Write the captions now.** The script is settled, so write `captions.json` with this round, one
+caption for each place the video posts to and each language, as
+[Ready to post](../design-loop/references/ready-to-post.md#give-the-step-its-captions) says. The user
+never writes them, only edits them. `round.mjs` will not build a round with every shot approved while
+one is missing. If a later script change makes a caption wrong, change it in the same round.
+
+Log the approval with
 the round's line in `brief.md`, and in its `changes.json` as `"pin": "pick"`.
 
 **Propose brand rules.** For an applied note that can hold for every later video, a look, a word, a layout
@@ -516,7 +524,8 @@ Act on it without asking again. The lock check compares a round with the one it 
 `from` of its `changes.json`, else the one before by number, so the approval needs a new round:
 copy it, set `approved` on every shot, and build. A round with every shot approved is the Make
 step. With notes, the Next line asks for two rounds: the first applies the notes, the second copies
-it and locks every shot. Log the approval in `changes.json` as `"pin": "pick"`.
+it and locks every shot. That build stops if a caption is missing: write it, never ask the user for it.
+Log the approval in `changes.json` as `"pin": "pick"`.
 
 The line names the round the user approved: copy that one, even when a newer round exists. The
 studio asks first on an older round (« You're on round 4. Round 5 is newer. Send from round 4
@@ -734,21 +743,21 @@ one rule.
 **The Make view** (key M, or Make in the step bar) opens with
 the [Cast](#the-cast), folded to a line a person with their approved look, name, state and shots, then
 a table of the board on screen: a row a shot, its sketch, number, name and length at its head, and
-two columns. Each column's head has a **Model** picker, and Picture's How many: the model Make all
-and every shot's Make in it use, each option with its name and what Make all would make the column
+two columns. Each column's head has a picker, **Make the next ones with**, and Picture's How many: the
+model Make all and every shot's Make in it use, each option with its name and what Make all would make the column
 for on it. The pick is kept with the
 video in `models.json`, so the Mac and the phone show the same, and the takes made before keep the
-model they were made on. Picture offers the picture models of blockout's
+model they were made on, named in the cell right by the chosen thumbnail. Picture offers the picture models of blockout's
 [Generate](../blockout/SKILL.md#generate); Clip Kling 3.0 Std, the default, Kling 3.0 Pro, Seedance
 2.0, Veo 3.1, Wan 3.0 Prime and MiniMax H3 Max. The voice-over and the music are not here: [Sound & voice](#4-sound--voice)
 has them.
 Picture: the state, « Chosen ✓ » with a picture chosen, « Made · pick one » with takes and none
 chosen, the pictures made as small thumbnails, the chosen one ringed, and Make, « Make again » once one
-is chosen; a click on a thumbnail chooses it, and the Board view shows it on the canvas. A shot whose real app screen is its
+is chosen. A click on a thumbnail opens it large (below). A shot whose real app screen is its
 start image says « Uses the app screen ». Clip, « The shot moving, made from its picture. »: the
 state, « Chosen ✓ » with a take that plays, the takes as small posters, the chosen one ringed, and one
 button, « Make clip · $0.36 », or « Make again · $0.36 » once there is a take, priced on the picked
-model; a click on a poster chooses that take and plays it. A shot with no picture yet says « Choose a
+model; a click on a poster opens that take large, playing. A shot with no picture yet says « Choose a
 picture first », or while Make all makes its picture « Make all starts it once its picture is made ». A clip made from another picture than the one chosen now is marked « Made from an
 earlier picture », with that picture small and its poster dimmed, and still counts as the shot's
 clip: Make again makes one from the new picture, and the animatic plays the old clip, marked «
@@ -759,7 +768,7 @@ shot panel. Under the table: « Spent $1.20 so far · about $2.40 left to make e
 from every picture, clip, take and look the video has, failed ones too, at what Atlas Cloud billed,
 else the estimate.
 
-**Make all**, the filled button in the view's title row beside Play, « Make all · about $0.81 », makes
+**Make all**, the filled button at the end of the view's title row, « Make all · about $0.81 », makes
 everything left with one press and no confirm: the pictures and the clips, and the voice-over and the music
 when they were never made, the same list and sum as the step bar's sentence. Motion graphics cost nothing here: they render with
 the film. With rows checked it reads « Make 2 checked » and makes their pictures and clips, with the
@@ -769,21 +778,34 @@ what is being made already is not paid for twice. The music, the voice-over and 
 at once, up to 4 jobs at a time and the rest in line; each clip starts by itself as soon as its
 picture is made, from that picture, and a clip that continues another once that clip is made. Where the
 voice sets the lengths, the clips wait for the voice-over too. With
-How many over 1, a shot's clip waits and its cell says « Pick a picture to make its clip »; a click on
-one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
+How many over 1, a shot's clip waits and its cell says « Pick a picture to make its clip »; Use this
+picture on one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
 done · Pick a picture for shot 4 », with **Stop**, which stops what it started and keeps what came
 back. Every job shows in its cell and in the status bar's queue, and anything else can be made, made
-again, cancelled or played meanwhile. Once nothing is left the button goes and Play is the primary.
+again, cancelled or played meanwhile. Once nothing is left the button goes.
 When it would pass this week's Atlas limit (the spend ledger, below), a press does not start: a
 line under it says « $1.80 is left of this week's $10 Atlas limit, and Make all needs about $2.40: 2
 clips don't fit. » Make all makes no look in the Cast: a shot whose person has no approved look says
 so in its cell, and its picture describes them in words. Each cell keeps its own button, to make that
-one thing again. On a phone the rows are cards, Make all sits beside Play, and **Models** opens a
-sheet of each column's Model, with How many for the pictures. **Play**, or Space on the
-Make view, shows the film in the table's place, the board's own frame and timeline, and plays it from
-its start: always Result, the latest of everything made, its voice, music, motion graphics and
+one thing again. On a phone the rows are cards, and **Models** opens a
+sheet of each column's « Make the next ones with », with How many for the pictures.
+
+**Open it large.** A click on any made picture, clip or look on the Make view opens it over the page,
+whole and as tall as the window, with its shot, its model and which take it is; a clip plays at once in
+a loop, muted, with play, a scrubber and a sound button when it has sound. The arrows, ← → or a swipe
+step through that shot's takes, « 2 of 4 ». **Use this picture**, **Use this clip** or **Use this
+look** (Enter) chooses it, at no cost, and the Board view shows the chosen picture on the canvas;
+« Chosen ✓ » marks the one in use. Esc, the X, a click outside or a phone's Back closes it. A take that
+lands meanwhile joins the steps and never swaps the one on screen. A picture a round carries
+forward is the same take: copy its `.png` and `.json` under the new round's name, with `copiedFrom`, the
+file it is a copy of, added to the `.json`, and it is counted, stepped through and paid for once. It is `large.js`: `openLarge()`
+opens any list of pictures and clips.
+
+**Shots | Film** beside the title switches the view between the table and the film, in the same place
+in both, the open one marked; Make all stays where it is. **Film**, or Space on the table, shows the
+film in the table's place, the board's own frame and timeline, and plays it from its start: always Result, the latest of everything made, its voice, music, motion graphics and
 subtitles, whatever the Board view's switch. A shot with nothing made yet shows its sketch with its
-camera move, as the rendered film does. Space pauses; **Close** or Esc brings the table back. Add note
+camera move, as the rendered film does. Space pauses; **Shots** or Esc stops every sound and brings the table back where it was scrolled. Add note
 on the Make view notes the shot on screen, the whole film, or a spot: a spot opens the film, paused,
 to click on.
 
@@ -1043,8 +1065,9 @@ sends nothing: pass that on.
 
 Every paid job, from the studio or a script, goes in this Mac's spend ledger,
 `~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
-each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
-costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
+each Make) says what this week cost so far, « This week $6.40 », and with a weekly limit set,
+« This week $6.40 of $10 »; each job's price is on
+its own button. The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
 Mac; a cell's Make past it keeps its words and adds « anyway », « Make again anyway · $0.36 », and says
 so in a line right under it. Make all past it does not start, and says what is left and what does not
 fit. When Atlas Cloud refuses a job because the key's
@@ -1206,8 +1229,10 @@ another editor », folded, holds Save these files: the job of 5. Final, sent to 
 user to paste when no agent listens.
 
 **Ready to post.** Over the film, each place the video posts to shows as people will see it there,
-the film's first shot as its picture and its caption under it, which the user edits in place. Give it
-the captions in `captions.json` before the board is locked. **Approve and send** renders the film
+the film's first shot as its picture and its caption under it, which the user edits in place. You write
+the captions in `captions.json` once the script is approved ([Script round](#3-script-round)). When a
+message says `Write captions:`, the user is waiting on that page: write them at once and build the round
+again, with no new render. **Approve and send** renders the film
 first when the board changed since its last render, then saves it and each caption to
 `final/<place>/` and sends you a message: post them and answer with `status.mjs --answered post`.
 [Ready to post](../design-loop/references/ready-to-post.md) has the file's format, the message and
@@ -1225,7 +1250,7 @@ node <design-loop>/scripts/inbox.mjs .storyboard/<video>    # listen, after each
 ```
 
 `round.mjs` packs every board, frame, real screen and still into the round file and prints one
-line. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
+line. With every shot approved it stops while a caption is missing in `captions.json`, and says which. `verify.mjs` checks every shot against the rules above, saves each frame's PNGs to
 `round-2-shots/`, stores what changed since the round before, then drives the studio: every shot
 on the timeline, in the shot panel and in the script, a pin on every region, the animatic plays
 and stops, each 3D set draws live, and each composition loads with its timeline. The studio may load
