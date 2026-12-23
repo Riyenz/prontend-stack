@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
+import { briefText, sayFor } from '../../design-loop/scripts/brand-file.mjs'
 import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
+import { readTakes, readUse, takesFor } from './media.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
 import { clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, HOOK_CLIP, isHook, MUSIC_PARTS, VOICE_NAMES } from './video-models.mjs'
 
@@ -245,22 +247,23 @@ export const seconds = value => `${Math.round(value * 10) / 10} s`
 // subtitles show (unless "Subtitles: off"), the Display font, the Look paragraph, each Subject's
 // fixed description, and
 // for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
-// line, a word the voice reads as written after the colon.
+// line, a word the voice reads as written after the colon. What brief.md does not state comes from the
+// repo's brand file (brand-file.mjs).
 export function readBrief(videoDir) {
-  const file = join(videoDir, 'brief.md')
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const text = briefText(videoDir)
   const field = name => new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*\\s*(.+)$`, 'im').exec(text)?.[1].trim() ?? null
   const lengthText = field('length')
   const length = lengthText ? Number(/(\d+(?:\.\d+)?)/.exec(lengthText)?.[1]) || null : null
   const subjects = []
   for (const [, label, description] of text.matchAll(/^[\s>*_-]*subject\s+([\w][\w-]*)[*_]*\s*:[*_]*\s*(.+)$/gim)) subjects.push({ label, description: flat(description) })
-  const say = [...text.matchAll(/^[\s>*_-]*say\s+(?!as[*_]*\s*:)(.+?)[*_]*\s*:[*_]*\s*(.+)$/gim)].map(([, word, spoken]) => ({ word: word.trim(), spoken: spoken.trim() })).concat(sayAsList(text))
+  const words = sayFor(videoDir, linesHeard(videoDir))
   return {
     exists: Boolean(text),
     output: readOutputSizes(videoDir)[0] ?? null,
     length,
     voice: { direction: paragraph(text, 'voice'), name: field('voice name')?.split(/\s/)[0] ?? null },
-    say,
+    say: words.say,
+    brandSay: words,
     type: field('type'),
     price: field('price'),
     brand: brandColours(field('brand colou?rs?')),
@@ -284,24 +287,11 @@ export function readBrief(videoDir) {
   }
 }
 
-// The "Say as:" list: under that line, one item a word, "- acme.example: acme dot example", how the
-// voice says a web address, a number or a name. Only the voice reads it; the script keeps the word.
-function sayAsList(text) {
-  const lines = text.split('\n')
-  const start = lines.findIndex(line => /^[\s>*_-]*say as[*_]*\s*:[*_]*\s*$/i.test(line))
-  if (start < 0) return []
-  const items = []
-  for (const line of lines.slice(start + 1)) {
-    const item = /^\s*[-*+]\s+(.+)$/.exec(line)
-    if (!item) {
-      if (line.trim()) break
-      if (items.length) break
-      continue
-    }
-    const pair = /^`?(.+?)`?\s*(?::\s|→|=)\s*(.+)$/.exec(item[1].trim())
-    if (pair) items.push({ word: pair[1].trim(), spoken: pair[2].trim() })
-  }
-  return items
+// The lines of the takes the video's boards play, as the voice read them.
+function linesHeard(videoDir) {
+  const takes = readTakes(videoDir)
+  const use = readUse(videoDir)
+  return [...new Set(takes.map(take => take.variant))].flatMap(variant => takesFor(takes, use, variant).chosen.lines.map(line => line.said ?? ''))
 }
 
 // "Display font: Sora, motion/assets/fonts/Sora.woff2": the family and its file, { family, src }, else null.

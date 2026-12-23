@@ -82,8 +82,8 @@ assert.equal(colours.checks[0].text, 'The hook\'s picture is about 21% emerald. 
 const kept = checkBoard({ ...base, shots: [shot(1, { part: 'hook', caption: 'Which plant needs water when', allow: { 'caption-long': 'The client asked for this line' } }), shot(2), shot(3, { part: 'end', super: '$3.99/mo' })] })
 assert.deepEqual([kept.checks[0].kept, kept.problems], ['The client asked for this line', []])
 assert.deepEqual(checkBoard({ ...base, shots: [shot(1, { allow: { 'no-such': 'x' } })] }).problems.length, 1)
-// subtitles.test.mjs checks the subtitles' own.
-assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline', 'headline-line'].sort())
+// subtitles.test.mjs checks the subtitles' own, and brand.test.mjs those a rule of the user's asks for.
+assert.deepEqual(Object.keys(CHECKS).sort(), [...Object.keys(expected), 'length', 'subtitles-headline', 'headline-line', 'no-headline', 'never-words'].sort())
 ok(`each check catches its case: ${Object.values(CHECKS).join(', ')}; "allow" keeps one with its reason`)
 
 // ---- The rounds: round 1 the script, round 2 a frame per shot, round 3 round 2 with a take of the
