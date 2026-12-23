@@ -173,15 +173,15 @@ the others, and verify fails a later round that changes it; Approve frames locks
 the video to Make, where each shot's picture and clip are made, and the Export view renders
 the film on this Mac, to download. The
 Make view (key M), which the Make step opens on, is a table of every shot's picture and clip,
-each cell with its state and its own button to make it again. One press of Make all, beside Play,
+each cell with its state and its own button to make it again. One press of Make all
 makes everything left with no confirm, priced as the step bar's sentence: the pictures at once, with the
 voice-over and the music when they were never made, each clip as soon as its picture is made (with How many over 1, once one is
 picked), for the rows ticked when some are; past this week's Atlas limit it does not start and says
 what does not fit. The line under the table says what was spent and about what is left. On a phone it
-is a list of cards, with Make all beside Play and each column's model in a sheet. Play at its
-top, or Space, shows the film in the table's place and plays it from its start, on Result, with
-everything made so far, its voice, music, motion graphics and subtitles; Close or Esc brings the
-table back. A shot with nothing made yet shows its sketch, as the rendered film does. Add note there
+is a list of cards, with each column's model in a sheet. Shots | Film beside the title, in the same
+place in both, switches between the table and the film: Film, or Space, plays it from its start in the
+table's place, on Result, with everything made so far, its voice, music, motion graphics and
+subtitles; Shots or Esc stops it and brings the table back. A shot with nothing made yet shows its sketch, as the rendered film does. Add note there
 notes the shot on screen, the whole film, or a spot on the frame, which opens the film to click on. The
 music card in Sound & voice has the script's music line (mood, tempo, instruments, where it lifts, what to
 avoid), a model with its price, up to 3 takes at once that land as small players, the first made
@@ -271,8 +271,8 @@ key no usage it can read, so this ledger is the studio's count; the first time, 
 job records in the labs the server knows, leaving out labs in temporary folders and records the fake
 wrote. With the fake on, every job record says `fake: true` and costs 0, and the fake's ledger is its
 own. The week is Atlas Cloud's, from Monday 00:00 UTC, which is 8:00 AM in Manila. Before each Make the
-step bar's sentence, and on a phone the line under each Make, says the week so far, the weekly limit and
-what the Make costs: « This week $6.40 of $10 · this costs $0.36 ». A Make that would go past the limit
+step bar's sentence, and on a phone the line under each Make, says what this week cost so far,
+« This week $6.40 », and with a weekly limit set, « This week $6.40 of $10 ». What a Make costs is on its own button. A Make that would go past the limit
 reads Make anyway and says so in a line right under it, on its card; Make all past it does not start,
 and says what is left this week and what does not fit; a 429 for
 the key's weekly quota says when it resets. The limit is `atlasLimit` in `config.json`, set under ⋮
@@ -442,8 +442,8 @@ pictures and clips. It opens by itself in the Make step and by M or its tab; eac
 price; no make buttons in the column heads; Make all for what is missing only, and for the rows
 selected, at the step bar's price; Stop and a cell's own Cancel; 4 jobs at a time with the rest
 waiting in line, landing in their cells with no reload; How many 2 waiting for a pick before its clip;
-a picture chosen from a cell, on the canvas and the one the clip starts from; the film played in the
-table's place, and while it makes; the totals, the step bar's sentence and « Next: Ready to post » once everything is made; the phone's cards
+a picture chosen from a cell, on the canvas and the one the clip starts from; Shots | Film in the same
+place in both, by click, key and tap, the film in the table's place, and while it makes; the totals, the step bar's sentence and « Next: Ready to post » once everything is made; the phone's cards
 and Models sheet at 390 x 844; light and dark. Then `makeall.test.mjs`, which can also run on its own:
 one press of Make all on a reel with music, a voice-over and four shots, each clip started from the
 picture the press made, a hand-made picture left alone, the film playing on meanwhile, and a pick
@@ -457,7 +457,9 @@ draft from past pieces, and Always do this and Your rules in the studio at 1280 
 `brand-ask.test.mjs`, which can also run on its own: the question under a note or a pick, saved, undone,
 refused and not asked again, a value or rule that replaces another, and a round with none. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
-sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
+sentence and under each Make on a phone, read from the ledger and the limit in the settings; the bar with
+changed words, a check kept and everything left to make, its sentence whole and the week on one line
+from 720 to 1440 px; past the
 limit, Make anyway with the warning right under it on a card while the step bar stays quiet, and it
 still makes; Make all that does not start and says what does not fit; a 429 for the weekly quota with when it resets and Try again; the
 limit under ⋮, saved without asking Atlas Cloud; and, with the fake off, a lab in a temporary folder refused on its

@@ -274,8 +274,8 @@ for (const [name, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   await make.goto(url.replace('#b=board', '#b=make'))
   await make.waitForSelector('body[data-ready="true"]')
   await make.evaluate(() => setResultMode(false))
-  await make.locator('#make-view .make-play').click()
-  assert.deepEqual(await make.evaluate(() => [boardView, document.body.dataset.makeFilm, Boolean(playing), resultMode]), ['make', 'true', true, true], `${name}: Play on Make plays its film, on Result`)
+  await make.locator('#make-view .make-tabs button:text("Film")').click()
+  assert.deepEqual(await make.evaluate(() => [boardView, document.body.dataset.makeFilm, Boolean(playing), resultMode]), ['make', 'true', true, true], `${name}: Film on Make plays, on Result`)
   for (const [shot, , colour, layer] of ON_RESULT) {
     const shown = await playShotMiddle(make, shot, options === PHONE)
     assert.equal(shown.colour, colour, `${name}: on Make, shot ${shot.n} shows ${colour ?? 'its sketch'}: ${JSON.stringify(shown)}`)

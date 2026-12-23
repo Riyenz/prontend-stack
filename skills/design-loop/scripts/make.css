@@ -1,4 +1,4 @@
-/* The storyboard's Make view, with make.js: Play and Make all in the title row, then a table of the
+/* The storyboard's Make view, with make.js: Shots | Film and Make all in the title row, then a table of the
    board's shots in the canvas's place, a row a shot and a column each for its picture and clip,
    each column's Model in its head, and the totals under it; while its film shows, the canvas and the
    timeline under the title row in the table's place. It takes viewer.css's and board.css's
@@ -14,15 +14,13 @@ body[data-make-film="true"] .make-view > :not(.make-top) { display: none; }
 /* It shows the film as it is made: the narrator's line under the frame, which the Board view adds
    while the subtitles are off, is not in it. */
 body[data-make-film="true"] .board-caption { display: none; }
-.make-top { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.make-top { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .make-title { margin: 0; font-size: 15px; font-weight: 650; }
-/* Play, which opens the film and plays it, and Make all beside it: its button, or while it runs how far
-   it is with Stop, and past the week's limit a line under it. */
-.make-top-actions { display: flex; flex: none; align-items: center; gap: 8px; }
-.make-play { min-width: 84px; justify-content: center; }
-/* Once nothing is left to make, Play is the primary. */
-.make-play.primary { border-color: var(--selected); background: var(--selected); color: var(--selected-text); }
-.make-play.primary:hover { background: color-mix(in srgb, var(--selected) 86%, var(--chrome)); }
+/* Shots | Film beside the title, and Make all at the end of the row, in both: its button, or while it
+   runs how far it is with Stop, and past the week's limit a line under it. */
+.make-tabs { flex: none; }
+.make-tabs button { min-width: 64px; justify-content: center; }
+.make-top-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 .make-all-part { display: flex; align-items: center; gap: 4px; min-height: 32px; }
 .make-all-button .board-price { font-variant-numeric: tabular-nums; }
 .make-all-state { margin: 0; padding: 0 6px; color: var(--text-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -103,14 +101,15 @@ span.make-thumb-old { cursor: default; }
   /* Board, Script and Make share the top bar with the round, which drops its "of 3" for them. */
   body[data-board-stage] #round-count { display: none; }
   .make-view { gap: 12px; padding: 12px calc(12px + env(safe-area-inset-right)) 20px calc(12px + env(safe-area-inset-left)); }
-  /* The title and Models on a row, then Play and Make all, which takes the rest of the width. */
-  .make-title { flex: 1; min-width: 0; }
+  /* The title, Shots | Film and Models on a row, then Make all across the width. */
+  .make-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .make-tabs button { min-width: 56px; height: 44px; }
   .make-top-actions { flex: 1 1 100%; }
-  body[data-make-film="true"] .make-top-actions { flex: none; }
   .make-top-actions .make-all-part { flex: 1; }
   .make-all-button { flex: 1; justify-content: center; }
   .make-all-part:has(.make-all-state) { justify-content: space-between; }
   .make-all-limit { text-align: left; }
+  .make-top .spend-line { flex: 1 1 100%; }
   .make-all-stop { min-height: 44px; }
   .make-top .tool { height: 44px; }
   .make-scroll { overflow: visible; border: 0; border-radius: 0; background: transparent; }

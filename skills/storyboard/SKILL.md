@@ -759,7 +759,7 @@ shot panel. Under the table: « Spent $1.20 so far · about $2.40 left to make e
 from every picture, clip, take and look the video has, failed ones too, at what Atlas Cloud billed,
 else the estimate.
 
-**Make all**, the filled button in the view's title row beside Play, « Make all · about $0.81 », makes
+**Make all**, the filled button at the end of the view's title row, « Make all · about $0.81 », makes
 everything left with one press and no confirm: the pictures and the clips, and the voice-over and the music
 when they were never made, the same list and sum as the step bar's sentence. Motion graphics cost nothing here: they render with
 the film. With rows checked it reads « Make 2 checked » and makes their pictures and clips, with the
@@ -773,17 +773,19 @@ How many over 1, a shot's clip waits and its cell says « Pick a picture to make
 one of its pictures starts it. While it runs the button reads « Making · 3 of 7 done », or « 6 of 7
 done · Pick a picture for shot 4 », with **Stop**, which stops what it started and keeps what came
 back. Every job shows in its cell and in the status bar's queue, and anything else can be made, made
-again, cancelled or played meanwhile. Once nothing is left the button goes and Play is the primary.
+again, cancelled or played meanwhile. Once nothing is left the button goes.
 When it would pass this week's Atlas limit (the spend ledger, below), a press does not start: a
 line under it says « $1.80 is left of this week's $10 Atlas limit, and Make all needs about $2.40: 2
 clips don't fit. » Make all makes no look in the Cast: a shot whose person has no approved look says
 so in its cell, and its picture describes them in words. Each cell keeps its own button, to make that
-one thing again. On a phone the rows are cards, Make all sits beside Play, and **Models** opens a
-sheet of each column's Model, with How many for the pictures. **Play**, or Space on the
-Make view, shows the film in the table's place, the board's own frame and timeline, and plays it from
-its start: always Result, the latest of everything made, its voice, music, motion graphics and
+one thing again. On a phone the rows are cards, and **Models** opens a
+sheet of each column's Model, with How many for the pictures.
+
+**Shots | Film** beside the title switches the view between the table and the film, in the same place
+in both, the open one marked; Make all stays where it is. **Film**, or Space on the table, shows the
+film in the table's place, the board's own frame and timeline, and plays it from its start: always Result, the latest of everything made, its voice, music, motion graphics and
 subtitles, whatever the Board view's switch. A shot with nothing made yet shows its sketch with its
-camera move, as the rendered film does. Space pauses; **Close** or Esc brings the table back. Add note
+camera move, as the rendered film does. Space pauses; **Shots** or Esc stops every sound and brings the table back where it was scrolled. Add note
 on the Make view notes the shot on screen, the whole film, or a spot: a spot opens the film, paused,
 to click on.
 
@@ -1043,8 +1045,9 @@ sends nothing: pass that on.
 
 Every paid job, from the studio or a script, goes in this Mac's spend ledger,
 `~/.cache/prontend/atlas-spend.jsonl`, and the step bar's Make sentence (on a phone, the line under
-each Make) says the week so far, the weekly limit and the job's price: « This week $6.40 of $10 · this
-costs $0.36 ». The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
+each Make) says what this week cost so far, « This week $6.40 », and with a weekly limit set,
+« This week $6.40 of $10 »; each job's price is on
+its own button. The week is Atlas Cloud's, from Monday 00:00 UTC. The user sets the limit under ⋮ on the
 Mac; a cell's Make past it keeps its words and adds « anyway », « Make again anyway · $0.36 », and says
 so in a line right under it. Make all past it does not start, and says what is left and what does not
 fit. When Atlas Cloud refuses a job because the key's

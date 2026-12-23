@@ -438,7 +438,7 @@ assert.match(await changed.locator('#voice-make').getAttribute('class'), /\bprim
 assert.match(await words(changed.locator('#voice-make')), /^Make again · \$0\.\d+$/)
 await shoot(changed, 'voice-card-words-changed.png', changedCard)
 await changed.keyboard.press('m')
-assert.match(await changed.evaluate(() => makeSentence()), /Some narrator words changed: make the voice-over again in Sound & voice\./)
+assert.match(await changed.evaluate(() => makeSentence()), /^Narrator words changed: make the voice-over again in Sound & voice\. /)
 ok('words changed: Words changed on the card, with a filled Make again and no ▶ on the changed line; the timeline and the Make sentence say so')
 
 // ---- The animatic on a take whose words changed: each shot's cut, loaded before play, starts with its

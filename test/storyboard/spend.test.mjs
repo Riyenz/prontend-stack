@@ -1,7 +1,7 @@
 // The week's Atlas spend near each Make, with the studio server on the fake Atlas. The studio reads the
 // week from the gate's ledger and the weekly limit from its settings. In the Make step the step bar's
-// sentence ends with one quiet line, "This week $6.40 of $10 · this costs $0.04", the price of the Make
-// under the pointer; on a phone, where the step bar folds away, the line sits under each card's Make. A
+// sentence ends with one quiet line, "This week $6.40 of $10", on one line at every width, each price on the button of what
+// it buys; on a phone, where the step bar folds away, the line sits under each card's Make. A
 // Make that would go past the limit says so in a line right under it, on its card, while the step bar
 // stays quiet; its button keeps its words and adds anyway, « Make the picture anyway », and it still
 // makes. Make all past the limit does not start: a line by it says what is left of the week and what
@@ -75,13 +75,13 @@ const roundUrl = pathToFileURL(join(videoDir, 'round-3.html')).href
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 // Atlas Cloud's week starts Monday 00:00 UTC: Monday 8:00 AM in Manila.
-async function open({ colorScheme = 'light', options = DESKTOP } = {}) {
+async function open({ colorScheme = 'light', options = DESKTOP, url = roundUrl } = {}) {
   const context = await browser.newContext({ ...options, colorScheme, timezoneId: 'Asia/Manila', locale: 'en-US' })
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
   const page = await context.newPage()
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text()))
-  await page.goto(roundUrl)
+  await page.goto(url)
   await page.waitForSelector('body[data-ready="true"]')
   await page.waitForFunction(() => typeof atlasKey?.week?.spent === 'number', null, { timeout: 8000 })
   return page
@@ -107,20 +107,19 @@ async function underButton(button, line) {
   assert.ok(under.y >= box.y + box.height && under.y - (box.y + box.height) < 24, `right under the button: ${JSON.stringify([box, under])}`)
   assert.ok(Math.abs(under.x - box.x) < 2, `lined up with the button: ${JSON.stringify([box, under])}`)
 }
-const WEEK_WORDS = /^(This would go past your \$10 weekly Atlas limit \(\$\d+\.\d\d used\)\. Atlas will likely refuse it\.|This week \$\d+\.\d\d of \$10 · this costs \$\d+\.\d\d\d?)$/
+const WEEK_WORDS = /^(This would go past your \$10 weekly Atlas limit \(\$\d+\.\d\d used\)\. Atlas will likely refuse it\.|This week \$\d+\.\d\d of \$10)$/
 
 // ---- The Make step: the step bar's sentence, then the week in one quiet line, near Make only.
 for (const scheme of ['light', 'dark']) {
   const page = await open({ colorScheme: scheme })
   assert.equal(await page.evaluate(() => document.body.dataset.boardView), 'make')
   await stepLine(page).waitFor()
-  const first = Number(await page.locator('#make-view [data-price]:visible').first().getAttribute('data-price'))
-  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(first)}`, 'the week, the limit and the first Make\'s price')
+  assert.equal(await stepLine(page).textContent(), 'This week $6.40 of $10', 'the week and the limit')
   const clips = page.locator('.make-row[data-shot="A-tour--live"] .make-cell[data-kind="clip"] .board-main')
   await clips.hover()
-  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await clips.getAttribute('data-price')))}`, 'the price of the Make under the pointer')
+  assert.equal(await stepLine(page).textContent(), 'This week $6.40 of $10', 'no price under the pointer: it is on the button')
   await page.locator('#make-view .make-all-button').hover()
-  assert.equal(await stepLine(page).textContent(), `This week $6.40 of $10 · this costs ${cost(Number(await page.locator('#make-view .make-all-button').getAttribute('data-price')))}`, 'Make all\'s too')
+  assert.equal(await stepLine(page).textContent(), 'This week $6.40 of $10', 'nor for Make all')
   assert.equal(await stepLine(page).getAttribute('data-over'), null, 'the step bar\'s line is always quiet')
   const [line, strip] = await Promise.all([stepLine(page).boundingBox(), page.locator('#step-strip').boundingBox()])
   assert.ok(line.y >= strip.y && line.y + line.height <= strip.y + strip.height, 'in the step bar')
@@ -128,7 +127,62 @@ for (const scheme of ['light', 'dark']) {
   await shoot(page, `spend-1440-${scheme}.png`)
   await page.context().close()
 }
-ok('the Make step: the step bar\'s sentence ends with "This week $6.40 of $10 · this costs …", the price of the Make under the pointer, read from the ledger and the limit in the settings; one line, light and dark')
+ok('the Make step: the step bar\'s sentence ends with "This week $6.40 of $10" and names no price, read from the ledger and the limit in the settings; one line, light and dark')
+
+// ---- The Make step's bar with a take whose words changed, 4 pictures and 4 clips left, and a check
+// kept: the sentence whole, the voice-over first, and the week on one line with no price of its own.
+const barDir = join(repo, '.storyboard/bar')
+cpSync(videoDir, barDir, { recursive: true })
+for (const dir of ['voice-takes', 'voice']) mkdirSync(join(barDir, dir))
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '4', join(barDir, 'voice-takes/take-1.mp3')])
+for (const { id } of shots3.shots) cpSync(join(barDir, 'voice-takes/take-1.mp3'), join(barDir, `voice/${id}-take1.mp3`))
+writeFileSync(join(barDir, 'voice-takes/take-1.json'), JSON.stringify({ n: 1, file: 'take-1.mp3', variant: 'A-tour', round: 'round-2', voice: 'Leda', seconds: 4, cost: 0, created: '2026-12-06T10:00:00.000Z', lines: shots3.shots.filter(shot => shot.vo).map(shot => ({ shot: shot.id, label: `A-tour--${shot.id}`, said: 'Older words.', file: `${shot.id}-take1.mp3`, from: 0, to: 1, seconds: 1 })) }))
+const barBoard = join(barDir, 'round-3/A-tour.board.json')
+const barShots = JSON.parse(readFileSync(barBoard, 'utf8'))
+for (const shot of barShots.shots) {
+  delete shot.realUI
+  delete shot.still
+  shot.start ??= barShots.shots[0].start
+  shot.subtitles = false
+}
+Object.assign(barShots.shots[0], { vo: 'Seven a.m. The cafe opens, and the first customers of the day walk in out of the rain.', allow: { 'voice-long': 'The line runs on over the next shot.' } })
+writeFileSync(barBoard, JSON.stringify(barShots, null, 2))
+execFileSync(process.execPath, [join(skills, 'storyboard/scripts/round.mjs'), '.storyboard/bar/round-3'], { cwd: repo, env: quiet, encoding: 'utf8' })
+const bar = await open({ url: pathToFileURL(join(barDir, 'round-3.html')).href })
+await bar.evaluate(() => {
+  atlasKey = { ...atlasKey, week: { ...atlasKey?.week, spent: 7.99, limit: 10 } }
+  weekRead = Date.now()
+  refreshSpend()
+})
+const costs = await bar.locator('#make-view .make-all-button .board-price').textContent()
+const BAR = `Narrator words changed: make the voice-over again in Sound & voice. Left to make: 4 pictures and 4 clips, ${costs.replace('· ', '')}.`
+assert.equal(await bar.locator('#step-now').textContent(), BAR)
+assert.equal(await bar.locator('#step-checks').textContent(), '1 check kept', JSON.stringify(await bar.evaluate(() => boardChecks().map(check => [check.id, check.text, check.kept]))))
+const lines = locator => locator.evaluate((node) => {
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+})
+for (const width of [720, 1024, 1280, 1290, 1440]) {
+  await bar.setViewportSize({ width, height: 900 })
+  await bar.locator('#make-view .make-all-button').hover()
+  assert.equal(await bar.locator('#step-spend').textContent(), 'This week $7.99 of $10', 'no price that names nothing')
+  assert.equal(await lines(bar.locator('#step-spend')), 1, `${width}: the week on one line`)
+  const [now, spend, strip] = await Promise.all(['#step-now', '#step-spend', '#step-strip'].map(selector => bar.locator(selector).boundingBox()))
+  assert.ok(await bar.locator('#step-now').evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1), `${width}: the sentence whole`)
+  assert.ok(now.y >= strip.y && now.y + now.height <= strip.y + strip.height && spend.x + spend.width <= width, `${width}: in the bar: ${JSON.stringify([now, spend, strip])}`)
+  if (width >= 1280) assert.ok(await lines(bar.locator('#step-now')) <= 2, `${width}: in two lines`)
+  if (shotsDir && width >= 1024) await bar.screenshot({ path: join(shotsDir, `make-bar-${width}.png`) })
+}
+// A phone folds the week away and cuts the sentence to a line, which starts with the voice-over; a tap shows it whole.
+await bar.setViewportSize({ width: 390, height: 844 })
+assert.equal(await bar.locator('#step-spend').isVisible(), false)
+await bar.locator('#step-now').click()
+assert.ok(await bar.locator('#step-now').evaluate(node => node.scrollWidth <= node.clientWidth), 'whole after a tap')
+assert.ok(await bar.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no sideways scroll')
+if (shotsDir) await bar.screenshot({ path: join(shotsDir, 'make-bar-390.png') })
+await bar.context().close()
+ok(`the Make step's bar with changed words, 4 pictures and 4 clips left and a check kept, from 720 to 1440 px and on a phone: "${BAR}" whole, and "This week $7.99 of $10" on one line`)
 
 // ---- Past the limit: the line says so before the Make, the button keeps its words and adds anyway, and
 // it still makes.
@@ -151,11 +205,11 @@ assert.equal(await warning.textContent(), OVER)
 assert.equal(await warning.getAttribute('data-over'), 'true')
 await warning.scrollIntoViewIfNeeded()
 await pictureButton(page).hover()
-assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(picturePrice)}`, 'the step bar stays quiet')
+assert.equal(await stepLine(page).textContent(), 'This week $9.98 of $10', 'the step bar stays quiet')
 assert.equal(await stepLine(page).getAttribute('data-over'), null)
 await underButton(pictureButton(page), warning)
 const warnings = await page.locator('.spend-note:visible').allTextContents()
-assert.deepEqual(await page.locator('.spend-line:visible').allTextContents(), [`This week $9.98 of $10 · this costs ${cost(picturePrice)}`, ...warnings])
+assert.deepEqual(await page.locator('.spend-line:visible').allTextContents(), ['This week $9.98 of $10', ...warnings])
 assert.deepEqual(warnings, Array(await page.locator('#image-scroll [data-price]:visible', { has: page.locator('.label', { hasText: / anyway$/ }) }).count()).fill(OVER), 'a warning under each Make that would go past, and no other line')
 assert.ok(await page.evaluate(() => [...document.querySelectorAll('.spend-note')].filter(note => note.checkVisibility()).every(note => [note.previousElementSibling, ...note.previousElementSibling.querySelectorAll('[data-price]')].some(button => button.matches('[data-price]') && button.querySelector('.label').textContent.endsWith(' anyway')))), 'each right after its button')
 await shoot(page, 'spend-over-1440-light.png')
@@ -167,7 +221,7 @@ await makeAll.waitFor()
 assert.match(await makeAll.innerText(), /^Make all\s*· about \$\d\.\d\d$/, 'no anyway: it would not start')
 const allPrice = Number(await makeAll.getAttribute('data-price'))
 await makeAll.hover()
-assert.equal(await stepLine(page).textContent(), `This week $9.98 of $10 · this costs ${cost(allPrice)}`, 'the step bar stays quiet')
+assert.equal(await stepLine(page).textContent(), 'This week $9.98 of $10', 'the step bar stays quiet')
 assert.equal(await page.locator('#make-view .make-all-limit').count(), 0, 'no line before a press')
 const sentBefore = calls()
 await makeAll.click()
@@ -226,16 +280,32 @@ await toView(page, 'sound')
 assert.equal(await label(voice), 'Make the voice-over', 'under the new limit, the button is itself again')
 await showCard(page, 'A-tour--end')
 await pictureButton(page).hover()
-assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d of \$12\.50 · this costs \$0\.\d\d\d?$/)
+assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d of \$12\.50$/)
 await page.click('#atlas-more')
 await page.click('#atlas-menu-limit')
 await page.click('#atlas-limit-clear')
 await page.locator('#atlas-limit').waitFor({ state: 'hidden' })
 assert.equal(config().atlasLimit, null)
 await pictureButton(page).hover()
-assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d · this costs \$0\.\d\d\d?$/, 'with no limit, the week and the price')
+assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d$/, 'with no limit, the week alone')
+assert.deepEqual([await page.locator('.spend-note:visible').count(), await page.locator('[data-price] .label', { hasText: /anyway/ }).count()], [0, 0], 'no warning and no anyway')
+await toView(page, 'make')
+assert.match(await stepLine(page).textContent(), /^This week \$\d+\.\d\d$/)
+assert.equal(await stepLine(page).isVisible(), true)
+assert.match(await page.locator('#make-view .make-all-button').innerText(), /^Make all\s*· about/)
+await shoot(page, 'spend-no-limit-1440-light.png')
+await page.locator('#make-view .make-tabs button:text("Film")').click()
+assert.equal(await stepLine(page).isVisible(), true, 'in Film too')
+// Nothing left to make, so no price on screen: the week stays.
+await page.evaluate(() => { document.querySelectorAll('#make-view [data-price]').forEach(button => button.remove()); renderStepSpend() })
+assert.equal(await stepLine(page).isVisible(), true, 'with nothing left to make too')
+const noLimitPhone = await open({ options: PHONE })
+assert.match(await noLimitPhone.locator('.make-top .spend-line').textContent(), /^This week \$\d+\.\d\d$/, 'on a phone, under Make all')
+assert.equal(await noLimitPhone.locator('.make-top .spend-line').isVisible(), true)
+await shoot(noLimitPhone, 'spend-no-limit-390.png')
+await noLimitPhone.context().close()
 await page.context().close()
-ok('the weekly limit under ⋮: the field opens on $10 and says when the week starts again; a word is refused in a line; $12.50 is saved in the settings, asking Atlas Cloud nothing, and the buttons are themselves again; No limit leaves the week alone')
+ok('the weekly limit under ⋮: the field opens on $10 and says when the week starts again; a word is refused in a line; $12.50 is saved in the settings, asking Atlas Cloud nothing, and the buttons are themselves again; No limit leaves the week alone, on one line all through the Make step, with no warning and no anyway')
 
 // Saved back at $10, for the phone.
 setLimit(10)

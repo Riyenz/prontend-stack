@@ -155,7 +155,7 @@ const tabStates = (current) => (current === 0 ? ['Idea', 'Script'] : ['Script', 
 const moreRows = page => page.locator('#more-menu .more-row').evaluateAll(rows => rows.filter(row => row.checkVisibility()).map(row => [...row.querySelectorAll('.label, .detail')].filter(part => part.checkVisibility()).map(part => part.textContent).join(' ')))
 // The Board and Make rounds here went on without sound, so its step is not done.
 const states = (current, done = false) => STEPS.map((name, index) => `${(index < current && name !== 'Sound & voice') || (index === current && done) ? 'done' : index === current ? 'current' : 'later'}${index === current ? '*' : ''} ${name}`)
-const MAKE_SENTENCE = /^0 of 4 shots have a clip\. Left to make: the voice-over, 2 pictures and 4 clips, about \$\d+\.\d\d\. Then check its posts in Ready to post\.$/
+const MAKE_SENTENCE = /^Left to make: the voice-over, 2 pictures and 4 clips, about \$\d+\.\d\d\. 0 of 4 shots have a clip\.$/
 const STORYBOARD = [
   {
     step: 0,

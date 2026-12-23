@@ -10,8 +10,8 @@
 // makes, Cancel and Play while it runs; jobs running 4 at a time, the rest waiting in line, landing in
 // their cells with no reload; a picture chosen from a cell, on the canvas in the Board view; the
 // totals and the step bar's Make sentence; the step bar's Next: Ready to post →, only on Make once
-// everything is made, when Play is the primary; Play, and Space, playing the film in the table's place
-// from its start, on Result, and Close or Esc bringing the table back. Then the phone's list of cards, Make all beside Play and the Models sheet at 390 x 844,
+// everything is made; the Film tab, and Space, playing the film in the table's place from its start, on
+// Result, and Shots or Esc bringing the table back. Then the phone's list of cards and the Models sheet at 390 x 844,
 // and both themes, light and dark, at 1440 x 900. storyboard.test.mjs runs it after make.test.mjs.
 // Run: node test/storyboard/makeview.test.mjs [folder for screenshots]
 import '../temp-cache.mjs'
@@ -213,13 +213,13 @@ await page.locator('.make-count button', { hasText: '1' }).click()
 ok('the heads: a Model each, priced as Make all makes the column on it, and How many for the pictures, which moves the prices; no make button in a head')
 
 // ---- The totals, the step bar's Make sentence and Make all, all the same sum. Make all is the title
-// row's primary, beside Play.
+// row's primary, after Shots | Film.
 assert.equal(await page.locator('#make-totals').textContent(), `Spent ${money(SPENT)} so far · about ${money(leftCost)} left to make everything`)
-assert.equal(await page.locator('#step-now').textContent(), `2 of 4 shots have a clip. Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. Then check its posts in Ready to post.`)
+assert.equal(await page.locator('#step-now').textContent(), `Left to make: the voice-over, 1 picture and 2 clips, about ${money(leftCost)}. 2 of 4 shots have a clip.`)
 assert.equal(await words(makeAllButton(page)), `Make all · about ${money(leftCost)}`)
 assert.equal(/about (\$[\d.]+)\./.exec(await page.locator('#step-now').textContent())[1], /about (\$[\d.]+)$/.exec(await words(makeAllButton(page)))[1], 'Make all says the step bar\'s estimate')
 assert.equal(Math.abs(Number(await makeAllButton(page).getAttribute('data-price')) - leftCost) < 1e-9, true)
-assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['▶ Play', false], [`Make all · about ${money(leftCost)}`, true]], 'Play, then Make all, the primary')
+assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['Shots', false], ['Film', false], [`Make all · about ${money(leftCost)}`, true]], 'Shots | Film, then Make all, the primary')
 assert.equal(await makeAllButton(page).getAttribute('title'), 'Make the voice-over, 1 picture and 2 clips. Each clip starts as soon as its picture is made; with How many over 1, once you pick the picture')
 await shoot(page, 'make-all-before-1440.png')
 ok(`the totals: "${await page.locator('#make-totals').textContent()}", the step bar's sentence and "Make all · about ${money(leftCost)}", the title row's primary, count the same`)
@@ -261,22 +261,29 @@ assert.equal(await frames.locator('.make-row').count(), 4)
 await frames.context().close()
 ok('a frames round opens on the board, and M opens its Make view')
 
-// ---- Play at the top of the Make view: the film in the table's place, the board's own frame and
+// ---- Shots | Film beside the title of the Make view, in the same place in both, the open one marked,
+// and Make all where it was. Film shows the film in the table's place, the board's own frame and
 // timeline on Result, from its start with its sound, from whichever shot was on screen and whatever
-// the Board view's switch, the step bar still on Make. Space there pauses and plays on; Close or Esc
-// brings the table back where it was scrolled, and stops the sound. Space on the table does what Play
-// does, even on a button in focus, but a checkbox keeps it. On a phone Play sits beside Make all, and
-// the film's Close beside its title.
+// the Board view's switch, the step bar still on Make. Space there pauses and plays on; Shots or Esc
+// brings the table back where it was scrolled, and stops the sound. Space on the table does what Film
+// does, but a checkbox keeps it. The keyboard works the switch, and a screen reader hears which is open.
+const tab = (target, name) => target.locator('#make-view .make-top').getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name, exact: true })
+const pressedTabs = target => target.locator('#make-view .make-tabs button').evaluateAll(tabs => tabs.map(each => [each.textContent, each.getAttribute('aria-pressed')]))
+const SHOTS_OPEN = [['Shots', 'true'], ['Film', 'false']]
+const FILM_OPEN = [['Shots', 'false'], ['Film', 'true']]
+const PLACES = ['.make-title', '#make-view .make-tabs', '#make-view .make-all-button']
+const places = (target, selectors) => Promise.all(selectors.map(selector => target.locator(selector).boundingBox()))
 {
   const viewer = await open({ agent: false })
   const now = () => viewer.evaluate(() => ({ view: document.body.dataset.boardView, film: document.body.dataset.makeFilm, playing: document.body.dataset.playing, result: resultMode, shot: currentLabel(), at: playhead, said: speechSynthesis.said.map(line => line.text), table: document.querySelector('.make-table').checkVisibility(), frame: document.getElementById('device').checkVisibility(), timeline: document.querySelector('.board-timeline').checkVisibility(), scroll: document.getElementById('make-view').scrollTop }))
-  const play = viewer.locator('#make-view .make-top .make-play')
   const topWords = () => viewer.locator('#make-view .make-top').evaluate(top => top.innerText.replace(/\s+/g, ' ').trim())
-  assert.equal(await words(play), '▶ Play')
-  assert.equal(await play.getAttribute('title'), 'Play the film here from its start, with everything made so far, its voice and music, key Space')
-  assert.deepEqual(await topWords(), `A Tour · Make ▶ Play Make all · about ${money(leftCost)}`, 'Play and Make all, and no other words')
-  const [box, title, music] = await Promise.all([play.boundingBox(), viewer.locator('.make-title').boundingBox(), viewer.locator('#make-view .make-top + *').boundingBox()])
-  assert.ok(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2)) < 2 && box.y + box.height <= music.y && box.x + box.width <= 1440, `Play in the title's row, above the music and the shots: ${JSON.stringify([box, title, music])}`)
+  assert.equal(await tab(viewer, 'Film').getAttribute('title'), 'Play the film here from its start, with everything made so far, its voice and music, key Space')
+  assert.deepEqual(await pressedTabs(viewer), SHOTS_OPEN, 'it opens on Shots')
+  assert.deepEqual(await topWords(), `A Tour Shots Film Make all · about ${money(leftCost)}`, 'the title, the switch and Make all, and no other words')
+  assert.equal(await viewer.locator('#make-view .make-play, #make-view .make-close').count(), 0, 'no Play, no Close')
+  const [title, tabs, all] = await places(viewer, PLACES)
+  const shotsAt = await tab(viewer, 'Shots').boundingBox()
+  assert.ok(Math.abs(tabs.y + tabs.height / 2 - (title.y + title.height / 2)) < 2 && tabs.x - (title.x + title.width) <= 16, `the switch right beside the title: ${JSON.stringify([title, tabs])}`)
   // Blockout picked on the board, shot 3 on screen, and the table scrolled down.
   await viewer.keyboard.press('m')
   await viewer.keyboard.press('b')
@@ -293,7 +300,10 @@ ok('a frames round opens on the board, and M opens its Make view')
   assert.ok(started.at < 0.5, `from the start of the film: ${started.at}`)
   assert.deepEqual([started.table, started.frame, started.timeline], [false, true, true], 'the frame and the timeline in the table\'s place')
   assert.equal(await viewer.locator('#stepper [data-view="make"]').getAttribute('aria-pressed'), 'true', 'the step bar stays on Make')
-  assert.equal(await topWords(), 'A Tour · Film Close', 'the title row says Film, with Close alone')
+  assert.equal(await topWords(), `A Tour Shots Film Make all · about ${money(leftCost)}`, 'the title row keeps its words')
+  assert.deepEqual(await pressedTabs(viewer), FILM_OPEN, 'Space marks Film')
+  assert.deepEqual((await places(viewer, PLACES)).map(box => [box.x, box.width]), [title, tabs, all].map(box => [box.x, box.width]), 'nothing in the title row moves')
+  assert.ok(Math.abs((await tab(viewer, 'Shots').boundingBox()).y - shotsAt.y) < 1, 'nor up or down')
   assert.equal(await viewer.locator('#result-switch').isVisible(), false, 'no Blockout to switch to: the film is what is made')
   const [top, frame, timeline] = await Promise.all([viewer.locator('#make-view .make-top').boundingBox(), viewer.locator('#device').boundingBox(), viewer.locator('.board-timeline').boundingBox()])
   assert.ok(top.y + top.height <= frame.y && frame.y + frame.height <= timeline.y && timeline.y + timeline.height <= 900, `the title row, the frame, then the timeline: ${JSON.stringify([top, frame, timeline])}`)
@@ -308,12 +318,28 @@ ok('a frames round opens on the board, and M opens its Make view')
   await viewer.keyboard.press('Escape')
   const back = await now()
   assert.deepEqual([back.view, back.film, back.playing, back.table, back.frame, back.scroll], ['make', 'false', 'false', true, false, 240], 'Esc brings the table back where it was, and stops the film')
-  await play.click()
+  assert.deepEqual(await pressedTabs(viewer), SHOTS_OPEN, 'Esc marks Shots')
+  await tab(viewer, 'Film').click()
   const pressed = await now()
-  assert.deepEqual([pressed.view, pressed.film, pressed.playing, pressed.result, pressed.shot], ['make', 'true', 'true', true, 'A-tour--hook'], 'Play does the same')
+  assert.deepEqual([pressed.view, pressed.film, pressed.playing, pressed.result, pressed.shot], ['make', 'true', 'true', true, 'A-tour--hook'], 'the Film tab does the same')
   assert.ok(pressed.at < 0.5, `from the start again: ${pressed.at}`)
-  await viewer.locator('#make-view .make-close').click()
-  assert.deepEqual([(await now()).film, (await now()).playing], ['false', 'false'], 'Close brings the table back too')
+  await viewer.waitForFunction(() => playhead > 0.6)
+  await tab(viewer, 'Film').click()
+  assert.deepEqual([(await now()).playing, (await now()).at > 0.5], ['true', true], 'a press on the open tab does not start the film again')
+  await tab(viewer, 'Shots').click()
+  assert.deepEqual([(await now()).film, (await now()).playing], ['false', 'false'], 'Shots brings the table back too')
+  await viewer.locator('#make-view').evaluate((view) => { view.scrollTop = 240 })
+  await viewer.keyboard.press(' ')
+  await tab(viewer, 'Shots').click()
+  assert.deepEqual([(await now()).scroll, await viewer.evaluate(() => [...document.querySelectorAll('audio, video')].every(media => media.paused))], [240, true], 'where it was scrolled, and nothing sounds')
+  // By keyboard: Tab from Shots to Film, Enter opens it, and the focus stays on the switch.
+  await tab(viewer, 'Shots').focus()
+  await viewer.keyboard.press('Tab')
+  await viewer.keyboard.press('Enter')
+  assert.deepEqual([(await now()).film, (await now()).playing, await viewer.evaluate(() => document.activeElement.textContent)], ['true', 'true', 'Film'], 'Enter on Film opens and plays it')
+  await viewer.keyboard.press('Shift+Tab')
+  await viewer.keyboard.press('Enter')
+  assert.deepEqual([(await now()).film, (await now()).playing, await viewer.evaluate(() => document.activeElement.textContent)], ['false', 'false', 'Shots'], 'and Enter on Shots goes back')
   await viewer.keyboard.press('m')
   await viewer.keyboard.press('m')
   const tick = row(viewer, 'end').locator('.make-check input')
@@ -321,29 +347,30 @@ ok('a frames round opens on the board, and M opens its Make view')
   await viewer.keyboard.press(' ')
   assert.deepEqual([await tick.isChecked(), (await now()).view, (await now()).film, (await now()).playing], [true, 'make', 'false', 'false'], 'Space on a checkbox ticks it, and plays nothing')
   await viewer.context().close()
-
+}
+{
   const phone = await open({ options: PHONE, agent: false })
-  const phonePlay = phone.locator('#make-view .make-top .make-play')
-  const [playBox, allBox] = await Promise.all([phonePlay.boundingBox(), makeAllButton(phone).boundingBox()])
-  assert.ok(Math.abs(playBox.y - allBox.y) < 2 && playBox.x + playBox.width <= allBox.x && allBox.x + allBox.width <= 378, `Play beside Make all, on screen: ${JSON.stringify([playBox, allBox])}`)
+  const boxes = await places(phone, PLACES)
+  const [title, tabs, all] = boxes
+  assert.ok(Math.abs(title.y + title.height / 2 - (tabs.y + tabs.height / 2)) < 4 && title.x + title.width <= tabs.x && tabs.x + tabs.width <= 378 && tabs.y + tabs.height <= all.y, `the switch beside the title, Make all under them: ${JSON.stringify(boxes)}`)
   assert.equal(await words(makeAllButton(phone)), `Make all · about ${money(leftCost)}`)
-  assert.equal(await words(phonePlay), '▶ Play')
-  await phoneFits(phone, 'Play on a phone')
+  await phoneFits(phone, 'Shots on a phone')
   await shoot(phone, 'make-play-phone.png')
-  await phonePlay.tap()
+  await tab(phone, 'Film').tap()
   assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing, resultMode]), ['make', 'true', 'true', true])
-  const [phoneTitle, phoneClose, phoneFrame] = await Promise.all([phone.locator('.make-title').boundingBox(), phone.locator('#make-view .make-close').boundingBox(), phone.locator('#device').boundingBox()])
-  assert.ok(Math.abs(phoneTitle.y + phoneTitle.height / 2 - (phoneClose.y + phoneClose.height / 2)) < 4 && phoneClose.x + phoneClose.width <= 390 && phoneClose.height >= 44 && phoneClose.y + phoneClose.height <= phoneFrame.y, `Close beside the title, above the frame: ${JSON.stringify([phoneTitle, phoneClose, phoneFrame])}`)
+  assert.deepEqual(await pressedTabs(phone), FILM_OPEN)
+  assert.deepEqual(await places(phone, PLACES), boxes, 'nothing in the title row moves')
+  assert.ok(all.y + all.height <= (await phone.locator('#device').boundingBox()).y, 'the film under it')
   await phone.waitForFunction(() => playhead > 1)
   await phoneFits(phone, 'The film on a phone')
   await shoot(phone, 'make-play-playing-phone.png')
-  await phone.locator('#make-view .make-close').tap()
+  await tab(phone, 'Shots').tap()
   assert.deepEqual(await phone.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing]), ['make', 'false', 'false'])
   await phone.context().close()
-  ok('Play at the top of the Make view plays the film in the table\'s place, on Result, from its start with its sound, the step bar still on Make; Space pauses and plays on; Esc or Close brings the table back where it was; Space on the table plays as Play does, a checkbox keeps it; on a phone Play sits beside Make all, and Close beside the film\'s title')
+  ok('Shots | Film beside the title, the open one marked, and Make all, in the same place in both, on a desktop and a phone: Film, or Space on the table, plays the film in the table\'s place, on Result, from its start with its sound, the step bar still on Make; Space pauses and plays on; Shots or Esc brings the table back where it was, silent; Tab and Enter work it; a checkbox keeps Space')
 }
 
-// ---- On a phone: a list of shot cards with three compact rows each, Make all beside Play, the
+// ---- On a phone: a list of shot cards with three compact rows each, Make all under the title, the
 // Models in a sheet, and a tap on a card's head opening the shot's Make tab. 44 px targets, no
 // sideways scroll, light and dark.
 async function phoneFits(target, where) {
@@ -493,8 +520,8 @@ const darkBackground = await page.locator('.make-scroll').evaluate(node => getCo
 await shoot(page, 'make-all-making-1440-dark.png')
 await page.keyboard.press('l')
 assert.notEqual(await page.locator('.make-scroll').evaluate(node => getComputedStyle(node).backgroundColor), darkBackground, 'the table follows the theme')
-// Play still plays the film meanwhile.
-await page.locator('#make-view .make-play').click()
+// Film still plays the film meanwhile.
+await page.locator('#make-view .make-tabs button:text("Film")').click()
 assert.deepEqual(await page.evaluate(() => [document.body.dataset.boardView, document.body.dataset.makeFilm, document.body.dataset.playing, jobs.size]), ['make', 'true', 'true', 5], 'Play plays while everything is being made')
 await page.keyboard.press('Escape')
 ok('one press, no confirm though over $1: the voice-over, shot 4\'s 2 pictures and shot 1\'s clip on MiniMax H3 Max at once, nothing made already; shot 4\'s clip waits for its picture; "Making · 0 of 4 done"; a picture made again and another waiting in line meanwhile, and Play playing; light and dark')
@@ -536,9 +563,9 @@ assert.match(await page.locator('#make-totals').textContent(), /^Spent \$\d+\.\d
 assert.equal(await page.evaluate(() => spentHere), 0, 'what came back from the fake adds nothing to what was spent')
 assert.equal(await page.locator('#step-now').textContent(), '4 of 4 shots have a clip. Check its posts in Ready to post, where the film renders.')
 assert.deepEqual([loads, await page.evaluate(() => window.samePage)], [0, true], 'nothing reloads the tab')
-// Everything made: Make all goes, Play is the primary, the Make step is done, and Next: Ready to post →
+// Everything made: Make all goes, the Make step is done, and Next: Ready to post →
 // shows on Make; it opens Ready to post, the step now current, and nothing else.
-assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['▶ Play', true]], 'Play, the primary, alone')
+assert.deepEqual(await page.locator('#make-view .make-top button').evaluateAll(buttons => buttons.map(button => [button.innerText.replace(/\s+/g, ' ').trim(), button.classList.contains('primary')])), [['Shots', false], ['Film', false]], 'Shots | Film alone')
 const stepState = view => page.locator(`#stepper li:has([data-view="${view}"])`).getAttribute('data-state')
 assert.deepEqual([await page.locator('#step-primary .label').textContent(), await stepState('make'), await stepState('export')], ['Next: Ready to post', 'done', 'current'])
 await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 })

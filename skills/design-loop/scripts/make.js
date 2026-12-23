@@ -7,14 +7,14 @@
 // job is board.js's, side by side as in the shot panel's Make tab, and lands in its cell as it comes
 // back. Under the table, what was spent and what is left; the step bar's Make sentence counts the same.
 // A click on a row's head opens that shot's Make tab in the shot panel.
-// The title row has Play, which opens the film in the table's place and plays it from its start: the
-// board's own frame and timeline, on Result, with every picture, clip, voice-over, music and motion
-// graphic made so far and the subtitles; Close or Esc brings the table back. Beside Play is Make
-// all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
+// The title row has Shots | Film, in the same place in both. Film opens the film in the table's place
+// and plays it from its start: the board's own frame and timeline, on Result, with every picture, clip,
+// voice-over, music and motion graphic made so far and the subtitles; Shots or Esc brings the table
+// back. At the end of the row, in both, is Make all with what is left and about what it costs, the step bar's sum: one press makes it all, for the
 // rows checked or else every shot. The music, the voice-over and the pictures start at once, each clip
 // as soon as its picture is made; a picture made as more than one takes waits for one to be picked.
-// While it runs the button says how far it is, with Stop; once nothing is left it goes and Play is the
-// primary. On a phone the rows are cards, and Models opens a sheet of each column's Model.
+// While it runs the button says how far it is, with Stop; once nothing is left it goes.
+// On a phone the rows are cards, and Models opens a sheet of each column's Model.
 // Nothing here runs without a press. Make all past this week's Atlas limit does not start, and says
 // what is left of the week and what does not fit.
 
@@ -99,16 +99,20 @@ function makeDone() {
   return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length;
 }
 
-// The Make step's sentence in the step bar: how many shots have their clip, then what is left, as the
-// totals under the Make view and Make all count it, and the music to pick when it has takes and none
-// chosen. Once nothing is left, where the film is: to render, or rendered from the board as it is.
+// The Make step's sentence in the step bar, the most useful part first: the voice-over to make again and
+// the music to pick, which Make all leaves alone, then what is left, as the totals under the Make view
+// and Make all count it, then, with nothing to ask for, how many shots have their clip. Once nothing is
+// left, where the film is: to render, or rendered from the board as it is.
 function makeSentence() {
   const left = leftToMake();
   const head = left.made + ' of ' + left.total + (left.motion ? ' filmed shots' : ' shots') + (left.made === 1 ? ' has' : ' have') + ' a clip.';
-  const pick = (left.music === 'pick' ? ' Pick the music in Sound & voice.' : '') + (voiceOverStep(currentBoard()).state === 'stale' ? ' Some narrator words changed: make the voice-over again in Sound & voice.' : '');
+  const asks = [
+    ...(voiceOverStep(currentBoard()).state === 'stale' ? ['Narrator words changed: make the voice-over again in Sound & voice.'] : []),
+    ...(left.music === 'pick' ? ['Pick the music in Sound & voice.'] : []),
+  ];
   const words = leftWords(left);
-  if (!words) return head + pick + (filmDone(currentBoard()) ? ' The film is rendered: check its posts in Ready to post.' : ' Check its posts in Ready to post, where the film renders.');
-  return head + ' Left to make: ' + words + ', about ' + money(left.cost) + '.' + pick + ' Then check its posts in Ready to post.';
+  if (words) return [...asks, 'Left to make: ' + words + ', about ' + money(left.cost) + '.', ...(asks.length ? [] : [head])].join(' ');
+  return [...asks, head, filmDone(currentBoard()) ? 'The film is rendered: check its posts in Ready to post.' : 'Check its posts in Ready to post, where the film renders.'].join(' ');
 }
 
 // ---- Make all: one press for everything left.
@@ -725,6 +729,27 @@ function renderMakeSheet() {
 
 // ---- Drawing it, keeping the scroll and the focus.
 
+// The two parts of the view beside its title, the open one marked: Shots, the table, and Film, which
+// opens the film in the table's place and plays it from its start. A press on the open one does nothing.
+function makeTabs() {
+  const tabs = element('div', 'segmented make-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Show');
+  for (const [name, film, title, open] of [
+    ['Shots', false, 'Each shot\'s picture and clip, key Esc from the film', function toShots() { showMakeFilm(false); }],
+    ['Film', true, 'Play the film here from its start, with everything made so far, its voice and music, key Space', playFilm],
+  ]) {
+    const tab = element('button', '', name);
+    tab.type = 'button';
+    tab.title = title;
+    tab.dataset.focus = 'tab ' + name;
+    tab.setAttribute('aria-pressed', String(makeFilm === film));
+    tab.addEventListener('click', function onTab() { if (makeFilm !== film) open(); });
+    tabs.append(tab);
+  }
+  return tabs;
+}
+
 function renderMakeView() {
   const scroller = makeView.querySelector('.make-scroll');
   // The table's scroll is read before the film takes its place, which scrolls it to the top.
@@ -738,22 +763,9 @@ function renderMakeView() {
   const top = element('div', 'make-top');
   const actions = element('div', 'make-top-actions');
   const all = makeAllPart();
-  // Play is the primary once nothing is left for Make all.
-  const play = element('button', 'tool make-play' + (all ? '' : ' primary'));
-  play.type = 'button';
-  play.dataset.focus = 'play';
-  play.title = 'Play the film here from its start, with everything made so far, its voice and music, key Space';
-  play.append(element('span', 'board-play-icon', '▶'), element('span', 'label', 'Play'));
-  play.addEventListener('click', playFilm);
-  // With the film open, the timeline under it plays and pauses, and Close brings the table back.
-  const close = element('button', 'tool make-close', 'Close');
-  close.type = 'button';
-  close.dataset.focus = 'close film';
-  close.title = 'Back to each shot\'s picture and clip, key Esc';
-  close.addEventListener('click', function onClose() { showMakeFilm(false); });
-  actions.append(...(makeFilm ? [close] : [play, all].filter(Boolean)));
-  top.append(element('h2', 'make-title', variantName(board.variant) + (makeFilm ? ' · Film' : ' · Make')));
-  if (phone && !makeFilm) {
+  if (all) actions.append(all);
+  top.append(element('h2', 'make-title', variantName(board.variant)), makeTabs());
+  if (phone) {
     const models = element('button', 'tool quiet make-open-sheet', 'Models');
     models.type = 'button';
     models.dataset.focus = 'open sheet';
@@ -763,7 +775,8 @@ function renderMakeView() {
     models.addEventListener('click', function onOpenSheet() { setSheet(openSheet() === 'make' ? null : 'make'); });
     top.append(models);
   }
-  top.append(...[actions, makeFilm ? null : makeAllLimit()].filter(Boolean));
+  // A phone's step bar has no room for the week: it says it here.
+  top.append(...[all && actions, makeAllLimit(), phone ? spendLineFor([]) : null].filter(Boolean));
   const table = element('table', 'make-table');
   if (!phone) {
     const head = element('thead');
