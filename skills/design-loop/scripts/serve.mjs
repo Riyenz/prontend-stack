@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { endRunningJobs, recordSend } from './agent-status.mjs'
+import { brandAnswer } from './brand-api.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { chatState, claimQueued, markTaken, notesText, orcaCli, putBack, queuedNotes, queueNote, sendToChat, tellInbox, waitingInbox } from './listen.mjs'
@@ -22,8 +23,9 @@ import { reelRoute, stopStudies, uploadRoute } from './reel-route.mjs'
 // Generate runs here with the Keychain key, whether or not an agent listens: a job has this one owner. api/media takes an image pasted
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
-// the network off; api/upload takes a video in pieces (upload.mjs), and api/reel studies one the user
-// likes for a storyboard's ideas (reel-route.mjs). The key itself is saved and
+// the network off; api/upload takes a video in pieces (upload.mjs); api/reel studies one the user likes
+// for a storyboard's ideas (reel-route.mjs); and api/brand lists, saves, edits and removes the owner's
+// rules in the repo's brand file (brand-file.mjs). The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
 // and Atlas Cloud key from them, with the key in the lab's studio.js, and hands them the rendered film to
@@ -560,6 +562,7 @@ async function fileRoute(request, response, parts, { token }) {
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab)
   if (action === 'media' && request.method === 'POST') return takeImage(request, reply, json, lab)
   if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
+  if (action === 'brand' && request.method === 'POST') return askBrand(request, reply, lab)
   if (request.method === 'POST') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(action)) return jobs.runJob(action, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -650,6 +653,7 @@ async function api(request, reply, json, lab, path) {
   if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
   if (first === 'upload' && path.length <= 2) return uploadRoute(request, reply, lab, second)
   if (path.length === 1 && first === 'reel') return reelRoute(request, reply, lab, text => sendNote(lab, text))
+  if (path.length === 1 && first === 'brand') return askBrand(request, reply, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -708,6 +712,16 @@ async function drawStill(request, reply, json, lab) {
     if (!(error instanceof MediaRefusal)) throw error
     return reply(error.status, JSON.stringify({ error: error.message }), 'application/json')
   }
+}
+
+// The owner's rules, from « Always do this » and « Your rules »: brand-api.mjs answers.
+async function askBrand(request, reply, lab) {
+  let ask = null
+  try { ask = JSON.parse(await readBody(request, 16384)) }
+  catch {}
+  if (!NAME.test(String(ask?.round))) return reply(400, 'bad request')
+  const { status, answer } = brandAnswer(lab, ask)
+  return reply(status, JSON.stringify(answer), 'application/json')
 }
 
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the

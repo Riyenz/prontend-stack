@@ -10,8 +10,8 @@ const studioFile = name => readFileSync(new URL(`./${name}`, import.meta.url), '
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c')
 const plain = text => text.replace(/[<>&"]/g, '')
 
-// Packs one round into Prontend Studio: viewer.html with viewer.css, images.css, agent-status.css and
-// phone.css, and images.js, prompts.js, agent-status.js, viewer.js and phone.js inlined, then the round's
+// Packs one round into Prontend Studio: viewer.html with viewer.css, images.css, agent-status.css,
+// brand.css and phone.css, and images.js, prompts.js, agent-status.js, brand.js, viewer.js and phone.js inlined, then the round's
 // screen page. Writes <round>.html next to the round folder, rounds.js for open tabs to follow new
 // builds, and an empty inbox.js and status.js when there are none. canvas is null for app
 // screens shown at device sizes; for a blockout, the size of each image by label, as [width,
@@ -48,8 +48,8 @@ export function writeStudioRound({ designDir, repo, round, folder, screen, step,
   // A film goes to every place, whatever its size; a Design's screens each to the places of their size.
   const captions = medium?.design || board ? captionsForPage(designDir, { sizes: canvas ?? {}, repo, video: Boolean(board) }) : null
   const viewer = studioFile('viewer.html')
-    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${improve ? studioFile('improve.css') : ''}\n${captions ? studioFile('ready.css') : ''}\n${studioFile('phone.css')}`)
-    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
+    .replace('__STYLE__', () => `${studioFile('viewer.css')}\n${studioFile('images.css')}\n${studioFile('agent-status.css')}\n${studioFile('brand.css')}\n${improve ? studioFile('improve.css') : ''}\n${captions ? studioFile('ready.css') : ''}\n${studioFile('phone.css')}`)
+    .replace('__SCRIPT__', () => `${studioFile('images.js')}\n${studioFile('prompts.js')}\n${studioFile('agent-status.js')}\n${studioFile('brand.js')}\n${medium ? studioFile('design.js') : ''}\n${captions ? studioFile('ready.js') : ''}\n${improve ? studioFile('improve.js') : ''}\n${studioFile('viewer.js')}\n${studioFile('phone.js')}`)
     .replace('__BOARD_STYLE__', () => (medium ? studioFile('design.css') : board ? `${studioFile('board.css')}\n${studioFile('super.css')}\n${studioFile('subtitles.css')}\n${studioFile('motion.css')}\n${studioFile('motion-notes.css')}\n${studioFile('beats.css')}\n${studioFile('film.css')}\n${studioFile('make.css')}\n${studioFile('cast.css')}\n${studioFile('music.css')}\n${studioFile('sound.css')}\n${board.stage === 'concepts' ? studioFile('reel.css') : ''}` : ''))
     .replace('__BOARD_SCRIPT__', () => (board ? `${studioFile('frame-draw.js')}\n${studioFile('board.js')}\n${studioFile('motion.js')}\n${studioFile('motion-notes.js')}\n${studioFile('subtitle-draw.js')}\n${studioFile('subtitles.js')}\n${studioFile('beats.js')}\n${studioFile('checks.js')}\n${studioFile('takes.js')}\n${studioFile('cast.js')}\n${studioFile('music.js')}\n${studioFile('sound.js')}\n${studioFile('film.js')}\n${board.stage === 'concepts' ? `${studioFile('upload.js')}\n${studioFile('reel.js')}` : ''}\n${studioFile('make.js')}` : ''))
     .replace('__BOARD_MODULES__', () => (board ? modules : ''))

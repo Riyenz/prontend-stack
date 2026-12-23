@@ -71,6 +71,10 @@ function readNote(entry, index, problems) {
     change: text(entry?.change),
     reason: text(entry?.reason),
     box,
+    // What « Always do this » saves with the note: how the voice says a word, { word, spoken }, or the
+    // check that tests it.
+    ...(text(entry?.say?.word) && text(entry.say.spoken) ? { say: { word: text(entry.say.word), spoken: text(entry.say.spoken) } } : {}),
+    ...(text(entry?.check) ? { check: text(entry.check) } : {}),
   }
 }
 

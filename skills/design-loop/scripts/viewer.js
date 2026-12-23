@@ -3104,7 +3104,7 @@ function renderChanges() {
   if (!CHANGES) return;
   const entries = changeEntries();
   document.getElementById('changes-title').textContent = CHANGES.from ? 'Changes from ' + fromName() : 'Changes';
-  changesList.replaceChildren(...entries.map(makeChangeRow));
+  changesList.replaceChildren(...entries.map(function rowOf(entry) { return withAlways(entry, makeChangeRow(entry)); }));
   const hint = document.getElementById('changes-hint');
   const areas = changedAreas(currentLabel(), document.body.dataset.device) ?? [];
   hint.textContent = areas[0]?.why === 'new' ? 'New in this round.' : 'No notes on this variant.';

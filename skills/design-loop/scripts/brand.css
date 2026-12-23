@@ -1,0 +1,48 @@
+/* The owner's rules, with brand.js: « Always do this » under a note in Changes, and « Your rules ». The
+   change's row and what can be done with its note share one card. */
+.change-entry { border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); }
+.change-entry[data-selected="true"] { border-color: var(--text-3); background: var(--chrome-3); }
+.change-entry .change-row { border-color: transparent; background: transparent; padding-bottom: 6px; }
+.change-entry .change-row:hover .change-note { text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; }
+.always-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 0 12px 10px 49px; font-size: 12px; line-height: 1.5; }
+.always-line .text-button, .brand-rule .text-button { padding: 0; }
+.always-button { color: var(--text-3); }
+.always-saved { color: var(--text-2); font-weight: 600; }
+.always-more { flex-basis: 100%; color: var(--text-2); overflow-wrap: anywhere; }
+.always-trouble, .brand-trouble { color: var(--accent-text); }
+
+#brand-button[hidden] { display: none; }
+#more-brand { display: none; }
+.dialog.brand-dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: min(720px, 100%); padding: 24px; }
+.brand-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand-head h2 { margin: 0; font-size: 17px; }
+.brand-head h2:focus { outline: none; }
+.brand-why { margin: 6px 0 12px; color: var(--text-2); line-height: 1.5; }
+.brand-list { flex: 1; min-height: 0; margin: 0 -24px; padding: 0 24px; overflow-y: auto; list-style: none; }
+.brand-rule { padding: 16px 0 12px; border-top: 1px solid var(--line); }
+.brand-words { margin: 0 0 6px; font-size: 14px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.brand-from { display: block; margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.brand-actions { display: flex; gap: 16px; margin-top: 8px; }
+.brand-removed { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; color: var(--text-2); }
+.brand-form { display: flex; flex-direction: column; gap: 8px; }
+.brand-form textarea, .brand-form input { display: block; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: inherit; line-height: 1.5; resize: vertical; }
+.brand-form input { margin-top: 4px; }
+.brand-form textarea:focus, .brand-form input:focus { outline: none; border-color: var(--accent); }
+.brand-form .brand-actions { gap: 8px; }
+.brand-trouble { margin: 0; }
+.brand-trouble:not(:empty) { padding-top: 12px; }
+
+@media (max-width: 700px) {
+  #brand-button { display: none; }
+  #more-brand:not([hidden]) { display: flex; }
+  .always-line { align-items: center; padding-bottom: 2px; font-size: 13px; }
+  .always-line .text-button, .brand-actions .text-button, .brand-removed .text-button { align-self: center; justify-content: flex-start; min-height: 44px; text-align: left; }
+  .always-more { padding-bottom: 10px; }
+  .brand-actions { margin-top: 0; }
+  .brand-rule { padding-bottom: 4px; }
+  .dialog.brand-dialog { padding: 20px; }
+  .brand-list { margin: 0 -20px; padding: 0 20px; }
+  /* 16 px, or iPhone's Safari zooms the page in on a tap. */
+  .brand-form textarea, .brand-form input { font-size: 16px; }
+  .brand-form .brand-actions { margin: 4px 0 8px; }
+}
