@@ -5,7 +5,9 @@
 // clip, a long still, and an opening that is empty, still and silent; a dip through black in a join and
 // a short white flash are meant. The text: a small film page and composition with a subtitle and
 // headline that are fine, then in a zone the apps cover, off the screen, too small, over other words,
-// and out of step with the voice; subtitles over words in a clip, where macOS can read them. Then the
+// and out of step with the voice; then a film of graphics that speaks, where a line that builds word by
+// word, one that leaves letter by letter and one slid under a cover are fine, one that is late is found
+// by the film's own sound, and what that sound cannot settle is not checked; subtitles over words in a clip, where macOS can read them. Then the
 // whole check of the film fixture, with who mends each fault and its price, a reason in allow that keeps
 // one with no new render, and the studio at 1280 x 800 and 390 x 844: the film playing on while
 // its check runs, a quiet Checked, the things to check in the one list, and a press that goes to the
@@ -22,6 +24,7 @@ import { promisify } from 'node:util'
 import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readLabs, readToken } from '../../skills/design-loop/scripts/labs.mjs'
 import { analyseRound } from '../../skills/storyboard/scripts/analyse.mjs'
+import { alignerMissing } from '../../skills/storyboard/scripts/align.mjs'
 import { checkFilm } from '../../skills/storyboard/scripts/film-check.mjs'
 import { findingLines } from '../../skills/storyboard/scripts/film-findings.mjs'
 import { checkPicture } from '../../skills/storyboard/scripts/film-picture.mjs'
@@ -30,7 +33,7 @@ import { checkVoice } from '../../skills/storyboard/scripts/film-voice.mjs'
 import { filmStamp, planFilm, writeProject } from '../../skills/storyboard/scripts/film.mjs'
 import { localSpeech } from '../../skills/storyboard/scripts/take.mjs'
 import { startStudio } from '../studio.mjs'
-import { sayLines } from './say-take.mjs'
+import { sayLines, sayWords } from './say-take.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const skills = resolve(here, '../../skills')
@@ -143,11 +146,80 @@ assert.ok(placed.some(item => item.text === 'The subtitle “at seven” runs of
 const graphics = { path: join(page, 'graphics.html'), id: 'g', from: 0 }
 const said = (early, warm, mill) => [['early', early], ['bird', early + 0.2], ['warm', warm], ['loaf', warm + 0.2], ['mill', mill], ['street', mill + 0.2]].map(([text, start]) => ({ text, start }))
 assert.deepEqual(await read([shot(1, 0, { composition: graphics, words: said(0.4, 1.4, 0.5) })], []), [], 'words that show as they are said')
-const late = await read([shot(1, 0, { composition: graphics, words: said(0.4, 0.3, 0.5) })], [])
-assert.deepEqual(late.map(item => [item.id, item.text]), [['film-words-late', '“warm loaf” shows 1.3 s after the voice says it.']])
-const over = await read([shot(1, 0, { composition: graphics, words: said(0.4, 1.4, 0.5) })], [chunk(0.2, 'comes out')])
-assert.deepEqual(over.map(item => [item.id, item.text]), [['film-text-over', 'The subtitle “comes out” covers the words “mill street”.']])
-ok('the text: nothing on words in their places and in step; a headline too small and under the apps\' buttons, a subtitle off the screen, words 1.3 s late, and a subtitle over the graphics\' own words each found')
+const cutOf = async (name, at) => {
+  const tab = await browser.newPage({ viewport: { width: W, height: H } })
+  await tab.goto(pathToFileURL(graphics.path).href)
+  await tab.evaluate(at => window.__timelines.g.seek(at), at)
+  await tab.screenshot({ path: join(work, `${name}.png`) })
+  await tab.close()
+  await ffmpeg(['-loop', '1', '-t', '2', '-r', '30', '-i', join(work, `${name}.png`), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(page, `media/${name}.mp4`)])
+  return `media/${name}.mp4`
+}
+const over = await checkText({ dir: page, size: [W, H], shots: [shot(1, 0, { file: await cutOf('graphics', 1.8), composition: graphics, words: said(0.4, 1.4, 0.5) })], chunks: [chunk(0.2, 'comes out')], folders: [page], browser, workDir: join(work, 'frames') })
+if (over.read) assert.deepEqual(over.found.map(item => [item.id, item.text]), [['film-text-over', 'The subtitle “comes out” covers the words “mill street”.']])
+else assert.deepEqual([over.found, over.unsure.length], [[], 1], 'what the picture cannot confirm is not checked')
+ok('the text: nothing on words in their places and in step; a headline too small and under the apps\' buttons, a subtitle off the screen, and a subtitle over the graphics\' own words each found')
+
+// A film of graphics that speaks. Four shots, a line each, every word's moment known: the first builds
+// word by word as it is said, the second leaves letter by letter, the third slides half off the screen
+// under a cover the page does not know of, and the fourth shows 1.5 s after the voice says it, under the
+// apps' caption.
+if (alignerMissing()) console.log('--  this Mac cannot place words: graphics against the film\'s own sound were not checked')
+else {
+  const SPOKEN = ['Fresh bread comes every morning', 'Turn one loaf into breakfast', 'Take the green door', 'Every street sells honey']
+  const LATE_BY = 1.5
+  const sound = join(work, 'graphics.wav')
+  const { words } = sayWords(sound, SPOKEN, { pauses: [2, 2, 2], tail: 3 })
+  let taken = 0
+  const spoken = SPOKEN.map((vo) => {
+    const own = words.slice(taken, taken += vo.split(' ').length)
+    return { vo, words: own, start: own[0].start, end: own.at(-1).end }
+  })
+  const [, leaves, slides, behind] = spoken
+  const total = spoken.at(-1).end + 3
+  writeFileSync(join(page, 'spoken.html'), `<!doctype html><style>body{margin:0;width:${W}px;height:${H}px;position:relative;overflow:hidden;font:700 90px Arial}p{position:absolute;left:120px;top:500px;width:900px;margin:0;visibility:hidden}p:last-of-type{top:1640px}i{position:absolute;inset:0;background:#0a5;visibility:hidden}</style>
+${SPOKEN.map((line, index) => `<p>${index === 1 ? line.split('').map(letter => `<span>${letter}</span>`).join('') : line.split(' ').map(word => `<span>${word}</span>`).join(' ')}</p>`).join('')}<i></i>
+${script(`s: { seek(t) {
+  const spoken = ${JSON.stringify(spoken)}
+  const show = (node, on) => { node.style.visibility = on ? 'visible' : 'hidden' }
+  document.querySelectorAll('p').forEach((line, index) => {
+    const { start, end, words } = spoken[index]
+    const gone = end + 1.7
+    line.querySelectorAll('span').forEach((part, n) => show(part, t < gone && t >= [words[n]?.start, start, start, start + ${LATE_BY}][index] && !(index === 1 && t > end + 0.3 + n * 0.05)))
+    if (index === 2) line.style.left = t > end + 0.3 ? '-210px' : '120px'
+  })
+  show(document.querySelector('i'), t > spoken[2].end + 0.3 && t < spoken[2].end + 1.7)
+} }`)}`)
+  // The film, a still for each moment its picture changes.
+  const moments = [0, ...spoken[0].words.map(word => word.start), ...spoken.map(line => line.end + 1.7), leaves.start, ...leaves.vo.split('').map((_, n) => leaves.end + 0.3 + n * 0.05), slides.start, slides.end + 0.3, behind.start + LATE_BY].sort((a, b) => a - b)
+  const tab = await browser.newPage({ viewport: { width: W, height: H } })
+  await tab.goto(pathToFileURL(join(page, 'spoken.html')).href)
+  const list = []
+  for (const [index, at] of moments.entries()) {
+    await tab.evaluate(at => window.__timelines.s.seek(at), at + 0.001)
+    await tab.screenshot({ path: join(work, `spoken-${index}.png`) })
+    list.push(`file 'spoken-${index}.png'\nduration ${(moments[index + 1] ?? total) - at}`)
+  }
+  await tab.close()
+  writeFileSync(join(work, 'spoken.txt'), `${list.join('\n')}\nfile 'spoken-${moments.length - 1}.png'\n`)
+  const spokenFilm = async (name, audio) => {
+    const file = join(work, `${name}.mp4`)
+    await ffmpeg(['-f', 'concat', '-i', join(work, 'spoken.txt'), ...audio, '-map', '0:v', '-map', '1:a', '-r', '30', '-t', String(total), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', file])
+    return file
+  }
+  const [talks, silent] = await Promise.all([spokenFilm('talks', ['-i', sound]), spokenFilm('silent', ['-f', 'lavfi', '-i', 'anullsrc=r=24000'])])
+  const starts = spoken.map((line, index) => index ? line.start - 0.2 : 0)
+  // The shots as planned, the voice's words moved by slip seconds in the plan and not in the film.
+  const against = (film, only, slip = 0) => checkText({ film, lines: SPOKEN.map((vo, index) => ({ label: `shot-${index + 1}`, vo, said: vo })), dir: page, size: [W, H], shots: only.map(index => shot(index + 1, starts[index], { out: starts[index + 1] ?? total, composition: { path: join(page, 'spoken.html'), id: 's', from: starts[index] }, words: spoken[index].words.map(({ word, start }) => ({ text: word, start: start + slip })) })), chunks: [], folders: [page], browser, workDir: join(work, `spoken-${only.join('')}${slip}`) })
+  assert.deepEqual(await against(talks, [0, 1, 2]), { found: [], read: true, unsure: [] }, 'a line that builds as it is said, one that leaves letter by letter, and one slid under a cover')
+  const late = await against(talks, [0, 1, 2, 3])
+  assert.deepEqual(late.found.map(item => [item.id, item.label]), [['film-text-zone', 'shot-4'], ['film-words-late', 'shot-4']])
+  assert.match(late.found[1].text, /^“Every street sells honey” shows 1\.[456] s after the voice says it\.$/)
+  assert.deepEqual(await against(talks, [0], -1.5), { found: [], read: true, unsure: [] }, 'late by the plan, and in step by the film\'s own sound')
+  const unheard = await against(silent, [3])
+  assert.deepEqual([ids(unheard.found), unheard.unsure], [['film-text-zone'], ['“Every street sells honey” against the voice: its words could not be placed on the film\'s own sound']])
+  ok('graphics against the film\'s own sound: nothing on a line that builds word by word, leaves letter by letter or slides under a cover, nor on one late only in the plan; one 1.5 s late and under the caption found; without the voice in the sound, not checked')
+}
 
 // A clip with words where the subtitle goes, white on it with no pill.
 const sign = await browser.newPage({ viewport: { width: 540, height: 960 } })
