@@ -9,6 +9,10 @@
 .always-button { color: var(--text-3); }
 .always-saved { color: var(--text-2); font-weight: 600; }
 .always-more { flex-basis: 100%; color: var(--text-2); overflow-wrap: anywhere; }
+.ask-line { flex-direction: column; align-items: stretch; gap: 4px; padding-right: 14px; padding-bottom: 14px; }
+.ask-question { font-weight: 600; }
+.ask-words { color: var(--text-2); overflow-wrap: anywhere; }
+.ask-answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .always-trouble, .brand-trouble { color: var(--accent-text); }
 
 #brand-button[hidden] { display: none; }
@@ -38,6 +42,9 @@
   .always-line { align-items: center; padding-bottom: 2px; font-size: 13px; }
   .always-line .text-button, .brand-actions .text-button, .brand-removed .text-button { align-self: center; justify-content: flex-start; min-height: 44px; text-align: left; }
   .always-more { padding-bottom: 10px; }
+  .ask-line { align-items: stretch; padding-bottom: 14px; }
+  .ask-line .always-more { padding-bottom: 0; }
+  .ask-answers .button { min-height: 44px; padding: 0 16px; }
   .brand-actions { margin-top: 0; }
   .brand-rule { padding-bottom: 4px; }
   .dialog.brand-dialog { padding: 20px; }

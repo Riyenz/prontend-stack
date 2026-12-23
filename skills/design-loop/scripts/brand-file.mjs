@@ -26,17 +26,18 @@ export const DRAFT_FILE = 'brand.draft.md'
 const LAB_ROOTS = { '.storyboard': 'storyboard', '.blockout': 'blockout', '.design-lab': 'design-loop' }
 const MAX_RULE = 600
 
-// The values the brand file may hold, each with its line in a brief.md.
+// The values the brand file may hold, each with its line in a brief.md, and ask, the question the studio
+// asks before it keeps one.
 export const FIELDS = [
-  { name: 'Brand colours', own: 'brand\\s+colou?rs?', as: ['Brand colours', 'Colours'] },
-  { name: 'Display font' },
-  { name: 'Logo' },
-  { name: 'People look' },
-  { name: 'Places look' },
-  { name: 'Voice' },
-  { name: 'Voice name' },
-  { name: 'Music recipe' },
-  { name: 'Price' },
+  { name: 'Brand colours', own: 'brand\\s+colou?rs?', as: ['Brand colours', 'Colours'], ask: 'Use these colours every time?' },
+  { name: 'Display font', ask: 'Use this font every time?' },
+  { name: 'Logo', ask: 'Use this logo every time?' },
+  { name: 'People look', ask: 'Use this look for people every time?' },
+  { name: 'Places look', ask: 'Use this look for places every time?' },
+  { name: 'Voice', ask: 'Use this voice for every video?' },
+  { name: 'Voice name', ask: 'Use this voice for every video?' },
+  { name: 'Music recipe', ask: 'Use this music style for every video?' },
+  { name: 'Price', ask: 'Write the price this way every time?' },
 ]
 
 const HEAD = `# Brand
@@ -155,9 +156,10 @@ const NAMED = /^[\s>*_-]*(?:[Ss]ay\s+\S.*?|\p{Lu}[^\s:]*(?: [^\s:(]+){0,3}(?: ?\
 // a name of its own.
 export const endsValue = line => !line.trim() || /^\s*(?:[-*+]\s|#)/.test(line) || NAMED.test(line)
 
-// The lines of a value, from its "Name:" line, whose own words come first, to the line that ends it. name
-// is a pattern. A name with nothing after it states nothing, so a later line of that name counts. [] with none.
-function valueLines(text, name) {
+// Where a value stands, { start, end, found }: found its lines, from its "Name:" line, whose own words come
+// first, to the line that ends it. name is a pattern. A name with nothing after it states nothing, so a
+// later line of that name counts. null with none.
+function findValue(text, name) {
   const pattern = new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*\\s*(.*)$`, 'i')
   const lines = text.split('\n')
   for (const [at, line] of lines.entries()) {
@@ -166,14 +168,14 @@ function valueLines(text, name) {
     const rest = lines.slice(at + 1)
     const end = rest.findIndex(endsValue)
     const found = [own[1], ...(end < 0 ? rest : rest.slice(0, end))].map(part => part.trim()).filter(Boolean)
-    if (found.length) return found
+    if (found.length) return { start: at, end: end < 0 ? lines.length : at + 1 + end, found }
   }
-  return []
+  return null
 }
 
 // A value as one line of text, and its first line alone, for a value that is never longer; null with none.
-export const valueOf = (text, name) => flat(valueLines(text, name).join(' ')) || null
-export const firstLineOf = (text, name) => valueLines(text, name)[0] ?? null
+export const valueOf = (text, name) => flat(findValue(text, name)?.found.join(' ')) || null
+export const firstLineOf = (text, name) => findValue(text, name)?.found[0] ?? null
 
 // The words a "Say as:" list, or "Say <word>: <spoken>" lines, give the voice: [{ word, spoken }]. The
 // list runs under its line, one a row, "- leafy.app: leafy dot app" or "- $3.99 → three ninety-nine".
@@ -344,6 +346,11 @@ export function disagree(one, two) {
   }))
 }
 
+// Whether a rule's words point at a spot or at another note, « same as this one », « no voice here », so
+// they say nothing alone.
+const POINTS = /\bsame (?:\w+ )?(?:this|that|here|above|before|one)\b|\b(?:pin|shot|round) \d|\bother one\b|\babove\b|\bhere\b|\b(?:that|these|those) (?:one|ones|screen|shot|scene|part|line)\b|\bthis\b(?! (?:text|word|headline|title|caption|subtitle|logo|price|music|song|voice|colou?r|font)s?\b)/i
+export const pointsAway = text => POINTS.test(text)
+
 // ---- Writing. Each change reads the file anew and swaps in the new text whole, keeping every line it is
 // not about as the owner wrote it.
 
@@ -396,6 +403,9 @@ const today = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
+// The rules of a brand file a new one would take the place of.
+export const conflictsOf = ({ rules }, rule) => rules.filter(item => disagree(rule, item))
+
 // Saves the owner's words as a rule: { rule, replaced }, replaced the older rules it disagrees with,
 // which it takes the place of. The same words again change nothing.
 export function saveRule(labDir, { words, from = pieceOf(labDir), say = null, check = null, date = today() }) {
@@ -407,7 +417,7 @@ export function saveRule(labDir, { words, from = pieceOf(labDir), say = null, ch
   const same = rules.find(rule => normal(rule.text) === normal(text) && (!say || (rule.say && !disagree(rule, { text, say }))))
   if (same) return { rule: same, replaced: [] }
   const added = { text, date, from: flat(from).replace(/[()]/g, ''), say: say && { word: tagWords(say.word), spoken: tagWords(say.spoken) }, check: check ?? checkFor(text) }
-  const older = rules.filter(rule => disagree(added, rule))
+  const older = conflictsOf({ rules }, added)
   const line = lineOf(added)
   write(file, append(without(before, older), [blockOf(line, older.map(lineOf))]))
   return { rule: rulesIn(read(file)).at(-1), replaced: older }
@@ -447,6 +457,23 @@ export function editRule(labDir, id, { words, spoken = null }) {
   lines.splice(rule.start, rule.end - rule.start, ...blockOf(lineOf({ ...rule, text, say, check: text === rule.text ? rule.check : null }), rule.replaced))
   write(file, lines.join('\n'))
   return rulesIn(read(file)).find(item => item.start === rule.start)
+}
+
+// Keeps a value, in the place of the one there, else above the Rules; null takes it out. Comments are the
+// owner's notes and are left alone.
+export function setValue(labDir, name, value) {
+  const field = FIELDS.find(item => item.name === name)
+  const file = brandFile(labDir)
+  const before = read(file) || HEAD
+  const lines = before.split('\n')
+  const seen = before.replace(/<!--[\s\S]*?-->/g, comment => comment.replace(/[^\n]/g, '')).split('\n')
+  const head = seen.findIndex(line => RULES_HEAD.test(line))
+  const top = head < 0 ? lines.length : head
+  const there = findValue(seen.slice(0, top).join('\n'), field.own ?? name)
+  const line = value === null ? [] : [`${name}: ${flat(value)}`]
+  if (there) lines.splice(there.start, there.end - there.start + (!line.length && !lines[there.end]?.trim() ? 1 : 0), ...line)
+  else if (line.length) lines.splice(top, 0, ...(top && lines[top - 1].trim() ? [''] : []), ...line, '')
+  write(file, lines.join('\n'))
 }
 
 // A file named in the brand file, such as the display font, from the repo's main checkout.
