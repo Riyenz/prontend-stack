@@ -159,7 +159,8 @@ const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(
 // started line, so the page knows its press arrived; then it runs the script with --json and streams
 // its lines back, one JSON object a line, as they come. When the studio cancels, the request closes and
 // the script stops. cwd is where the script runs and what the "Generated" line it prints is relative
-// to. running, when given, holds each job while it runs, for stopJobs.
+// to. running, when given, holds each job while it runs, for stopJobs, and as job what serve.mjs
+// says of it before it stops the server.
 export function runJob(kind, request, reply, { screenDir, cwd, running }) {
   let body = ''
   let tooLong = false
@@ -189,7 +190,7 @@ export function runJob(kind, request, reply, { screenDir, cwd, running }) {
     if (problem === 'tempLab') return response.end(`${JSON.stringify({ type: 'error', tempLab: true, text: atlas.TEMP_LAB })}\n`)
     if (problem === 'noKey') return response.end(`${JSON.stringify({ type: 'error', noKey: true, text: 'No Atlas Cloud API key yet. Connect Atlas Cloud in the panel, then try again.' })}\n`)
     if (response.destroyed) return
-    run(args, response, { screenDir, cwd, running, shown: shownJob(kind, job) })
+    run(args, response, { screenDir, cwd, running, kind, shown: shownJob(kind, job) })
   })
 }
 
@@ -205,10 +206,10 @@ function shownJob(kind, job) {
 // How often a running job's word goes into status.js at most.
 const SAY_MS = 2000
 
-function run(args, response, { screenDir, cwd, running, shown }) {
+function run(args, response, { screenDir, cwd, running, kind, shown }) {
   const child = spawn(process.execPath, [...args, '--json'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
   const name = args[0].split('/').pop()
-  const live = { child, response }
+  const live = { child, response, job: { folder: relative(cwd, screenDir), repo: cwd, kind, ...shown, started: Date.now() } }
   running?.add(live)
   const send = (line) => {
     if (!response.writableEnded) response.write(`${line}\n`)

@@ -504,7 +504,15 @@ node <skill>/scripts/status.mjs .design-lab/<screen> --done
 
 The user can open the studio on their phone over Tailscale, from `serve.mjs`. After `start`, launchd
 runs it, starts it again if it stops and at every login, until `stop`. Start or stop it only when
-the user asks. After an update, `start` has launchd start it again on the new code, and says so. After each build, check it:
+the user asks. After an update, `start` has launchd start it again on the new code, and says so.
+
+A stop or a restart cuts off every job the server runs, such as a film render or a paid clip, for every
+piece of every repo. So while one runs, `stop` and `start` change nothing, exit 1 and name the piece and
+the job. Then run the same command with `--wait`, in the background, as a job can take minutes: it goes
+on once no job runs. `--anyway` cuts the jobs off: only when the user says so, after you told them which.
+Never stop the server another way, such as with `kill` or `launchctl`.
+
+After each build, check it:
 
 ```bash
 node <skill>/scripts/serve.mjs status .design-lab/<screen>

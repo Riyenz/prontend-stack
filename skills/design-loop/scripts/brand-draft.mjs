@@ -12,6 +12,16 @@ const LABS = ['.storyboard', '.blockout', '.design-lab']
 const STUDIO_WORDS = /^(?:Transition into shot|Approve this shot|Edited here|Ratio:|Use headline|Use the headline)/i
 const COMMON = new Set('the a an is are be was it its this that these those of in on at to for with and or we you i they our your have has can could should would will need needs make please want just also so there here all some more less too very when what then than like as not no dont don\'t do does did from into but if'.split(' '))
 
+// What makes no rule alone: a note that points at a spot or at another note, « same as this one », « no
+// voice here »; one that asks or looks at something once; and one longer than a rule is.
+const POINTS = /\bsame (?:\w+ )?(?:this|that|here|above|before|one)\b|\b(?:pin|shot|round) \d|\bother one\b|\babove\b|\bhere\b|\b(?:that|these|those) (?:one|ones|screen|shot|scene|part|line)\b|\bthis\b(?! (?:text|word|headline|title|caption|subtitle|logo|price|music|song|voice|colou?r|font)s?\b)/i
+const ASKS_ONCE = /\?|\b(?:can|could) you\b|\bwhy (?:is|are|does|do)\b|\blook at\b|^check\b|\bthe (?:whole )?script\b|\bremove\b.*\bin the (?:vo|voice-?over)\b/i
+// A rule tells what to do or not to do, which « doesn't make sense for the readers » does not.
+const TELLS = /\b(?:no|not|never|always|only|don't|dont|without|remove|avoid|should|must|needs?|keep|use|make(?! sense)|add|put|show|say|start|end|all|every)\b/i
+const MAX_WORDS = 25
+// A note with this many words in a row from a script is about that line.
+const QUOTE_WORDS = 4
+
 const flat = text => text.replace(/\s+/g, ' ').trim()
 
 // The pieces of the repo's main checkout, oldest first by their brief: { dir, piece, brief }.
@@ -60,6 +70,35 @@ export function notesOf({ dir, piece }) {
   })
 }
 
+const plainWords = text => String(text).toLowerCase().replace(/’/g, '\'').match(/[\p{L}\p{N}']+/gu) ?? []
+
+// The lines of a piece's scripts, every round's: what is said and what shows, each as " its words ".
+function scriptLines(dir) {
+  const rounds = readdirSync(dir, { withFileTypes: true }).filter(item => item.isDirectory() && /^(?:concepts|round-\d+)$/.test(item.name))
+  const lines = new Set()
+  for (const { name } of rounds) {
+    for (const file of readdirSync(join(dir, name)).filter(item => item.endsWith('.board.json'))) {
+      let shots = []
+      try { shots = JSON.parse(readFileSync(join(dir, name, file), 'utf8')).shots }
+      catch {}
+      for (const shot of Array.isArray(shots) ? shots : []) for (const text of [shot?.vo, shot?.super, shot?.caption]) if (typeof text === 'string') lines.add(` ${plainWords(text).join(' ')} `)
+    }
+  }
+  return [...lines]
+}
+
+const quotes = (text, script) => {
+  const words = plainWords(text)
+  return words.some((_, at) => at + QUOTE_WORDS <= words.length && script.some(line => line.includes(` ${words.slice(at, at + QUOTE_WORDS).join(' ')} `)))
+}
+
+// Whether a note reads as a rule with nothing beside it. spoken is what the voice's words already say, and
+// script the lines of every piece's scripts.
+function standsAlone(note, { spoken, script }) {
+  const words = plainWords(note.text).join(' ')
+  return TELLS.test(note.text) && !POINTS.test(note.text) && !ASKS_ONCE.test(note.text) && words.split(' ').length <= MAX_WORDS && !quotes(note.text, script) && !spoken.some(said => ` ${words} `.includes(` ${said} `))
+}
+
 const keyWords = text => new Set((text.toLowerCase().replace(/’/g, '\'').match(/[\p{L}\p{N}']+/gu) ?? []).map(word => word.replace(/(?<=.{3})s$/, '')).filter(word => word.length > 1 && !COMMON.has(word)))
 
 function alike(one, two) {
@@ -67,9 +106,9 @@ function alike(one, two) {
   return shared >= 2 && shared / Math.min(one.size, two.size) >= 0.6
 }
 
-// The notes given more than once, each group's newest with where the others came from, most repeated
-// first.
-export function repeatedNotes(notes) {
+// The notes given more than once, as rules: of each group the newest that stands alone, and no rule when
+// none does. Most repeated first.
+export function repeatedNotes(notes, { spoken = [], script = [] } = {}) {
   const groups = []
   for (const note of notes) {
     const words = keyWords(note.text)
@@ -79,7 +118,8 @@ export function repeatedNotes(notes) {
     else groups.push([{ ...note, words }])
   }
   return groups.filter(group => new Set(group.map(note => note.from)).size > 1)
-    .map(group => ({ newest: group.reduce((last, note) => (note.date >= last.date ? note : last)), times: group.length, pieces: new Set(group.map(note => note.piece)).size }))
+    .map(group => ({ newest: group.filter(note => standsAlone(note, { spoken, script })).reduce((last, note) => (last && note.date < last.date ? last : note), null), times: group.length, pieces: new Set(group.map(note => note.piece)).size }))
+    .filter(group => group.newest)
     .sort((a, b) => b.pieces - a.pieces || b.times - a.times)
 }
 
@@ -120,7 +160,7 @@ export function draftBrand(labDir) {
     lines.push(`${name}: ${best.value}`, '')
     if (rest.length) lines.push('<!--', `${name}, in other pieces:`, ...others(rest), '-->', '')
   }
-  const rules = repeatedNotes(notes)
+  const rules = repeatedNotes(notes, { spoken: read.flatMap(({ say }) => say.map(pair => plainWords(pair.spoken).join(' '))), script: pieces.flatMap(piece => scriptLines(piece.dir)) })
   // The oldest day first: a new rule goes at the end.
   const listed = [...rules].sort((a, b) => a.newest.date.localeCompare(b.newest.date)).map(({ newest }) => `- ${newest.text} (${newest.date}, ${newest.from.replace(/[()]/g, '')})`)
   const text = `# Brand, a draft

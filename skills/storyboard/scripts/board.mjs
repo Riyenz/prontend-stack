@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
-import { briefText, sayFor } from '../../design-loop/scripts/brand-file.mjs'
+import { briefText, firstLineOf, sayFor, valueOf } from '../../design-loop/scripts/brand-file.mjs'
 import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
 import { readTakes, readUse, takesFor } from './media.mjs'
@@ -251,7 +251,7 @@ export const seconds = value => `${Math.round(value * 10) / 10} s`
 // repo's brand file (brand-file.mjs).
 export function readBrief(videoDir) {
   const text = briefText(videoDir)
-  const field = name => new RegExp(`^[\\s>*_-]*${name}[*_]*\\s*:[*_]*\\s*(.+)$`, 'im').exec(text)?.[1].trim() ?? null
+  const field = name => firstLineOf(text, name)
   const lengthText = field('length')
   const length = lengthText ? Number(/(\d+(?:\.\d+)?)/.exec(lengthText)?.[1]) || null : null
   const subjects = []
@@ -313,15 +313,8 @@ function brandColours(line) {
   }).filter(Boolean)
 }
 
-// A paragraph that opens with "Key:" and runs to a blank line, a heading or a list item.
-function paragraph(text, key) {
-  const lines = text.split('\n')
-  const start = lines.findIndex(line => new RegExp(`^[\\s>*_-]*${key}[*_]*\\s*:`, 'i').test(line))
-  if (start < 0) return null
-  const end = lines.findIndex((line, at) => at > start && (!line.trim() || /^\s*([-*+]\s|#)/.test(line)))
-  const body = [lines[start].replace(new RegExp(`^[\\s>*_-]*${key}[*_]*\\s*:[*_]*`, 'i'), ''), ...lines.slice(start + 1, end < 0 ? undefined : end)].join(' ')
-  return flat(body.replace(/\*\*|__|`/g, '')) || null
-}
+// A paragraph that opens with "Key:", without its markdown.
+const paragraph = (text, key) => flat((valueOf(text, key) ?? '').replace(/\*\*|__|`/g, '')) || null
 
 // Every board in a round folder, in file order: { variant, file, shots, problems }.
 export function readBoards(roundDir) {
