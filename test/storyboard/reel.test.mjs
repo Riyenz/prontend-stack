@@ -436,6 +436,8 @@ await Promise.all([walk('desktop', DESKTOP), walk('phone', PHONE)])
   const queued = queuedNotes(videoDir).length
   await page.locator('.reel-drop input').setInputFiles(iphone)
   await until(page, 'working')
+  const { jobs } = await (await fetch(`http://127.0.0.1:${sandbox.port}/${sandbox.token()}/health`)).json()
+  assert.deepEqual(jobs.map(job => [job.folder, job.kind]), [['.storyboard/ideas-desktop', 'reel']], 'a restart of the server waits for the study')
   await page.locator('.reel-view button', { hasText: 'Stop' }).click()
   await until(page, 'learned')
   assert.equal(queuedNotes(videoDir).length, queued, 'a stopped study asks for nothing')

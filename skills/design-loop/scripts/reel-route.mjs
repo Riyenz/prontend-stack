@@ -89,7 +89,7 @@ function startStudy(lab, args, notify, after) {
         await notify(studiedMessage(lab, newestReel(lab.dir)))
       })
     })
-    studies.set(lab.id, { child, ended })
+    studies.set(lab.id, { child, ended, job: { folder: lab.folder, repo: lab.repo, kind: 'reel', started: Date.now() } })
     child.stdout.once('data', () => started(null))
     child.stdout.resume()
   })
@@ -108,6 +108,9 @@ function studiedMessage(lab, reel) {
     '',
   ].join('\n')
 }
+
+// The studies running now, as serve.mjs says its jobs before a stop or a restart.
+export const studiesRunning = () => [...studies.values()].map(study => study.job)
 
 // The server stops: so do its studies, and their records say so.
 export const stopStudies = () => Promise.race([Promise.all([...studies.values()].map(({ child, ended }) => { child.kill('SIGTERM'); return ended })), new Promise(done => setTimeout(done, 1000))])

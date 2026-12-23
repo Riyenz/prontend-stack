@@ -12,7 +12,7 @@ import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { chatState, claimQueued, markTaken, notesText, orcaCli, putBack, queuedNotes, queueNote, sendToChat, tellInbox, waitingInbox } from './listen.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
-import { reelRoute, stopStudies, uploadRoute } from './reel-route.mjs'
+import { reelRoute, stopStudies, studiesRunning, uploadRoute } from './reel-route.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
 // labs.json lists them, to this Mac's Tailscale address and to 127.0.0.1, never to 0.0.0.0 or a LAN
@@ -192,7 +192,7 @@ async function jobsRunning() {
   return readLabs().flatMap(lab => readStatus(lab.dir).jobs.filter(job => job.state === 'running').map(job => ({ ...job, folder: lab.folder, repo: lab.repo })))
 }
 
-const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post' }
+const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post', reel: 'studying a video the user likes' }
 
 function jobLine({ folder, repo, kind, round, label, variant, person, started }) {
   const seconds = Math.max(0, Math.round((Date.now() - started) / 1000))
@@ -561,7 +561,7 @@ async function handle(request, response, { token, knownHost }) {
   if (!knownHost(request.headers.host) || (origin !== undefined && origin !== `http://${request.headers.host}`)) return reply(403, 'forbidden')
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
-  if (labPart === 'health') return json({ pid: process.pid, jobs: [...runningJobs].map(live => live.job) })
+  if (labPart === 'health') return json({ pid: process.pid, jobs: [...[...runningJobs].map(live => live.job), ...studiesRunning()] })
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
