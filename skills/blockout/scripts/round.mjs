@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { finishMaking, makingProgress, startMaking } from '../../design-loop/scripts/agent-status.mjs'
+import { brandLines } from '../../design-loop/scripts/brand-file.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { generatedFor } from './generated.mjs'
@@ -110,3 +111,5 @@ for (const line of [...warnings, ...textWarnings(imageDir, round)]) console.log(
 if (medium) console.log(`  ${medium}`)
 // A Graphic that asks for a photo, or holds one: verify.mjs fails on it.
 for (const line of design ? [] : photoInGraphic(roundDir, screens, svgRegions)) console.log(`  ${line}`)
+// What the repo's brand file gives, and the user's rules to go through before they see the round.
+for (const line of brandLines(imageDir)) console.log(`  ${line}`)

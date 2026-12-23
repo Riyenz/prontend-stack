@@ -199,6 +199,22 @@ animatic in the shot's place. When you say final, it exports each start frame as
 → Make: pictures and clips → Ready to post, or 6 start frames, shots.md, script.md for another editor
 ```
 
+### Your rules, on every piece
+
+A note you keep giving, such as « no text at the top, the subtitles already say it », needs giving
+once. In Changes from round N, press **Always do this** under a note that was applied. It then reads
+« Saved for every video », with Undo, and every later video, image and screen in the repo follows it. A
+new rule that disagrees with an older one wins, and the studio says which it replaced. **Your rules**, in
+the top bar once you have one, lists them with where each came from, to edit or remove.
+
+The rules sit in `.brand/brand.md` in the repo's main checkout, with your brand's values: how words are
+said, colours, font, logo, looks, voice, music and price. It is plain Markdown to read and edit, shared
+by every worktree, and out of git until you delete the `.gitignore` beside it. A new piece starts from
+it; its own `brief.md` wins where the two differ. Builds test the rules they can, and list the rest for
+the agent to go through. Only you save a rule, with that press or in chat. Ask your agent to draft a first
+brand file from your past pieces; it counts once you say it is right.
+[The brand file](skills/design-loop/references/brand-file.md) has the details.
+
 ### On a phone
 
 Prontend Studio also opens on a phone over [Tailscale](https://tailscale.com), with nothing on the
@@ -422,6 +438,9 @@ starting the last clip; before, while making and all made at 1440 x 900 and 390 
 `make-notes.test.mjs`, which can also run on its own: from the Make view, a note on the shot on
 screen, on the whole film with a pasted picture, on a spot of the frame and at a moment, sent to the
 chat that listens in one message; the same three kinds from a phone's Notes. Then
+`brand.test.mjs`, which can also run on its own: one brand file for every worktree, what wins over it,
+the rules each skill's build prints and the checks test, a rule that replaces one it disagrees with, the
+draft from past pieces, and Always do this and Your rules in the studio at 1280 x 860 and 390 x 844. Then
 `spend.test.mjs`, which can also run on its own: the week's Atlas spend in the step bar's Make
 sentence and under each Make on a phone, read from the ledger and the limit in the settings; past the
 limit, Make anyway with the warning right under it on a card while the step bar stays quiet, and it

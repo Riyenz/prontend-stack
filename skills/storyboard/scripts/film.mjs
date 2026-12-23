@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readRecords } from '../../blockout/scripts/generated.mjs'
 import { MUSIC_CARVE, MUSIC_FADE, MUSIC_HOLD, MUSIC_LEVELS, MUSIC_RAMP, MUSIC_RELEASE, TRANSITIONS } from './board.mjs'
+import { brandAsset } from '../../design-loop/scripts/brand-file.mjs'
 import { shotPngs } from './frames.mjs'
 import { evenGain, measureLufs, MUSIC_DIR } from './media.mjs'
 import { folderStamp, projectRoot } from './motion.mjs'
@@ -182,11 +183,11 @@ export function musicBed(music, brief, videoDir) {
   return { file: posix(relative(videoDir, file)), startAt: 0, level: 'normal', gain: evenGain(measureLufs(file)), line: `Music: ${brief.music}, dipping while the narrator speaks` }
 }
 
-// The brief's display font, a font file in the video folder, else from the project root: its path, or
-// null when it is neither.
+// The display font, a font file in the video folder, else from the project root, else, as the brand file
+// names it, from the repo's main checkout: its path, or null when it is in none.
 function fontPath(videoDir, file) {
   if (!file || !FONT_TYPES[extname(file).toLowerCase()]) return null
-  return [join(videoDir, file), join(projectRoot(videoDir), file)].find(path => existsSync(path)) ?? null
+  return [join(videoDir, file), join(projectRoot(videoDir), file), brandAsset(videoDir, file)].find(path => existsSync(path)) ?? null
 }
 
 // The display font as a data: URL, for the studio; null when it is not a font file there.

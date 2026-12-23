@@ -103,6 +103,12 @@ scene gives its size in `size`. Never edit an old round; copy it forward so the 
 
 ## 1. Understand
 
+Start from the repo's [brand file](../design-loop/references/brand-file.md), the user's rules and
+values for every piece: `node <design-loop skill>/scripts/brand.mjs show .blockout/<image>`. Do not ask
+for what it holds, and say in the brief what came from it. Its colours and looks still go into the
+Style paragraph by name, as the prompt opens with that. Each build prints the rules; go through them
+before the user sees the round.
+
 Find out, from the user or the repo, and write in `brief.md`:
 
 - What the image is for and where it runs: a feed post, a story, a poster, a landing page hero.
@@ -146,7 +152,8 @@ Find out, from the user or the repo, and write in `brief.md`:
   variant's file name. Its medium agrees with the Medium line: a photo or 3D render for
   `Medium: 3D`, a flat illustration or graphic for `Medium: SVG`. A Design has no Style paragraph:
   give it a `Colours:` line instead, the brand's colours by name and hex, as
-  `Colours: Paper #F4EFE6, Ink #1E2A24, Moss #5B7F5E`, which the studio's Background offers.
+  `Colours: Paper #F4EFE6, Ink #1E2A24, Moss #5B7F5E`, which the studio's Background offers. With no
+  such line it offers the brand file's Brand colours.
 
 Keep it short; the user reads it. Keep the Style paragraph current: when the user's feedback is
 about the look rather than the layout, change it, and rebuild the round so the studio's prompt
