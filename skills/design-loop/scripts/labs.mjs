@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, sep } from 'node:path'
 
@@ -24,6 +24,36 @@ export function readJson(name, fallback) {
   catch { return fallback }
 }
 
+// Changes labs.json: change gets its labs by id, edits them, and returns false to leave the file as it is.
+// Rounds of two labs are often built at the same instant, each in its own process, so each reads and
+// writes while it holds labs.lock, and none is lost. A lock older than LOCK_STALE_MS is of a run that died.
+const LOCK_STALE_MS = 5000
+export function changeLabs(change) {
+  mkdirSync(CACHE, { recursive: true, mode: 0o700 })
+  const lock = cacheFile('labs.lock')
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx', 0o600))
+      break
+    }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      try { if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true }) }
+      catch {}
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try {
+    const labs = readJson('labs.json', {}).labs ?? {}
+    if (change(labs) === false) return false
+    writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
+    return true
+  }
+  finally {
+    rmSync(lock, { force: true })
+  }
+}
+
 // A lab's id in URLs: its folder's name, so a link says what it is, and 6 hex of its path, so two
 // folders of the same name in two repos never meet.
 export function labId(dir) {
@@ -36,12 +66,13 @@ export function labId(dir) {
 // chat that listens for its notes (listen.mjs), stays. A build never fails on it.
 export function registerLab({ dir, repo, folder }) {
   try {
-    const labs = readJson('labs.json', {}).labs ?? {}
     const id = labId(dir)
-    const builder = runningAgent() ?? labs[id]?.builder ?? null
-    const listener = labs[id]?.listener
-    labs[id] = { dir, repo, folder, built: new Date().toISOString(), ...(builder ? { builder } : {}), ...(listener ? { listener } : {}) }
-    writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
+    const agent = runningAgent()
+    changeLabs((labs) => {
+      const builder = agent ?? labs[id]?.builder ?? null
+      const listener = labs[id]?.listener
+      labs[id] = { dir, repo, folder, built: new Date().toISOString(), ...(builder ? { builder } : {}), ...(listener ? { listener } : {}) }
+    })
     writeStudioScript(dir)
   }
   catch {}
@@ -50,11 +81,11 @@ export function registerLab({ dir, repo, folder }) {
 // inbox.mjs, started by a bot, makes it the lab's builder too: the agent that listens is the one to name.
 export function setBuilder(dir, builder) {
   try {
-    const labs = readJson('labs.json', {}).labs ?? {}
-    const lab = labs[labId(dir)]
-    if (!lab || lab.builder?.to === builder.to) return
-    lab.builder = builder
-    writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
+    changeLabs((labs) => {
+      const lab = labs[labId(dir)]
+      if (!lab || lab.builder?.to === builder.to) return false
+      lab.builder = builder
+    })
   }
   catch {}
 }
