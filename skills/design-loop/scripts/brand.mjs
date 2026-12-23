@@ -62,7 +62,7 @@ function draft() {
   const { text, pieces, notes, rules } = draftBrand(labDir)
   if (!pieces) throw new BrandRefusal('No past piece with a brief.md in this repo\'s main checkout, so nothing to draft from.')
   const file = writeDraft(labDir, text)
-  console.log(`${file}\nA draft from ${pieces} pieces and ${notes} notes, ${rules.length} of them given more than once. Nothing reads it yet.`)
+  console.log(`${file}\nA draft from ${pieces} pieces and ${notes} notes, ${rules.length} of them kept as rules. Nothing reads it yet.`)
   for (const { newest, times, pieces: from } of rules) console.log(`- ${times} times in ${from} ${from === 1 ? 'piece' : 'pieces'}: ${newest.text}`)
   console.log(`Show the user the draft. When they say it is right: node ${process.argv[1]} accept ${folder}${existsSync(brandFile(labDir)) ? '. It adds to the brand file there and changes nothing in it' : ''}`)
 }

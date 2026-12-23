@@ -5,7 +5,8 @@ import { createServer, request as httpRequest } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { endRunningJobs, recordSend } from './agent-status.mjs'
+import { parseArgs } from 'node:util'
+import { endRunningJobs, readStatus, recordSend } from './agent-status.mjs'
 import { brandAnswer } from './brand-api.mjs'
 import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
@@ -33,6 +34,8 @@ import { reelRoute, stopStudies, uploadRoute } from './reel-route.mjs'
 //
 //   node serve.mjs start                 run it under launchd, from now and at every login, once Tailscale is up
 //   node serve.mjs stop                  stop it, and at login too
+//        start and stop --wait          wait until no job runs, then go on
+//        start and stop --anyway        cut the running jobs off
 //   node serve.mjs status [lab folder]   whether launchd runs it, and the phone link to each lab's latest round
 //   node serve.mjs open <lab folder>     open the lab's latest round on this Mac from the server, at 127.0.0.1;
 //                                        exits 1 when the server does not run, so the file is opened instead
@@ -41,7 +44,8 @@ import { reelRoute, stopStudies, uploadRoute } from './reel-route.mjs'
 // `serve.mjs run` with KeepAlive: launchd starts it at login and again whenever it stops, so it
 // outlives the agent session that started it. Run from another checkout or another node, start
 // rewrites the plist. When the code on disk is not the code the server started with, as after a
-// merge, start has launchd start it again. The plist holds paths and settings only, never the token or
+// merge, start has launchd start it again. A stop or a restart cuts off the jobs the server runs, so while
+// one runs, stop and start change nothing, name it and exit 1, unless told --wait or --anyway. The plist holds paths and settings only, never the token or
 // a key.
 const SELF = fileURLToPath(import.meta.url)
 const PID_FILE = 'serve.pid'
@@ -72,7 +76,7 @@ const MOTION_DEPTH = 8
 // a motion kit's own folder may start with a dot; motion.mjs's servedFolders says which files.
 const PROJECT_PART = /^(?!\.{1,2}$)[\w.-]+$/
 const PROJECT_DEPTH = 16
-// The jobs running now, for stopJobs when the server stops.
+// The jobs running now, for stopJobs when the server stops, and for start and stop to ask about.
 const runningJobs = new Set()
 
 // reason says what is wrong, the message also how to fix it.
@@ -149,9 +153,9 @@ function isAlive(pid) {
   }
 }
 
-// The server answers its own health check with its pid, so a pid reused after a restart is never taken
-// for it.
-function healthy(state, token) {
+// The server's answer to a health check, { pid, jobs }, or null with none. Its pid is there so a pid
+// reused after a restart is never taken for it.
+function health(state, token) {
   return new Promise((done) => {
     const asking = httpRequest({ host: '127.0.0.1', port: state.port, path: `/${token}/health`, timeout: 1500 }, (response) => {
       let body = ''
@@ -159,12 +163,12 @@ function healthy(state, token) {
         body += chunk
       })
       response.on('end', () => {
-        try { done(JSON.parse(body).pid === state.pid) }
-        catch { done(false) }
+        try { done(JSON.parse(body)) }
+        catch { done(null) }
       })
     })
     asking.on('timeout', () => asking.destroy())
-    asking.on('error', () => done(false))
+    asking.on('error', () => done(null))
     asking.end()
   })
 }
@@ -172,7 +176,61 @@ function healthy(state, token) {
 async function liveServer() {
   const state = running()
   const token = readToken()
-  return state && token && await healthy(state, token) ? state : null
+  return state && token && (await health(state, token))?.pid === state.pid ? state : null
+}
+
+// ---- The jobs a stop would cut off
+
+// The jobs the server runs now: { folder, repo, kind, round, label, variant, person, started }. A server
+// that does not say, as one from before it could, or one too busy to answer, is asked through each lab's
+// status.js.
+async function jobsRunning() {
+  const state = running()
+  if (!state) return []
+  const answer = await health(state, readToken())
+  if (Array.isArray(answer?.jobs)) return answer.jobs
+  return readLabs().flatMap(lab => readStatus(lab.dir).jobs.filter(job => job.state === 'running').map(job => ({ ...job, folder: lab.folder, repo: lab.repo })))
+}
+
+const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post' }
+
+function jobLine({ folder, repo, kind, round, label, variant, person, started }) {
+  const seconds = Math.max(0, Math.round((Date.now() - started) / 1000))
+  const what = [round, label ?? variant, person].filter(Boolean).join(', ')
+  return `  ${folder} in ${repo}: ${JOB_WORDS[kind] ?? kind}${what ? ` (${what})` : ''}, for ${seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`} so far`
+}
+
+// How long no job must run before --wait goes on: Make all starts a clip a moment after its picture.
+const QUIET_MS = 3000
+
+// Lets a stop or a restart go on only when it cuts off no job, or when told to. With a job running it
+// says which and exits 1; with --wait it waits, and answers true, as what it was about to do may have
+// changed meanwhile.
+async function jobsAllow(command, { wait, anyway }) {
+  if (anyway) return false
+  let jobs = await jobsRunning()
+  if (!jobs.length) return false
+  const stopping = command === 'stop'
+  if (!wait) {
+    console.error(`${stopping ? 'Not stopped' : 'Not restarted'}: the studio server is running ${jobs.length === 1 ? 'a job' : `${jobs.length} jobs`}, which a ${stopping ? 'stop' : 'restart'} would cut off.
+${jobs.map(jobLine).join('\n')}
+To wait until no job runs and then ${stopping ? 'stop' : 'restart'}: node ${SELF} ${command} --wait
+To cut ${jobs.length === 1 ? 'it' : 'them'} off, only when the user says so: node ${SELF} ${command} --anyway`)
+    process.exit(1)
+  }
+  let said = ''
+  for (let quiet = Date.now(); Date.now() - quiet < QUIET_MS;) {
+    const now = jobs.map(job => `${job.folder} ${job.kind} ${job.started}`).join()
+    if (jobs.length && now !== said) console.log(`Waiting for ${jobs.length === 1 ? 'a job' : `${jobs.length} jobs`} to end:\n${jobs.map(jobLine).join('\n')}`)
+    if (jobs.length) {
+      said = now
+      quiet = Date.now()
+    }
+    await sleep(500)
+    jobs = await jobsRunning()
+  }
+  console.log('No job runs now.')
+  return true
 }
 
 // The host a phone reaches: the MagicDNS name, else the Tailscale address.
@@ -275,7 +333,7 @@ async function stopProcess(pid) {
 
 // ---- The commands
 
-async function start() {
+async function start(how) {
   const plist = plistText()
   const job = launchdJob()
   const live = await liveServer()
@@ -291,6 +349,7 @@ async function start() {
     console.error(error.message)
     process.exit(1)
   }
+  if (await jobsAllow('start', how)) return start(how)
   readToken({ create: true })
   // Every lab's file pages learn where the server listens and their key.
   for (const lab of readLabs()) writeStudioScript(lab.dir)
@@ -322,7 +381,8 @@ async function start() {
   process.exit(1)
 }
 
-async function stop() {
+async function stop(how) {
+  await jobsAllow('stop', how)
   const job = launchdJob()
   const live = await liveServer()
   const installed = existsSync(PLIST)
@@ -501,7 +561,7 @@ async function handle(request, response, { token, knownHost }) {
   if (!knownHost(request.headers.host) || (origin !== undefined && origin !== `http://${request.headers.host}`)) return reply(403, 'forbidden')
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
-  if (labPart === 'health') return json({ pid: process.pid })
+  if (labPart === 'health') return json({ pid: process.pid, jobs: [...runningJobs].map(live => live.job) })
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
@@ -784,9 +844,12 @@ async function deliverWaiting() {
   }
 }
 
-const [command, argument] = process.argv.slice(2)
-if (command === 'start') await start()
-else if (command === 'stop') await stop()
+const { positionals: [asked, argument], values: how } = parseArgs({ allowPositionals: true, strict: false, options: { wait: { type: 'boolean' }, anyway: { type: 'boolean' } } })
+// A flag it does not know, or one of the two where it says nothing, runs nothing.
+const flags = Object.keys(how)
+const command = !flags.length || (flags.length === 1 && ['wait', 'anyway'].includes(flags[0]) && ['start', 'stop'].includes(asked)) ? asked : null
+if (command === 'start') await start(how)
+else if (command === 'stop') await stop(how)
 else if (command === 'status') await status(argument)
 else if (command === 'open') await openOnMac(argument)
 else if (command === 'run') {
@@ -799,6 +862,6 @@ else if (command === 'run') {
   }
 }
 else {
-  console.error(`Usage: node ${SELF} start | stop | status [lab folder] | open <lab folder>`)
+  console.error(`Usage: node ${SELF} start [--wait | --anyway] | stop [--wait | --anyway] | status [lab folder] | open <lab folder>`)
   process.exit(1)
 }
