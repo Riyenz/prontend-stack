@@ -32,8 +32,8 @@ function frameOnScreen() {
 let playhead = 0;
 // While the animatic plays: { variant, from, startedAt, label }.
 let playing = null;
-// Sound in the animatic, one switch: each shot's line of the voice-over, the browser's voice for a line
-// with none yet, and the music under them.
+// Sound in the animatic, one switch: each shot's line of the voice-over, the draft voice (draft.js) for
+// a line with none yet, and the music under them.
 let voiceOn = true;
 try { voiceOn = localStorage.getItem(BOARD_VOICE_KEY) !== 'off'; }
 catch {}
@@ -948,12 +948,16 @@ function narratorCard(shot) {
   if (BOARD.stage === 'concepts') return card;
   const play = element('button', 'icon-button board-round', '▶');
   play.type = 'button';
-  play.setAttribute('aria-label', shot.voice ? 'Play the voice' : 'Hear the line in the browser\'s voice');
+  const line = lineOf(shot);
+  const making = draftBeingMade(boardOf(shot.variant));
+  play.disabled = !line && making;
+  play.setAttribute('aria-label', shot.voice ? 'Play the voice' : line || making ? 'Play the draft voice' : 'Hear the line in the browser\'s voice');
   play.addEventListener('click', function onListen() {
-    if (shot.voice) playVoice(shot);
+    if (line) playAudio(line.src, 0);
     else speak(shot);
   });
-  card.append(actions(play, element('span', 'board-note', shot.voice ? shot.voice.name + '\'s voice · ' + secondsWords(shot.voice.seconds) : 'No recording yet: the browser\'s voice reads it')), fitBar(shot));
+  const about = shot.voice ? shot.voice.name + '\'s voice · ' + secondsWords(shot.voice.seconds) : line ? 'Draft voice · ' + secondsWords(line.seconds) : making ? 'Making the draft voice…' : 'No recording yet: the browser\'s voice reads it';
+  card.append(actions(play, element('span', 'board-note', about)), fitBar(shot));
   return card;
 }
 
@@ -1932,7 +1936,7 @@ function renderTimeline() {
   extras.setAttribute('role', 'group');
   extras.setAttribute('aria-label', 'Playback');
   extras.dataset.open = String(transportOpen);
-  head.append(play, clock, extras);
+  head.append(play, clock, ...(draftBeingMade(board) ? [element('span', 'board-draft', 'Making the draft voice…')] : []), extras);
   if (BOARD.target) {
     const off = Math.abs(board.total - BOARD.target) > 0.5;
     const runtime = element('span', 'board-pill' + (off ? ' warn' : ''), boardSeconds(board.total) + ' of ' + boardSeconds(BOARD.target));
@@ -1947,7 +1951,7 @@ function renderTimeline() {
   extras.append(spacer);
   const timing = timingPill(board);
   if (timing) extras.append(timing);
-  const voice = playSwitch('board-voice', 'Sound', voiceOn ? SOUND_ICON : SOUND_OFF_ICON, voiceOn, (voiceOn ? 'Sound on' : 'Sound off') + ': the narrator\'s voice and the music in the animatic, and the browser\'s voice for a line with none yet');
+  const voice = playSwitch('board-voice', 'Sound', voiceOn ? SOUND_ICON : SOUND_OFF_ICON, voiceOn, (voiceOn ? 'Sound on' : 'Sound off') + ': the narrator\'s voice and the music in the animatic, and a draft voice for a line with none yet');
   voice.addEventListener('click', function onVoice() {
     voiceOn = !voiceOn;
     try { localStorage.setItem(BOARD_VOICE_KEY, voiceOn ? 'on' : 'off'); }
@@ -2556,10 +2560,6 @@ function holdGraphics() {
   if (typeof renderHold === 'function') renderHold();
 }
 
-function playVoice(shot) {
-  playAudio(shot.voice.src, 0);
-}
-
 function playTake(board) {
   playAudio(playedTake(board).src, 0);
 }
@@ -2576,8 +2576,10 @@ function playAudio(src, at) {
 // element a file, so each starts on its time with no wait. A take that says the board's words plays
 // as one track, sought to the cut of the shot where play starts, so the lines flow as they were read.
 // Otherwise each shot's line of its take starts as its shot starts and plays to its end, past the shot
-// change and over the next line if it runs that long: a line is never cut. A line with no recording
-// the browser's voice reads. Pause stops it all; a seek plans it again from the playhead.
+// change and over the next line if it runs that long: a line is never cut. A line no take says plays
+// from the draft voice the same way, at its shot, and is silent while that is being made; where none can
+// be made the browser's voice reads it (draft.js). Pause stops it all; a seek plans it again from the
+// playhead.
 
 const lineAudio = new Map();
 // An audio element sounds some milliseconds after it is told to play. voiceLead is how many: 40 ms, a
@@ -2614,7 +2616,7 @@ function takeTrack(board) {
 function preloadVoice(board) {
   const track = takeTrack(board);
   if (track) audioFor(track.src);
-  else for (const shot of voiceShots(board)) if (shot.voice) audioFor(shot.voice.src);
+  else for (const shot of voiceShots(board)) if (lineOf(shot)) audioFor(lineOf(shot).src);
 }
 
 // What plays from the board's second at, up to until: the take, from the shot whose line is sounding
@@ -2631,10 +2633,10 @@ function voicePlan(board, at, until) {
     const next = here ?? shots.find(function after(shot) { return shot.in >= at; });
     return { starts: next ? [{ audio: audioFor(track.src), from: here ? at : next.in, seek: next.voice.at + (here ? at - here.in : 0), ahead: !here }] : [], speak: [], spoken: new Set() };
   }
-  const starts = shots.filter(function sounds(shot) { return shot.voice && shot.in + shot.voice.seconds > at; }).map(function startOf(shot) {
-    return { audio: audioFor(shot.voice.src), from: Math.max(at, shot.in), seek: Math.max(0, at - shot.in), ahead: shot.in > at };
+  const starts = shots.filter(function sounds(shot) { return lineOf(shot) && shot.in + lineOf(shot).seconds > at; }).map(function startOf(shot) {
+    return { audio: audioFor(lineOf(shot).src), from: Math.max(at, shot.in), seek: Math.max(0, at - shot.in), ahead: shot.in > at };
   });
-  return { starts, speak: shots.filter(function unread(shot) { return !shot.voice && shot.in >= at - 0.3; }), spoken: new Set() };
+  return { starts, speak: shots.filter(function unread(shot) { return !lineOf(shot) && shot.in >= at - 0.3; }), spoken: new Set() };
 }
 
 function boardNow() {
@@ -2655,7 +2657,7 @@ function tickVoice() {
   if (plan.last) followVoice(plan.last);
   for (const shot of plan.speak.filter(function due(item) { return !plan.spoken.has(item) && item.in <= playhead; })) {
     plan.spoken.add(shot);
-    if (playhead - shot.in < 0.3) speak(shot);
+    if (draftVoice === 'off' && playhead - shot.in < 0.3) speak(shot);
   }
 }
 
@@ -2689,7 +2691,16 @@ function planVoice(board) {
   stopVoice();
   playing.voice = voiceOn ? voicePlan(board, playhead, playing.until) : null;
   tickVoice();
+  for (const start of playing.voice?.starts ?? []) allowSound(start);
   planMusic(board);
+}
+
+// iPhone Safari lets a page start a sound by itself only on an audio element the user's press played or
+// loaded, so the press on Play loads each line that starts later: one press plays them all.
+const allowedAudio = new WeakSet();
+function allowSound({ audio, started }) {
+  if (!started && !allowedAudio.has(audio)) audio.load();
+  allowedAudio.add(audio);
 }
 
 // While it plays: the board's subtitles, else the narrator's line; the super; and the slate, "Shot 2 ·
@@ -2712,6 +2723,7 @@ function speak(shot) {
     speechSynthesis.cancel();
     const line = new SpeechSynthesisUtterance(shot.vo);
     line.rate = 0.95;
+    if (BOARD.voice.language) line.lang = BOARD.voice.language;
     speechSynthesis.speak(line);
   }
   catch {}

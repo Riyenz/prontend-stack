@@ -109,7 +109,7 @@ assert.ok(Math.abs(Number(await makeAll.getAttribute('data-price')) - estimate) 
 assert.deepEqual(await topButtons(), [[`Make all · about ${left[1]}`, true]])
 assert.equal(await page.locator('#make-view .make-head button.board-main').count(), 0, 'no make button in a head')
 assert.equal(await page.locator('#make-view :is(.music-card, [data-kind="voice"], [data-column="voice"])').count(), 0, 'the sound is made in Sound & voice, and Make all makes it when it never was')
-assert.deepEqual(await page.locator('.make-row .make-cell[data-kind="clip"]').evaluateAll(cells => cells.map(item => item.innerText.replace(/\s+/g, ' ').trim())), ['Not made Choose a picture first', 'Not made Choose a picture first', `Not made Make clip · ${money(await page.evaluate(() => clipPrice(BOARD.shots['A-tour--live'])))}`, 'Not made Choose a picture first'])
+assert.deepEqual(await page.locator('.make-row .make-cell[data-kind="clip"]').evaluateAll(cells => cells.map(item => item.innerText.replace(/\s+/g, ' ').replace(' Film this yourself Find a free clip', '').trim())), ['Not made Choose a picture first', 'Not made Choose a picture first', `Not made Make clip · ${money(await page.evaluate(() => clipPrice(BOARD.shots['A-tour--live'])))}`, 'Not made Choose a picture first'])
 await shootBoth('make-all-before')
 ok(`before the press: "Make all · about ${left[1]}", the step bar's estimate, the title row's primary; no first Make in a head`)
 

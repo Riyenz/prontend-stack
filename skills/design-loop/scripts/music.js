@@ -472,17 +472,18 @@ function musicSecond(at) {
 
 // When the narrator speaks, in the film's seconds: [[from, to]], from each line's first word to its
 // last, or the whole line with no word times. A take that plays as one track places its lines as the
-// voice plan started it; else each line starts with its shot. A line with no recording, which the
-// browser reads, takes as long as its words at the board's pace.
+// voice plan started it; else each line starts with its shot. A line with no recording and no
+// draft takes as long as its words at the board's pace.
 function speechSpans(board) {
   const track = playing.until === null ? takeTrack(board) : null;
   const start = track ? playing.voice?.starts[0] : null;
   if (track && !start) return [];
   const spans = voiceShots(board).map(function spanOf(shot) {
-    if (!shot.voice) return [shot.in, shot.in + shot.voSeconds];
-    const base = track ? start.from + shot.voice.at - start.seek : shot.in;
-    const words = shot.voice.words ?? [];
-    return words.length ? [base + words[0].start, base + words[words.length - 1].end] : [base, base + shot.voice.seconds];
+    const line = lineOf(shot);
+    if (!line) return [shot.in, shot.in + shot.voSeconds];
+    const base = track ? start.from + line.at - start.seek : shot.in;
+    const words = line.words ?? [];
+    return words.length ? [base + words[0].start, base + words[words.length - 1].end] : [base, base + line.seconds];
   }).sort(function byStart(a, b) { return a[0] - b[0]; });
   const merged = [];
   for (const span of spans) {

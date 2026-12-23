@@ -23,6 +23,9 @@ import { CAST_DIR } from './people.mjs'
 //                                                    voice, cost and where each line was cut
 //   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut after its last word
 //   <video folder>/voice-takes/use.json              the take each board plays, by variant
+//   <video folder>/draft-voice/<key>.json            the free draft read of a board's lines (draft.mjs),
+//                                                    kept by its words, with each line's cut beside it.
+//                                                    It is no take: nothing here lists it or counts it
 //   <video folder>/music/take-<n>.mp3                a take of the film's music bed from music.mjs,
 //                                                    with .json beside it; music/use.json the one
 //                                                    that plays, how loud and from where
@@ -39,6 +42,7 @@ export const CLIPS_DIR = 'clips'
 export const VOICE_DIR = 'voice'
 export const TAKES_DIR = 'voice-takes'
 export const MUSIC_DIR = 'music'
+export const DRAFT_DIR = 'draft-voice'
 const USE_FILE = 'use.json'
 
 // The n after the highest file in dir that starts with prefix and then a number.
@@ -281,6 +285,21 @@ export function writeUse(videoDir, variant, file) {
 export function takesFor(takes, use, variant) {
   const own = takes.filter(take => take.variant === variant)
   return { takes: own, chosen: own.find(take => take.file === use[variant]) ?? own[0] ?? null }
+}
+
+// The draft voice's reads of these lines, as the voice says them, go by this key: other words, or the same
+// in another order, are another read. DRAFT_VOICE changes when the voice does.
+const DRAFT_VOICE = 1
+export const draftKey = lines => createHash('sha256').update(JSON.stringify([DRAFT_VOICE, lines])).digest('hex').slice(0, 16)
+
+// The draft read of a board's lines kept under key, each line { said, src, seconds, at, words } in their
+// order, words timed from its cut's start; null with none, or with a file of it gone.
+export function readDraft(videoDir, key, lines) {
+  let record = null
+  try { record = JSON.parse(readFileSync(join(videoDir, DRAFT_DIR, `${key}.json`), 'utf8')) }
+  catch {}
+  if (record?.lines?.length !== lines.length || record.lines.some((line, index) => line.said !== lines[index] || !existsSync(join(videoDir, DRAFT_DIR, line.file)))) return null
+  return record.lines.map(line => ({ said: line.said, src: `${DRAFT_DIR}/${line.file}`, seconds: line.seconds, at: line.from, words: line.words }))
 }
 
 // Whether a take says other words than the board's lines now, { id, spoken } in shot order: a line

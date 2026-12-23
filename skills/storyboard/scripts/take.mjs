@@ -195,6 +195,14 @@ export function planCuts(file, lines, words) {
   return { cuts: cutsAt(longest, speech, seconds), by: 'pauses', note: `Cut at the take's ${lines.length - 1} longest pauses, since ${words ? 'the words heard did not match the lines' : 'no word times came back'}. Listen to each line.` }
 }
 
+// A read trimmed of its silence at both ends and evened to -16 LUFS once, over the whole of it, so the lines
+// cut from it match.
+export function evenTake(raw, even) {
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw,
+    '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
+    '-ar', '48000', '-ac', '1', even])
+}
+
 // The whole take as a speech-to-text model on this Mac hears it: { by, words }, words [{ word, start,
 // end }] in seconds of the take, as it times them, a tenth of a second off or worse (align.mjs times
 // them from the sound); null when this Mac has none, or it heard nothing. wordsOnly keeps whisper-cli

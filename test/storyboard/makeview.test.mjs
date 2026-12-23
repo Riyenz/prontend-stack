@@ -192,7 +192,7 @@ assert.equal(await page.locator('.make-cell[data-kind="clip"] .make-pass').count
 await cell(page, 'live', 'clip').locator('.takes-open').click()
 assert.deepEqual(await page.locator('#takes-panel .takes-item').evaluateAll(items => items.map(item => item.querySelector('.takes-top').innerText.replace(/\s+/g, ' ').trim() + ' | ' + item.querySelector('.takes-facts').textContent.split(' · ')[0])), ['Clip 2 | Kling 3.0 Pro', 'Clip 1 Chosen ✓ | Seedance 2.0'])
 await page.keyboard.press('Escape')
-assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
+assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first Film this yourself Find a free clip', 'a clip needs a chosen picture')
 assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
 ok('the cells: Not made with Make and its price; Chosen ✓ with the pictures and the takes, the chosen one ringed, each take with its model in the takes list; one Make clip, or Make again; Uses the app screen; Choose a picture first')
 

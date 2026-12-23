@@ -3,7 +3,7 @@
 // (subtitles.mjs), drawn by subtitle-draw.js in board.js's frameSpace at the frame's own pixels, as the
 // film draws them. The frame shows the phrase at the playhead's time, playing, paused, scrubbed or
 // stepped to another shot, so a paused frame is the film's frame at that time. The Subtitles switch
-// beside Sound shows or hides them here; the brief's "Subtitles: off" line keeps them out of the film.
+// beside Sound shows or hides them here; until the voice-over is made they follow the draft voice (draft.js); the brief's "Subtitles: off" line keeps them out of the film.
 
 const SUBTITLES_KEY = 'prontend-studio:subtitles';
 // The viewer's choice, or null to follow the brief.
@@ -19,7 +19,7 @@ if (BOARD.brand?.[0]) subsLayer.style.setProperty('--board-subs-said', BOARD.bra
 frameSpace.append(subsLayer);
 
 function subtitlesShown(board) {
-  return Boolean(board?.subtitles?.chunks.length) && (subtitlesWanted ?? board.subtitles.on);
+  return Boolean(board && boardSubtitles(board)?.chunks.length) && (subtitlesWanted ?? board.subtitles.on);
 }
 
 // The film's second whose subtitles go with the voice playing now. The film lays a take that says the
@@ -44,7 +44,7 @@ function subtitleChunk() {
   const board = playing ? boardOf(playing.variant) : currentBoard();
   if (!subtitlesShown(board)) return null;
   const t = subtitleTime(board);
-  return { chunk: subtitleAt(board.subtitles.chunks, t), t };
+  return { chunk: subtitleAt(boardSubtitles(board).chunks, t), t };
 }
 
 function renderSubtitles() {
@@ -62,7 +62,7 @@ const SUBTITLES_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"
 
 function subtitlesButton(board) {
   if (BOARD.stage === 'concepts' || !board.labels.some(function voiced(label) { return BOARD.shots[label].vo; })) return null;
-  const ready = Boolean(board.subtitles?.chunks.length);
+  const ready = Boolean(boardSubtitles(board)?.chunks.length);
   const on = ready && subtitlesShown(board);
   const title = !ready ? 'Subtitles follow the voice-over\'s words: they come with its take' : (on ? 'Hide' : 'Show') + ' the subtitles here, key U. ' + (board.subtitles.on ? 'The film has them' : 'The brief says "Subtitles: off", so the film has none');
   const button = playSwitch('board-subs-switch', 'Subtitles', SUBTITLES_ICON, on, title);
@@ -76,7 +76,7 @@ function subtitlesButton(board) {
 
 // Shows or hides the subtitles here, once the voice-over's take has them.
 function toggleSubtitles(board) {
-  if (!board?.subtitles?.chunks.length) return;
+  if (!board || !boardSubtitles(board)?.chunks.length) return;
   subtitlesWanted = !subtitlesShown(board);
   try { localStorage.setItem(SUBTITLES_KEY, subtitlesWanted ? 'on' : 'off'); }
   catch {}

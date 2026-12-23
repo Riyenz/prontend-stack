@@ -13,7 +13,7 @@ import { checkBoard, CHECKS, colourShares, safeZonesShown } from './checks.mjs'
 import { keptNow } from './film-findings.mjs'
 import { filmStamp, fontUrl, musicBed, planFilm, readFilms } from './film.mjs'
 import { cardSvg, overlaySvg, screenshotUrl, shotMarks, thumbnail, withScreenshot } from './frames.mjs'
-import { attemptsOf, chosenClip, clipsFor, cutFor, pictureKey, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
+import { attemptsOf, chosenClip, clipsFor, cutFor, draftKey, pictureKey, readDraft, readClips, readClipUse, readMusic, readTakes, readUse, spentOn, takeShown, takesFor, takeStale } from './media.mjs'
 import { builtCompositions, compositionOf, motionFolders, onSketch, renderComposition, stillSvg } from './motion.mjs'
 import { approvedFile, castShown, readCast, readLooks } from './people.mjs'
 import { readPicks } from './picks.mjs'
@@ -103,8 +103,17 @@ export async function analyseRound(roundDir, browser) {
     const voice = takesFor(takes, use, board.variant)
     // Once the script is approved the shots follow the voice-over; before, or with no take, they keep the
     // lengths written in the board.
-    const times = board.scriptApproved && voice.chosen ? voiceTimes(board.shots, voice.chosen, shot => spokenLine(shot, brief)) : { lengths: {}, byLine: false }
-    return { board, voice, byLine: times.byLine, timed: timeShots(board.shots, heard(board.shots, voice.chosen), times.lengths) }
+    const spokenOf = shot => spokenLine(shot, brief)
+    const times = board.scriptApproved && voice.chosen ? voiceTimes(board.shots, voice.chosen, spokenOf) : { lengths: {}, byLine: false }
+    const heardIn = heard(board.shots, voice.chosen)
+    // The free draft (draft.mjs) stands in for each line no take says yet, its length and its shot's.
+    const lines = voiceLines(board.shots)
+    const said = lines.length ? readDraft(videoDir, draftKey(lines.map(line => line.spoken)), lines.map(line => line.spoken)) : null
+    const read = said ? { lines: said.map((line, index) => ({ ...line, shot: lines[index].id })) } : null
+    const drafts = new Map((read?.lines ?? []).filter(line => !(line.shot in heardIn)).map(line => [line.shot, line]))
+    const draftLengths = board.scriptApproved && drafts.size ? voiceTimes(board.shots, read, spokenOf).lengths : {}
+    const timed = timeShots(board.shots, { ...Object.fromEntries([...drafts].map(([id, line]) => [id, line.seconds])), ...heardIn }, { ...draftLengths, ...times.lengths })
+    return { board, voice, drafts, byLine: times.byLine, timed: timed.map(shot => (drafts.has(shot.id) ? { ...shot, measured: false } : shot)) }
   })
 
   // The drawn frames, by label <variant>--<shot id>, as blockout reads them. A 3D frame is drawn for
@@ -166,7 +175,7 @@ export async function analyseRound(roundDir, browser) {
   const screens = []
   const boardsOut = []
   const pictures = {}
-  for (const { board, voice, byLine, timed } of timedBoards) {
+  for (const { board, voice, drafts, byLine, timed } of timedBoards) {
     const lines = voiceLines(board.shots)
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
@@ -314,6 +323,9 @@ export async function analyseRound(roundDir, browser) {
         // changed since that take.
         voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
         voiceStale: Boolean(shot.vo) && stale,
+        // The free draft of a line no take says, { src, seconds, words }: for the studio to play, never for
+        // the film or the export.
+        draft: draftOf(drafts.get(shot.id)),
         clips: shotClips,
         // The file of the take the shot plays, in the studio, the film and the export.
         clipChosen: stage === 'concepts' ? null : chosenClip(shot.id, prompts.motion, clips, clipUse),
@@ -344,7 +356,12 @@ export async function analyseRound(roundDir, browser) {
     const checks = stage === 'concepts' ? [] : await boardChecks(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { brief, size, total, browser, videoDir, problems, warnings })
     // The subtitle track, in the shape export burns in: { on, chunks }.
     const subtitles = stage === 'concepts' ? { on: false, chunks: [] } : subtitleTrack(timed.map(shot => shotsOut[`${board.variant}--${shot.id}`]), { on: brief.subtitles, total, byLine })
-    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, music: board.music, like: board.like, byLine, followsVoice: board.scriptApproved })
+    // The same with the draft's lines, each at its shot, for the studio alone.
+    const draftSubtitles = stage !== 'concepts' && drafts.size ? subtitleTrack(timed.map((shot) => {
+      const shown = shotsOut[`${board.variant}--${shot.id}`]
+      return { ...shown, voice: shown.voice ?? shown.draft }
+    }), { on: brief.subtitles, total, byLine: true }) : null
+    boardsOut.push({ variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, draftSubtitles, music: board.music, like: board.like, byLine, followsVoice: board.scriptApproved })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
@@ -403,7 +420,7 @@ export async function analyseRound(roundDir, browser) {
       // animatic plays a bed, and what the music card offers, each model priced for each
       // board's length.
       music: { ...music, brief: briefBed.file, briefGain: briefBed.gain ?? 0, attempts: attempts.music.get('film') ?? [], levels: MUSIC_LEVELS, ramp: MUSIC_RAMP, release: MUSIC_RELEASE, hold: MUSIC_HOLD, fade: MUSIC_FADE, parts: MUSIC_PARTS, model: picks.music ?? videoMusicModel(music), models: musicModelChoices(Object.fromEntries(boardsOut.map(item => [item.variant, item.total]))) },
-      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: voiceModel.id, models: VOICE_MODELS.map(({ id, name, pricePerThousand, typical }) => ({ id, name, pricePerThousand, typical })), name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, pricePerThousand: voiceModel.pricePerThousand, typical: voiceModel.typical, lead: takeText(brief.voice.direction, []).length },
+      voice: { speech: localSpeech() ? null : { model: SPEECH_MODEL.id, perMinute: SPEECH_MODEL.perMinute }, model: voiceModel.id, models: VOICE_MODELS.map(({ id, name, pricePerThousand, typical }) => ({ id, name, pricePerThousand, typical })), name: brief.voice.name ?? DEFAULT_VOICE, direction: brief.voice.direction ?? DEFAULT_DIRECTION, language: brief.voice.language, pricePerThousand: voiceModel.pricePerThousand, typical: voiceModel.typical, lead: takeText(brief.voice.direction, []).length },
       from: previous ? basename(previous) : null,
       spent: spentOn(videoDir),
       boards: boardsOut,
@@ -420,6 +437,8 @@ export async function analyseRound(roundDir, browser) {
     },
   }
 }
+
+const draftOf = line => (line ? { src: line.src, seconds: line.seconds, words: line.words } : null)
 
 // A board's checks, with the share of each brand colour in its hook's newest picture, else its frame.
 // Each open check is a "check:" warning too, so verify.mjs prints it; an allow that names no check is

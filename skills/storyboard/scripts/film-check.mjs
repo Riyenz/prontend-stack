@@ -57,10 +57,11 @@ export async function checkFilm({ film, dir, plan, result, videoDir, browser, si
     return found
   }
   const reading = async () => {
-    const { found, read } = await checkText({ dir, size, shots, chunks: plan.subtitles?.chunks ?? [], folders: result.folders, browser, workDir: join(workDir, 'frames') }, signal)
+    const { found, read, unsure } = await checkText({ film, lines, dir, size, shots, chunks: plan.subtitles?.chunks ?? [], folders: result.folders, browser, workDir: join(workDir, 'frames') }, signal)
     text.push('Headlines and subtitles, against the apps\' buttons and each other')
     if (shots.some(shot => shot.composition && shot.words.length)) text.push('Words in the motion graphics, against the voice')
     if (!read) skipped.push('Subtitles over words in the picture: this Mac cannot read text in pictures')
+    skipped.push(...unsure)
     return found
   }
   try {

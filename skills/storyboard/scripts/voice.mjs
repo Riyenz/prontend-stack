@@ -6,7 +6,7 @@ import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHea
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
-import { audioSeconds, cutsInSpeech, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
+import { audioSeconds, cutsInSpeech, evenTake, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
 import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
@@ -88,11 +88,8 @@ async function makeTake() {
     const raw = join(workDir, `take-${prediction.id}.wav`)
     writeFileSync(raw, await atlas.download(output, 'the voice-over'))
     if (cancel.signal.aborted) throw new Error('Cancelled.')
-    // Trimmed and evened once, over the whole take, so the lines cut from it match.
     const even = join(workDir, `take-${prediction.id}-even.wav`)
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw,
-      '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
-      '-ar', '48000', '-ac', '1', even])
+    evenTake(raw, even)
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-b:a', '160k', join(takesDir, file)])
     // The words heard, by the speech-to-text on this Mac, else Atlas Cloud's, timed from the lines
     // as said, placed on the take's sound (align.mjs); as heard when this Mac cannot place them.

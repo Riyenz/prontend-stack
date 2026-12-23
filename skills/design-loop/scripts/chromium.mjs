@@ -53,7 +53,7 @@ export function speechlessArgs(args = []) {
 }
 
 // With the API gone, every page gets this stand-in before its own scripts: speak() is kept in
-// speechSynthesis.said, { text, at }, and a 'prontend:said' event on window, and says nothing. It
+// speechSynthesis.said, { text, at, lang }, and a 'prontend:said' event on window, and says nothing. It
 // speaks for a moment as a voice would, so speaking, cancel() and an utterance's end behave as they
 // do, and a page that reads a line follows the same path as in a person's Chrome.
 export const SILENT_SPEECH = `(() => {
@@ -86,7 +86,7 @@ export const SILENT_SPEECH = `(() => {
     speak(utterance) {
       finish('end')
       const text = String(utterance?.text ?? '')
-      synthesis.said.push({ text, at: Date.now() })
+      synthesis.said.push({ text, at: Date.now(), ...(utterance?.lang ? { lang: utterance.lang } : {}) })
       window.dispatchEvent(new CustomEvent('prontend:said', { detail: text }))
       line = utterance ?? new SpeechSynthesisUtterance(text)
       timer = setTimeout(() => finish('end'), Math.min(8000, 400 + text.length * 60 / ((utterance?.rate || 1))))

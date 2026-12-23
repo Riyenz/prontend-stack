@@ -66,8 +66,9 @@ function timingPill(board) {
   if (BOARD.stage === 'concepts' || !voiceShots(board).length) return null;
   const played = playedTake(board);
   if (played && !played.stale) return null;
-  const pill = element('span', 'board-pill board-timing', played ? 'Older words in the voice-over' : 'Estimated timing');
-  pill.title = played ? 'Some words changed since ' + played.name + '. Sound & voice makes it again' : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
+  const draft = !played && draftPlays(board);
+  const pill = element('span', 'board-pill board-timing', played ? 'Older words in the voice-over' : !draft ? 'Estimated timing' : board.followsVoice ? 'Draft timing' : 'Draft voice');
+  pill.title = draft ? (board.followsVoice ? 'Each shot lasts as long as its line in a free draft voice, until the voice-over is made in Sound & voice' : 'A free draft voice reads the lines, until the voice-over is made in Sound & voice. The shots keep their written lengths') : played ? 'Some words changed since ' + played.name + '. Sound & voice makes it again' : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
   return pill;
 }
 
