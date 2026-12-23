@@ -330,6 +330,7 @@ async function walk(size, options, mac) {
   assert.ok(!after.pictures.includes('logo') && !after.pictures.includes('hook') && after.cost < start.cost, JSON.stringify([start, after]))
   assert.match(await cell(page, 'logo', 'picture').innerText(), /Not needed/)
   assert.equal(await cell(page, 'logo').locator('.board-main').count(), 0, 'no price on it')
+  assert.match(await cell(page, 'remind', 'picture').innerText(), /Starts where shot 2 ends/)
   assert.match(await cell(page, 'remind').innerText(), /Shot 2 is real footage\. Its last picture would go to the video model\./)
   assert.equal(await cell(page, 'remind').locator('.board-main').count(), 1, 'a press on it alone makes it')
   await fits(page, `${size}: added`)

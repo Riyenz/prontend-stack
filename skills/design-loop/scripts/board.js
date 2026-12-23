@@ -1025,7 +1025,7 @@ function pictureStep(shot) {
   if (shot.still === 'frame') return stepOf('ready', { done: true, line: startImageFor(shot).text });
   if (shot.continues || (builtJoin(shot).type === 'match' && shotBefore(shot))) {
     const start = startImageFor(shot);
-    return start.ready ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
+    return start.ready || start.own ? stepOf('ready', { done: true, line: start.text }) : stepOf('blocked', { line: start.text });
   }
   // Done with a picture chosen: one made in this round, or one an earlier round made, which counts by
   // itself while the sketch stays the same. Takes with none chosen ask for a pick.
