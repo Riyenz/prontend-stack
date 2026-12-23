@@ -39,25 +39,27 @@ export async function checkFilm({ film, dir, plan, result, videoDir, browser, si
   const lines = linesOf(plan, result, videoDir)
   for (const line of lines) shots.find(shot => shot.label === line.label).words = (timeWritten(line.vo, line.words) ?? []).map(word => ({ ...word, start: word.start + line.at }))
   const workDir = mkdtempSync(join(tmpdir(), 'film-check-'))
-  const checked = []
+  const heard = []
+  const seen = []
+  const text = []
   const skipped = []
   const failed = []
   const ears = async () => {
     if (!lines.length) return []
     const { found, by } = await checkVoice({ film, lines, total }, signal)
-    checked.push(`The voice, against its take${by.speech ? ' and the script' : ''}`)
+    heard.push(`The voice, against its take${by.speech ? ' and the script' : ''}`)
     if (!by.speech) skipped.push('The order of the words: this Mac has no speech-to-text')
     return found
   }
   const eyes = async () => {
     const found = await checkPicture({ film, size, total, joins: shots.filter(shot => shot.transitionIn?.seconds).map(shot => ({ at: shot.in, seconds: shot.transitionIn.seconds })), mask: plan.subtitles?.box ?? null, clips: await clipEnds(shots, videoDir), hasSound: Boolean(plan.voice || plan.music.file || plan.effects.length) }, signal)
-    checked.push('Every frame, for empty pictures and pictures that stop', 'The first 2 seconds')
+    seen.push('Every frame, for empty pictures and pictures that stop', 'The first 2 seconds')
     return found
   }
   const reading = async () => {
     const { found, read } = await checkText({ dir, size, shots, chunks: plan.subtitles?.chunks ?? [], folders: result.folders, browser, workDir: join(workDir, 'frames') }, signal)
-    checked.push('Headlines and subtitles, against the apps\' buttons and each other')
-    if (shots.some(shot => shot.composition && shot.words.length)) checked.push('Words in the motion graphics, against the voice')
+    text.push('Headlines and subtitles, against the apps\' buttons and each other')
+    if (shots.some(shot => shot.composition && shot.words.length)) text.push('Words in the motion graphics, against the voice')
     if (!read) skipped.push('Subtitles over words in the picture: this Mac cannot read text in pictures')
     return found
   }
@@ -80,7 +82,7 @@ export async function checkFilm({ film, dir, plan, result, videoDir, browser, si
       // The same fault again in a shot is mended with the first.
       .filter((item, index, all) => all.findIndex(other => other.id === item.id && other.label === item.label) === index)
     await Promise.all(findings.map(async (item) => { item.still = await stillAt(film, item.at, signal) }))
-    return { findings, checked, skipped, failed, took: Math.round((Date.now() - started) / 100) / 10 }
+    return { findings, checked: [...heard, ...seen, ...text], skipped, failed, took: Math.round((Date.now() - started) / 100) / 10 }
   }
   finally {
     rmSync(workDir, { recursive: true, force: true })
@@ -143,7 +145,7 @@ function fixFor(item, shot, result, plan) {
   const own = result.shots[shot.label]
   const newTake = () => {
     const model = findVoiceModel(result.board.picks?.voice) ?? undefined
-    return paid('Make the voice-over again', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo).map(each => each.spoken || each.vo)), model))
+    return paid(plan.voice ? 'Make the voice-over again' : 'Make the voice-over', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo).map(each => each.spoken || each.vo)), model))
   }
   const newClip = (what) => {
     const model = findVideoModel(result.board.picks?.clip ?? DEFAULT_VIDEO_MODEL) ?? findVideoModel(DEFAULT_VIDEO_MODEL)

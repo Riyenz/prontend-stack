@@ -187,6 +187,7 @@ writeFileSync(join(videoDir, 'clips/open-clip-1.json'), JSON.stringify({ file: '
 await build()
 const result = await analyseRound(join(videoDir, 'round-1'), browser)
 const plan = planFilm(result, 'A-cut', { videoDir, round: 'round-1' })
+const stamp = filmStamp(plan, videoDir)
 const finalDir = join(videoDir, 'final')
 const dir = join(finalDir, 'film')
 mkdirSync(dir, { recursive: true })
@@ -197,7 +198,7 @@ const check = await checkFilm({ film: filmFile, dir, plan, result, videoDir, bro
 assert.deepEqual(check.failed, [])
 assert.deepEqual(check.findings.map(item => [item.id, item.n, item.fix.by]), [['film-voice-missing', 1, 'owner'], ['film-clip-held', 1, 'agent']])
 const [missing, short] = check.findings
-assert.match(missing.fix.text, /^Make the voice-over again, about \$\d+\.\d\d\.$/, 'a new take has its price')
+assert.match(missing.fix.text, /^Make the voice-over, about \$\d+\.\d\d\.$/, 'a new take has its price')
 assert.ok(missing.fix.cost > 0 && short.fix.cost === undefined)
 assert.ok(check.findings.every(item => item.still.startsWith('data:image/jpeg;base64,') && item.still.length < 40000), 'a small still each')
 assert.match(findingLines(check)[1], /^0:0[01] shot 1 film-clip-held: The clip ran out, so its last frame is held for \d(?:\.\d)? s\. Fix it for free: End the shot where its clip ends\.$/)
@@ -205,7 +206,7 @@ ok(`the whole check in ${check.took} s: who mends each fault, and what a new voi
 
 // ---- In the studio. The record as render.mjs leaves it, with the check.
 const recordFile = join(finalDir, 'film-final.json')
-const record = { file: 'film-final.mp4', round: 'round-1', variant: 'A-cut', quality: 'final', seconds: 6, bytes: statSync(filmFile).size, size: [270, 480], lufs: -15.1, hyperframes: '0.8.231', hyperframesFrom: 'brief.md', music: null, musicLine: '', missing: plan.missing, stills: [], stamp: filmStamp(plan, videoDir), pictures: {}, created: '2026-12-09T10:00:00.000Z', took: 1 }
+const record = { file: 'film-final.mp4', round: 'round-1', variant: 'A-cut', quality: 'final', seconds: 6, bytes: statSync(filmFile).size, size: [270, 480], lufs: -15.1, hyperframes: '0.8.231', hyperframesFrom: 'brief.md', music: null, musicLine: '', missing: plan.missing, stills: [], stamp, pictures: {}, created: '2026-12-09T10:00:00.000Z', took: 1 }
 const keep = value => writeFileSync(recordFile, JSON.stringify({ ...record, ...(value ? { check: value } : {}) }))
 const clean = { findings: [], checked: check.checked, skipped: ['Subtitles over words in the picture: this Mac cannot read text in pictures'], failed: [], took: 4 }
 const cut = () => board.boards.find(item => item.variant === 'A-cut')
