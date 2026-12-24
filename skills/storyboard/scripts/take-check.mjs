@@ -123,10 +123,12 @@ export function faultWords({ speaker, missing = [], lines: kept, standIn, note }
 export const isStandIn = ({ standIn, note, lines }) => Boolean(standIn) || lines.some(line => line.standIn) || /\bstand-in\b/i.test(note ?? '')
 
 // The same for the takes a board plays, of the board as the studio has it (takeShown, speakersShown): what a
-// finished film would have wrong in its voice. Said before a film is made; empty with nothing wrong. film.js's
+// finished film would have wrong in its voice. Said before a film is made; empty with nothing wrong. With
+// its shots too, a clip that says its line itself, and says something else. film.js's
 // filmWarnings reads the board on the page the same way.
-export function voiceFaults(board) {
+export function voiceFaults(board, shots = {}) {
   const played = board.takes.find(take => take.src === board.take)
   const takes = board.speakers && (!played || played.scene) ? board.speakers.map(speaker => speaker.takes.find(take => take.src === speaker.take)) : [played]
-  return takes.map(take => take?.fault).filter(Boolean)
+  const clips = board.labels.map(label => shots[label]).filter(shot => shot?.speech?.by === 'clip' && shot.speech.fault).map(shot => `Shot ${shot.n}: ${shot.speech.fault}`)
+  return [...takes.map(take => take?.fault).filter(Boolean), ...clips]
 }

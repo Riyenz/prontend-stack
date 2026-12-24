@@ -24,8 +24,9 @@ import { draftScene, readSpeakers, speakersShown, takenScene } from './speakers.
 import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
 import { checkTakes } from './take-check.mjs'
+import { clipVoice, lineSound, onCamera, readCamera, speaksItself, speechLength, speechStale } from './talking.mjs'
 import { voiceChoices, voiceSounds } from './voice-list.mjs'
-import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
+import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_SPEAKING_MODEL, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findSpeakingModel, findVideoModel, findVoiceModel, isHook, MUSIC_PARTS, musicModelChoices, SPEAKING_MODELS, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -33,6 +34,8 @@ import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, fin
 // picture, what changed since the round before, and every problem and warning. browser is a
 // launched Chromium; it draws the frames.
 
+// The pause after a line that its shot may keep, when its length is not known yet.
+const PAUSE_ROOM = 0.7
 const sizeText = size => size.join('x')
 
 export async function analyseRound(roundDir, browser) {
@@ -81,6 +84,9 @@ export async function analyseRound(roundDir, browser) {
   const picks = readPicks(videoDir)
   const clipModel = findVideoModel(picks.clip ?? DEFAULT_VIDEO_MODEL)
   const voiceModel = findVoiceModel(picks.voice ?? VOICE_MODEL.id)
+  // The model of the shots where someone speaks on camera, picked apart from the others'.
+  const speakingModel = findSpeakingModel(picks.speaking ?? DEFAULT_SPEAKING_MODEL)
+  const camera = readCamera(videoDir)
 
   // The clips made so far, by shot id, and each board's takes of its voice-over with the one it plays.
   // A line the take says as the voice reads it now gives the shot's VO its measured length, its cut's,
@@ -105,24 +111,51 @@ export async function analyseRound(roundDir, browser) {
   if (brief.displayFont && !font) warnings.push(`brief: the Display font's file, ${brief.displayFont.src}, is not a font file in the video's folder or the project, so the subtitles and supers use a system font`)
   if (stage === 'round' && !brief.voice.direction && boards.some(board => board.shots.some(shot => shot.vo))) warnings.push(`voice: brief.md has no Voice paragraph, so the voice-over uses "${DEFAULT_DIRECTION}" Say who speaks, how and at what pace`)
   const timedBoards = boards.map((board) => {
-    const spoken = readSpeakers(board, { cast: cast.people, brief, text: briefText(videoDir), takes: speakerTakes, use })
+    // Who speaks on camera in each shot, and of those, the clips that are their shot's own voice, by shot id. The words of a
+    // shot whose clip says them, or will, are left out of the voice-over.
+    const onScreen = onCamera(board.shots, { brief, cast: cast.people, picked: camera })
+    if (stage === 'round') problems.push(...onScreen.problems.map(line => `${board.variant}--${line}`))
+    const joinAfter = new Map(board.shots.map((shot, index) => [shot.id, board.shots[index + 1]?.transitionIn.seconds ?? 0]))
+    const ownVoices = new Map()
+    const leftOut = new Set()
+    const goes = new Map()
+    for (const shot of stage === 'round' ? board.shots : []) {
+      const { who } = onScreen.byShot.get(shot.id)
+      const said = spokenLine(shot, brief)
+      const suits = record => !speechStale(record, { who, said })
+      const file = chosenClip(shot.id, motionPrompt(shot), clips, clipUse, suits)
+      const record = clips.get(shot.id)?.find(each => each.file === file) ?? null
+      const speaks = speaksItself(record, who)
+      const voice = speaks ? clipVoice(videoDir, record, said) : null
+      if (voice) ownVoices.set(shot.id, { voice, length: speechLength(record, voice, joinAfter.get(shot.id)) })
+      if (who && ((voice && record.own) || (speakingModel.speaks === 'itself' && (!record || voice)))) leftOut.add(shot.id)
+      // Once the voices are laid, a clip that followed another voice is out too, and never gives way to one that speaks itself.
+      goes.set(shot.id, each => suits(each) && speaksItself(each, who) === speaks)
+    }
+    const asked = shots => voiceLines(shots).filter(line => !leftOut.has(line.id))
+    const without = take => (leftOut.size ? { ...take, lines: take.lines.filter(line => !leftOut.has(line.shot)) } : take)
+    const spoken = readSpeakers(board, { cast: cast.people, brief, text: briefText(videoDir), takes: speakerTakes, use, leftOut })
     if (stage === 'round' && spoken) {
       problems.push(...spoken.problems)
       warnings.push(...spoken.warnings)
     }
     // With more than one speaker the board plays the scene laid from their takes; a take of the whole board
     // that says its words, made before it had speakers, plays until every speaker has one.
-    let voice = takesFor(takes, use, board.variant)
+    let voice = takesFor(takes.map(without), use, board.variant)
     if (spoken?.scene) {
       const scene = takenScene(videoDir, board.variant, spoken)
-      const whole = voice.chosen && !takeStale(voice.chosen, voiceLines(board.shots)) ? voice.chosen : null
-      if (scene && (!whole || !takeStale(scene, voiceLines(board.shots)))) voice = { takes: [scene], chosen: scene }
+      const whole = voice.chosen && !takeStale(voice.chosen, asked(board.shots)) ? voice.chosen : null
+      if (scene && (!whole || !takeStale(scene, asked(board.shots)))) voice = { takes: [scene], chosen: scene }
     }
     // Once the script is approved the shots follow the voice-over; before, or with no take, they keep the
     // lengths written in the board.
     const spokenOf = shot => spokenLine(shot, brief)
-    const times = board.scriptApproved && voice.chosen ? voiceTimes(board.shots, voice.chosen, spokenOf) : { lengths: {}, byLine: false }
-    const heardIn = heard(board.shots, voice.chosen)
+    // A clip's own voice plays at its shot, so every line does: laid whole, the take would run on over it.
+    const others = board.shots.map(shot => (ownVoices.has(shot.id) || leftOut.has(shot.id) ? { ...shot, vo: '' } : shot))
+    const times = board.scriptApproved && voice.chosen ? voiceTimes(others, voice.chosen, spokenOf) : { lengths: {}, byLine: false }
+    if (ownVoices.size || leftOut.size) times.byLine = true
+    if (board.scriptApproved) for (const [id, own] of ownVoices) times.lengths[id] = own.length
+    const heardIn = { ...heard(others.filter(shot => shot.vo), voice.chosen), ...Object.fromEntries([...ownVoices].map(([id, own]) => [id, own.voice.speech])) }
     // The free draft (draft.mjs) stands in for each line no take says yet, its length and its shot's.
     const lines = voiceLines(board.shots)
     const laid = spoken?.scene && lines.some(line => !(line.id in heardIn)) ? draftScene(videoDir, board.variant, spoken) : null
@@ -131,7 +164,7 @@ export async function analyseRound(roundDir, browser) {
     const drafts = new Map((read?.lines ?? []).filter(line => !(line.shot in heardIn)).map(line => [line.shot, line]))
     const draftLengths = board.scriptApproved && drafts.size ? voiceTimes(board.shots, read, spokenOf).lengths : {}
     const timed = timeShots(board.shots, { ...Object.fromEntries([...drafts].map(([id, line]) => [id, line.seconds])), ...heardIn }, { ...draftLengths, ...times.lengths })
-    return { board, voice, spoken, lineDrafts: laid?.read ?? new Map(), drafts, byLine: times.byLine, timed: timed.map(shot => (drafts.has(shot.id) ? { ...shot, measured: false } : shot)) }
+    return { board, voice, spoken, onScreen, ownVoices, leftOut, goes, asked, lineDrafts: laid?.read ?? new Map(), drafts, byLine: times.byLine, timed: timed.map(shot => (drafts.has(shot.id) ? { ...shot, measured: false } : shot)) }
   })
 
   // The drawn frames, by label <variant>--<shot id>, as blockout reads them. A 3D frame is drawn for
@@ -165,7 +198,7 @@ export async function analyseRound(roundDir, browser) {
 
   // The joins of a board: a transition fits in the shot it leads into, and a match joins footage and
   // motion graphics on the same picture, so the video models must take the frame it ends on.
-  function checkJoins(variant, timed, { say, warn }) {
+  function checkJoins(variant, timed, whoSpeaks, { say, warn }) {
     for (const [index, shot] of timed.entries()) {
       const before = timed[index - 1]
       const into = shot.transitionIn
@@ -176,7 +209,8 @@ export async function analyseRound(roundDir, browser) {
       if (before.kind === 'motion' && shot.kind === 'motion') warn(`layout: the match into ${label} joins two motion shots, so it is a cut: draw ${compositionFile(shot)}'s first frame as ${compositionFile(before)}'s last  (${label})`)
       else if (hasFootage(before) && shot.kind === 'motion') {
         // The filmed clip before ends on this shot's first frame: the clip model takes an end image.
-        if (!clipModel.end) say(`${variant}--${before.id}: its clip must end on shot ${index + 1}'s first frame for the match, but ${clipModel.name} takes no end image. Pick a clip model that does, such as Kling 3.0 or Seedance 2.0`)
+        if (whoSpeaks(before) && !speakingModel.end) warn(`layout: the match into shot ${index + 1} joins on the same picture, but ${speakingModel.name}, which makes ${variant}--${before.id}'s clip, takes no end picture, so the two will not line up. A cut or a fade suits someone who speaks  (${label})`)
+        else if (!clipModel.end) say(`${variant}--${before.id}: its clip must end on shot ${index + 1}'s first frame for the match, but ${clipModel.name} takes no end image. Pick a clip model that does, such as Kling 3.0 or Seedance 2.0`)
         if (before.end) say(`${variant}--${before.id}: has an end prompt, but the match into shot ${index + 1} ends its clip on that shot's first frame. Take out end`)
       }
       else if (before.kind === 'motion') {
@@ -193,15 +227,20 @@ export async function analyseRound(roundDir, browser) {
   const screens = []
   const boardsOut = []
   const pictures = {}
-  for (const { board, voice, spoken, lineDrafts, drafts, byLine, timed } of timedBoards) {
-    const lines = voiceLines(board.shots)
+  for (const { board, voice, spoken, onScreen, ownVoices, leftOut, goes, asked, lineDrafts, drafts, byLine, timed } of timedBoards) {
+    const lines = asked(board.shots)
     const stale = voice.chosen ? takeStale(voice.chosen, lines) : false
+    // The shot's sound: its line in the take that plays, or its clip's own voice.
+    const voiceIn = shot => ownVoices.get(shot.id)?.voice ?? (leftOut.has(shot.id) ? null : cutFor(voice.chosen, shot.id, spokenLine(shot, brief)))
+    // Where the take that plays whole starts in the film, as film.mjs lays it; null when each line starts with its shot.
+    const first = timed.find(shot => shot.vo)
+    const starts = !byLine && !stale && first && timed.filter(shot => shot.vo).every(shot => typeof voiceIn(shot)?.at === 'number') ? first.in - voiceIn(first).at : null
     const drawnCount = timed.filter(shot => hasFrame(board.variant, shot)).length
     if (stage === 'round' && drawnCount && drawnCount < timed.length) {
       for (const shot of timed.filter(shot => !hasFrame(board.variant, shot))) problems.push(`${board.variant}: shot ${shot.id} has no ${shot.kind === 'motion' ? 'composition' : 'frame'}, while other shots have one. ${shot.kind === 'motion' ? `Write ${compositionFile(shot)} with the motion kit` : `Draw ${board.variant}--${shot.id}.scene.json, a 3D scene${shot.realUI ? `, or ${board.variant}--${shot.id}.svg when the real screen fills the frame` : ''}`}`)
     }
     for (const shot of timed.filter(shot => shot.kind === 'footage+motion' && frames.has(`${board.variant}--${shot.id}`) && !compositions.get(`${board.variant}--${shot.id}`)?.found)) problems.push(`${board.variant}--${shot.id}: is filmed with graphics on top, but ${compositionFile(shot)} is not there. Write its motion layer with the motion kit`)
-    if (stage === 'round') checkJoins(board.variant, timed, { say: line => problems.push(line), warn: line => warnings.push(line) })
+    if (stage === 'round') checkJoins(board.variant, timed, shot => onScreen.byShot.get(shot.id).who, { say: line => problems.push(line), warn: line => warnings.push(line) })
     const old = before.find(item => item.variant === board.variant) ?? (before.length === 1 ? before[0] : null)
     const oldTimed = old ? new Map(timeShots(old.shots).map(shot => [shot.id, shot])) : null
     const total = timed.reduce((sum, shot) => sum + shot.duration, 0)
@@ -216,7 +255,9 @@ export async function analyseRound(roundDir, browser) {
       if (shot.kind === 'motion' && frames.has(label)) warnings.push(`layout: ${basename(frames.get(label).source)} is not used: a motion shot's frame is its composition, ${compositionFile(shot)}  (${label})`)
       const frame = shot.kind === 'motion' ? null : frames.get(label)
       const drawn = shot.kind === 'motion' ? Boolean(motion?.found) : Boolean(frame)
-      const model = clipModel
+      const { who, people: speakable } = onScreen.byShot.get(shot.id)
+      const model = who ? speakingModel : clipModel
+      const joinSeconds = timed[index + 1]?.transitionIn.seconds ?? 0
       let svg = shot.kind === 'motion' && motion?.still ? stillSvg(motion.still, size) : cardSvg(shot, size)
       let regions = []
       let band = null
@@ -251,7 +292,7 @@ export async function analyseRound(roundDir, browser) {
       }
       // A filmed shot that matches out of motion graphics starts from their last frame: it needs no start prompt.
       const startsOnGraphics = timed[index - 1]?.kind === 'motion' && shot.kind !== 'motion' && shot.transitionIn.type === 'match'
-      const checked = checkShot(shot, { stage, drawn, regions, brief, model, startsOnGraphics, joinSeconds: timed[index + 1]?.transitionIn.seconds ?? 0 })
+      const checked = checkShot(shot, { stage, drawn, regions, brief, model, startsOnGraphics, joinSeconds })
       for (const line of checked.problems) say(line)
       for (const line of checked.warnings) warnings.push(`${line}  (${label})`)
       const oldShot = oldTimed?.get(shot.id)
@@ -290,7 +331,17 @@ export async function analyseRound(roundDir, browser) {
           }
       const changes = oldTimed ? shotChanges(oldShot, shot, frameChanged) : []
       // Each take with the key of the picture it started from, as build.mjs keys the round's pictures.
-      const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips).map(clip => (clip.still ? { ...clip, stillKey: pictureKey(videoDir, clip.still) } : clip))
+      // Who says the line in the picture, what their clip is made to follow, and whether a clip's own voice is the shot's.
+      const sayable = spoken && shot.vo ? spoken.lines.filter(line => line.shot === shot.id).map(line => ({ speaker: line.speaker.id, voice: spoken.scene && line.cut ? { src: line.cut.src } : null })) : null
+      const laidLine = voice.chosen?.lines.find(line => line.shot === shot.id)
+      // While a clip's own voice plays, the voice-over's line can still make another clip, as long as the line.
+      const itself = ownVoices.has(shot.id)
+      const cut = itself ? (leftOut.has(shot.id) ? null : cutFor(voice.chosen, shot.id, spokenLine(shot, brief))) : voiceIn(shot)
+      const mixed = new Set(sayable?.map(line => line.speaker)).size > 1 && !voice.chosen?.scene
+      const sound = who && cut && !mixed ? lineSound(shot, who, { voice: cut, lines: spoken?.scene && voice.chosen?.scene ? sayable : null, parts: laidLine?.parts, starts: itself ? null : starts, end: itself ? Infinity : shot.duration + joinSeconds }) : null
+      const speech = who ? { by: itself ? 'clip' : 'voice', leftOut: leftOut.has(shot.id), sound: sound?.file ? sound : null, needs: sound?.needs ?? null, fault: ownVoices.get(shot.id)?.voice.fault ?? null } : null
+      const odd = record => speechStale(record, { who, said: spokenLine(shot, brief), ...(itself || !sound?.file ? {} : { sound }), seconds: shot.duration })
+      const shotClips = stage === 'concepts' ? [] : clipsFor(shot.id, prompts.motion, clips, odd).map(clip => (clip.still ? { ...clip, stillKey: pictureKey(videoDir, clip.still) } : clip))
       const avoid = scene ? [] : regions.flatMap(region => region.texts ?? []).map(box => [box.x, box.y, box.x + box.w, box.y + box.h])
       const view = frame?.camera ?? scene?.panels?.[0].camera
       const lens = view?.lens ?? lensOf(view, size)
@@ -327,7 +378,11 @@ export async function analyseRound(roundDir, browser) {
         hook,
         // The clip's length on each model, by id, the shortest it takes that covers the shot, or null
         // when its clips are too short: what a Make on the model picked asks for and costs.
-        clipSeconds: Object.fromEntries(VIDEO_MODELS.map(each => [each.id, clipSeconds(each, shot.duration, timed[index + 1]?.transitionIn.seconds ?? 0)])),
+        clipSeconds: Object.fromEntries([...VIDEO_MODELS, ...(who ? SPEAKING_MODELS : [])].map(each => [each.id, clipSeconds(each, itself && cut && each.speaks === 'sound' ? cut.seconds + PAUSE_ROOM : shot.duration, joinSeconds)])),
+        // Who speaks on camera, { id, name } or null, and everyone who could; speech says what their clip follows (talking.mjs).
+        onCamera: who,
+        speakable,
+        speech,
         prompts,
         parts: startParts,
         promptCheck,
@@ -341,14 +396,14 @@ export async function analyseRound(roundDir, browser) {
         ...(spoken && shot.vo ? { lines: spoken.lines.filter(line => line.shot === shot.id).map(({ k, speaker, vo, spoken: said, pause, cut }) => ({ k, speaker: speaker.id, name: speaker.name, vo, spoken: said, pause, voice: spoken.scene && cut ? { src: cut.src, seconds: cut.seconds } : null, draft: soundOf(lineDrafts, shot.id, k) })) } : {}),
         // The shot's line in the take the board plays, while it says the words; and whether the words
         // changed since that take.
-        voice: cutFor(voice.chosen, shot.id, spokenLine(shot, brief)),
-        voiceStale: Boolean(shot.vo) && stale,
+        voice: voiceIn(shot),
+        voiceStale: Boolean(shot.vo) && !ownVoices.has(shot.id) && !leftOut.has(shot.id) && stale,
         // The free draft of a line no take says, { src, seconds, words }: for the studio to play, never for
         // the film or the export.
         draft: draftOf(drafts.get(shot.id)),
         clips: shotClips,
         // The file of the take the shot plays, in the studio, the film and the export.
-        clipChosen: stage === 'concepts' ? null : chosenClip(shot.id, prompts.motion, clips, clipUse),
+        clipChosen: stage === 'concepts' ? null : chosenClip(shot.id, prompts.motion, clips, clipUse, record => goes.get(shot.id)(record) && !odd(record)),
         attempts: stage === 'concepts' ? null : { picture: attempts.pictures.get(shot.id) ?? [], clip: attempts.clips.get(shot.id) ?? [] },
         oldPicture: oldPicture(shotClips, label, roundDir, videoDir),
         changes,
@@ -382,7 +437,7 @@ export async function analyseRound(roundDir, browser) {
       return { ...shown, voice: shown.voice ?? shown.draft }
     }), { on: brief.subtitles, total, byLine: true }) : null
     const secondsOf = line => countWords(line.vo) / PACE
-    boardsOut.push({ ...(spoken?.scene ? { speakers: speakersShown(spoken, board.variant, { attempts: attempts.takes.get(board.variant) ?? [], secondsOf }) } : spoken ? { voice: soloVoice(spoken.speakers[0]) } : {}), variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, draftSubtitles, music: board.music, like: board.like, byLine, followsVoice: board.scriptApproved })
+    boardsOut.push({ ...(spoken?.scene ? { speakers: speakersShown(spoken, board.variant, { attempts: attempts.takes.get(board.variant) ?? [], secondsOf }) } : spoken ? { voice: soloVoice(spoken.everyone[0]) } : {}), ...(leftOut.size && spoken?.scene ? { drafts: spoken.everyone.map(({ tone, all }) => ({ tone, lines: all.map(line => ({ label: `${board.variant}--${line.shot}`, k: line.k })) })) } : {}), variant: board.variant, total, labels: timed.map(shot => `${board.variant}--${shot.id}`), removed, takes: voice.takes.map(take => takeShown(take, lines)), take: voice.chosen?.src ?? null, attempts: attempts.takes.get(board.variant) ?? [], checks, subtitles, draftSubtitles, music: board.music, like: board.like, byLine, followsVoice: board.scriptApproved })
   }
   const drawnAny = Object.values(shotsOut).some(shot => shot.drawn)
   // The Export step's film of each board: its renders, and what it would show in place of what is
@@ -427,8 +482,9 @@ export async function analyseRound(roundDir, browser) {
       frame: size,
       // The model each step makes with: the one picked in the studio, else its default. build.mjs sets
       // the picture's, as Make the picture's models are blockout's.
-      picks: { voice: voiceModel.id, picture: picks.picture ?? null, clip: clipModel.id, music: picks.music ?? videoMusicModel(music) },
+      picks: { voice: voiceModel.id, picture: picks.picture ?? null, clip: clipModel.id, speaking: speakingModel.id, music: picks.music ?? videoMusicModel(music) },
       models: videoModelChoices(),
+      speakingModels: videoModelChoices(SPEAKING_MODELS),
       transitions: TRANSITIONS,
       ease: TRANSITION_EASE,
       motionKit: brief.motionKit,

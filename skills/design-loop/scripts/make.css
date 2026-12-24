@@ -41,7 +41,7 @@ body[data-make-film="true"] .board-caption { display: none; }
 .make-model { max-width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome-2); color: var(--text); font: inherit; }
 /* A head's Model fits its column: a long name and price is cut short in the closed picker, whole in its
    list. */
-.make-head .board-setting:first-child { flex: 1 1 100%; max-width: 100%; }
+.make-head .board-setting:has(.make-model) { flex: 1 1 100%; max-width: 100%; }
 .make-head .make-model { width: 100%; text-overflow: ellipsis; }
 .make-count button { justify-content: center; width: 28px; padding: 0; font-variant-numeric: tabular-nums; }
 .make-actions { display: grid; gap: 8px; justify-items: start; }

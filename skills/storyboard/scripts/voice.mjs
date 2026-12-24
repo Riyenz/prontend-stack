@@ -51,8 +51,8 @@ if (!voiceModel) fail(`The storyboard does not know the voice model ${options.mo
 const variants = board.boards.map(item => item.variant)
 const variant = options.variant ?? (variants.length === 1 ? variants[0] : null)
 if (!variants.includes(variant)) fail(options.variant ? `No board ${options.variant} in ${round}. Its boards: ${variants.join(', ')}` : `Name the board with --variant: ${variants.join(', ')}`)
-const lines = board.boards.find(item => item.variant === variant).labels.map(label => board.shots[label]).filter(shot => shot.vo)
-if (!lines.length) fail(`${variant} has no narrator line.`)
+const lines = board.boards.find(item => item.variant === variant).labels.map(label => board.shots[label]).filter(shot => shot.vo && !shot.speech?.leftOut)
+if (!lines.length) fail(`${variant} has no line for the voice-over to read.`)
 const current = lines.map(shot => ({ id: shot.id, spoken: shot.spoken }))
 const takesDir = join(videoDir, TAKES_DIR)
 

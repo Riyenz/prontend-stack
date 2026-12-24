@@ -25,7 +25,7 @@ const canned = name => readFileSync(fileURLToPath(new URL(`./atlas-fake/${name}`
 // state.mode: 'ok'; 'failed', jobs that fail; 'hold' (or 'slow'), jobs that stay processing until the
 // mode changes back; 'broke' (or 'balance'), a 402 on submit, as an account with no credit left;
 // 'quota', a 429 on submit, as a key whose weekly limit is used up; 'down', a 500 on the balance that
-// echoes the key it was sent. state.image, state.audio, state.words and state.check (what the check
+// echoes the key it was sent. state.image, state.video, state.audio, state.words and state.check (what the check
 // finds, such as { teeth: true }) change what comes back from then on. state.voices has the sound of each
 // voice by name, { audio, seconds, words }, for a scene read by more than one; one with fails is a job that
 // fails, and speech-to-text hears the voice whose take is as long as the file sent.
@@ -35,7 +35,7 @@ export async function startAtlasFake({ port = 0, key = FAKE_KEY, image = canned(
   const predictions = new Map()
   // Each fake's job ids are its own, as Atlas Cloud's are, so two tests never share one in a ledger.
   const run = randomBytes(3).toString('hex')
-  const state = { mode: 'ok', image, audio, words, costs, balance, balanceMs, check: {}, voices: {} }
+  const state = { mode: 'ok', image, video, audio, words, costs, balance, balanceMs, check: {}, voices: {} }
   const server = createServer(async (request, response) => {
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
@@ -50,7 +50,7 @@ export async function startAtlasFake({ port = 0, key = FAKE_KEY, image = canned(
       response.writeHead(200, { 'Content-Type': type })
       response.end(bytes)
     }
-    if (url.pathname === '/outputs/clip.mp4') return file('video/mp4', video)
+    if (url.pathname === '/outputs/clip.mp4') return file('video/mp4', state.video)
     if (url.pathname === '/outputs/last.png') return file('image/png', lastFrame)
     if (url.pathname === '/outputs/line.wav') return file(state.audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg', state.audio)
     const spoken = state.voices[/^\/outputs\/voice-(\w+)\.wav$/.exec(url.pathname)?.[1]]

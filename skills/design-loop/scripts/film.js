@@ -52,7 +52,8 @@ function filmPictures(board) {
 function filmWarnings(board) {
   const played = playedTake(board);
   const takes = board.speakers && (!played || played.scene) ? board.speakers.map(function takeOf(speaker) { return speaker.takes.find(function isPlayed(take) { return take.src === speaker.take; }); }) : [played];
-  return takes.map(function faultOf(take) { return take?.fault; }).filter(Boolean);
+  const clips = board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function isWrong(shot) { return shot.speech?.by === 'clip' && shot.speech.fault; });
+  return [...takes.map(function faultOf(take) { return take?.fault; }).filter(Boolean), ...clips.map(function clipFault(shot) { return 'Shot ' + shot.n + ': ' + shot.speech.fault; })];
 }
 
 function filmWarning(board) {

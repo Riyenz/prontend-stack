@@ -31,10 +31,11 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // people, ... } (picture.mjs), or a sentence, as older boards wrote them. stock is what to search free
 // stock video for, 2 to 5 plain words with no name.
 // speaker is who says the vo, the narrator when left out, and pause the seconds of quiet before it; a shot
-// with a talk in it has lines in their place, { speaker, vo, say, pause } each (speakers.mjs).
+// with a talk in it has lines in their place, { speaker, vo, say, pause } each (speakers.mjs). onCamera says
+// that person speaks the line in the picture, true, or who of them does (talking.mjs).
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative', 'stock']
 const PICTURE_FIELDS = ['start', 'end']
-const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages', 'speaker', 'pause', 'lines']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages', 'speaker', 'pause', 'lines', 'onCamera']
 const LINE_FIELDS = ['speaker', 'vo', 'say', 'pause']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
@@ -402,6 +403,7 @@ export function parseBoard(variant, file, data) {
     if (raw.still !== undefined && !['frame', 'generate'].includes(raw.still)) say('still is "frame" (the clean frame is the start image) or "generate" (an image model draws it)')
     if (raw.subtitles !== undefined && raw.subtitles !== false) say('subtitles is false, to show none on this shot; leave it out to show them')
     if (raw.clipSound !== undefined && typeof raw.clipSound !== 'boolean') say('clipSound is true (the clip is made with its sound, such as someone speaking on camera) or false')
+    if (raw.onCamera !== undefined && typeof raw.onCamera !== 'boolean' && !flat(raw.onCamera)) say('onCamera is true (whoever has the line says it in the picture), who of its speakers does, such as "mara", or false')
     if (raw.realUI !== undefined && typeof raw.realUI !== 'string') say('realUI is the path of the real screenshot from the video folder, such as "screens/payroll.png"')
     if (raw.part !== undefined && !Object.hasOwn(PARTS, raw.part)) say(`part is one of ${Object.keys(PARTS).join(', ')}`)
     if (raw.headlines !== undefined && !(Array.isArray(raw.headlines) && raw.headlines.every(line => typeof line === 'string' && line.trim()))) say('headlines is a list of the headline options offered, such as ["One tap", "In with one tap", "Tap. You\'re in."]')
@@ -431,6 +433,8 @@ export function parseBoard(variant, file, data) {
       follows: typeof raw.follows === 'string' ? raw.follows : null,
       referenceImages: Array.isArray(raw.referenceImages) ? raw.referenceImages.filter(file => MEDIA_PATH.test(file)) : [],
       clipSound: raw.clipSound === true,
+      // Only on a shot that says so, so any other is what it always was.
+      ...(typeof raw.onCamera === 'boolean' || flat(raw.onCamera) ? { onCamera: typeof raw.onCamera === 'boolean' ? raw.onCamera : flat(raw.onCamera) } : {}),
       approved: raw.approved === true,
       continues: raw.continues === true,
       subtitles: raw.subtitles !== false,
@@ -596,7 +600,8 @@ const DURATION = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b|\b\d+-second\b/i
 // drawn says the shot has a frame of its own; regions are its frame's regions, by id.
 // model is the video model picked for the video's clips. startsOnGraphics says the shot matches out of
 // motion graphics, so its clip starts from their last frame, not a still. joinSeconds is the length of
-// the join into the next shot.
+// the join into the next shot. A model that says the line (talking.mjs) is spoken of in warnings alone, as it was
+// not the agent who picked it.
 export function checkShot(shot, { stage, drawn, regions = [], brief, model = null, startsOnGraphics = false, joinSeconds = 0 }) {
   const models = [model].filter(Boolean)
   const problems = []
@@ -619,7 +624,7 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, model = nul
   else if (shot.accent && !shot.super.toLowerCase().includes(shot.accent.toLowerCase())) warnings.push(`copy: accent "${shot.accent}" is not in the super "${shot.super}"; it names words of the super`)
   if (shot.kind === 'motion') {
     // Motion graphics are built, not generated: a video model's fields do nothing on them.
-    const unused = ['start', 'end', 'motion', 'negative', 'audio', 'realUI', 'model', 'clipSound', 'continues'].filter(key => shot[key])
+    const unused = ['start', 'end', 'motion', 'negative', 'audio', 'realUI', 'model', 'clipSound', 'continues', 'onCamera'].filter(key => shot[key])
     if (unused.length) warnings.push(`prompt: ${unused.join(', ')} ${unused.length === 1 ? 'is' : 'are'} for a filmed shot, made by a video model. A motion shot is its composition, motion/${shot.id}.html: take ${unused.length === 1 ? 'it' : 'them'} out`)
     return { problems, warnings }
   }
@@ -638,9 +643,10 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, model = nul
   for (const each of models) {
     const clip = clipSeconds(each, shot.duration, joinSeconds)
     if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}${joinSeconds ? ` and ${seconds(joinSeconds)} of the join after it` : ''}, too long for ${each.name}'s longest clip of ${Math.max(...each.durations)} s; split it, or pick another model`)
-    if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
+    if (shot.end && !each.end && each.speaks) warnings.push(`prompt: ${each.name} takes no end frame, so end is not sent for a shot where someone speaks on camera`)
+    else if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
     if (shot.negative && !each.negative) warnings.push(`prompt: ${each.name} has no negative prompt, so negative is not sent. Say what you want instead`)
-    if (shot.clipSound === true && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so clipSound does nothing on it`)
+    if (shot.clipSound === true && !each.audio && !each.speaks) warnings.push(`prompt: ${each.name} makes no sound, so clipSound does nothing on it`)
   }
   const prompts = { start: shot.realUI ? '' : pictureText(shot.start, { avoid: false }), end: pictureText(shot.end, { avoid: false }), motion: shot.motion, audio: shot.audio }
   for (const [name, text] of Object.entries(prompts)) {
@@ -681,7 +687,7 @@ export function shotChanges(before, after, frameChanged) {
   const length = shot => shot.written ?? shot.duration
   if (length(before) !== length(after)) lines.push(`duration ${seconds(length(before))} → ${seconds(length(after))}`)
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
-  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from', referenceImages: 'reference images' }
+  const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', onCamera: 'who speaks on camera', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from', referenceImages: 'reference images' }
   const value = item => (Array.isArray(item) && !item.length ? null : JSON.stringify(item ?? null))
   const each = (shot, key) => JSON.stringify((shot.lines ?? []).map(line => line[key] ?? null))
   if (before.vo && after.vo && each(before, 'speaker') !== each(after, 'speaker')) lines.push('who speaks changed')

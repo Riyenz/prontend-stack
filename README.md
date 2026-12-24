@@ -199,7 +199,9 @@ list of checks has each with its moment, a still, and whether your agent mends i
 costs, and a press goes to that moment.
 Each round lists what changed since the last. In a board round the studio can make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
-animatic in the shot's place. When you say final, it exports each start frame as a clean PNG,
+animatic in the shot's place. Where someone speaks on camera, set per shot or by a UGC or talking brief, the clip
+is made on HeyGen Avatar 6 from their picture and their own line of the voice-over, so they say it in the film; Veo 3.1
+can speak the line itself, and that shot then plays the clip's own voice. When you say final, it exports each start frame as a clean PNG,
 `shots.md` with every prompt and the tool settings beside it, and `script.md`. Files live in
 `.storyboard/<video>/`, kept out of git.
 
@@ -537,7 +539,8 @@ or export; the browser's voice where it can't be made; and one press on a phone.
 `voices-studio.test.mjs`, which can also run on their own, on a made-up drama of three voices, each a tone of its
 own: a take for each speaker, the lines laid in order with their pauses, as loud as each other; one person
 read again; a voice changed, shared or failed; the hand-off; and the card, the script and a note on one line,
-on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
+on a desktop and a phone. `talking.test.mjs` and `talking-studio.test.mjs`, on the same drama, have a person who speaks on
+camera: who, the line sent to the model, a clip that speaks for itself, and the studio's switch, picker and Make all. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other

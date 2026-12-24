@@ -423,7 +423,8 @@ function filmLines(shot) {
     ['How long', ['Film about ' + film + ' seconds. The shot uses ' + boardSeconds(need) + '; you choose which after.']],
   ];
   if (shot.superBox && shot.super) lines.push(['Leave room', ['The words « ' + shot.super + ' » go ' + ownWordsPlace(shot.superBox) + ', so keep that part plain.']]);
-  if (shot.clipSound) lines.push(['Sound', ['Film where it is quiet, close to whoever speaks.']]);
+  if (shot.onCamera) lines.push(['Say it', ['To the camera, in a quiet place, close to the phone: « ' + shot.vo + ' »']]);
+  else if (shot.clipSound) lines.push(['Sound', ['Film where it is quiet, close to whoever speaks.']]);
   else if (shot.vo) lines.push(['Sound', ['It doesn\'t matter: the narrator talks over this shot.']]);
   return lines;
 }

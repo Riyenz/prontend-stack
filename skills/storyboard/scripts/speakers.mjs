@@ -102,18 +102,22 @@ function saidIn(take, lines) {
 // sounds, direction, own, lines, takes, take, needs, tone }: take the one that plays, needs 'take' with none
 // yet, 'fault' when it leaves out a line or part of one, or has the free draft voice in it (take-check.mjs),
 // 'words' when it does not say the words now, 'voice' when it was made in another voice, else null, and tone
-// how far their draft voice is moved from the draft voice's own. scene says more than one speaks.
-export function readSpeakers(board, { cast, brief, text, takes, use }) {
+// how far their draft voice is moved from the draft voice's own. scene says more than one speaks. leftOut holds the shots whose
+// clip says their lines (talking.mjs): no take is asked for those, and someone with no other line is not in speakers, but
+// everyone has them all, with all the lines each says, for the draft voice.
+export function readSpeakers(board, { cast, brief, text, takes, use, leftOut = new Set() }) {
   const lines = boardLines(board.shots, { cast, brief })
   if (!lines?.length) return null
   const byId = new Map()
   for (const line of lines) {
-    if (!byId.has(line.speaker.id)) byId.set(line.speaker.id, { ...line.speaker, lines: [] })
-    byId.get(line.speaker.id).lines.push(line)
+    if (!byId.has(line.speaker.id)) byId.set(line.speaker.id, { ...line.speaker, lines: [], all: [] })
+    byId.get(line.speaker.id).all.push(line)
+    if (!leftOut.has(line.shot)) byId.get(line.speaker.id).lines.push(line)
   }
-  const speakers = [...byId.values()]
-  const scene = speakers.length > 1
-  for (const speaker of speakers) {
+  const everyone = [...byId.values()]
+  const speakers = everyone.filter(speaker => speaker.lines.length)
+  const scene = everyone.length > 1
+  for (const speaker of everyone) {
     const { voice, direction, own } = voiceOf(speaker, text, brief)
     const mine = takes.filter(take => take.variant === board.variant && take.speaker.id === speaker.id)
     const take = mine.find(item => item.file === use[useKey(board.variant, speaker.id)]) ?? mine[0] ?? null
@@ -121,8 +125,8 @@ export function readSpeakers(board, { cast, brief, text, takes, use }) {
     speaker.lines.forEach((line, index) => { line.cut = said[index] })
     Object.assign(speaker, { voice, sounds: voiceSounds(voice), direction, own, takes: mine, take, needs: !take ? 'take' : faultNow(take, speaker.lines.map(line => line.spoken)) ? 'fault' : said.some(cut => !cut) ? 'words' : take.voice !== voice ? 'voice' : null })
   }
-  giveTones(speakers)
-  return { lines, speakers, scene, ...checkSpeakers(board.variant, lines, speakers, scene) }
+  giveTones(everyone)
+  return { lines, speakers, everyone, scene, ...checkSpeakers(board.variant, lines, speakers, scene) }
 }
 
 // Two people in one video never share a voice, and each has one the voice model knows.
@@ -170,11 +174,11 @@ export function takenScene(videoDir, variant, { lines, speakers }) {
 }
 
 // The same from the draft voice's reads (draft.mjs), one per speaker, and each line's draft with it.
-export function draftScene(videoDir, variant, { lines, speakers }) {
-  const read = new Map(speakers.flatMap((speaker) => {
-    const spoken = speaker.lines.map(line => line.spoken)
+export function draftScene(videoDir, variant, { lines, everyone }) {
+  const read = new Map(everyone.flatMap((speaker) => {
+    const spoken = speaker.all.map(line => line.spoken)
     const draft = readDraft(videoDir, draftKey(spoken, speaker.tone), spoken)
-    return draft ? speaker.lines.map((line, index) => [line, draft[index]]) : []
+    return draft ? speaker.all.map((line, index) => [line, draft[index]]) : []
   }))
   const scene = layScene(videoDir, wholeShots(lines, (line) => {
     const draft = read.get(line)

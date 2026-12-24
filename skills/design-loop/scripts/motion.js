@@ -611,7 +611,7 @@ function soundEffects(shots, at) {
 function matchEndLine(shot) {
   const labels = boardOf(shot.variant).labels;
   const next = BOARD.shots[labels[labels.indexOf(shot.label) + 1]];
-  if (!next || builtJoin(next).type !== 'match' || next.kind !== 'motion' || shot.kind === 'motion') return '';
+  if (!next || builtJoin(next).type !== 'match' || next.kind !== 'motion' || shot.kind === 'motion' || (shot.onCamera && !speakingModel().end)) return '';
   return 'Ends on shot ' + next.n + '\'s first frame';
 }
 

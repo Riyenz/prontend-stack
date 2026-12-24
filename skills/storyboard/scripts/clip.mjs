@@ -4,12 +4,13 @@ import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
-import { matchEnd, matchStart } from './board.mjs'
+import { matchEnd, matchStart, motionPrompt } from './board.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
 import { CLIPS_DIR, clipShown, keepFailure, nextClipNumber, readClips, writeClipUse } from './media.mjs'
-import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, videoRequest } from './video-models.mjs'
+import { speakingPrompt, speechWaits, writeLineSound } from './talking.mjs'
+import { clipRate, DEFAULT_SPEAKING_MODEL, DEFAULT_VIDEO_MODEL, findSpeakingModel, findVideoModel, videoRequest } from './video-models.mjs'
 
 // Makes a take of one shot's clip on Atlas Cloud: its start image and its motion prompt to the
 // image-to-video model named with --model, else the one picked for the video's clips in the studio
@@ -28,6 +29,9 @@ import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, videoRequest } from './v
 // film and the export, and costs nothing; --use none goes back from real footage to what a model made, if
 // anything. A shot that continues real footage (own.mjs) starts from its last frame, which then goes to
 // the model: only with --own-frame, which the studio sends from a press that says so.
+// Where someone speaks on camera (talking.mjs) the model is the one picked for that, HeyGen Avatar 6 by default. It gets
+// the start picture and their line of the voice-over with quiet round it, as long as the shot, and the clip plays silent
+// under the voice-over. A model that speaks the line itself gets the words in the prompt, and its clip is the shot's sound.
 
 const job = startJob(`Usage: node clip.mjs <video folder> --round <n> --shot <label> [--model <id>] [--still <file in generated/>] [--sound on|off] [--own-frame] [--json]
   --use <file> plays that take of the shot instead, an earlier one. It costs nothing.
@@ -45,14 +49,22 @@ if (!shot) fail(`No shot ${label} in ${round}. Its shots: ${Object.keys(board.sh
 if (options.use !== undefined) await useTake(options.use)
 if (shot.kind === 'motion') fail(`Shot ${shot.n} is motion graphics, ${shot.composition?.file ?? `motion/${shot.id}.html`}: nothing to make. It plays live in the studio and is rendered with the film at export.`)
 if (!shot.drawn || !shot.prompts?.motion) fail(`Shot ${shot.n} has no frame or no motion prompt yet in ${round}.`)
-const model = findVideoModel(options.model ?? board.picks?.clip ?? DEFAULT_VIDEO_MODEL)
+const model = shot.onCamera
+  ? findSpeakingModel(options.model ?? board.picks?.speaking ?? DEFAULT_SPEAKING_MODEL) ?? findVideoModel(options.model)
+  : findVideoModel(options.model ?? board.picks?.clip ?? DEFAULT_VIDEO_MODEL)
 if (!model) fail(`The storyboard does not know the video model ${options.model}.`)
 // The length the round's button shows and prices.
 const seconds = shot.clipSeconds[model.id]
-const sound = options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
+const speaks = shot.onCamera ? model.speaks ?? null : null
+if (model.speaks === 'sound' && !speaks) fail(`${model.name} makes someone say a line on camera, and no one does in shot ${shot.n}. Turn on Speaks on camera for it, or pick another clip model.`)
+const sound = speaks ? speaks === 'itself' : options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
 if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, too long for ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot, or pick another clip model.`)
 
 const labels = board.boards.find(item => item.labels.includes(label)).labels
+const waits = speaks === 'sound' && speechWaits(board.boards.find(item => item.labels.includes(label)), shot)
+if (waits) fail(`Shot ${shot.n}: ${waits}`)
+const prompt = speaks === 'itself' ? speakingPrompt(shot, board.voice.language) : speaks ? motionPrompt({ ...shot, clipSound: false }) : shot.prompts.motion
+const speech = speaks && { speech: speaks === 'sound' ? { by: 'sound', who: shot.onCamera.id, said: shot.spoken, lines: shot.speech.sound.lines } : { by: 'clip', who: shot.onCamera.id, said: shot.spoken }, ...(prompt === shot.prompts.motion ? {} : { sent: prompt }) }
 const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null
 const start = startImage()
 const end = endImage()
@@ -75,7 +87,7 @@ try {
     say('status', { text: `Uploading the end image, shot ${end.next.n}'s first frame, to Atlas Cloud` })
     endImage = await atlas.upload(end.png, `${round}-${label}-end.png`, 'image/png')
   }
-  const body = videoRequest(model, { prompt: shot.prompts.motion, image, seconds, sound, lastFrame: true, endImage })
+  const body = speaks === 'sound' ? { model: model.id, image, audio: await lineToSend(), motion_prompt: prompt } : videoRequest(model, { prompt, image, seconds, sound, lastFrame: true, endImage })
   say('status', { text: `Waiting for ${model.name}: a ${seconds} s clip` })
   asked = true
   const prediction = await atlas.run('generateVideo', body, model.name, Math.round(clipRate(model, sound) * seconds * 10000) / 10000)
@@ -101,7 +113,8 @@ try {
     shotSeconds: shot.duration,
     start: { kind: start.kind, ...(start.file ? { file: start.file } : {}) },
     ...(end ? { end: { kind: 'first frame', shot: end.next.id, file: end.file } } : {}),
-    sound: sound && Boolean(model.audio),
+    sound: (sound && Boolean(model.audio)) || speaks === 'sound',
+    ...speech,
     estimate: Math.round(clipRate(model, sound) * seconds * 10000) / 10000,
     ...(cost === undefined ? {} : { cost }),
     ...(lastFrame ? { lastFrame } : {}),
@@ -142,6 +155,17 @@ async function useTake(file) {
   process.exit(0)
 }
 
+// The line as the voice-over has it, with quiet round it for as long as the shot plays, on Atlas Cloud: its address.
+async function lineToSend() {
+  const file = join(dir, `.${process.pid}-${shot.id}-line.mp3`)
+  try {
+    writeLineSound(videoDir, shot.speech.sound, seconds, file)
+    say('status', { text: `Uploading ${shot.onCamera.name === 'Narrator' ? 'the line' : `${shot.onCamera.name}'s line`} to Atlas Cloud` })
+    return await atlas.upload(readFileSync(file), `${round}-${label}-line.mp3`, 'audio/mpeg')
+  }
+  finally { rmSync(file, { force: true }) }
+}
+
 // The image the clip starts from: { kind, file, png }, png left out when the clean frame is drawn later.
 function startImage() {
   const match = shot.transitionIn?.type === 'match' && before
@@ -174,6 +198,8 @@ function endImage() {
   const end = matchEnd(board, label, videoDir)
   if (!end) return null
   const { next } = end
+  // Said in the round's warnings: a speaking model's clip ends where it ends.
+  if (speaks && !model.end) return null
   if (!model.end) fail(`Shot ${shot.n} matches into shot ${next.n}, so its clip ends on that shot's first frame, but ${model.name} takes no end image. Pick a model that does, such as Kling 3.0 or Seedance 2.0.`)
   if (!end.drawn) fail(`Shot ${shot.n} matches into shot ${next.n}, but its first frame is not drawn: write ${next.composition?.file ?? `motion/${next.id}.html`}, then build ${round} again with round.mjs.`)
   return { next, file: end.file, png: readFileSync(join(videoDir, end.file)) }

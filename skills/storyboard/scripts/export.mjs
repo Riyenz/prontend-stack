@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
@@ -7,7 +8,7 @@ import { shotPngs } from './frames.mjs'
 import { readOwn } from './own.mjs'
 import { subtitleBox } from './subtitles.mjs'
 import { voiceFaults } from './take-check.mjs'
-import { findVideoModel } from './video-models.mjs'
+import { findSpeakingModel, findVideoModel } from './video-models.mjs'
 
 // Exports the final board of a round into <video folder>/final/: for each shot, its start frame as a
 // clean PNG at the video's size (no labels, no marks: the image the model gets) and as a board PNG
@@ -66,8 +67,12 @@ for (const file of readdirSync(finalDir)) {
 }
 // The take the board plays: in the edit it is laid down whole, and each shot's cut of it sits beside it.
 const take = board.takes.find(item => item.src === board.take) ?? null
-if (take) {
-  copyFileSync(join(videoDir, take.src), join(finalDir, 'voice-over.mp3'))
+// Where a clip speaks for itself (talking.mjs), the voices are laid as the film has them, from its first second.
+const spoken = board.labels.map(label => result.shots[label]).filter(shot => shot.voice)
+const mixed = spoken.some(shot => shot.speech?.by === 'clip')
+if (mixed) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...spoken.flatMap(shot => ['-i', join(videoDir, shot.voice.src)]), '-filter_complex', `${spoken.map((shot, index) => `[${index}:a]aresample=48000,adelay=${Math.round(shot.in * 1000)}:all=1[v${index}]`).join(';')};${spoken.map((_, index) => `[v${index}]`).join('')}amix=inputs=${spoken.length}:normalize=0,apad=whole_dur=${board.total},atrim=0:${board.total}[out]`, '-map', '[out]', '-ac', '1', '-b:a', '160k', join(finalDir, 'voice-over.mp3')])
+else if (take) copyFileSync(join(videoDir, take.src), join(finalDir, 'voice-over.mp3'))
+if (mixed || take) {
   console.log(relative(process.cwd(), join(finalDir, 'voice-over.mp3')))
 }
 const workDir = join(videoDir, '.build', basename(roundDir))
@@ -108,13 +113,14 @@ if (subtitles) console.log(relative(process.cwd(), join(finalDir, 'subtitles.jso
 
 // What shots.md says of the voice-over: the take to lay down with what is wrong in it, or that there is none yet.
 function voiceOver() {
-  const faults = voiceFaults(board)
+  const faults = voiceFaults(board, result.shots)
   for (const line of faults) console.error(line)
   return (faults.length ? `Do not post this voice-over: ${faults.join(' ')}\n\n` : '') + voiceOverWords()
 }
 
 function voiceOverWords() {
   if (!board.labels.some(label => result.shots[label].vo)) return ''
+  if (mixed) return `Voice-over: voice-over.mp3, every voice of the film where it goes, from 0:00. ${spoken.filter(shot => shot.speech?.by === 'clip').map(shot => `Shot ${shot.n}`).join(', ')} ${spoken.filter(shot => shot.speech?.by === 'clip').length === 1 ? 'is' : 'are'} said in the clip itself, and that voice is in this file, evened with the others: lay it down from the start of the film and mute every clip, so no line is heard twice.${board.labels.some(label => result.shots[label].vo && !result.shots[label].voice) ? ' Some lines have no voice yet: make them before the final edit.' : ''}\n\n`
   if (!take) {
     console.error('No voice-over yet: make one in the studio\'s Make view, then export again.')
     return 'Voice-over: no take yet. Make one in the studio\'s Make view, then export again.\n\n'
@@ -156,11 +162,12 @@ function shotSection(shot, name, end, start) {
   // The take the shot plays, and the model shots.md names: that take's, else the one picked for the
   // video's clips.
   const chosen = shot.clips.find(clip => clip.file === shot.clipChosen && !clip.stale) ?? null
-  const model = findVideoModel(chosen?.model) ?? findVideoModel(result.board.picks.clip)
+  const model = findVideoModel(chosen?.model) ?? (shot.onCamera ? findSpeakingModel(result.board.picks.speaking) : findVideoModel(result.board.picks.clip))
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
   if (shot.vo) lines.push(`- VO: ${spokenBy(shot)} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, cut ${name}.voice.mp3` : ''}`)
+  if (shot.onCamera) lines.push(`- ${shot.onCamera.name === 'Narrator' ? 'The person in the picture' : shot.onCamera.name} says it on camera: ${shot.speech.by === 'clip' ? 'the clip has its own voice, which is in voice-over.mp3 already, so mute the clip' : 'the clip is made to the voice-over, so mute it and lay it from the shot\'s first frame'}`)
   if (shot.super) lines.push(`- Super, set in the edit: ${shot.super}`)
   if (shot.sfx) lines.push(`- SFX / music: ${shot.sfx}`)
   if (shot.n > 1) lines.push(`- In: ${shot.transitionIn.name}${shot.transitionIn.color ? `, through ${shot.transitionIn.color}` : ''}${shot.transitionIn.direction && shot.transitionIn.direction !== 'left' ? `, ${shot.transitionIn.direction}` : ''}`)
@@ -188,7 +195,7 @@ function shotSection(shot, name, end, start) {
     const length = !clip ? `its clips are too short for the ${seconds(shot.duration)} shot` : clip > shot.duration ? `${clip} s clip, trimmed to ${end ? 'its last ' : start ? 'its first ' : ''}${seconds(shot.duration)}` : `${clip} s clip`
     const startFrame = start ? `start frame ${name}.start.png, ` : ''
     const endFrame = end ? `end frame ${name}.end.png in ${model.end}` : shot.prompts.end ? `end frame in ${model.end}, the still made from the end-frame prompt` : 'no end frame'
-    const settings = `${model.name} (${model.id}): ${startFrame}${length}, ${shot.clipSound === true && model.audio ? `sound on (${model.audio})` : 'sound off'}, ${endFrame}`
+    const settings = `${model.name} (${model.id}): ${startFrame}${length}, ${findSpeakingModel(model.id)?.speaks === 'sound' ? `the line as its audio, ${name}.voice.mp3` : (shot.clipSound === true || shot.onCamera) && model.audio ? `sound on (${model.audio})` : 'sound off'}, ${endFrame}`
     lines.push('### Motion, video model', '', `> Set in the video tool: ${settings}`, '', shot.prompts.motion, '')
     const made = shot.clips.filter(clip => !clip.stale)
     if (made.length) lines.push(`Clips made: ${made.map(clip => `${clip.src} (Clip ${clip.take}, ${clip.name}${clip === chosen ? ', the one the film plays' : ''})`).join(', ')}`, '')

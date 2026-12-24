@@ -40,7 +40,7 @@ try {
   status('Reading the round', 0)
   const result = await analyseRound(roundDir, browser)
   if (!result.board.boards.some(item => item.variant === options.variant)) fail(`No board ${options.variant} in ${round}: ${result.board.boards.map(item => item.variant).join(', ')}`)
-  const faults = voiceFaults(result.board.boards.find(item => item.variant === options.variant))
+  const faults = voiceFaults(result.board.boards.find(item => item.variant === options.variant), result.shots)
   if (faults.length && quality === 'final' && !options.anyway) fail(`The film is not made: its voice is not finished. ${faults.join(' ')} To render it as it is, press Render anyway in the studio, or add --anyway.`)
   if (faults.length) say('status', { text: faults.join(' ') })
   const plan = planFilm(result, options.variant, { videoDir, round, pictures })

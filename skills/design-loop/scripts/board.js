@@ -102,11 +102,13 @@ function showShot(label) {
 }
 
 function modelName(id) {
-  return BOARD.models.find(function isModel(model) { return model.id === id; })?.name ?? id;
+  return [...BOARD.models, ...BOARD.speakingModels].find(function isModel(model) { return model.id === id; })?.name ?? id;
 }
 
-// The video model the clips are made on: the one picked in the Make step, for the whole video.
-function clipModel() {
+// The video model the clips are made on: the one picked in the Make step, for the whole video, and for a shot
+// where someone speaks on camera the one picked for those (talking.js).
+function clipModel(shot = null) {
+  if (shot?.onCamera) return speakingModel();
   return BOARD.models.find(function isModel(model) { return model.id === BOARD.picks.clip; }) ?? BOARD.models[0];
 }
 
@@ -134,6 +136,7 @@ function takeName(clip) {
 function chooseClip(shot, clip) {
   if (shot.clipChosen === clip.file) return;
   shot.clipChosen = clip.file;
+  const voiced = shot.onCamera && (clip.speech === 'clip' || clip.own?.sound || shot.speech.by === 'clip');
   renderBoard();
   const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --use ' + clip.file;
   if (!studioKnown()) {
@@ -145,7 +148,9 @@ function chooseClip(shot, clip) {
     .then(function kept(text) {
       const failed = text.split('\n').filter(Boolean).map(function parse(line) { return JSON.parse(line); }).find(function isError(event) { return event.type === 'error'; });
       showToast(failed ? 'Could not keep ' + takeName(clip) + ': ' + failed.text : 'Shot ' + shot.n + ' plays ' + takeName(clip) + '.');
+      if (voiced && !failed) lengthsChanged = true;
       followPendingRound();
+      followLengths();
     })
     .catch(function lost() { showToast(takeName(clip) + ' plays here. Couldn\'t reach the studio on ' + studioPlace() + ': ask your agent to run ' + command + ' to keep it.'); });
 }
@@ -1069,7 +1074,8 @@ function clipStep(shot) {
   if (played) return stepOf('made', { done, pill: 'Chosen ✓' });
   const start = startImageFor(shot);
   if (!start.ready) return stepOf('blocked', { line: start.text });
-  return stepOf('todo', { line: shot.clips.length ? 'The motion prompt changed since the last clip.' : '' });
+  if (speechWaits(shot)) return stepOf('blocked', { line: speechWaits(shot) });
+  return stepOf('todo', { line: !shot.clips.length ? '' : shot.clips[0].odd ? 'The last clip is out: ' + staleWords(shot.clips[0]) + '.' : 'The motion prompt changed since the last clip.' });
 }
 
 // The steps of the shot, and which one has the filled button: the first not done that can be made.
@@ -1296,7 +1302,7 @@ function voiceModel() {
 // own, Atlas Cloud's for the word times, by the minute the lines take to say.
 function takeCost(board, model = voiceModel()) {
   if (board.speakers) return speakersCost(speakersToMake(board), model);
-  const shots = voiceShots(board);
+  const shots = askedShots(board);
   const spoken = ((board.voice ?? BOARD.voice).lead + shots.reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * model.pricePerThousand;
   const speech = BOARD.voice.speech ? shots.reduce(function add(total, shot) { return total + shot.voSeconds; }, 0) / 60 * BOARD.voice.speech.perMinute : 0;
   return spoken + speech;
@@ -1305,7 +1311,9 @@ function takeCost(board, model = voiceModel()) {
 // The board's lines as a take says them: each shot plays its line while the take says its words.
 function useTake(board, picked) {
   board.take = picked.src;
-  for (const shot of voiceShots(board)) {
+  for (const shot of askedShots(board)) {
+    // A clip's own voice stays its shot's.
+    if (shot.speech?.by === 'clip') continue;
     const line = picked.lines[shot.id];
     shot.voice = line && line.said === shot.spoken ? { src: line.src, seconds: line.seconds, at: line.at, file: line.src.split('/').pop(), name: picked.voice, took: picked.took, take: picked.src, words: line.words ?? [] } : null;
     shot.voiceStale = picked.stale;
@@ -1444,6 +1452,7 @@ const MODEL_STEPS = {
   voice: { label: 'Voice model', models: function voiceModels() { return BOARD.voice.models ?? [voiceModel()]; } },
   picture: { label: 'Picture model', models: function pictureModels() { return GENERATED?.models ?? []; } },
   clip: { label: 'Clip model', models: function clipModels() { return BOARD.models; } },
+  speaking: { label: 'Model for who speaks on camera', models: function speakingModels() { return BOARD.speakingModels; } },
   music: { label: 'Music model', models: function musicModels() { return BOARD.music.models; } },
 };
 
@@ -1561,11 +1570,12 @@ function clipCard(shot, step) {
   const played = clipToPlay(shot);
   if (played) item.append(clipPoster(played, fromEarlierPicture(shot, played)));
   if (played && fromEarlierPicture(shot, played)) item.append(earlierPictureNote(shot, played, 'board-step-note board-earlier'));
+  item.append(...clipNotes(shot, played, 'board-step-note'));
   const others = shot.clips.filter(function isOther(clip) { return clip !== played; });
   if (others.length) item.append(clipList(shot, others));
   item.append(...[stepLine(step)].filter(Boolean));
   if (footage.alone) {
-    item.append(...footage.parts);
+    item.append(...[cameraSetting(shot)].filter(Boolean), ...footage.parts);
     return item;
   }
   const start = startImageFor(shot);
@@ -1573,12 +1583,13 @@ function clipCard(shot, step) {
   else {
     if (step.state !== 'blocked' && !start.ready) item.append(element('p', 'board-step-note', start.text));
     item.append(clipSettings(shot));
-    if (start.ready || start.own) item.append(...clipButton(shot, step, start));
+    if ((start.ready || start.own) && !speechWaits(shot)) item.append(...clipButton(shot, step, start));
+    else if (played && speechWaits(shot)) item.append(element('p', 'board-step-note', speechWaits(shot)));
     item.append(...footage.parts);
   }
   const motion = shot.prompts.motion;
-  const model = clipModel();
-  const facts = [clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end || ends ? 'an end picture' : 'no end picture', shot.clipSeconds[model.id] > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
+  const model = clipModel(shot);
+  const facts = [shot.onCamera ? 'Says the line' : clipSoundOn(shot) && model.audio ? 'Sound on' : 'Sound off', shot.prompts.end || ends ? 'an end picture' : 'no end picture', shot.clipSeconds[model.id] > shot.duration + 1e-9 ? 'trimmed to ' + boardSeconds(shot.duration) + ' in the edit' : ''].filter(Boolean);
   item.append(disclosure('motion', 'How it moves',
     motion ? promptBox(shot.label, 'motion', motion, 'How it moves, for the video model') : null,
     motion ? otherTool(copyButton(motion, 'motion prompt', '', 'Copy the prompt'), ' · ', facts.join(' · ')) : null,
@@ -1589,13 +1600,13 @@ function clipCard(shot, step) {
   return item;
 }
 
-function clipHint() {
-  return 'The shot moving, made from its picture.';
+function clipHint(shot) {
+  return shot.onCamera ? cameraName(shot) + ' says the line in the picture' + (followsLine(shot) ? ', in the voice from Sound & voice.' : ', in a voice the clip brings itself.') : 'The shot moving, made from its picture.';
 }
 
 // What a take of the shot's clip costs on a model, the one picked by default: its length on the model
 // at its price a second, with sound when the shot is made with sound. 0 when its clips are too short.
-function clipPrice(shot, model = clipModel()) {
+function clipPrice(shot, model = clipModel(shot)) {
   const seconds = shot.clipSeconds[model.id];
   return seconds ? clipRate(model, shot) * seconds : 0;
 }
@@ -1610,8 +1621,8 @@ function clipSoundOn(shot) {
 
 function clipSettings(shot) {
   const settings = element('div', 'board-settings');
-  settings.append(setting('Make the next ones with', stepModelPicker('clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
-  if (shot.clipSound === true && BOARD.models.some(function hasSound(model) { return model.audio; })) {
+  settings.append(...[cameraSetting(shot)].filter(Boolean), setting('Make the next ones with', stepModelPicker(shot.onCamera ? 'speaking' : 'clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
+  if (shot.clipSound === true && !shot.onCamera && BOARD.models.some(function hasSound(model) { return model.audio; })) {
     const on = clipSoundOn(shot);
     const sound = element('button', 'tool board-sound', 'Clip sound: ' + (on ? 'on' : 'off'));
     sound.type = 'button';
@@ -1663,7 +1674,7 @@ function refreshDoubts() {
 
 // Make clip, or Make another once the shot has a take, on the model picked, with its price.
 function clipButton(shot, step, start) {
-  const model = clipModel();
+  const model = clipModel(shot);
   const seconds = shot.clipSeconds[model.id];
   const label = step.state === 'failed' ? 'Try again' : clipToPlay(shot) ? 'Make another' : 'Make clip';
   const button = mainButton(label, seconds ? clipPrice(shot, model) : 0, buttonLook(step));
@@ -1698,7 +1709,7 @@ function clipPoster(clip, earlier = false) {
 
 // The model's price for a second of this shot's clip: with sound on, some cost more.
 function clipRate(model, shot) {
-  return clipSoundOn(shot) && model.audio ? model.soundPrice : model.price;
+  return (shot.onCamera ? model.speaks === 'itself' : clipSoundOn(shot)) && model.audio ? model.soundPrice : model.price;
 }
 
 // The other takes of the shot, each with its model: older ones, which Use plays in its place, and those
@@ -1714,7 +1725,7 @@ function clipList(shot, clips) {
     play.setAttribute('aria-label', 'Play ' + clip.file);
     play.addEventListener('click', function onPlay() { previewClip(clip); });
     item.append(play, element('strong', 'board-clip-name', takeName(clip)), element('span', '', clip.name + ' · ' + clip.seconds + ' s'));
-    if (clip.stale) item.append(element('span', 'board-tag', 'older prompt'));
+    if (clip.stale) item.append(element('span', 'board-tag', staleWords(clip)));
     else if (fromEarlierPicture(shot, clip)) item.append(element('span', 'board-tag', 'earlier picture'));
     if (!clip.stale) {
       const use = element('button', 'text-button board-clip-use', 'Use');
@@ -1900,7 +1911,7 @@ function landPicture(event) {
 // start from the last frame of the real footage before it.
 function makeClip(label, still, batch = null, ownFrame = false) {
   const shot = BOARD.shots[label];
-  const model = clipModel();
+  const model = clipModel(shot);
   const sound = clipSoundOn(shot);
   const what = 'clip of shot ' + shot.n;
   const command = 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + label + ' --model ' + model.id + (still ? ' --still ' + still : '') + (shot.clipSound === true ? ' --sound ' + (sound ? 'on' : 'off') : '') + (ownFrame ? ' --own-frame' : '');
@@ -1921,6 +1932,8 @@ function makeClip(label, still, batch = null, ownFrame = false) {
       if (!event.shown) return;
       shot.clips = [event.shown, ...shot.clips.filter(function isOther(clip) { return clip.file !== event.shown.file; })];
       shot.clipChosen = event.shown.file;
+      // Its own voice, and the length it gives the shot, come with the round built again.
+      if (shot.onCamera && (event.shown.speech === 'clip' || shot.speech.by === 'clip')) lengthsChanged = true;
     },
   });
 }
@@ -1929,7 +1942,7 @@ function makeClip(label, still, batch = null, ownFrame = false) {
 // cut per shot. What comes back plays at once: the board's take, each shot's line in it.
 function makeTake(variant, batch = null) {
   const board = boardOf(variant);
-  const shots = voiceShots(board);
+  const shots = askedShots(board);
   if (!shots.length) return;
   if (board.speakers) {
     makeVoices(board, null, batch);
@@ -2499,7 +2512,8 @@ function showClip(clip, at) {
 // Plays a clip's video in the animatic: silent, or with its sound for real footage whose sound the film
 // uses, while Sound is on. A browser that lets no sound start plays it silent.
 function playClipVideo(video, clip) {
-  video.muted = !(playing && voiceOn && clip.own?.sound);
+  // The voice of footage of someone who speaks on camera plays with the other voices.
+  video.muted = !(playing && voiceOn && clip.own?.sound && !Object.values(BOARD.shots).some(function speaksItself(shot) { return shot.clipChosen === clip.file && shot.speech?.by === 'clip'; }));
   video.play().catch(function noPlay() {
     if (video.muted) return;
     video.muted = true;

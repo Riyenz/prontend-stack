@@ -8,7 +8,8 @@ body[data-board-view="sound"] .sound-view { display: block; }
 .sound-body { display: grid; gap: 14px; max-width: 1080px; }
 .sound-line { grid-template-columns: 116px minmax(0, 1fr) auto; align-items: start; padding: 10px 0; }
 .sound-line-name { display: flex; align-items: center; gap: 10px; min-height: 28px; }
-.sound-line-name .music-part-name { display: grid; }
+.sound-line-name .music-part-name { display: grid; min-width: 0; }
+.sound-line-name .board-round { flex: none; }
 .sound-line .music-facts { font-weight: 400; }
 .sound-line[aria-current="true"] .music-part-name { color: var(--text); }
 .sound-line .prompt-text { padding-top: 4px; }

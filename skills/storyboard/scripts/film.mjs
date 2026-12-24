@@ -126,8 +126,9 @@ function footageSource(shot, { videoDir, records, picture }) {
   const clip = shot.clips.find(item => item.file === shot.clipChosen && !item.stale)
   if (clip) {
     const lead = clip.endsOn ? Math.max(0, clip.seconds - shot.duration) : 0
-    // Real footage says itself whether its sound is used; a made clip's comes from the shot.
-    return { source: { type: 'clip', file: clip.src, lead, sound: clip.own ? clip.own.sound : shot.clipSound }, line: null }
+    // Real footage says itself whether its sound is used; a made clip's comes from the shot. The clip of someone who
+    // speaks on camera is silent: the voice is the voice-over's, or its own, laid as one (talking.mjs).
+    return { source: { type: 'clip', file: clip.src, lead, sound: shot.speech?.by === 'clip' || clip.speech ? false : clip.own ? clip.own.sound : shot.clipSound }, line: null }
   }
   const held = `Shot ${shot.n} has no clip yet, so it shows its start picture`
   if (picture && PICTURE.test(picture) && existsSync(join(videoDir, 'generated', picture))) return { source: { type: 'picture', file: `generated/${picture}` }, line: held }
@@ -141,16 +142,20 @@ function footageSource(shot, { videoDir, records, picture }) {
 // The voice the film lays: the take the board plays, whole, placed so each line lands on its shot as
 // in the animatic, while the words are those it read; else, or byLine (board.mjs's
 // voiceTimes), each shot's cut of a line at its shot's start. { take: { file, at } } or { cuts: [{ file, at }] }, null for none.
+// A shot whose clip speaks for itself has that voice as its cut; one whose clip is still to come is silent.
 function voiceTrack(board, shots, missing) {
-  const speaking = shots.filter(shot => shot.vo)
-  if (!speaking.length) return null
+  const itself = shots.filter(shot => shot.speech?.leftOut || shot.speech?.by === 'clip')
+  const speaking = shots.filter(shot => shot.vo && !itself.includes(shot))
+  const cutsOf = list => list.filter(shot => shot.voice).sort((a, b) => a.in - b.in).map(shot => ({ file: shot.voice.src, at: shot.in }))
+  for (const shot of itself.filter(shot => !shot.voice)) missing.push(`Shot ${shot.n} is silent until its clip, which says the line, is made`)
+  if (!speaking.length) return cutsOf(itself).length ? { cuts: cutsOf(itself) } : null
   const take = board.takes.find(item => item.src === board.take)
   if (!take) {
     missing.push('No voice-over yet, so the film is silent where the narrator speaks. Make it in Sound & voice')
-    return null
+    return cutsOf(itself).length ? { cuts: cutsOf(itself) } : null
   }
   if (!take.stale && speaking.every(shot => shot.voice && typeof shot.voice.at === 'number')) {
-    if (board.byLine) return { cuts: speaking.map(shot => ({ file: shot.voice.src, at: shot.in })) }
+    if (board.byLine) return { cuts: cutsOf([...itself, ...speaking]) }
     return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
   }
   // What the voice left out is said on its own, before the film is made (take-check.mjs's voiceFaults).
@@ -158,7 +163,7 @@ function voiceTrack(board, shots, missing) {
   if (!faulty && take.scene) missing.push('A voice is not made with the words as they are now, so each line plays on its own. Make the voices in Sound & voice before the final')
   else if (!faulty) missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
   for (const shot of speaking.filter(item => !item.voice)) missing.push(take.scene ? `Shot ${shot.n} is silent until the voice of everyone in it is made` : `Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
-  return { cuts: speaking.filter(shot => shot.voice).map(shot => ({ file: shot.voice.src, at: shot.in })) }
+  return { cuts: cutsOf([...itself, ...speaking]) }
 }
 
 // The sound effects of a shot's composition inside the part it plays, at their seconds of the film.

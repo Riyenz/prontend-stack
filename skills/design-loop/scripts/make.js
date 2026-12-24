@@ -150,7 +150,7 @@ function makeAllItems() {
     ...(left.music === 'make' ? [makeItem(board.variant, 'music', musicPrice(board))] : []),
     ...(left.voiceOver && voiceShots(board).length ? [makeItem(board.variant, 'voice', takeCost(board))] : []),
     ...left.pictures.filter(function drawable(shot) { return GENERATED && Boolean(modelFor(shot.label)); }).map(function picture(shot) { return makeItem(shot.label, 'picture', picturePrice(shot)); }),
-    ...left.clips.filter(function canBeMade(shot) { return clipPrice(shot) > 0 && !startsFromOwn(shot); }).map(function clip(shot) { return makeItem(shot.label, 'clip', clipPrice(shot)); }),
+    ...left.clips.filter(function canBeMade(shot) { return clipPrice(shot) > 0 && !startsFromOwn(shot) && (!speechWaits(shot) || left.voiceOver || Boolean(takeJob(board))); }).map(function clip(shot) { return makeItem(shot.label, 'clip', clipPrice(shot)); }),
   ];
 }
 
@@ -197,7 +197,7 @@ function canStart(item) {
   if (item.kind === 'music' || item.kind === 'voice') return true;
   const shot = BOARD.shots[item.label];
   if (item.kind === 'picture') return !pictureWaits(shot) && !makeRun.picks.has(followedShot(shot)?.label);
-  return !hasClip(shot) && !ownComing(shot) && !lengthsComing() && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
+  return !hasClip(shot) && !ownComing(shot) && !lengthsComing() && !speechWaits(shot) && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
 }
 
 function startItem(item) {
@@ -213,7 +213,7 @@ function startItem(item) {
 function waitsOnLine(item) {
   const shot = BOARD.shots[item.label];
   if (item.kind === 'picture') return Boolean(jobOf(followedShot(shot)?.label, 'picture'));
-  return item.kind === 'clip' && Boolean(lengthsComing() || jobOf(item.label, 'picture') || jobOf(shotBefore(shot)?.label, 'clip'));
+  return item.kind === 'clip' && Boolean(lengthsComing() || (followsLine(shot) && takeJob(currentBoard())) || jobOf(item.label, 'picture') || jobOf(shotBefore(shot)?.label, 'clip'));
 }
 
 function runGoing(items) {
@@ -315,7 +315,7 @@ function copyMakeAll(items) {
     if (item.kind === 'voice') return 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --model ' + voiceModel().id;
     if (item.kind === 'picture') return 'generate.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + shot.variant + ' --screen ' + shot.id + ' --model ' + modelFor(shot.label).id + ' --count ' + imageCount();
     const still = startImageFor(shot).still;
-    return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --model ' + clipModel().id + (still ? ' --still ' + still : '');
+    return 'clip.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --model ' + clipModel(shot).id + (still ? ' --still ' + still : '');
   });
   const message = [
     'Make everything left in ' + roundLabel(ROUND + '.html') + ': ' + itemsWords(items),
@@ -551,6 +551,7 @@ function clipCell(shot) {
     cell.append(thumbRow(shot, takes, clipsOf, 'Use this clip'));
   }
   if (earlier) cell.append(earlierPictureNote(shot, played, 'make-line make-earlier'));
+  cell.append(...[cameraLine(shot)].filter(Boolean), ...clipNotes(shot, played, 'make-line'));
   const error = errorLine(step);
   if (error) error.dataset.tone = 'error';
   cell.append(...[error, takesButton(shot, 'clip')].filter(Boolean));
@@ -580,7 +581,11 @@ function clipCell(shot) {
     cell.append(element('p', 'make-line make-pick-line', 'Pick a picture to make its clip'), ...footage.parts);
     return cell;
   }
-  const model = clipModel();
+  if (speechWaits(shot)) {
+    cell.append(element('p', 'make-line make-voice-line', makeRun?.items.get(jobKey(shot.label, 'clip'))?.state === 'planned' ? 'Make all starts it once the voice is made' : speechWaits(shot)), ...footage.parts);
+    return cell;
+  }
+  const model = clipModel(shot);
   const seconds = shot.clipSeconds[model.id];
   const name = step.state === 'failed' ? 'Try again' : played ? 'Make again' : 'Make clip';
   const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { const now = startImageFor(shot); makeClip(shot.label, now.still, null, Boolean(now.own)); });
@@ -653,7 +658,9 @@ function columnPrice(kind, model) {
     const shots = left.pictures.length ? left.pictures : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues && !ownPlayed(shot); });
     return sum(shots, function price(shot) { return picturePrice(shot, model); });
   }
-  return sum(left.clips.length ? left.clips : filmed(scopeShots()).filter(function isModels(shot) { return !ownPlayed(shot); }), function price(shot) { return clipPrice(shot, model); });
+  const ofKind = function ofKind(shot) { return Boolean(shot.onCamera) === (kind === 'speaking'); };
+  const waiting = left.clips.filter(ofKind);
+  return sum(waiting.length ? waiting : filmed(scopeShots()).filter(function isModels(shot) { return ofKind(shot) && !ownPlayed(shot); }), function price(shot) { return clipPrice(shot, model); });
 }
 
 // A column head's settings: the Model, each with what the column's Make costs on it, and for the
@@ -661,7 +668,11 @@ function columnPrice(kind, model) {
 function columnSettings(kind) {
   if (kind === 'picture' && !GENERATED) return null;
   const settings = element('div', 'make-settings');
-  settings.append(setting('Make the next ones with', stepModelPicker(kind, function price(model) { return columnPrice(kind, model); })));
+  // The shots where someone speaks on camera are made on a model of their own, picked once for all of them.
+  const shots = kind === 'clip' ? filmed(boardShots()) : [];
+  const speaking = shots.filter(function speaks(shot) { return shot.onCamera; }).length;
+  if (!speaking || speaking < shots.length) settings.append(setting('Make the next ones with', stepModelPicker(kind, function price(model) { return columnPrice(kind, model); })));
+  if (speaking) settings.append(setting(speaking < shots.length ? 'Speaking shots with' : 'Make the next ones with', stepModelPicker('speaking', function price(model) { return columnPrice('speaking', model); })));
   if (kind === 'picture') {
     const count = element('div', 'segmented make-count');
     count.setAttribute('role', 'group');

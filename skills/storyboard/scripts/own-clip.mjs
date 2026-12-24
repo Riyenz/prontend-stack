@@ -3,7 +3,8 @@ import { join, relative, resolve } from 'node:path'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { clipShown, readClips } from './media.mjs'
-import { addOwn, makeOwnTake, readOwn, shotNeeds } from './own.mjs'
+import { hearTake } from './take.mjs'
+import { addOwn, centredOn, makeOwnTake, OWN_DIR, readOwn, shotNeeds } from './own.mjs'
 
 // Puts a video or photo of the user's own, or a stock clip the studio fetched, on a shot as one more take
 // of its clip, which the shot then plays, and fits a take again: which seconds it uses, where the frame
@@ -37,7 +38,11 @@ try {
     const file = resolve(process.cwd(), options.file)
     if (!existsSync(file)) fail(`No file ${options.file}.`)
     const own = await addOwn(videoDir, { path: file, name: options.name ?? file.split('/').pop(), stock: options.stock ? JSON.parse(options.stock) : null }, { signal, say: (text, share) => say('status', { text, share: share * 0.8 }) })
-    record = await makeOwnTake(videoDir, own, where, { signal, onShare: share => say('status', { text: 'Fitting it to the shot', share: 0.8 + share * 0.2 }) })
+    // Someone who says the line on camera is heard, from their first word.
+    const speaks = shot.onCamera && own.sound
+    const heard = speaks ? hearTake(join(videoDir, OWN_DIR, `${own.id}-view.mp4`))?.words[0]?.start ?? 0 : 0
+    const fit = speaks ? { ...centredOn(own, board.frame), sound: true, from: Math.max(0, heard - 0.2) } : null
+    record = await makeOwnTake(videoDir, own, { ...where, fit }, { signal, onShare: share => say('status', { text: 'Fitting it to the shot', share: 0.8 + share * 0.2 }) })
   }
   const takes = readClips(videoDir).get(shot.id)
   say('result', { result: record, shown: clipShown(record, null, takes.length - takes.findIndex(each => each.file === record.file)) })

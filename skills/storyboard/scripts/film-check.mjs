@@ -14,7 +14,7 @@ import { checkVoice } from './film-voice.mjs'
 import { FILM_DIR, filmStamp, FINAL_DIR, planFilm, QUALITIES } from './film.mjs'
 import { startJob } from './job.mjs'
 import { timeWritten } from './subtitles.mjs'
-import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, findVoiceModel, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
+import { clipRate, DEFAULT_SPEAKING_MODEL, DEFAULT_VIDEO_MODEL, findSpeakingModel, findVideoModel, findVoiceModel, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // The check of a finished film, from the file itself, on this Mac and for free: render.mjs runs it
 // after every render, once the film can be watched, and its findings go into the film's record, to the
@@ -151,17 +151,19 @@ function fixFor(item, shot, result, plan) {
       const needs = board.speakers.filter(speaker => speaker.needs)
       return paid('Make the voices in Sound & voice', (needs.length ? needs : board.speakers).reduce((sum, speaker) => sum + speaker.chars / 1000 * (model ?? VOICE_MODEL).pricePerThousand, 0))
     }
-    return paid(plan.voice ? 'Make the voice-over again' : 'Make the voice-over', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo).map(each => each.spoken || each.vo)), model))
+    return paid(plan.voice ? 'Make the voice-over again' : 'Make the voice-over', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo && !each.speech?.leftOut).map(each => each.spoken || each.vo)), model))
   }
   // Real footage is never answered with a clip to pay for: other seconds of it, or filming it again.
   const footage = own.clips?.find(clip => clip.file === own.clipChosen)?.own
   const newClip = (what, real) => {
     if (footage) return { by: 'owner', text: real, cost: null }
-    const model = findVideoModel(result.board.picks?.clip ?? DEFAULT_VIDEO_MODEL) ?? findVideoModel(DEFAULT_VIDEO_MODEL)
+    const model = (own.onCamera ? findSpeakingModel(result.board.picks?.speaking ?? DEFAULT_SPEAKING_MODEL) : findVideoModel(result.board.picks?.clip ?? DEFAULT_VIDEO_MODEL)) ?? findVideoModel(DEFAULT_VIDEO_MODEL)
     const long = own.clipSeconds?.[model.id]
-    return paid(`${what} on ${model.name}`, long ? clipRate(model, own.clipSound) * long : null)
+    return paid(`${what} on ${model.name}`, long ? clipRate(model, own.clipSound || model.speaks === 'itself') * long : null)
   }
   const filmed = shot.source.type === 'clip'
+  // A voice that is a clip's own is made again with the clip.
+  if ((own.speech?.by === 'clip' || own.speech?.leftOut) && ['film-voice-missing', 'film-voice-order', 'film-voice-cut'].includes(item.id)) return newClip('Its clip again', 'Choose other seconds of it, or film it again.')
   switch (item.id) {
     case 'film-voice-missing': return item.take ? newTake() : free('Lay the voice again: check the shot\'s length and the take that plays, then render again.')
     case 'film-voice-order': return item.take ? newTake() : free('Lay the voice again in the order of the shots, then render again.')

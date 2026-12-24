@@ -26,12 +26,29 @@ export const VIDEO_MODELS = [
   { id: 'minimax/h3-max/image-to-video', name: 'MiniMax H3 Max', durations: range(5, 15), end: 'end_image', negative: null, audio: null, lastFrame: null, extra: { resolution: '768P' }, price: 0.38, typical: 150, promptMax: null, note: 'no sound' },
 ]
 
+// The models that make a person on camera say the line (talking.mjs). speaks is 'sound' for one that moves the
+// start picture to a recording it is sent, the line cut from the voice-over, whose length is the clip's: it
+// takes no length, end image or last frame, and motion_prompt in place of prompt. It is 'itself' for one that
+// speaks the line from the prompt, in a voice of its own. Avatar's pages were read 2026-12-24: a real 2.7 s
+// clip on Avatar 6 Turbo took 39 s, and its first frame is close to the start picture, not the same.
+const heygen = { end: null, negative: null, audio: null, lastFrame: null, extra: {}, durations: null, promptMax: 1200, speaks: 'sound' }
+export const SPEAKING_MODELS = [
+  { id: 'heygen/avatar-6/image-to-video', name: 'HeyGen Avatar 6', ...heygen, price: 0.11, typical: 60, note: 'moves the picture to the voice-over: the same voice all through' },
+  { id: 'heygen/avatar-6-turbo/image-to-video', name: 'HeyGen Avatar 6 Turbo', ...heygen, price: 0.055, typical: 40, note: 'the same at half the price, less finely' },
+  { ...VIDEO_MODELS.find(model => model.id === 'google/veo3.1/image-to-video'), speaks: 'itself', note: 'speaks the line itself, in a voice of its own, not the voice-over\'s' },
+]
+export const DEFAULT_SPEAKING_MODEL = SPEAKING_MODELS[0].id
+
+export function findSpeakingModel(id) {
+  return SPEAKING_MODELS.find(model => model.id === id) ?? null
+}
+
 // A shot's clips are takes, each made on the model picked in the studio's Make step when it was made,
 // with that model's own fields, lengths and price. A video with no pick makes them on Kling 3.0 Std.
 export const DEFAULT_VIDEO_MODEL = 'kwaivgi/kling-v3.0-std/image-to-video'
 
 export function findVideoModel(id) {
-  return VIDEO_MODELS.find(model => model.id === id) ?? null
+  return VIDEO_MODELS.find(model => model.id === id) ?? findSpeakingModel(id)
 }
 
 // A hook longer than this, in seconds, is told to split: a pain hook cuts fast.
@@ -44,8 +61,12 @@ export function isHook(shot) {
 
 // The clip to ask the model for: the shortest length it accepts that covers the footage the film shows,
 // the shot and the join into the next one, under which it still plays. Every second is paid for, so
-// nothing more. null when that is longer than the model's longest clip.
+// nothing more. null when that is longer than the model's longest clip. A model that follows a recording makes
+// the recording's length, and one that speaks the line itself gets SPEAK_ROOM more, as it sets its own pace.
+const SPEAK_ROOM = 0.5
 export function clipSeconds(model, shotSeconds, joinSeconds = 0) {
+  if (model.speaks === 'sound') return Math.ceil(Math.round((shotSeconds + joinSeconds) * 1000) / 100) / 10
+  if (model.speaks === 'itself') shotSeconds += SPEAK_ROOM
   return model.durations.find(seconds => seconds >= shotSeconds + joinSeconds - 1e-9) ?? null
 }
 
@@ -70,8 +91,8 @@ export function videoRequest(model, { prompt, image, seconds, sound, endImage, n
 }
 
 // What the studio shows of each model.
-export function videoModelChoices() {
-  return VIDEO_MODELS.map(({ id, name, durations, end, negative, audio, lastFrame, price, soundPrice, typical, note }) => ({ id, name, durations, end: Boolean(end), negative: Boolean(negative), audio: Boolean(audio), lastFrame: Boolean(lastFrame), price, soundPrice: soundPrice ?? price, typical, note }))
+export function videoModelChoices(models = VIDEO_MODELS) {
+  return models.map(({ id, name, durations, end, negative, audio, lastFrame, price, soundPrice, typical, note, speaks }) => ({ id, name, ...(speaks ? { speaks } : {}), durations, end: Boolean(end), negative: Boolean(negative), audio: Boolean(audio), lastFrame: Boolean(lastFrame), price, soundPrice: soundPrice ?? price, typical, note }))
 }
 
 // The voice for the voice-over: Gemini 2.5 Pro TTS on Atlas Cloud, which reads plain text and takes

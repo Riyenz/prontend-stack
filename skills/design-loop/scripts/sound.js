@@ -24,6 +24,7 @@ for (const type of ['play', 'pause', 'ended']) {
 // The voice-over of a board as a step: made while its take says the board's words, all of them.
 function voiceOverStep(board) {
   if (!voiceShots(board).length) return stepOf('none', { line: 'No shot has a narrator line.' });
+  if (!askedShots(board).length) return stepOf('none', { done: true, line: 'Every line is said in its clip, so there is no voice-over to make.' });
   if (board.speakers) return voicesStep(board);
   const played = playedTake(board);
   const job = jobStep({ label: board.variant }, 'voice', Boolean(played));
@@ -67,7 +68,7 @@ function soundMaking() {
 
 // The timeline's word on the shots' lengths while no take says them: null once one does.
 function timingPill(board) {
-  if (BOARD.stage === 'concepts' || !voiceShots(board).length) return null;
+  if (BOARD.stage === 'concepts' || !askedShots(board).length) return null;
   const played = playedTake(board);
   if (played && !played.stale) return null;
   const draft = !played && draftPlays(board);
@@ -109,7 +110,10 @@ function voiceOverCard(board) {
   words.append(title, element('p', 'music-hint', step.needed ? (board.voice ?? BOARD.voice).name + ' reads every line in one go, so they sound alike.' : step.line));
   head.append(words, statePill(step));
   card.append(head);
-  if (!step.needed) return card;
+  if (!step.needed) {
+    if (voiceShots(board).length) card.append(voiceLines(board));
+    return card;
+  }
   const lines = element('div', 'music-side');
   lines.append(element('h4', 'music-label', 'What it says'), voiceLines(board));
   const make = element('div', 'music-side');
@@ -147,7 +151,7 @@ function voiceLines(board) {
       name.append(play);
     }
     const about = element('span', 'music-part-name', 'Shot ' + shot.n);
-    about.append(element('span', 'music-facts', (shot.voice ? '' : 'about ') + boardSeconds(shot.voice?.seconds ?? shot.voSeconds)));
+    about.append(element('span', 'music-facts', (shot.voice ? '' : 'about ') + boardSeconds(shot.voice?.seconds ?? shot.voSeconds) + cameraFact(shot)));
     name.append(about);
     const note = promptNoteButton(function labelOf() { return shot.label; }, 'vo');
     note.classList.add('music-note');

@@ -14,6 +14,7 @@
 // film shows them, and the line before one that would be wasted;
 // voice.test.mjs: the voice-over as one take, cut per shot; sound.test.mjs: the order, with the sound
 // made before the board; voices.test.mjs and voices-studio.test.mjs: a voice for each person in the story;
+// talking.test.mjs and talking-studio.test.mjs: someone who says the line on camera;
 // missing-line.test.mjs: a take with a line missing or cut short, and the warning before its film;
 // word-times.test.mjs: word times fitted to
 // the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
@@ -550,6 +551,8 @@ await import('./draft.test.mjs')
 await import('./voices.test.mjs')
 await import('./voices-studio.test.mjs')
 await import('./missing-line.test.mjs')
+await import('./talking.test.mjs')
+await import('./talking-studio.test.mjs')
 await import('./word-times.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')

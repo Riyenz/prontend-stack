@@ -64,14 +64,14 @@ function voicesCard(board, step) {
   const title = element('h3', 'music-title', 'Voice-over');
   title.id = 'voice-card-title';
   const words = element('div');
-  words.append(title, element('p', 'music-hint', board.speakers.length + ' voices. Each person sounds the same all through.'));
+  words.append(title, element('p', 'music-hint', !step.needed ? step.line : board.speakers.length === 1 ? 'One voice, the same all through.' : board.speakers.length + ' voices. Each person sounds the same all through.'));
   head.append(words, statePill(step));
   const people = element('ul', 'voice-people');
   const again = [];
   for (const speaker of board.speakers) people.append(speakerRow(board, speaker, step, again));
   const lines = element('div', 'voice-lines');
   lines.append(element('h4', 'music-label', 'What they say'), sceneLines(board));
-  card.append(head, people, voicesMake(board, step, again), lines);
+  card.append(head, ...(step.needed ? [people, voicesMake(board, step, again)] : []), lines);
   return card;
 }
 
@@ -175,17 +175,18 @@ function sceneLines(board) {
       row.dataset.shot = shot.label;
       row.setAttribute('aria-current', String(shot.label === currentLabel()));
       const name = element('div', 'sound-line-name');
-      if (line.voice) {
-        const sounding = voiceSounds(line.voice.src);
+      const cut = line.voice ?? (shot.speech?.by === 'clip' && line.speaker === shot.onCamera.id ? shot.voice : null);
+      if (cut) {
+        const sounding = voiceSounds(cut.src);
         const play = element('button', 'icon-button board-round', sounding ? '❚❚' : '▶');
         play.type = 'button';
         play.dataset.focus = shot.label + ' line ' + line.k;
         play.setAttribute('aria-label', (sounding ? 'Pause' : 'Play') + ' ' + line.name + '\'s line in shot ' + shot.n);
-        play.addEventListener('click', function onPlay() { toggleVoice(line.voice.src); });
+        play.addEventListener('click', function onPlay() { toggleVoice(cut.src); });
         name.append(play);
       }
       const about = element('span', 'music-part-name voice-says', line.name);
-      about.append(element('span', 'music-facts', 'Shot ' + shot.n + (line.voice ? ' · ' + boardSeconds(line.voice.seconds) : '')));
+      about.append(element('span', 'music-facts', 'Shot ' + shot.n + (line.voice ? ' · ' + boardSeconds(line.voice.seconds) : '') + cameraFact(shot, line.speaker)));
       name.append(about);
       const note = promptNoteButton(function labelOf() { return shot.label; }, kind);
       note.classList.add('music-note');

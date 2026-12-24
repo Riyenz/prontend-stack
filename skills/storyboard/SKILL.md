@@ -98,6 +98,7 @@ there that ignores it all):
   music/            take-<n>.mp3 and .json, the film's music from music.mjs; use.json, the take that
                     plays, how loud and from which second
   models.json       the model picked in the studio for the voice, the music, the pictures and the clips
+  on-camera.json    who speaks on camera, by shot id, where the user said so in the studio
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
   final/            from export.mjs; and from render.mjs, Ready to post's Render buttons:
@@ -365,6 +366,30 @@ beside its `vo`; a talk goes in `lines`, in place of `vo`, as many as the shot h
   (lively), Sadaltager (knowledgeable). The higher ones: Zephyr (bright), Kore (firm), Leda (youthful),
   Aoede (breezy), Callirrhoe (easy-going), Autonoe (bright), Despina (smooth), Erinome (clear), Laomedeia
   (upbeat), Achernar (soft), Gacrux (mature), Pulcherrima (direct), Vindemiatrix (gentle), Sulafat (warm).
+
+### Speaks on camera
+
+Someone in the picture who says the line needs a clip that says it: a voice laid over a face that does not
+speak looks wrong. Say so on the shot, with the line where every line is:
+
+```json
+{ "id": "sorry", "cast": ["ben"], "vo": "I ran here.", "speaker": "ben", "onCamera": true }
+{ "id": "bench", "cast": ["mara", "ben"], "onCamera": "mara", "lines": [ … ] }
+{ "id": "street", "vo": "Nobody saw the last bus leave.", "onCamera": false }
+```
+
+- `onCamera` is `true`, or the speaker's id where more than one person has a line in the shot. One person
+  speaks on camera a shot: give the answer a shot of its own.
+- With `Type:` UGC or talking in `brief.md`, every filmed shot with a line speaks on camera unless it says
+  `false`, but for a real app screen, and in a board with a cast a shot that has none of them in it. For a drama or
+  any other type, set it on each shot.
+- The user changes it in the shot's Clip card, « Speaks on camera ». That is kept in `on-camera.json` and wins
+  over the board, so read it before you wonder why a shot does otherwise.
+- The start picture is the person facing the camera, or turned to whoever they talk to, mouth closed, face
+  clear and large enough to read. `motion` is what they do while they talk, not that they talk.
+
+The clip is made on HeyGen Avatar 6, whatever the other clips are made on: it gets the picture and that person's
+own cut of the voice-over, so the voice is the same all through. See [On camera](#on-camera).
 
 **The music line.** Write the film's music with the script, as the board file's `music`, next to
 `shots`: one track under the whole film, made in Sound & voice.
@@ -725,7 +750,8 @@ and every shot lists what changed since then, field by field. The studio shows t
 - `start`: the start frame for the image model, in parts; see [The picture prompt](#the-picture-prompt).
   `end`: an end frame, in the same parts, only for a model that takes one. `motion`: the motion prompt. `audio`: the
   sound cues, for the edit. `negative`: only for a model with a negative prompt.
-- `clipSound`: `true` to make the clip with sound, such as someone speaking on camera. The video
+- `onCamera`: `true`, or who, when someone in the picture says the line; see [Speaks on camera](#speaks-on-camera).
+- `clipSound`: `true` to make the clip with sound of the place, such as a door. The video
   model then gets the `audio` cues, and a model that charges more for sound is priced with it.
   Leave it out for a silent clip, the default.
 - `cast`: the ids of the people in the shot, from `cast.json`. `follows`: the id of an earlier
@@ -1002,6 +1028,39 @@ is built again with it. Takes from before, named `-draft-` or `-final-`, are tak
 numbered by when they were made and listed with their model; with no take chosen, a shot plays its
 newest old final, else its newest take.
 
+<a id="on-camera"></a>**On camera.** A shot where someone speaks on camera has models of its own, picked once for all of them, « Speaking
+shots with » in the Clip column's head (`--step speaking`):
+
+| Model | Id | Price a second | What says the line |
+|---|---|---|---|
+| HeyGen Avatar 6, the default | `heygen/avatar-6/image-to-video` | $0.11 | the voice-over |
+| HeyGen Avatar 6 Turbo | `heygen/avatar-6-turbo/image-to-video` | $0.055 | the voice-over |
+| Veo 3.1 | `google/veo3.1/image-to-video` | $0.40 | the clip, in a voice of its own |
+
+- **HeyGen** gets the start picture, `motion`, and that person's lines cut out of the voice-over, with quiet round
+  them so the clip's first frame is the shot's first frame. The clip is as long as the shot and the join after it.
+  In the film it plays silent, and the whole voice-over plays over it as over any other shot: one sound, nothing
+  twice. So the voice comes first: until it is made the clip says what it waits for, and Make all makes the voice, then
+  the clip. A new take, or a line that moves in its shot, marks the clip to be made again, « older voice ».
+- **Veo 3.1** is told the line, who says it and in which language. Its lines are then left out of the voice-over,
+  and with every line said that way Sound & voice has no voice-over to make. The clip's own voice is taken out,
+  evened to the voice-over's loudness and played in its place, with the music under it; the shot lasts as long as
+  the speech and 0.35 s; the subtitles follow the words heard in the clip. The voice differs a little from clip to
+  clip, so it suits one clip more than a person who comes back. To word it yourself, quote the line in `audio`: `Ben
+  says in natural Filipino Tagalog: "…"`.
+- Before there is a clip, the free draft voice says the line, so the animatic has its timing.
+- Real footage on such a shot starts with its sound on, from the first word said, and is the shot's sound.
+- HeyGen's first frame is close to the start picture, not the same one, and it takes no end frame: never plan a match
+  cut into or out of a speaking clip. Cut or push instead.
+- A clip made before this, or put in a composition with its sound as an audio track, plays as it always did.
+
+```bash
+node <skill>/scripts/on-camera.mjs .storyboard/<video> --round 3 --shot A-shift--door --who yes|no|<speaker id>
+```
+
+sets it from chat, for nothing. Use it, not `onCamera` in the board, on a shot the user has approved: the shot stays
+locked as it was. Build the round first if it was built before this.
+
 **Motion shots have nothing to make.** Their Make tab says « Motion graphics · plays live here.
 Rendered with the whole film at export. » on Result, and « its still on Blockout, live on Result »
 in place of « plays live here » on Blockout, with no button that costs money; the Make view gives
@@ -1198,8 +1257,7 @@ one plays it again, for nothing (`--use <n>`). When a line's words change, the V
 « Words changed », the changed line loses its cut, the timeline says « Older words in the voice-over »,
 and Make again is the filled button. Never make one line on its own to patch a take. With more than one
 speaker all of this is per person (`speakers.mjs`), and their lines are laid as one track (`scene.mjs`).
-No video model here takes a voice, so a person who speaks on camera is a silent clip under their line;
-`voice/<speaker>-take<n>-<shot>-<k>.mp3` is that line alone, for a model that does.
+`voice/<speaker>-take<n>-<shot>-<k>.mp3` is one line alone. A line [said by its own clip](#on-camera) is in no take.
 
 The animatic, with Sound on, loads every line before it plays. With a take that says the board's words,
 it plays the take as one track, from the cut of the shot where play starts. With no take, one older
@@ -1242,7 +1300,7 @@ node <skill>/scripts/music.mjs .storyboard/<video> --round 3 [--variant A-shift]
 Without `--model`, each makes with the model picked for its step. These cost nothing and send
 nothing to Atlas Cloud: `clip.mjs ... --use <file in clips/>` chooses the take a shot plays, `voice.mjs
 ... --speaker mara` with `--use` or `--voice` picks one person's take or voice, and
-`pick-model.mjs .storyboard/<video> --round 3 --step voice|picture|clip|music --model <id>` picks
+`pick-model.mjs .storyboard/<video> --round 3 --step voice|picture|clip|speaking|music --model <id>` picks
 a step's model, as the column heads do.
 
 Each builds the round file again when it finishes, quietly: `rounds.js` stays as it was, so an open

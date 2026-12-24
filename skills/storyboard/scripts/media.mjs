@@ -114,9 +114,9 @@ export function pictureKey(videoDir, file) {
 // The file of the take a shot plays, in the studio, the film and the export alike: of its takes from
 // the motion prompt as it is, the one picked; else the newest final an older studio made, as it played
 // before takes; else the newest. null when it has none from that prompt. Real footage is of no prompt, and
-// plays only while it is the one picked.
-export function chosenClip(id, motion, clips, use) {
-  const records = clips.get(id) ?? []
+// plays only while it is the one picked. goes says whether a clip still goes with who speaks in the shot (talking.mjs).
+export function chosenClip(id, motion, clips, use, goes = () => true) {
+  const records = (clips.get(id) ?? []).filter(goes)
   const picked = records.find(record => record.file === use[id] && (record.own || record.prompt === motion))
   const fresh = records.filter(record => !record.own && record.prompt === motion)
   return (picked ?? fresh.find(record => record.pass === 'final') ?? fresh[0])?.file ?? null
@@ -472,16 +472,17 @@ export function attemptsOf(videoDir) {
 }
 
 // A shot's takes as the studio lists them, newest first. A take made from another motion prompt is
-// stale: it shows, marked, but never plays.
-export function clipsFor(id, motion, clips) {
+// stale: it shows, marked, but never plays, and so is one that no longer goes with who speaks in the shot, why in words
+// from oddly(record), else null.
+export function clipsFor(id, motion, clips, oddly = () => null) {
   const records = clips.get(id) ?? []
   const numbers = takeNumbers(records)
-  return records.map(record => clipShown(record, motion, numbers.get(record.file)))
+  return records.map(record => clipShown(record, motion, numbers.get(record.file), oddly(record)))
 }
 
 // A take's record as the studio lists it, take its number; clip.mjs sends the same with its result.
 // name is the model's it was made on.
-export function clipShown(record, motion, take) {
+export function clipShown(record, motion, take, odd = null) {
   return {
     src: `${CLIPS_DIR}/${record.file}`,
     file: record.file,
@@ -499,7 +500,10 @@ export function clipShown(record, motion, take) {
     // The shot whose first frame the clip ends on, for a match: the animatic lines its end up with the cut.
     endsOn: record.end?.shot ?? null,
     took: record.took ?? null,
-    stale: !record.own && record.prompt !== motion,
+    stale: (!record.own && record.prompt !== motion) || Boolean(odd),
+    // Why, when it is for who speaks in the shot, and whose voice it goes by, 'sound' or 'clip' (talking.mjs).
+    ...(odd ? { odd } : {}),
+    ...(record.speech ? { speech: record.speech.by } : {}),
     // Real footage: { id, from, x, y, sound, hasSound, photo, name, seconds }, and a stock clip's source, author,
     // page and licence.
     own: record.own ?? null,

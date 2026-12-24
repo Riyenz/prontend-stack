@@ -101,8 +101,9 @@ function silentBoards(built) {
   return (built?.boards ?? []).flatMap((board) => {
     const shots = board.labels.map(label => built.shots[label]).filter(shot => shot.vo)
     if (!shots.some(shot => !shot.voice && !shot.draft)) return []
-    if (!board.speakers) return [{ variant: board.variant, lines: shots.map(shot => shot.spoken), tone: 0 }]
-    return board.speakers.map(({ tone, lines }) => ({ variant: board.variant, tone, lines: lines.map(({ label, k }) => built.shots[label].lines[k].spoken) }))
+    // Every line, those a clip will say too, so a read stays the same as clips come.
+    if (!(board.drafts ?? board.speakers)) return [{ variant: board.variant, lines: shots.map(shot => shot.spoken), tone: 0 }]
+    return (board.drafts ?? board.speakers).map(({ tone, lines }) => ({ variant: board.variant, tone, lines: lines.map(({ label, k }) => built.shots[label].lines[k].spoken) }))
   })
 }
 

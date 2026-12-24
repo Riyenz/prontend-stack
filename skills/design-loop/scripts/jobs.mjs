@@ -22,6 +22,7 @@ const SCRIPTS = {
   cast: script('../../storyboard/scripts/cast.mjs'),
   music: script('../../storyboard/scripts/music.mjs'),
   model: script('../../storyboard/scripts/pick-model.mjs'),
+  camera: script('../../storyboard/scripts/on-camera.mjs'),
   design: script('../../blockout/scripts/design.mjs'),
   post: script('./post.mjs'),
 }
@@ -79,8 +80,14 @@ const ARGS = {
   },
   // The model a step of the video is made with from now on: { round, step, model }. It costs nothing.
   model(job, screenDir) {
-    if (!NAME.test(String(job.round)) || !['voice', 'picture', 'clip', 'music'].includes(job.step) || !/^[\w./-]+$/.test(String(job.model))) return null
+    if (!NAME.test(String(job.round)) || !['voice', 'picture', 'clip', 'speaking', 'music'].includes(job.step) || !/^[\w./-]+$/.test(String(job.model))) return null
     return [SCRIPTS.model, screenDir, '--round', job.round, '--step', job.step, '--model', job.model]
+  },
+  // Who speaks on camera in a shot: { round, label, who }, who a speaker's id, true for its one speaker or
+  // false for no one. It costs nothing.
+  camera(job, screenDir) {
+    if (!NAME.test(String(job.round)) || !isLabel(job.label) || !(typeof job.who === 'boolean' || /^[a-z0-9-]+$/.test(String(job.who)))) return null
+    return [SCRIPTS.camera, screenDir, '--round', job.round, '--shot', job.label, '--who', job.who === true ? 'yes' : job.who === false ? 'no' : job.who]
   },
   // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
   // shot with no clip shows, by label, a file in generated/. anyway renders a voice with a line missing.
@@ -157,7 +164,7 @@ function keepUpload(own, screenDir) {
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
 // or a picture made as one, rendering the film on this Mac, picking a step's model, the music's take,
 // how loud it is, or a file of the user's own, a Design's edits and Export, and Ready to post's files.
-const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || (kind === 'voice' && job.voice != null) || kind === 'render' || kind === 'model' || kind === 'design' || kind === 'post' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || (kind === 'voice' && job.voice != null) || kind === 'render' || kind === 'model' || kind === 'camera' || kind === 'design' || kind === 'post' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
 // started line, so the page knows its press arrived; then it runs the script with --json and streams

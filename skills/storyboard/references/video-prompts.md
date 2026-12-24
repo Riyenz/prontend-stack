@@ -50,6 +50,11 @@ made on Kling 3.0 Std. A pick sticks to the video and changes only the clips mad
 | Wan 3.0 Prime | 2–30 s | $0.0612 | `last_image` | `audio` | long takes; prompt up to 5,000 characters |
 | MiniMax H3 Max | 5–15 s | $0.38 | `end_image` | none | no sound |
 
+For a shot where someone speaks on camera the model is another pick, HeyGen Avatar 6 by default ($0.11 a
+second; Turbo $0.055). It takes `image`, `audio` and `motion_prompt`, no length and no end frame: the sound sent
+sets the length. Its `motion` is the same one sentence, about what the person does as they talk. A 2.7 s Turbo
+clip took 39 s to make and came back 1072x1920 at 25 fps, with a first frame close to the picture sent, not equal.
+
 Kling's page lists only the silent rate. A real 3 s Kling 3.0 Std clip with sound was billed
 $0.3213 on 2026-12-05, 1.5 times it; the Pro rate with sound assumes the same factor.
 
