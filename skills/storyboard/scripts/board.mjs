@@ -4,8 +4,9 @@ import { readOutputSizes } from '../../blockout/scripts/screens.mjs'
 import { briefText, firstLineOf, sayFor, valueOf } from '../../design-loop/scripts/brand-file.mjs'
 import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
-import { readTakes, readUse, takesFor } from './media.mjs'
+import { readSpeakerTakes, readTakes, readUse, takesFor } from './media.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
+import { PAUSE_MOST } from './scene.mjs'
 import { clipSeconds, DEFAULT_VOICE, HOOK_MOST, isHook, MUSIC_PARTS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
@@ -28,9 +29,12 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
 // purpose, by its id, with the reason. start and end are the picture prompt's parts, { scene, set,
 // people, ... } (picture.mjs), or a sentence, as older boards wrote them.
+// speaker is who says the vo, the narrator when left out, and pause the seconds of quiet before it; a shot
+// with a talk in it has lines in their place, { speaker, vo, say, pause } each (speakers.mjs).
 const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative']
 const PICTURE_FIELDS = ['start', 'end']
-const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages']
+const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages', 'speaker', 'pause', 'lines']
+const LINE_FIELDS = ['speaker', 'vo', 'say', 'pause']
 
 // The parts of a video, as the beat table names them: a reel opens on a hook, cuts to the logo, shows
 // the product and ends on a card.
@@ -287,11 +291,14 @@ export function readBrief(videoDir) {
   }
 }
 
-// The lines of the takes the video's boards play, as the voice read them.
+// The lines of the takes the video's boards play, as the voice read them, every speaker's take with them.
 function linesHeard(videoDir) {
   const takes = readTakes(videoDir)
   const use = readUse(videoDir)
-  return [...new Set(takes.map(take => take.variant))].flatMap(variant => takesFor(takes, use, variant).chosen.lines.map(line => line.said ?? ''))
+  const played = [...new Set(takes.map(take => take.variant))].map(variant => takesFor(takes, use, variant).chosen)
+  const speakers = readSpeakerTakes(videoDir)
+  const spoken = [...Map.groupBy(speakers, take => `${take.variant}/${take.speaker.id}`)].map(([key, own]) => own.find(take => take.file === use[key]) ?? own[0])
+  return [...played, ...spoken].flatMap(take => take.lines.map(line => line.said ?? ''))
 }
 
 // The language of the narrator, from "Voiceover: yes, Taglish, warm" or a "Language:" line of its own, as the
@@ -327,7 +334,7 @@ function brandColours(line) {
 }
 
 // A paragraph that opens with "Key:", without its markdown.
-const paragraph = (text, key) => flat((valueOf(text, key) ?? '').replace(/\*\*|__|`/g, '')) || null
+export const paragraph = (text, key) => flat((valueOf(text, key) ?? '').replace(/\*\*|__|`/g, '')) || null
 
 // Every board in a round folder, in file order: { variant, file, shots, problems }.
 export function readBoards(roundDir) {
@@ -400,10 +407,14 @@ export function parseBoard(variant, file, data) {
     if (raw.allow !== undefined && !(raw.allow && typeof raw.allow === 'object' && !Array.isArray(raw.allow) && Object.values(raw.allow).every(reason => typeof reason === 'string' && reason.trim()))) say('allow names a check by its id with why it stays, such as { "caption-repeats": "the end card says the address twice on purpose" }')
     if (raw.composition !== undefined && kind === 'footage') say('composition is the motion graphics a motion shot plays; a filmed shot has none')
     const composition = kind === 'footage' ? null : parseComposition(raw.composition, say)
+    const lines = parseLines(raw, say)
     return {
       id: String(raw.id ?? `shot-${index + 1}`),
       kind,
       ...Object.fromEntries(TEXT_FIELDS.map(key => [key, flat(raw[key])])),
+      // Only on a shot that names a speaker or a pause, so any other is what it always was. vo is then the
+      // whole talk, for all that reads a shot's words.
+      ...(lines ? { lines, vo: lines.map(line => line.vo).join(' ') } : {}),
       ...Object.fromEntries(PICTURE_FIELDS.map(key => [key, pictureField(raw[key])])),
       duration: Number(raw.duration) || 0,
       part: Object.hasOwn(PARTS, raw.part ?? '') ? raw.part : null,
@@ -430,6 +441,30 @@ export function parseBoard(variant, file, data) {
   const script = Array.isArray(data) ? undefined : data.script
   if (script !== undefined && script !== 'approved') problems.push('script is "approved", once the user approved the script; leave it out before that')
   return { variant, file, shots, music: readMusicLine(Array.isArray(data) ? undefined : data.music, problems), like: readLike(Array.isArray(data) ? undefined : data.like, problems), scriptApproved: script === 'approved', problems }
+}
+
+// Who says what in a shot, in order: [{ speaker, vo, say, pause }], speaker as written or null for the
+// narrator, pause null for the usual space. null for a shot that names no speaker and no pause.
+function parseLines(raw, say) {
+  const own = ['speaker', 'pause'].some(key => raw[key] !== undefined)
+  if (raw.lines === undefined && !own) return null
+  if (raw.lines !== undefined && LINE_FIELDS.some(key => raw[key] !== undefined)) say('has "lines", so its words go in them: move vo, say, speaker and pause into a line')
+  if (raw.lines !== undefined && !(Array.isArray(raw.lines) && raw.lines.length && raw.lines.every(line => line && typeof line === 'object' && !Array.isArray(line)))) {
+    say('lines is who says what, in order: [{ "speaker": "mara", "vo": "You are late." }, { "speaker": "ben", "vo": "Again.", "pause": 0.8 }]')
+    return null
+  }
+  const lines = (raw.lines ?? [raw]).flatMap((line, index) => {
+    const at = raw.lines ? `line ${index + 1}` : 'its line'
+    if (raw.lines) for (const key of Object.keys(line).filter(key => !LINE_FIELDS.includes(key))) say(`${at} has "${key}", which a line does not have. Fields: ${LINE_FIELDS.join(', ')}`)
+    for (const key of ['speaker', 'vo', 'say'].filter(key => line[key] !== undefined && typeof line[key] !== 'string')) say(`${at}: ${key} must be text`)
+    if (line.pause !== undefined && !(typeof line.pause === 'number' && line.pause >= 0 && line.pause <= PAUSE_MOST)) say(`${at}: pause is the seconds of quiet before it, from 0 to ${PAUSE_MOST}`)
+    if (!flat(line.vo)) {
+      say(`${at} has no vo, the words said`)
+      return []
+    }
+    return [{ speaker: flat(line.speaker) || null, vo: flat(line.vo), say: flat(line.say), pause: typeof line.pause === 'number' ? Math.min(PAUSE_MOST, Math.max(0, line.pause)) : null }]
+  })
+  return lines.length ? lines : null
 }
 
 // An idea made in the shape of a video the user likes (reels.mjs), "like": { "reel": "reel-1", "kept":
@@ -528,6 +563,7 @@ export function voMeter(shot) {
 // The VO as the voice reads it: the shot's say, else its vo with each word the brief's Say lines name
 // replaced by how it is said.
 export function spokenLine(shot, brief) {
+  if (shot.lines) return shot.lines.map(line => spokenLine(line, brief)).join(' ')
   if (shot.say) return shot.say
   if (!shot.vo) return ''
   return brief.say.reduce((line, { word, spoken }) => line.replace(new RegExp(`(?<![\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), spoken), shot.vo)
@@ -646,6 +682,9 @@ export function shotChanges(before, after, frameChanged) {
   if (before.vo !== after.vo) lines.push(before.vo && after.vo ? `narrator line ${countWords(before.vo)} → ${countWords(after.vo)} words` : after.vo ? 'narrator line added' : 'narrator line taken out')
   const names = { kind: 'kind', part: 'part', caption: 'caption', accent: 'headline accent', beat: 'beat', size: 'shot size', angle: 'angle', move: 'camera move', action: 'action', super: 'super', sfx: 'SFX/music', start: 'start prompt', end: 'end prompt', motion: 'motion prompt', audio: 'sound cues', clipSound: 'clip sound', negative: 'negative prompt', model: 'model', realUI: 'real UI', still: 'start image', poster: 'still moment', cast: 'cast', follows: 'continues from', referenceImages: 'reference images' }
   const value = item => (Array.isArray(item) && !item.length ? null : JSON.stringify(item ?? null))
+  const each = (shot, key) => JSON.stringify((shot.lines ?? []).map(line => line[key] ?? null))
+  if (before.vo && after.vo && each(before, 'speaker') !== each(after, 'speaker')) lines.push('who speaks changed')
+  if (before.vo && after.vo && each(before, 'pause') !== each(after, 'pause')) lines.push('pauses changed')
   for (const [key, name] of Object.entries(names)) {
     if (value(before[key]) !== value(after[key]) && (before[key] || after[key])) lines.push(`${name} changed`)
   }

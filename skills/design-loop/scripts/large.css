@@ -1,10 +1,11 @@
 /* The large view of a made picture or clip, with large.js: over the whole window, dark in both themes,
-   so nothing round the picture changes how it looks. It takes board.css's tokens and writes no colour
-   of its own but black. On a phone every target is 44 px. */
+   so nothing round the picture changes how it looks, and black all through, so nothing of the page
+   behind can be read under its words. It takes board.css's tokens and writes no colour of its own but
+   black. On a phone every target is 44 px. */
 .large { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 12px 16px 16px; box-sizing: border-box; border: 0; background: transparent; color: var(--board-caption-text); overflow: hidden; }
 .large[open] { display: grid; grid-template: "head head head" auto "previous stage next" minmax(0, 1fr) "foot foot foot" auto / auto minmax(0, 1fr) auto; gap: 12px; }
 .large:focus { outline: none; }
-.large::backdrop { background: color-mix(in srgb, var(--board-caption) 70%, black); }
+.large::backdrop { background: black; }
 .large-head { grid-area: head; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .large-words { display: grid; gap: 2px; min-width: 0; }
 .large-title { margin: 0; font-size: 15px; font-weight: 650; }

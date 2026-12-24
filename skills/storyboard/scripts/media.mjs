@@ -21,7 +21,12 @@ import { CAST_DIR } from './people.mjs'
 //                                                    voice.mjs, with .json beside it: the text, model,
 //                                                    voice, cost and where each line was cut
 //   <video folder>/voice/<shot id>-take<n>.mp3       a line of take n, cut after its last word
-//   <video folder>/voice-takes/use.json              the take each board plays, by variant
+//   <video folder>/voice-takes/use.json              the take each board plays, by variant, and each
+//                                                    speaker's, by variant/speaker id
+//   <video folder>/voice-takes/<speaker>-take-<n>.mp3  with more than one speaker (speakers.mjs), one
+//                                                    speaker's lines in one take, each cut to
+//                                                    voice/<speaker>-take<n>-<shot id>-<line>.mp3
+//   <video folder>/voice-takes/scene-<key>.mp3       those lines laid in the script's order (scene.mjs)
 //   <video folder>/draft-voice/<key>.json            the free draft read of a board's lines (draft.mjs),
 //                                                    kept by its words, with each line's cut beside it.
 //                                                    It is no take: nothing here lists it or counts it
@@ -155,7 +160,7 @@ export function readTakes(videoDir) {
   const takes = new Map()
   const here = (dir, file) => existsSync(join(videoDir, dir, String(file)))
   for (const record of readJson(join(videoDir, TAKES_DIR))) {
-    if (!Array.isArray(record?.lines) || !record.file?.endsWith('.mp3') || !here(TAKES_DIR, record.file) || !record.lines.every(line => here(VOICE_DIR, line.file))) continue
+    if (record?.speaker || record?.scene || !Array.isArray(record?.lines) || !record.file?.endsWith('.mp3') || !here(TAKES_DIR, record.file) || !record.lines.every(line => here(VOICE_DIR, line.file))) continue
     takes.set(record.file, takeOf(record))
   }
   const byHand = new Map()
@@ -178,6 +183,20 @@ export function readTakes(videoDir) {
     }))
   }
   return [...takes.values()].sort((a, b) => String(b.created).localeCompare(String(a.created)) || String(b.file).localeCompare(String(a.file), undefined, { numeric: true }))
+}
+
+// Every take of one speaker's lines, newest first, as takeOf has a take, with { speaker, lufs }, how loud it
+// is, and for each line k, its place in its shot, and to, where its cut ends in the take.
+export function readSpeakerTakes(videoDir) {
+  return readJson(join(videoDir, TAKES_DIR))
+    .filter(record => record?.speaker?.id && Array.isArray(record.lines) && existsSync(join(videoDir, TAKES_DIR, String(record.file))) && record.lines.every(line => existsSync(join(videoDir, VOICE_DIR, String(line.file)))))
+    .map(speakerTake)
+    .sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.file.localeCompare(a.file, undefined, { numeric: true }))
+}
+
+export function speakerTake(record) {
+  const take = takeOf(record)
+  return { ...take, speaker: record.speaker, lufs: record.lufs ?? null, lines: take.lines.map((line, index) => ({ ...line, k: record.lines[index].k ?? 0, to: record.lines[index].to })) }
 }
 
 // Where a line was cut from a whole take by hand, from its record's "cut at 0.00 to 1.68 s": { from, to }
@@ -271,6 +290,7 @@ export function readUse(videoDir) {
   catch { return {} }
 }
 
+// variant is a board's, or variant/speaker id for a speaker's own take.
 export function writeUse(videoDir, variant, file) {
   const path = join(videoDir, TAKES_DIR, USE_FILE)
   writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readUse(videoDir), [variant]: file }, null, 2)}\n`)
@@ -285,8 +305,9 @@ export function takesFor(takes, use, variant) {
 
 // The draft voice's reads of these lines, as the voice says them, go by this key: other words, or the same
 // in another order, are another read. DRAFT_VOICE changes when the voice does.
+// tone is how far a speaker's draft voice is moved from its own, 0 for not at all.
 const DRAFT_VOICE = 1
-export const draftKey = lines => createHash('sha256').update(JSON.stringify([DRAFT_VOICE, lines])).digest('hex').slice(0, 16)
+export const draftKey = (lines, tone = 0) => createHash('sha256').update(JSON.stringify([DRAFT_VOICE, lines, ...(tone ? [tone] : [])])).digest('hex').slice(0, 16)
 
 // The draft read of a board's lines kept under key, each line { said, src, seconds, at, words } in their
 // order, words timed from its cut's start; null with none, or with a file of it gone.
@@ -320,7 +341,8 @@ export function takeShown(take, lines) {
   return {
     src: take.src,
     file: take.file,
-    name: take.number ? `Take ${take.number}` : `Take of ${String(take.created).slice(0, 10)}`,
+    ...(take.scene ? { scene: true } : {}),
+    name: take.scene ? 'The voices' : take.number ? `Take ${take.number}` : `Take of ${String(take.created).slice(0, 10)}`,
     voice: take.voice,
     seconds: take.seconds,
     created: take.created,
@@ -334,6 +356,8 @@ export function takeShown(take, lines) {
     lines: Object.fromEntries(take.lines.map(line => [line.shot, { src: line.src, seconds: line.seconds, at: line.at, said: line.said, words: line.words ?? [] }])),
   }
 }
+
+export const attemptName = take => `Take ${take.number ?? numberOf(take.file)}`
 
 const costOf = record => Number(record.cost ?? record.estimate) || 0
 const numberOf = file => Number(/-(\d+)\.\w+$/.exec(file)?.[1]) || null
@@ -420,7 +444,7 @@ export function attemptsOf(videoDir) {
     add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
-    if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? numberOf(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
+    if (record.variant && !record.scene) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', ...(record.speaker ? { speaker: record.speaker.id } : {}), name: `${record.speaker ? `${record.speaker.name} · ` : ''}${record.error ? 'Failed take' : `Take ${record.take ?? numberOf(record.file)}`}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
   }
   for (const record of tries(MUSIC_DIR, '.mp3')) add(out.music, 'film', musicAttempt(record))
   for (const map of Object.values(out)) for (const list of map.values()) list.sort((a, b) => String(b.created).localeCompare(String(a.created)))

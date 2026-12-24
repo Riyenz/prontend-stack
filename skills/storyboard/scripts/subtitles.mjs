@@ -197,7 +197,10 @@ export function subtitleState(shot, { card = false } = {}) {
 // { text, start, end } timed from the shot's start; none while no take gives the line's words times.
 export function linePhrases(shot) {
   const words = shot.vo ? timeWritten(shot.vo, shot.voice?.words) : null
-  return words ? phrasesOf(words) : []
+  if (!words) return []
+  // Two people never share a phrase.
+  let at = 0
+  return (shot.lines ?? [shot]).flatMap(line => phrasesOf(words.slice(at, at += writtenWords(line.vo).length)))
 }
 
 // The board's subtitle track. shots are its timed shots in play order, each with in, kind, part, vo,

@@ -39,6 +39,9 @@ const MUSIC_NOTE = 'music-';
 // Light and Avoid, each a line with its own Note: its kind is 'part:' and the part's key, its field that
 // part of the shot's start.
 const PART_KIND = 'part:';
+// A line of a talk, on a storyboard shot with more than one: 'vo-' and its place in the shot, from 0. A
+// shot's only line is 'vo'.
+const LINE_KIND = 'vo-';
 const QUOTE_FLASH_MS = 1600;
 
 // The note open under a prompt box: { label, kind, quote, text, pin }, pin the saved note it edits or null.
@@ -71,6 +74,10 @@ function promptKind(kind) {
     const head = pretty(kind.slice(TEXT_KIND.length));
     return { head, name: head.toLowerCase(), place: 'Text layer · ' + head, field: null, ask: 'What should change in these words?' };
   }
+  if (String(kind).startsWith(LINE_KIND)) {
+    const at = Number(kind.slice(LINE_KIND.length));
+    return { head: 'Line ' + (at + 1), name: 'line ' + (at + 1), place: 'Line ' + (at + 1), field: 'lines[' + at + '].vo', ask: PROMPT_KINDS.vo.ask };
+  }
   if (BOARD && isMusicKind(kind)) {
     const part = kind.slice(MUSIC_NOTE.length);
     const name = BOARD.music.parts[part];
@@ -78,6 +85,24 @@ function promptKind(kind) {
     return { head: 'Music · ' + name, name: 'music ' + name.toLowerCase(), field: 'music.' + part, ask: 'What should change in the music\'s ' + name.toLowerCase() + '?' };
   }
   return BOARD ? PROMPT_KINDS[kind] : BLOCKOUT_PROMPT;
+}
+
+function lineKind(shot, line) {
+  return shot.lines.length > 1 ? LINE_KIND + line.k : 'vo';
+}
+
+function isLineKind(kind) {
+  return kind === 'vo' || String(kind).startsWith(LINE_KIND);
+}
+
+// What a prompt note is on, for the agent, and the field of the shot to change: who says the line, on a
+// board that names its speakers.
+function noteTarget(kind, shot) {
+  const { name, field } = promptKind(kind);
+  if (!shot?.lines || !isLineKind(kind)) return { name, field };
+  if (kind === 'vo' && shot.lines.length > 1) return { name: 'the talk', field: 'lines' };
+  const line = kind === 'vo' ? shot.lines[0] : shot.lines[Number(kind.slice(LINE_KIND.length))];
+  return { name: kind === 'vo' ? line?.name + '\'s line' : name + (line ? ', ' + line.name : ''), field };
 }
 
 function isMusicKind(kind) {
@@ -436,7 +461,7 @@ function deletePromptNote() {
 // note, and the box flashes.
 function revealPrompt(pin) {
   document.dispatchEvent(new CustomEvent('studio:prompt', { detail: { kind: pin.prompt } }));
-  if (isScriptKind(pin.prompt) || isMusicKind(pin.prompt) || (pin.prompt === 'vo' && ['script', 'sound'].includes(boardView))) {
+  if (isScriptKind(pin.prompt) || isMusicKind(pin.prompt) || (isLineKind(pin.prompt) && ['script', 'sound'].includes(boardView))) {
     if (phoneLayout()) setSheet(null);
   }
   else if (phoneLayout()) setSheet('image');
@@ -509,8 +534,8 @@ function promptNoteLines(picked) {
     const shot = BOARD?.shots[pin.label];
     const { name, screen } = splitLabel(pin.label);
     const subject = shot ? 'Shot ' + shot.n + ' (' + (shot.beat || pretty(shot.id)) + ')' : variantName(name) + (screen === 'Default' ? '' : ', ' + pretty(screen));
-    lines.push('- Pin ' + pinNumber(pin) + ', ' + subject + ' · ' + promptKind(pin.prompt).name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
-    lines.push(shot ? '  Field: "' + promptKind(pin.prompt).field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.' : '  Prompt of ' + FOLDER + '/' + ROUND + '/' + pin.label + '.*, from the Style paragraph in brief.md and the labels of the regions.');
+    lines.push('- Pin ' + pinNumber(pin) + ', ' + subject + ' · ' + noteTarget(pin.prompt, shot).name + (pin.quote ? ', on “' + pin.quote + '”' : '') + ': ' + pin.text.replace(/\n/g, '\n  '), ...referenceLines(pin));
+    lines.push(shot ? '  Field: "' + noteTarget(pin.prompt, shot).field + '" of shot ' + shot.id + ' in ' + FOLDER + '/' + ROUND + '/' + name + '.board.json.' : '  Prompt of ' + FOLDER + '/' + ROUND + '/' + pin.label + '.*, from the Style paragraph in brief.md and the labels of the regions.');
   }
   const onParts = pins.some(function isPart(pin) { return String(pin.prompt).startsWith(PART_KIND); });
   lines.push('', BOARD

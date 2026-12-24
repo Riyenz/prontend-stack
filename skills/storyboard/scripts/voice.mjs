@@ -5,9 +5,10 @@ import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/
 import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
 import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
-import { keepFailure, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
+import { keepFailure, measureLufs, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
+import { useKey, writeVoiceName } from './speakers.mjs'
 import { audioSeconds, cutsInSpeech, evenTake, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
-import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
+import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, VOICE_NAMES, voiceCost } from './video-models.mjs'
 
 // Reads a board's whole voice-over in one take with Gemini 2.5 Pro TTS on Atlas Cloud, so every line
 // has the same tone, pace and level: one request, with the brief's Voice paragraph once as the
@@ -25,12 +26,19 @@ import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, voiceC
 // cost.
 // It costs money each run: run it only when the user presses Make in the studio's Sound & voice, or Make all, or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
+//
+// A board with more than one speaker (speakers.mjs) has a take a speaker, each all of that person's lines in
+// their own voice, made side by side, and the build lays the lines as one scene. --speaker names one of them,
+// to make theirs again, to pick their take with --use, or to give them another voice with --voice.
 
-const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--variant <board>] [--model <id>] [--use <take>] [--json]
+const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--variant <board>] [--model <id>] [--speaker <id>] [--use <take>] [--voice <name>] [--json]
   Makes one take of every narrator line of the board: the round's only board, or the one --variant names,
   with the voice model --model names, else the one picked for the video in the studio.
   --use <n> plays take n of the board instead, an earlier take. It costs nothing.
-  e.g. node voice.mjs .storyboard/acme-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, model: { type: 'string' }, use: { type: 'string' } })
+  A board with more than one speaker gets a take for each who needs one, or all when none does.
+  --speaker <id> makes that one's again; with --use <n> it plays their take n, and with --voice <name> it
+  gives them another voice in brief.md. Those two cost nothing.
+  e.g. node voice.mjs .storyboard/acme-demo --round 2 --variant A-tour`, { variant: { type: 'string' }, model: { type: 'string' }, use: { type: 'string' }, speaker: { type: 'string' }, voice: { type: 'string' } })
 const { options, videoDir, round, say, fail, cancel } = job
 
 const htmlFile = join(videoDir, `${round}.html`)
@@ -46,8 +54,15 @@ if (!lines.length) fail(`${variant} has no narrator line.`)
 const current = lines.map(shot => ({ id: shot.id, spoken: shot.spoken }))
 const takesDir = join(videoDir, TAKES_DIR)
 
-if (options.use !== undefined) await useTake(options.use)
-else await makeTake()
+const { speakers } = board.boards.find(item => item.variant === variant)
+if (options.speaker !== undefined && !speakers) fail(`${variant} has one voice for every line, so no --speaker.`)
+
+if (options.voice !== undefined) {
+  if (options.speaker === undefined) fail('Name whose voice it is with --speaker.')
+  await changeVoice()
+}
+else if (options.use !== undefined) await (options.speaker === undefined ? useTake(options.use) : useSpeakerTake())
+else await (speakers ? makeSpeakers() : makeTake())
 
 async function useTake(wanted) {
   const { takes } = takesFor(readTakes(videoDir), {}, variant)
@@ -60,33 +75,130 @@ async function useTake(wanted) {
   say('done', { files: [], use: shown.src })
 }
 
+// Every speaker that needs a take, or all of them when none does, or the one --speaker names. They are read
+// side by side; one that fails keeps the others'.
+async function makeSpeakers() {
+  const needs = speakers.filter(item => item.needs)
+  const todo = options.speaker === undefined ? (needs.length ? needs : speakers) : [speakerNamed(options.speaker)]
+  const atlas = openAtlas()
+  if (todo.length > 1) say('status', { text: `Making ${todo.length} voices: ${todo.map(item => item.name).join(', ')}` })
+  const made = await Promise.allSettled(todo.map(async (item) => {
+    const own = linesOf(item)
+    const record = await readTake(atlas, own, { voice: item.voice, direction: item.direction, speaker: { id: item.id, name: item.name } })
+    writeUse(videoDir, useKey(variant, item.id), record.file)
+    for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: `${item.name}: ${line}` })
+    say('result', { result: record, speaker: item.id })
+    return record
+  }))
+  const files = made.flatMap(({ value }) => value ? [value.file, ...value.lines.map(cut => cut.file)] : [])
+  if (files.length) await buildRound(join(videoDir, round), { quiet: true })
+  if (!options.json) for (const { value } of made) if (value) console.log(`${value.speaker.name}: ${relative(process.cwd(), join(takesDir, value.file))}`)
+  const failed = made.flatMap(({ reason }, index) => reason ? [{ name: todo[index].name, reason }] : [])
+  if (cancel.signal.aborted) fail(files.length ? 'Cancelled. The voices that were done are kept.' : 'Cancelled. Nothing was saved.')
+  if (failed.length) fail(failed.map(({ name, reason }) => `${name}: ${reason.message}`).join('\n'))
+  say('done', { files })
+}
+
+function speakerNamed(wanted) {
+  const found = speakers.find(item => [item.id, item.name.toLowerCase()].includes(String(wanted).toLowerCase()))
+  if (!found) fail(`${wanted} says no line of ${variant}. Its speakers: ${speakers.map(item => item.id).join(', ')}`)
+  return found
+}
+
+// A speaker's lines as readTake reads them, from the built board.
+function linesOf(item) {
+  return item.lines.map(({ label, k }) => {
+    const shot = board.shots[label]
+    const line = shot.lines[k]
+    return { shot: shot.id, label, n: shot.n, k, line: line.vo, said: line.spoken, cut: number => `${item.id}-take${number}-${shot.id}-${k + 1}.mp3` }
+  })
+}
+
+// Another voice for a speaker, written to brief.md. A take of theirs in that voice that says the words now
+// plays again, for free; else the studio offers to make one.
+async function changeVoice() {
+  const item = speakerNamed(options.speaker)
+  if (!VOICE_NAMES.includes(options.voice)) fail(`${options.voice} is not one of the voices: ${VOICE_NAMES.join(', ')}`)
+  const taken = speakers.find(other => other !== item && other.voice === options.voice)
+  if (taken) fail(`${options.voice} is ${taken.name}'s voice. Two people in one video never share a voice.`)
+  writeVoiceName(videoDir, item, options.voice)
+  const before = item.takes.find(take => take.voice === options.voice && !take.stale)
+  if (before) writeUse(videoDir, useKey(variant, item.id), before.file)
+  await buildRound(join(videoDir, round), { quiet: true })
+  if (!options.json) console.log(`${item.name} speaks in ${options.voice}${before ? `, in ${before.name}` : '. Make their voice to hear it'}`)
+  say('done', { files: [] })
+}
+
+// An earlier take of one speaker, for the scene to play. Their voice is then the one it was made in.
+async function useSpeakerTake() {
+  const item = speakerNamed(options.speaker)
+  const take = item.takes.find(each => [options.use, `${item.id}-take-${options.use}.mp3`].includes(each.file))
+  if (!take) fail(`No take ${options.use} of ${item.name}. Their takes: ${item.takes.map(each => each.file).join(', ') || 'none yet'}`)
+  const taken = speakers.find(other => other !== item && other.voice === take.voice)
+  if (taken) fail(`${take.voice}, the voice of that take, is ${taken.name}'s now. Two people in one video never share a voice.`)
+  writeUse(videoDir, useKey(variant, item.id), take.file)
+  if (take.voice !== item.voice) writeVoiceName(videoDir, item, take.voice)
+  await buildRound(join(videoDir, round), { quiet: true })
+  if (!options.json) console.log(`${item.name} plays ${take.name}`)
+  say('done', { files: [], use: take.src })
+}
+
 async function makeTake() {
+  const { name: voice, direction } = board.boards.find(item => item.variant === variant).voice ?? board.voice
+  const own = lines.map(shot => ({ shot: shot.id, label: shot.label, n: shot.n, line: shot.vo, said: shot.spoken, cut: number => `${shot.id}-take${number}.mp3` }))
+  let record
+  try { record = await readTake(openAtlas(), own, { voice, direction }) }
+  catch (error) { fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error.message) }
+  const { file } = record
+  writeUse(videoDir, variant, file)
+  for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: line })
+  const shown = takeShown(takeOf(record), current)
+  say('result', { result: record, shown })
+  await buildRound(join(videoDir, round), { quiet: true })
+  if (!options.json) {
+    console.log(relative(process.cwd(), join(takesDir, file)))
+    for (const cut of record.lines) console.log(`  ${relative(process.cwd(), join(videoDir, VOICE_DIR, cut.file))}  ${cut.seconds.toFixed(1)} s`)
+    for (const line of [record.note, ...record.warnings].filter(Boolean)) console.log(line)
+  }
+  say('done', { files: [file, ...record.lines.map(cut => cut.file)] })
+}
+
+function openAtlas() {
   try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) }
   catch { fail('voice.mjs trims, evens and cuts the take with ffmpeg, which is not installed: brew install ffmpeg') }
   let atlas
   try { atlas = atlasClient({ lab: videoDir, kind: 'voice', signal: cancel.signal, onStatus: text => say('status', { text }), waitMinutes: 6 }) }
   catch (error) { fail(error.message) }
   job.hideKey(atlas.key)
-  const workDir = join(videoDir, '.build', 'voice')
   mkdirSync(takesDir, { recursive: true })
   mkdirSync(join(videoDir, VOICE_DIR), { recursive: true })
+  return atlas
+}
+
+// One take: own lines, { shot, label, n, k, line, said, cut }, cut the file name of its cut in take n, read
+// in one go in this voice, and cut after each. speaker, { id, name }, is whose they are on a board with more
+// than one. Its record, kept beside it. Throws when it fails, with the try kept, or when cancelled.
+async function readTake(atlas, own, { voice, direction, speaker = null }) {
+  const workDir = join(videoDir, '.build', 'voice')
   mkdirSync(workDir, { recursive: true })
   const started = Date.now()
-  const text = takeText(board.voice.direction, lines.map(shot => shot.spoken))
-  const number = reserveTake()
-  const file = `take-${number}.mp3`
-  const recordFile = join(takesDir, `take-${number}.json`)
-  const about = { round, variant, voice: board.voice.name, model: voiceModel.id, direction: board.voice.direction, text, characters: text.length, estimate: voiceCost(text, voiceModel) }
-  say('status', { text: `Reading ${lines.length} ${lines.length === 1 ? 'line' : 'lines'} in one take with ${board.voice.name}` })
+  const prefix = speaker ? `${speaker.id}-take-` : 'take-'
+  const said = own.map(line => line.said)
+  const text = takeText(direction, said)
+  const number = reserveTake(prefix)
+  const file = `${prefix}${number}.mp3`
+  const recordFile = join(takesDir, `${prefix}${number}.json`)
+  const about = { round, variant, ...(speaker ? { speaker } : {}), voice, model: voiceModel.id, direction, text, characters: text.length, estimate: voiceCost(text, voiceModel) }
+  if (!speaker) say('status', { text: `Reading ${own.length} ${own.length === 1 ? 'line' : 'lines'} in one take with ${voice}` })
+  const whose = speaker ? `${speaker.name}'s voice` : 'the voice-over'
   let prediction
   let heard
-  let record
   try {
-    prediction = await atlas.run('generateAudio', { model: voiceModel.id, voice: board.voice.name, text }, `${voiceModel.name}, the voice-over`, about.estimate)
+    prediction = await atlas.run('generateAudio', { model: voiceModel.id, voice, text }, `${voiceModel.name}, ${whose}`, about.estimate)
     const [output] = outputsOf(prediction)
     if (!output) throw new Error(`${voiceModel.name} finished with no audio.`)
     const raw = join(workDir, `take-${prediction.id}.wav`)
-    writeFileSync(raw, await atlas.download(output, 'the voice-over'))
+    writeFileSync(raw, await atlas.download(output, whose))
     if (cancel.signal.aborted) throw new Error('Cancelled.')
     const even = join(workDir, `take-${prediction.id}-even.wav`)
     evenTake(raw, even)
@@ -95,38 +207,41 @@ async function makeTake() {
     // as said, placed on the take's sound (align.mjs); as heard when this Mac cannot place them.
     say('status', { text: 'Timing each word' })
     heard = hearTake(even) ?? await askAtlas(atlas, join(takesDir, file))
-    const placed = placeSaid(even, lines.map(shot => shot.spoken))
+    const placed = placeSaid(even, said)
     if (heard?.words && placed) heard = { ...heard, words: timeHeard(heard.words, placed), fitted: FITTED }
     say('status', { text: 'Cutting the take after each line' })
-    const plan = planCuts(even, lines.map(shot => shot.spoken), placed ?? heard?.words)
+    const plan = planCuts(even, said, placed ?? heard?.words)
     const byCut = heard?.words ? plan.cuts.map(cut => wordsInCut(heard.words, cut)) : []
-    const cuts = lines.map((shot, index) => {
+    const cuts = own.map(({ shot, label, k, line, said, cut: cutName }, index) => {
       const { from, to } = plan.cuts[index]
-      const cut = `${shot.id}-take${number}.mp3`
+      const cut = cutName(number)
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-af', `atrim=${from}:${to},asetpts=N/SR/TB`, '-b:a', '160k', join(videoDir, VOICE_DIR, cut)])
       const words = heard?.words ? { heard: byCut[index].length ? byCut[index].map(item => item.word).join(' ') : null, words: byCut[index] } : {}
-      return { shot: shot.id, label: shot.label, line: shot.vo, said: shot.spoken, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
+      return { shot, ...(speaker ? { k } : {}), label, line, said, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
     })
-    const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${lines[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
+    const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${own[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
     // A cut that holds a word of another line fails its check, however well the rest matches.
-    const strays = heard?.words ? strayWords(heard.words, lines.map(shot => shot.spoken), plan.cuts) : []
+    const strays = heard?.words ? strayWords(heard.words, said, plan.cuts) : []
     strays.forEach((items, index) => {
-      for (const other of [...new Set(items.map(item => item.line))]) warnings.push(`Shot ${lines[index].n}'s cut runs into shot ${lines[other].n}'s line: it holds "${items.filter(item => item.line === other).map(item => item.word).join(' ')}". Cut it again at the pause before that word.`)
+      for (const other of [...new Set(items.map(item => item.line))]) warnings.push(`Shot ${own[index].n}'s cut runs into shot ${own[other].n}'s line: it holds "${items.filter(item => item.line === other).map(item => item.word).join(' ')}". Cut it again at the pause before that word.`)
     })
     // So does a cut through a word, one that starts after its line's first word starts, or one that
     // reaches into a line either side.
-    const through = placed ? cutsInSpeech(even, byLine(placed, lines.map(shot => shot.spoken)), plan.cuts) : []
+    const through = placed ? cutsInSpeech(even, byLine(placed, said), plan.cuts) : []
     through.forEach((items, index) => {
-      for (const item of items) warnings.push(`Shot ${lines[index].n}'s cut ${item}. Listen to it, and make another take if a word is cut off.`)
+      for (const item of items) warnings.push(`Shot ${own[index].n}'s cut ${item}. Listen to it, and make another take if a word is cut off.`)
     })
     if (heard?.error) warnings.push(`No word times: ${heard.error}`)
-    record = jobRecord({
+    if (cancel.signal.aborted) throw new Error('Cancelled.')
+    const record = jobRecord({
       file,
       take: number,
       ...about,
       estimate: round4(about.estimate + (heard?.estimate ?? 0)),
       ...costOf(prediction, heard),
       seconds: round3(audioSeconds(join(takesDir, file))),
+      // How loud it came out, for the scene to bring every speaker to the same.
+      ...(speaker ? { lufs: measureLufs(join(takesDir, file)) } : {}),
       cut: plan.by,
       note: plan.note,
       checked: Boolean(heard?.words) && !warnings.length,
@@ -141,32 +256,18 @@ async function makeTake() {
       took: Math.round((Date.now() - started) / 100) / 10,
     })
     writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`)
+    return record
   }
   catch (error) {
-    if (cancel.signal.aborted) {
-      rmSync(recordFile, { force: true })
-      rmSync(join(takesDir, file), { force: true })
-      fail('Cancelled. Nothing was saved.')
-    }
-    // The take that failed stays listed, under its time and with no number: once the voice model read
-    // it, it cost what Atlas Cloud reported, else its estimate.
     rmSync(recordFile, { force: true })
     rmSync(join(takesDir, file), { force: true })
+    if (cancel.signal.aborted) throw error
+    // The take that failed stays listed, under its time and with no number: once the voice model read
+    // it, it cost what Atlas Cloud reported, else its estimate.
     const spent = prediction ? { cost: costOf(prediction, heard).cost ?? round4(about.estimate + (heard?.estimate ?? 0)), prediction: prediction.id } : {}
-    keepFailure(takesDir, 'take-', '.mp3', { ...about, ...spent, took: Math.round((Date.now() - started) / 100) / 10 }, error)
-    fail(error.message)
+    keepFailure(takesDir, prefix, '.mp3', { ...about, ...spent, took: Math.round((Date.now() - started) / 100) / 10 }, error)
+    throw error
   }
-  writeUse(videoDir, variant, file)
-  for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: line })
-  const shown = takeShown(takeOf(record), current)
-  say('result', { result: record, shown })
-  await buildRound(join(videoDir, round), { quiet: true })
-  if (!options.json) {
-    console.log(relative(process.cwd(), join(takesDir, file)))
-    for (const cut of record.lines) console.log(`  ${relative(process.cwd(), join(videoDir, VOICE_DIR, cut.file))}  ${cut.seconds.toFixed(1)} s`)
-    for (const line of [record.note, ...record.warnings].filter(Boolean)) console.log(line)
-  }
-  say('done', { files: [file, ...record.lines.map(cut => cut.file)] })
 }
 
 // What a take cost as Atlas Cloud reported it: the voice and the word times. {} when it reported none.
@@ -215,11 +316,11 @@ function placeSaid(take, lines) {
 }
 
 // The take's number, held by its .json so that two takes made at once never share one.
-function reserveTake() {
+function reserveTake(prefix) {
   for (;;) {
-    const number = nextNumber(takesDir, 'take-')
+    const number = nextNumber(takesDir, prefix)
     try {
-      writeFileSync(join(takesDir, `take-${number}.json`), '', { flag: 'wx' })
+      writeFileSync(join(takesDir, `${prefix}${number}.json`), '', { flag: 'wx' })
       return number
     }
     catch (error) {

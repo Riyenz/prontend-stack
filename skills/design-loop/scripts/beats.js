@@ -44,7 +44,7 @@ function renderScript() {
   const scroll = element('div', 'beats-scroll');
   scroll.append(table);
   const words = board.labels.reduce(function sum(total, label) { return total + BOARD.shots[label].words; }, 0);
-  const total = element('p', 'beats-total', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : '') + ' · the narrator reads ' + words + ' words in ' + boardSeconds(words / BOARD.pace));
+  const total = element('p', 'beats-total', boardSeconds(board.total) + (BOARD.target ? ' of ' + boardSeconds(BOARD.target) : '') + (board.speakers || board.voice ? ' · ' : ' · the narrator reads ') + words + (board.speakers || board.voice ? ' words said in ' : ' words in ') + boardSeconds(words / BOARD.pace));
   if (BOARD.brand?.length) scriptView.style.setProperty('--brand-accent', BOARD.brand[0].hex);
   scriptView.replaceChildren(head, scroll, total, musicRow(board));
   scroll.scrollLeft = left;
@@ -85,6 +85,7 @@ function beatRow(shot) {
     const place = element('td');
     place.style.setProperty('--column', index);
     place.append(makePromptNotes(shot.label, column.kind, true));
+    if (column.kind === 'vo') for (const kind of ownLineKinds(shot)) place.append(makePromptNotes(shot.label, kind, true));
     notesRow.append(place);
   });
   // A finger's tap on a cell opens its note, quoting the words selected in it when the finger came
@@ -93,7 +94,8 @@ function beatRow(shot) {
   let tapped = null;
   row.addEventListener('pointerdown', function onPress(event) {
     const cell = event.pointerType === 'mouse' ? null : event.target.closest('.beats-cell');
-    tapped = cell ? { kind: cell.dataset.prompt, quote: selectedQuote(shot.label, cell.dataset.prompt) } : null;
+    const kind = event.target.closest('.beats-line')?.dataset.prompt ?? cell?.dataset.prompt;
+    tapped = cell ? { kind, quote: selectedQuote(shot.label, kind) } : null;
   });
   row.addEventListener('click', function onClick(event) {
     const tap = tapped;
@@ -229,13 +231,29 @@ function pictureCellOf(shot) {
 // the brief's Say as list or the shot's say changes it.
 function voiceCellOf(shot) {
   if (!shot.vo) return [element('span', 'beats-none', 'No narrator')];
-  const parts = [makePromptText(shot.label, 'vo', shot.vo, 'Shot ' + shot.n + '\'s narrator line'), fitBar(shot)];
+  const parts = [...(shot.lines ? shot.lines.map(function lineOfTalk(line) { return namedLine(shot, line); }) : [makePromptText(shot.label, 'vo', shot.vo, 'Shot ' + shot.n + '\'s narrator line')]), fitBar(shot)];
   if (shot.spoken && shot.spoken !== shot.vo) {
     const said = element('p', 'beats-said', 'Said as: ' + shot.spoken);
     said.title = 'How the voice reads the line. The script and the captions keep the words as written';
     parts.push(said);
   }
   return parts;
+}
+
+// A line of a board that names its speakers: who says it, then the words. In a talk each line has its own
+// notes, whose marks sit by the name; a shot's only line has the cell's.
+function namedLine(shot, line) {
+  const kind = lineKind(shot, line);
+  const box = element('div', 'beats-line');
+  box.dataset.prompt = kind;
+  const who = element('span', 'beats-who', line.name);
+  if (kind !== 'vo') who.append(makePromptMarks(shot.label, kind));
+  box.append(who, makePromptText(shot.label, kind, line.vo, 'Shot ' + shot.n + ' · ' + line.name + '\'s line'));
+  return box;
+}
+
+function ownLineKinds(shot) {
+  return (shot.lines ?? []).map(function kindOf(line) { return lineKind(shot, line); }).filter(function isOwn(kind) { return kind !== 'vo'; });
 }
 
 // The headline with its accent words marked in the brand colour, then the other options offered,
@@ -299,7 +317,7 @@ function markScriptRow() {
 
 // A note on a cell, from the Notes list: the table shows, with the note open under its row.
 document.addEventListener('studio:prompt', function onScriptPrompt(event) {
-  if (!isScriptKind(event.detail.kind) && !(event.detail.kind === 'vo' && boardView === 'script')) return;
+  if (!isScriptKind(event.detail.kind) && !(isLineKind(event.detail.kind) && boardView === 'script')) return;
   if (boardView !== 'script') setView('script');
 });
 

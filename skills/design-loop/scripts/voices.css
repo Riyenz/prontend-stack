@@ -1,0 +1,42 @@
+/* Sound & voice's card for a board with more than one speaker, with voices.js: a row a person, the list of
+   voices under one, and the lines with who says them. It takes viewer.css's and board.css's tokens and
+   music.css's tiles, light and dark, and writes no colour of its own. On a phone more than one
+   button of a person's goes under their name, every target 44 px or more. */
+.voice-people { display: grid; margin: 0; padding: 0; list-style: none; }
+.voice-person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.voice-person:first-child { padding-top: 2px; border-top: 0; }
+.voice-person .board-round:disabled { opacity: .35; cursor: default; }
+.voice-about { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.voice-name { font-size: 14px; font-weight: 650; }
+.voice-sounds { color: var(--text-2); font-size: 13px; }
+.voice-state { color: var(--board-warn); font-size: 12.5px; font-weight: 600; }
+.voice-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 16px; }
+.voice-buttons .text-button { min-height: 32px; padding: 0 2px; font-size: 12.5px; }
+.voice-buttons .text-button:disabled { opacity: .45; cursor: default; }
+.voice-failed { grid-column: 2 / -1; margin: 0; }
+.voice-lines { margin-top: 10px; }
+.voice-list { grid-column: 1 / -1; display: grid; gap: 10px; margin: 10px 0 4px; padding: 16px; border-radius: var(--radius); background: var(--chrome-2); }
+.voice-list .music-hint { margin: 0; }
+.voice-list .music-label { margin: 6px 0 0; }
+.voice-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 8px; }
+.voice-list .music-tile { background: var(--chrome); }
+.voice-tile .music-about { flex: 1; min-width: 0; }
+.voice-says { color: var(--text); font-weight: 650; }
+.voice-says .music-facts { color: var(--text-2); }
+.beats-line { display: grid; gap: 1px; }
+.beats-line + .beats-line { margin-top: 8px; }
+.beats-who { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; font-weight: 650; }
+.beats-who .prompt-marks { position: static; }
+
+p.board-vo-line { margin: 0; }
+
+@media (max-width: 700px) {
+  .voice-person { padding: 12px 0; }
+  .voice-about { display: grid; gap: 1px; }
+  .voice-buttons:has(> :nth-child(2)) { grid-column: 1 / -1; justify-content: flex-start; gap: 0 20px; }
+  .voice-buttons .text-button, .voice-buttons .board-main { min-height: 44px; }
+  .voice-buttons .board-main { margin-left: auto; }
+  .voice-failed { grid-column: 1 / -1; }
+  .voice-list { margin: 6px 0 2px; padding: 12px; }
+  .voice-tiles { grid-template-columns: minmax(0, 1fr); }
+}

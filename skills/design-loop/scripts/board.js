@@ -694,7 +694,7 @@ function renderInspector() {
 // A prompt note, from the Notes list or Note: its prompt shows on the Make tab, its fold open. One on
 // the narrator's line is sound.js's.
 document.addEventListener('studio:prompt', function onPrompt(event) {
-  if (BOARD.stage !== 'board' || isScriptKind(event.detail.kind) || isMusicKind(event.detail.kind) || event.detail.kind === 'vo') return;
+  if (BOARD.stage !== 'board' || isScriptKind(event.detail.kind) || isMusicKind(event.detail.kind) || isLineKind(event.detail.kind)) return;
   const kind = String(event.detail.kind);
   if (!kind.startsWith(PART_KIND)) openParts.add(kind === 'start' ? 'picture' : 'motion');
   if (boardTab === 'make') renderInspector();
@@ -841,7 +841,7 @@ function storyPane(shot) {
   pane.append(block('What happens', element('p', 'board-action', shot.action || 'Not written yet.')));
   if (BOARD.stage !== 'concepts' && shot.kind !== 'footage') pane.append(block('Composition', motionStory(shot)));
   if (BOARD.stage !== 'concepts' && shot.kind !== 'motion') pane.append(block('Camera', cameraCard(shot)));
-  if (shot.vo) pane.append(block('Narrator says', narratorCard(shot)));
+  if (shot.vo) pane.append(block(saysTitle(shot), narratorCard(shot)));
   if (BOARD.stage !== 'concepts') {
     const pairs = element('dl', 'board-pairs');
     const pair = function pair(name, value) {
@@ -938,10 +938,22 @@ function unquoted(line) {
   return (/^["“]([^"“”]+)["”]$/.exec(text) ?? /^['‘]([^'‘]+)['’]$/.exec(text))?.[1] ?? line;
 }
 
+// Who the shot's words are by: the narrator, one person by name, or a talk.
+function saysTitle(shot) {
+  return !shot.lines ? 'Narrator says' : shot.lines.every(function isSame(line) { return line.speaker === shot.lines[0].speaker; }) ? shot.lines[0].name + ' says' : 'They say';
+}
+
 // The narrator's line, a button to hear it, and whether it fits the shot.
 function narratorCard(shot) {
   const card = element('div', 'board-quote');
-  card.append(element('q', 'board-vo-line', unquoted(shot.vo)));
+  if (saysTitle(shot) !== 'They say') card.append(element('q', 'board-vo-line', unquoted(shot.vo)));
+  else {
+    for (const line of shot.lines) {
+      const says = element('p', 'board-vo-line');
+      says.append(element('strong', '', line.name + ': '), unquoted(line.vo));
+      card.append(says);
+    }
+  }
   if (shot.spoken && shot.spoken !== shot.vo) card.append(element('p', 'board-note', 'Read as: ' + shot.spoken));
   if (BOARD.stage === 'concepts') return card;
   const play = element('button', 'icon-button board-round', '▶');
@@ -954,7 +966,7 @@ function narratorCard(shot) {
     if (line) playAudio(line.src, 0);
     else speak(shot);
   });
-  const about = shot.voice ? shot.voice.name + '\'s voice · ' + secondsWords(shot.voice.seconds) : line ? 'Draft voice · ' + secondsWords(line.seconds) : making ? 'Making the draft voice…' : 'No recording yet: the browser\'s voice reads it';
+  const about = shot.voice ? (boardOf(shot.variant).speakers ? 'Recorded · ' : shot.voice.name + '\'s voice · ') + secondsWords(shot.voice.seconds) : line ? 'Draft voice · ' + secondsWords(line.seconds) : making ? 'Making the draft voice…' : 'No recording yet: the browser\'s voice reads it';
   card.append(actions(play, element('span', 'board-note', about)), fitBar(shot));
   return card;
 }
@@ -1277,8 +1289,9 @@ function voiceModel() {
 // A take's price: the voice model's for its characters, and on a Mac with no speech-to-text of its
 // own, Atlas Cloud's for the word times, by the minute the lines take to say.
 function takeCost(board, model = voiceModel()) {
+  if (board.speakers) return speakersCost(speakersToMake(board), model);
   const shots = voiceShots(board);
-  const spoken = (BOARD.voice.lead + shots.reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * model.pricePerThousand;
+  const spoken = ((board.voice ?? BOARD.voice).lead + shots.reduce(function add(total, shot) { return total + shot.spoken.length + 1; }, 0)) / 1000 * model.pricePerThousand;
   const speech = BOARD.voice.speech ? shots.reduce(function add(total, shot) { return total + shot.voSeconds; }, 0) / 60 * BOARD.voice.speech.perMinute : 0;
   return spoken + speech;
 }
@@ -1904,9 +1917,13 @@ function makeTake(variant, batch = null) {
   const board = boardOf(variant);
   const shots = voiceShots(board);
   if (!shots.length) return;
+  if (board.speakers) {
+    makeVoices(board, null, batch);
+    return;
+  }
   const model = voiceModel();
   const command = 'voice.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + variant + ' --model ' + model.id;
-  const message = ['Make a take of the whole voice-over of ' + variantName(variant) + ' in ' + roundLabel(ROUND + '.html') + ' with ' + BOARD.voice.name + ' on ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It reads every line in one take, cuts it per shot and builds the round again, so the studio plays it.'].join('\n');
+  const message = ['Make a take of the whole voice-over of ' + variantName(variant) + ' in ' + roundLabel(ROUND + '.html') + ' with ' + (board.voice ?? BOARD.voice).name + ' on ' + model.name, '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', 'Lines: ' + shots.map(function line(shot) { return 'shot ' + shot.n; }).join(', '), '', 'Next: use the storyboard skill. Run ' + command + '. It reads every line in one take, cuts it per shot and builds the round again, so the studio plays it.'].join('\n');
   startJob({
     batch,
     label: variant,
@@ -2730,10 +2747,15 @@ function speak(shot) {
   if (!('speechSynthesis' in window)) return;
   try {
     speechSynthesis.cancel();
-    const line = new SpeechSynthesisUtterance(shot.vo);
-    line.rate = 0.95;
-    if (BOARD.voice.language) line.lang = BOARD.voice.language;
-    speechSynthesis.speak(line);
+    const speakers = boardOf(shot.variant).speakers;
+    for (const said of speakers ? shot.lines : [shot]) {
+      const line = new SpeechSynthesisUtterance(said.vo);
+      line.rate = 0.95;
+      // Each person apart from the others, as their draft voice is.
+      if (speakers) line.pitch = Math.max(0.4, Math.min(1.6, 1 + speakers.find(function isIt(speaker) { return speaker.id === said.speaker; }).tone / 16));
+      if (BOARD.voice.language) line.lang = BOARD.voice.language;
+      speechSynthesis.speak(line);
+    }
   }
   catch {}
 }

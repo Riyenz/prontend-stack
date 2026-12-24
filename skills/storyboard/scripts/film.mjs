@@ -151,8 +151,9 @@ function voiceTrack(board, shots, missing) {
     if (board.byLine) return { cuts: speaking.map(shot => ({ file: shot.voice.src, at: shot.in })) }
     return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
   }
-  missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
-  for (const shot of speaking.filter(item => !item.voice)) missing.push(`Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
+  if (take.scene) missing.push('A voice is not made with the words as they are now, so each line plays on its own. Make the voices in Sound & voice before the final')
+  else missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
+  for (const shot of speaking.filter(item => !item.voice)) missing.push(take.scene ? `Shot ${shot.n} is silent until the voice of everyone in it is made` : `Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
   return { cuts: speaking.filter(shot => shot.voice).map(shot => ({ file: shot.voice.src, at: shot.in })) }
 }
 
