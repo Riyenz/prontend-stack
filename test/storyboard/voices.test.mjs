@@ -44,6 +44,9 @@ assert.equal(first.code, 0, first.out)
 const before = built().boards[0]
 assert.deepEqual(before.speakers.map(({ id, name, voice, sounds, needs }) => [id, name, voice, sounds, needs]), [['narrator', 'Narrator', 'Sulafat', 'Warm, higher voice', 'take'], ['mara', 'Mara', 'Kore', 'Firm, higher voice', 'take'], ['ben', 'Ben', 'Algenib', 'Gravelly, lower voice', 'take']])
 assert.deepEqual([before.take, before.takes], [null, []])
+// The whole suite shares one spend log.
+const reads = () => ledgerJobs().filter(job => job.kind === 'voice' && !job.model.includes('asr')).length
+const readBefore = reads()
 const made = await voice()
 assert.equal(made.code, 0, made.out)
 assert.deepEqual(asked().map(body => [body.voice, body.text.split('\n').slice(1)]).sort(), [['Algenib', ['I ran here.', 'From the wrong stop.']], ['Kore', ['You are late again.', 'From where?']], ['Sulafat', ['The last bus was late.', 'Then it came.']]], 'each speaker\'s lines in one request, in their voice')
@@ -59,7 +62,7 @@ assert.ok(Math.max(...heard.map(item => item.loud)) - Math.min(...heard.map(item
 const length = (board, id) => board.shots[`A-stop--${id}`].duration
 close(length(board, 'talk'), 4, 0.2, 'a shot is as long as its talk')
 assert.ok(scene.subtitles.chunks.every(chunk => [SHOTS[0].vo, ...SHOTS[1].lines.map(line => line.vo), SHOTS[2].vo, SHOTS[3].vo].some(line => line.includes(chunk.words.map(word => word.text).join(' ')))), 'no subtitle holds the words of two people')
-assert.equal(ledgerJobs().filter(job => job.kind === 'voice' && !job.model.includes('asr')).length, 3)
+assert.equal(reads() - readBefore, 3, 'each in the spend log')
 ok('one press: each speaker\'s lines in one take, in their own voice and direction, laid in the script\'s order, a quick answer after 0.3 s and the asked pause after 1.2 s, all as loud as each other; shots and subtitles follow')
 
 // ---- One person's words change: only their take is out of date, and only it is read again.
