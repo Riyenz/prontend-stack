@@ -15,7 +15,8 @@ import { CAST_DIR } from './people.mjs'
 //                                                    beside it, the model it was made on, and -last.png,
 //                                                    its last frame, for a continuous shot. Takes from
 //                                                    before, <shot id>-draft-<n> and -final-<n>, are
-//                                                    takes like the rest.
+//                                                    takes like the rest. A take of real footage
+//                                                    (own.mjs) has own in its .json, and no model
 //   <video folder>/clips/use.json                    the take each shot plays, by shot id
 //   <video folder>/voice-takes/take-<n>.mp3          one take of a board's whole voice-over from
 //                                                    voice.mjs, with .json beside it: the text, model,
@@ -106,10 +107,13 @@ export function pictureKey(videoDir, file) {
 
 // The file of the take a shot plays, in the studio, the film and the export alike: of its takes from
 // the motion prompt as it is, the one picked; else the newest final an older studio made, as it played
-// before takes; else the newest. null when it has none from that prompt.
+// before takes; else the newest. null when it has none from that prompt. Real footage is of no prompt, and
+// plays only while it is the one picked.
 export function chosenClip(id, motion, clips, use) {
-  const fresh = (clips.get(id) ?? []).filter(record => record.prompt === motion)
-  return (fresh.find(record => record.file === use[id]) ?? fresh.find(record => record.pass === 'final') ?? fresh[0])?.file ?? null
+  const records = clips.get(id) ?? []
+  const picked = records.find(record => record.file === use[id] && (record.own || record.prompt === motion))
+  const fresh = records.filter(record => !record.own && record.prompt === motion)
+  return (picked ?? fresh.find(record => record.pass === 'final') ?? fresh[0])?.file ?? null
 }
 
 // A shot's takes are numbered in the order they were made, older drafts and finals included: Clip 1 is
@@ -417,7 +421,7 @@ export function attemptsOf(videoDir) {
   }
   const clipNumbers = new Map([...readClips(videoDir).values()].flatMap(records => [...takeNumbers(records)]))
   for (const { id, record, paid, files } of shotTries(CLIPS_DIR, '.mp4', record => record.shot)) {
-    add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
+    add(out.clips, id, { ...base(record), ...paid, files, kind: 'clip', name: record.error ? 'Failed clip' : `Clip ${clipNumbers.get(record.file) ?? numberOf(record.file)}`, prompt: record.prompt ?? null, own: Boolean(record.own), seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${CLIPS_DIR}/${record.file}` })
   }
   for (const record of tries(TAKES_DIR, '.mp3')) {
     if (record.variant) add(out.takes, record.variant, { ...base(record), model: record.voice ? `${record.voice}, ${record.model}` : record.model, kind: 'voice', name: record.error ? 'Failed take' : `Take ${record.take ?? numberOf(record.file)}`, prompt: record.text ?? null, seconds: record.seconds ?? null, took: record.took ?? null, src: record.error ? null : `${TAKES_DIR}/${record.file}` })
@@ -455,6 +459,10 @@ export function clipShown(record, motion, take) {
     // The shot whose first frame the clip ends on, for a match: the animatic lines its end up with the cut.
     endsOn: record.end?.shot ?? null,
     took: record.took ?? null,
-    stale: record.prompt !== motion,
+    stale: !record.own && record.prompt !== motion,
+    // Real footage: { id, from, x, y, sound, hasSound, photo, name, seconds }, and a stock clip's source, author,
+    // page and licence.
+    own: record.own ?? null,
+    stock: record.stock ?? null,
   }
 }

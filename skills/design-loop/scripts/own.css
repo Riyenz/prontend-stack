@@ -1,0 +1,103 @@
+/* Real footage for a shot, with own.js: its links and progress in a clip's cell and card, and its dialog,
+   what to film, a search of free clips, and which seconds and part of the picture a shot uses. It takes
+   viewer.css's and board.css's tokens, light and dark, and writes no colour of its own. On a phone the
+   dialog fills the screen and every target is 44 px. */
+.own-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.own-link, .own-links .text-button { align-self: center; padding: 4px 0; font-size: 12.5px; }
+.own-links .tool { background: var(--chrome-2); }
+.own-problem.make-line { color: var(--board-warn); font-weight: 600; }
+.own-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
+.own-progress .board-progress-line { overflow-wrap: anywhere; }
+.make-row[data-over="true"] > *, .board-step[data-over="true"] { background: var(--chrome-3); }
+
+.own { width: min(860px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 48px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--chrome); color: var(--text); overflow: hidden; }
+.own[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.own::backdrop { background: color-mix(in srgb, var(--shadow) 45%, transparent); }
+.own[data-over="true"] { outline: 2px solid var(--selected); outline-offset: -2px; }
+.own-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px 20px 14px 24px; }
+.own-title { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.own-close { justify-content: center; width: 32px; padding: 0; border-color: transparent; background: transparent; }
+.own-tabs { grid-column: 1 / -1; justify-self: start; }
+.own-tabs[hidden] { display: none; }
+.own-body { min-height: 0; overflow: auto; padding: 6px 24px 24px; }
+.own-line { margin: 0; max-width: 60ch; font-size: 14px; line-height: 1.5; }
+.own-hint { margin: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.own-hint a, .own-by a { color: inherit; text-underline-offset: 2px; }
+.own-hint.own-problem { color: var(--board-warn); }
+.own-hint .text-button { padding: 0; font-size: inherit; }
+
+/* What to film: the frame beside the list. */
+.own-body[data-view="film"] { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); align-items: start; gap: 20px 28px; }
+.own-frame { display: block; width: 100%; max-height: 460px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.own-list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.own-list h3, .own-side h3 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
+.own-list p { margin: 0; font-size: 14.5px; line-height: 1.5; }
+.own-add { grid-column: 2; display: grid; gap: 8px; justify-items: start; }
+.own-add .button, .own-keep, .own-search .button { height: 38px; padding: 0 16px; }
+
+/* Which seconds, and where the frame sits. */
+.own-body[data-view="fit"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+.own-stage { display: grid; gap: 8px; justify-items: center; }
+.own-box { position: relative; width: min(100%, calc(min(520px, 100vh - 220px) * var(--own-shape))); border-radius: 8px; background: var(--board-caption); overflow: hidden; touch-action: none; }
+.own-box[data-moves="true"] { cursor: grab; }
+.own-box[data-moves="true"]:active { cursor: grabbing; }
+.own-media { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; }
+.own-box:focus-visible, .own-window:focus-visible, .own-still:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own-side { display: grid; gap: 12px; }
+.own-side h3 { margin: 0; }
+.own-strip { position: relative; height: 56px; border-radius: 8px; background: var(--chrome-3) 0 0 / 100% 100% no-repeat; cursor: pointer; touch-action: none; }
+.own-window { position: absolute; top: -3px; bottom: -3px; box-sizing: border-box; min-width: 12px; border: 3px solid var(--selected); border-radius: 8px; background: color-mix(in srgb, var(--selected) 16%, transparent); cursor: grab; }
+.own-window[tabindex="-1"] { cursor: default; }
+.own-seconds { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.own-sound { display: flex; align-items: center; gap: 10px; width: fit-content; font-size: 14px; cursor: pointer; }
+.own-sound input { width: 18px; height: 18px; margin: 0; accent-color: var(--selected); cursor: pointer; }
+.own-keep { justify-self: start; margin-top: 4px; }
+
+/* Free clips. */
+.own-body[data-view="stock"] { display: grid; align-content: start; gap: 16px; min-height: 260px; }
+.own-search { display: flex; gap: 8px; }
+.own-search input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--text); font: 500 14px/1.2 var(--font); }
+.own-search input::placeholder { color: var(--text-3); }
+.own-search .button:disabled { opacity: .5; cursor: default; }
+.own-found { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 20px 16px; margin: 0; padding: 0; list-style: none; }
+.own-found[data-tall="true"] { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.own-card { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.own-still { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; background: var(--chrome-3); overflow: hidden; cursor: pointer; }
+.own-still :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.own-length { position: absolute; right: 6px; bottom: 6px; z-index: 1; padding: 1px 6px; border-radius: 5px; background: var(--board-caption); color: var(--board-caption-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.own-by { margin: 0; overflow: hidden; color: var(--text-2); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.own-use { justify-self: start; }
+.own-key { max-width: 460px; }
+
+@media (max-width: 700px) {
+  .own-links { gap: 0 18px; }
+  .own-links > button { min-height: 44px; font-size: 13.5px; }
+  .own-progress .text-button { min-height: 44px; }
+  .own { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .own-head { gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 8px 10px 16px; }
+  .own-close { width: 44px; height: 44px; }
+  .own-tabs { justify-self: stretch; margin-right: 8px; }
+  .own-tabs button { flex: 1; justify-content: center; height: 44px; padding: 0 6px; font-size: 14px; }
+  .own-body { padding: 6px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .own-hint { font-size: 13.5px; }
+  .own-line { font-size: 16px; }
+  .own-hint a, .own-by a { display: inline-block; padding: 4px 0; }
+  .own-body[data-view="film"] { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-bottom: 0; }
+  .own-frame { width: auto; max-width: 100%; max-height: 28dvh; justify-self: center; }
+  .own-list h3, .own-side h3 { color: var(--text-2); font-size: 14px; }
+  .own-list p { font-size: 17px; line-height: 1.45; }
+  /* The one press stays in reach under the list. */
+  .own-add { position: sticky; bottom: 0; grid-column: 1; justify-items: stretch; padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); background: var(--chrome); }
+  .own-add .button, .own-keep, .own-use, .own-search .button { height: 48px; font-size: 16px; }
+  .own-body[data-view="fit"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .own-box { width: min(100%, calc(48dvh * var(--own-shape))); }
+  .own-window { min-width: 28px; }
+  .own-sound { min-height: 44px; font-size: 16px; }
+  .own-sound input { width: 24px; height: 24px; }
+  .own-keep { justify-self: stretch; }
+  /* 16 px, or iOS zooms the page in on the field. */
+  .own-search input { height: 48px; font-size: 16px; }
+  .own-found, .own-found[data-tall="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .own-use { justify-self: stretch; padding: 0; }
+  .own-key .atlas-field input { height: 44px; font-size: 16px; }
+}

@@ -195,7 +195,7 @@ const left = await page.evaluate(() => { const left = leftToMake(); return { pic
 assert.deepEqual(left.pictures, [1, 2, 3, 4], 'shot 3\'s picture counts, though it waits for shot 2\'s')
 assert.equal(await words(page.locator('#make-view .make-all-button')), `Make all · about ${left.cost}`, 'Make all makes the 4 pictures, shot 3\'s once shot 2\'s is made')
 assert.equal(await page.locator('.make-done', { hasText: 'look approved in the Cast' }).count(), 0)
-assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first', 'a clip never waits on a look: it starts from the chosen picture')
+assert.equal(await words(cell(page, 'hook', 'clip')), 'Not made Choose a picture first Film this yourself Find a free clip', 'a clip never waits on a look: it starts from the chosen picture')
 await cell(page, 'hook', 'picture').locator('.board-looks-link').click()
 assert.equal(await page.evaluate(() => document.activeElement.dataset.person), 'mara', 'the link opens her card')
 assert.equal(await page.locator('.cast-row[aria-expanded="true"] .cast-row-words').textContent(), 'Mara · no look yet · in shots 1, 3 and 4')

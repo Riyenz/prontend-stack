@@ -9,6 +9,7 @@ import { captionsGap } from '../../design-loop/scripts/captions.mjs'
 import { withRoundLock, writeStudioRound } from '../../design-loop/scripts/studio.mjs'
 import { analyseRound } from './analyse.mjs'
 import { pictureKey } from './media.mjs'
+import { lengthenOwn } from './own.mjs'
 import { CAST_SIZE } from './people.mjs'
 import { castPrompt } from './picture.mjs'
 
@@ -32,6 +33,7 @@ async function build(roundDir, { browser, quiet }) {
   let result
   try {
     result = await analyseRound(roundDir, browser)
+    if (await lengthenOwn(dirname(roundDir), result)) result = await analyseRound(roundDir, browser)
   }
   finally {
     if (own) await browser.close()

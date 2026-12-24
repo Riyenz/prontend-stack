@@ -4,6 +4,7 @@ import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { analyseRound } from './analyse.mjs'
 import { matchEnd, matchStart, seconds, timecode } from './board.mjs'
 import { shotPngs } from './frames.mjs'
+import { readOwn } from './own.mjs'
 import { subtitleBox } from './subtitles.mjs'
 import { findVideoModel } from './video-models.mjs'
 
@@ -126,6 +127,15 @@ function cell(parts) {
   return parts.filter(Boolean).map(part => String(part).replace(/\|/g, '\\|')).join('<br>')
 }
 
+// Where a take of real footage is, what it was cut from, and for a stock clip who made it and its licence.
+function footageLine(clip) {
+  const { id, from, sound, photo, name } = clip.own
+  const cut = photo ? `a photo (${name}), moved in slowly` : `seconds ${from}–${Math.round((from + clip.seconds) * 100) / 100} of ${clip.stock ? 'the clip' : name}`
+  const whole = readOwn(videoDir, id)
+  const credit = clip.stock ? ` From ${clip.stock.source}, by ${clip.stock.author}: ${clip.stock.page}. Licence: ${clip.stock.licence}, ${clip.stock.licencePage}.` : ''
+  return `${clip.src}, ${clip.stock ? 'free stock footage' : 'filmed by the user'}: ${cut}, ${sound ? 'with its own sound' : 'silent'}.${whole ? ` The whole file: own/${whole.file}.` : ''}${credit}`
+}
+
 // end: the frame the shot's clip must end on, from matchEnd, or null; start: the frame it must start
 // from, from matchStart, or null.
 function shotSection(shot, name, end, start) {
@@ -145,6 +155,10 @@ function shotSection(shot, name, end, start) {
   if (shot.continues) lines.push('- Continues the shot before: its start frame is that clip\'s last frame')
   if (shot.kind === 'motion') {
     lines.push('', `Board: ${name}.board.png · Still: ${name}.start.png, the composition at ${seconds(shot.poster)}`, '', 'No model makes this shot: it is its composition, played in the film as it is.', '')
+    return lines.join('\n')
+  }
+  if (chosen?.own) {
+    lines.push('', `Board: ${name}.board.png`, '', '### Real footage, no model', '', footageLine(chosen), '')
     return lines.join('\n')
   }
   lines.push('', `Board: ${name}.board.png · Start frame: ${name}.start.png${end ? ` · End frame: ${name}.end.png` : ''}`, '')

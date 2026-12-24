@@ -48,6 +48,8 @@ function compositionName(composition) {
 // A shot's kind in words: motion graphics name their composition, and say they are built from the
 // app's screens only when the shot shows real ones.
 function kindWords(shot) {
+  const own = ownPlayed(shot);
+  if (own) return kindOf(shot).words.replace('made by the video model', own.stock ? 'a free clip' : 'your clip');
   if (shot.kind !== 'motion') return kindOf(shot).words;
   return ['Motion graphics', shot.composition && compositionName(shot.composition), shot.realUI && 'built from the app\'s screens'].filter(Boolean).join(' · ');
 }
@@ -457,7 +459,7 @@ function drawFootage(group, shot, at) {
       return;
     }
     if (Math.abs(video.currentTime - want) > 0.12) video.currentTime = want;
-    if (video.paused) video.play().catch(function noPlay() {});
+    if (video.paused) playClipVideo(video, media.clip);
     return;
   }
   if (group.video) {

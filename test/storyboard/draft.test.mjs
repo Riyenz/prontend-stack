@@ -19,6 +19,9 @@ import { launchChromium } from '../../skills/design-loop/scripts/chromium.mjs'
 import { readLabs, readToken } from '../../skills/design-loop/scripts/labs.mjs'
 import { startStudio } from '../studio.mjs'
 
+// In the whole suite the ledger holds the mock jobs of the tests before.
+const sentBefore = ledgerJobs().length
+
 const here = fileURLToPath(new URL('.', import.meta.url))
 const scripts = resolve(here, '../../skills/storyboard/scripts')
 const shotsDir = process.argv[2] && import.meta.url === pathToFileURL(process.argv[1]).href ? resolve(process.argv[2]) : null
@@ -166,7 +169,7 @@ assert.match(await timed.locator('#voice-make .label').textContent(), /^Make the
 ok('an approved script\'s shots last as long as their lines in the draft, marked Draft timing, the written lengths kept; it is no take, and Make the voice-over waits as before')
 
 // ---- Nothing of it leaves the studio: no spend, no line in the hand-off.
-assert.deepEqual(ledgerJobs(), [], 'nothing was sent to Atlas Cloud')
+assert.deepEqual(ledgerJobs().slice(sentBefore), [], 'nothing was sent to Atlas Cloud')
 lab('handoff')
 cpSync(join(here, 'beats/round-2'), join(folder('handoff'), 'round-2'), { recursive: true })
 build('handoff', 'round-2')
