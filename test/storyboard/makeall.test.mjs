@@ -126,7 +126,8 @@ assert.deepEqual(await jobStates(), ['1 picture running', '2 picture running all
 assert.equal(await runState.textContent(), 'Making · 0 of 9 done')
 assert.deepEqual(await topButtons(), [['Stop', false]], 'the button is its state, with Stop')
 assert.deepEqual(await Promise.all(['hook', 'tap-in', 'end'].map(id => words(cell(id, 'clip')))), Array(3).fill('Not made Make all starts it once its picture is made'))
-assert.equal(await page.evaluate(() => voiceOverStep(currentBoard()).state), 'making')
+// « Starting… » until the studio says it runs.
+await page.waitForFunction(() => voiceOverStep(currentBoard()).state === 'making')
 await page.waitForFunction(() => [...jobs.values()].filter(job => job.state === 'running').every(job => /processing/.test(job.text)), null, { timeout: 20000 })
 await shootBoth('make-all-making')
 ok('one press: the music, the voice-over and two pictures at once, with shot 1\'s pressed by hand, 4 running and the rest in line; "Making · 0 of 9 done" with Stop; each clip waits for its picture')

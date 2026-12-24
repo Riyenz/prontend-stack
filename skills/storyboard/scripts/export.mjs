@@ -88,9 +88,10 @@ for (const label of board.labels) {
     console.log(relative(process.cwd(), join(finalDir, `${name}.end.png`)))
   }
   if (shot.voice) copyFileSync(join(videoDir, shot.voice.src), join(finalDir, `${name}.voice.mp3`))
+  for (const line of shot.lines ?? []) if (line.voice) copyFileSync(join(videoDir, line.voice.src), join(finalDir, `${name}.${line.speaker}-${line.k + 1}.mp3`))
   for (const reference of shot.references.filter(item => item.kind === 'note' && existsSync(join(videoDir, item.file)))) copyFileSync(join(videoDir, reference.file), join(finalDir, basename(reference.file)))
   sections.push(shotSection(shot, name, ends[label], starts[label]))
-  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, starts[label] && `Starts from shot ${starts[label].before.n}'s last frame: ${name}.start.png`, ends[label] && `Ends on shot ${ends[label].next.n}'s first frame: ${name}.end.png`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([shot.vo ? `VO: ${shot.vo}` : 'No VO', shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
+  rows.push(`| ${shot.n} | ${timecode(shot.in)}–${timecode(shot.out)} (${seconds(shot.duration)}) | ${cell([shot.beat, shot.kind !== 'footage' && `${shot.kind === 'motion' ? 'Motion graphics' : 'Footage + motion'}: ${shot.composition?.file ?? 'no composition yet'}`, shot.n > 1 && shot.transitionIn.type !== 'cut' && `In: ${shot.transitionIn.name}`, starts[label] && `Starts from shot ${starts[label].before.n}'s last frame: ${name}.start.png`, ends[label] && `Ends on shot ${ends[label].next.n}'s first frame: ${name}.end.png`, [shot.size, shot.angle, shot.move].filter(Boolean).join(', '), shot.action, shot.super && `Super: ${shot.super}`, shot.realUI && 'Real UI'])} | ${cell([...(shot.lines ? shot.lines.map(line => `${line.name}: ${line.vo}`) : [shot.vo ? `VO: ${shot.vo}` : 'No VO']), shot.meter, shot.sfx && `SFX / music: ${shot.sfx}`])} |`)
 }
 await browser.close()
 
@@ -108,9 +109,10 @@ if (subtitles) console.log(relative(process.cwd(), join(finalDir, 'subtitles.jso
 function voiceOver() {
   if (!board.labels.some(label => result.shots[label].vo)) return ''
   if (!take) {
-    console.error('No voice-over take yet: make one in the studio\'s Make view, then export again.')
+    console.error('No voice-over yet: make one in the studio\'s Make view, then export again.')
     return 'Voice-over: no take yet. Make one in the studio\'s Make view, then export again.\n\n'
   }
+  if (take.scene) return `Voice-over: voice-over.mp3, the whole scene, each speaker in their own voice, the lines in the script's order with their pauses and all as loud as each other (${board.speakers.map(speaker => `${speaker.name}: ${speaker.voice}`).join(', ')}). Lay it down whole as the voice track. Each shot's <shot>.voice.mp3 is its part of it, and <shot>.<speaker>-<n>.mp3 one line alone, for a clip of that person speaking on camera.${take.stale ? ' A voice is not made with the words as they are now: make the voices before the final edit.' : ''}\n\n`
   if (take.stale) console.error(`The words changed since ${take.name} of the voice-over: make a new take before the final edit.`)
   return `Voice-over: voice-over.mp3, every narrator line in one take (${take.name}, ${take.voice}${take.seconds ? `, ${seconds(take.seconds)}` : ''}). Lay it down whole as the voice track: one read keeps one tone, pace and level from line to line. Each shot's <shot>.voice.mp3 is its line cut from the same take, to place a line by hand.${take.stale ? ' The words changed since this take: make a new take before the final edit.' : ''}\n\n`
 }
@@ -125,6 +127,11 @@ function referenceFile(reference) {
 
 function cell(parts) {
   return parts.filter(Boolean).map(part => String(part).replace(/\|/g, '\\|')).join('<br>')
+}
+
+// A shot's words, each line with who says it on a board that names its speakers: "Mara: You are late."
+function spokenBy(shot) {
+  return shot.lines ? shot.lines.map(line => `${line.name}: ${line.vo}`).join(' ') : shot.vo
 }
 
 // Where a take of real footage is, what it was cut from, and for a stock clip who made it and its licence.
@@ -146,7 +153,7 @@ function shotSection(shot, name, end, start) {
   const lines = [`## ${shot.n}. ${shot.beat || shot.id} · ${timecode(shot.in)}–${timecode(shot.out)} · ${seconds(shot.duration)}`, '']
   lines.push(`- ${[shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}`)
   lines.push(`- Action: ${shot.action}`)
-  if (shot.vo) lines.push(`- VO: ${shot.vo} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, cut ${name}.voice.mp3` : ''}`)
+  if (shot.vo) lines.push(`- VO: ${spokenBy(shot)} (${shot.meter})${shot.spoken !== shot.vo ? `, read as: ${shot.spoken}` : ''}${shot.voice ? `, cut ${name}.voice.mp3` : ''}`)
   if (shot.super) lines.push(`- Super, set in the edit: ${shot.super}`)
   if (shot.sfx) lines.push(`- SFX / music: ${shot.sfx}`)
   if (shot.n > 1) lines.push(`- In: ${shot.transitionIn.name}${shot.transitionIn.color ? `, through ${shot.transitionIn.color}` : ''}${shot.transitionIn.direction && shot.transitionIn.direction !== 'left' ? `, ${shot.transitionIn.direction}` : ''}`)

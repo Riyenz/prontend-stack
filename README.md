@@ -168,7 +168,8 @@ each with its price (Make). Notes go on a region of a frame or on a moment of th
 video (key N). The step bar walks the video through Idea, Script, Sound & voice, Board, Make and Ready to post. In a
 script round, Approve script approves the whole script and opens Sound & voice (key J): the
 voice-over, one take of every line, and the music, each with its model, price, takes and notes, and
-the only place either is made again. Approve sound there has the agent draw the frames, timed to the
+the only place either is made again. In a story with more than one speaker each person has a
+voice of their own, picked by ear from 30, and one press makes them all and lays the talk in order. Approve sound there has the agent draw the frames, timed to the
 voice. In a board round, Approve this shot (key A) locks one shot while you change
 the others, and verify fails a later round that changes it; Approve frames locks them all and moves
 the video to Make, where each shot's picture and clip are made, and the Export view renders
@@ -531,7 +532,11 @@ line under the frame, whole at 1440x900 and 1280x720; its steps' screenshots on 
 `draft.test.mjs`, which can also run on its own, with a script in place of the model: the draft voice made by
 itself while the film plays with its captions, landing in the open page, read once for the same words and
 again for changed ones, one read at a time, setting the lengths where the voice does; in no take, spend log
-or export; the browser's voice where it can't be made; and one press on a phone. Then `beats.test.mjs`, which can also run on its own,
+or export; the browser's voice where it can't be made; and one press on a phone. Then `voices.test.mjs` and
+`voices-studio.test.mjs`, which can also run on their own, on a made-up drama of three voices, each a tone of its
+own: a take for each speaker, the lines laid in order with their pauses, as loud as each other; one person
+read again; a voice changed, shared or failed; the hand-off; and the card, the script and a note on one line,
+on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other

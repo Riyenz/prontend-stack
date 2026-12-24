@@ -14,7 +14,7 @@ import { checkVoice } from './film-voice.mjs'
 import { FILM_DIR, filmStamp, FINAL_DIR, planFilm, QUALITIES } from './film.mjs'
 import { startJob } from './job.mjs'
 import { timeWritten } from './subtitles.mjs'
-import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, findVoiceModel, takeText, voiceCost } from './video-models.mjs'
+import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, findVoiceModel, takeText, VOICE_MODEL, voiceCost } from './video-models.mjs'
 
 // The check of a finished film, from the file itself, on this Mac and for free: render.mjs runs it
 // after every render, once the film can be watched, and its findings go into the film's record, to the
@@ -146,6 +146,11 @@ function fixFor(item, shot, result, plan) {
   const own = result.shots[shot.label]
   const newTake = () => {
     const model = findVoiceModel(result.board.picks?.voice) ?? undefined
+    const board = result.board.boards.find(each => each.labels.includes(shot.label))
+    if (board?.speakers) {
+      const needs = board.speakers.filter(speaker => speaker.needs)
+      return paid('Make the voices in Sound & voice', (needs.length ? needs : board.speakers).reduce((sum, speaker) => sum + speaker.chars / 1000 * (model ?? VOICE_MODEL).pricePerThousand, 0))
+    }
     return paid(plan.voice ? 'Make the voice-over again' : 'Make the voice-over', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo).map(each => each.spoken || each.vo)), model))
   }
   // Real footage is never answered with a clip to pay for: other seconds of it, or filming it again.

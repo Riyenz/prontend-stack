@@ -463,13 +463,16 @@ function postPicture(place, record) {
     const [width, height] = Object.values(CANVAS ?? {})[0] ?? [9, 16];
     box.style.aspectRatio = String(place.look === 'tiktok' ? width / height : Math.min(1.91, Math.max(0.8, width / height)));
     const still = record?.stills?.[0]?.src;
+    if (!record) {
+      box.append(readyElement('span', 'post-empty', 'The film shows here once it is rendered.'));
+      return box;
+    }
     if (still) {
       const image = readyElement('img', 'post-still');
       image.src = still;
       image.alt = 'The film\'s first shot';
       box.append(image);
     }
-    else box.append(readyElement('span', 'post-empty', 'The film shows here once it is rendered.'));
     const play = readyElement('span', 'post-play');
     play.innerHTML = READY_ICONS.play;
     box.append(play);

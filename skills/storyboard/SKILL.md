@@ -92,7 +92,8 @@ there that ignores it all):
                     each shot plays
   draft-voice/      the free draft voice, by the words it says, from draft.mjs, which runs by itself
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
-                    use.json, the take each board plays
+                    use.json, the take each board plays. With more than one speaker,
+                    <speaker>-take-<n>.mp3 a person, and scene-<key>.mp3, their lines laid as one track
   voice/            <shot id>-take<n>.mp3, each shot's line cut from its take
   music/            take-<n>.mp3 and .json, the film's music from music.mjs; use.json, the take that
                     plays, how loud and from which second
@@ -169,6 +170,9 @@ Subject Phone: a black phone in a clear case, its screen dark.
   A **Say as:** line with a list under it does the same for many, one a row, `- leafy.app: leafy
   dot app` or `- $3.99 → three ninety-nine`. Only the voice text changes: the script, the headline
   and the caption keep the written words, and the beat table shows « Said as: … » under the line.
+- **Voice `<Name>`:** and **Voice name `<Name>`:** give one speaker of a story their own direction and
+  voice, `Voice Mara: Tired and dry, she has waited too long.` and `Voice name Mara: Kore`. The plain two
+  lines stay the narrator's, and anyone's with none. See [Who speaks](#who-speaks).
 - **Price** is the price as the screen shows it, `Price: $3.99/mo`; the checks look for it on an
   ad's end card and nowhere else. **Brand colours** names them with their hex, `Brand colours:
   emerald #2f9e44, sunflower #fcc419`: the first marks the headline's accent words in the beat
@@ -331,6 +335,37 @@ Here the timing is settled: verify says per shot how long the VO takes to say at
 and how far it runs past the shot. Cut words or lengthen the shot; never ask the voice to read
 faster. The voice-over and the music wait for the approved script: they are made in the next step.
 
+### Who speaks
+
+With one voice for the whole film, write each line as `vo` and name nobody. When people in the story talk,
+say who says each line, and the script shows the name before it. A shot with one line takes `speaker`
+beside its `vo`; a talk goes in `lines`, in place of `vo`, as many as the shot holds:
+
+```json
+{ "id": "gate", "vo": "Nobody saw the last bus leave." }
+{ "id": "bench", "cast": ["mara", "ben"], "lines": [
+  { "speaker": "mara", "vo": "You are late again." },
+  { "speaker": "ben", "vo": "I ran here." },
+  { "speaker": "mara", "vo": "From where?", "pause": 1.2 }
+] }
+{ "id": "radio", "vo": "Service has ended.", "speaker": "Dispatcher" }
+```
+
+- `speaker` is a cast member's id or name, any other name for someone never seen, or `narrator`, who has
+  each line that names nobody. A line can have its own `say`.
+- `pause` is the quiet before the line, in seconds, 0 to 5. Left out, a new speaker answers after 0.3 s and
+  the same one goes on after 0.45 s. Set one only where the story needs it: a held silence, a line that
+  comes too fast.
+- Give each speaker a `Voice name <Name>:` and a `Voice <Name>:` in `brief.md` before the script round, a
+  voice that fits the person, and never the same one for two: the build stops on that. The user can
+  change it by ear in Sound & voice, which writes the brief, so read the brief again before you edit it.
+- The lower voices: Puck (upbeat), Charon (matter-of-fact), Fenrir (excitable), Orus (firm), Enceladus
+  (breathy), Iapetus (clear), Umbriel (easy-going), Algieba (smooth), Algenib (gravelly), Rasalgethi
+  (matter-of-fact), Alnilam (firm), Schedar (even), Achird (friendly), Zubenelgenubi (casual), Sadachbia
+  (lively), Sadaltager (knowledgeable). The higher ones: Zephyr (bright), Kore (firm), Leda (youthful),
+  Aoede (breezy), Callirrhoe (easy-going), Autonoe (bright), Despina (smooth), Erinome (clear), Laomedeia
+  (upbeat), Achernar (soft), Gacrux (mature), Pulcherrima (direct), Vindemiatrix (gentle), Sulafat (warm).
+
 **The music line.** Write the film's music with the script, as the board file's `music`, next to
 `shots`: one track under the whole film, made in Sound & voice.
 
@@ -422,13 +457,24 @@ another builds the round again with that take's. A silent shot between two lines
 then each line plays at its own shot. With no voice-over yet the [draft voice](#the-draft-voice) sets the
 lengths, and the timeline says « Draft timing », or « Estimated timing » with no draft either.
 
+**More than one speaker.** The Voice-over card has a row for each person, with their voice in plain words, ▶,
+« Change voice » and « Again · $0.015 », then the lines in order, each with who says it, ▶ and Note.
+« Make the voices · $0.047 » reads every person who needs it, each in a take of their own, side by side, and
+lays the lines in the script's order with their pauses, all as loud as each other. The film, its lengths,
+the subtitles and the export follow that scene. Changed words, or a new voice, put only that person out of
+date, and the button makes only them; a pause or an order changed is laid again by the next build, for
+nothing. « Change voice » lists the 30 voices with a sample of each, for nothing. A note on one line of a
+talk has `Field: "lines[1].vo"`. A take of the whole board made before its lines had speakers, by hand
+or not, plays as it did until every voice is made.
+
 ### The draft voice
 
 A free voice on this Mac reads the narrator's lines until the voice-over says them: from the script
 step on, in every round, and again for a line whose words changed. It makes itself as a round is built or
 opened, all the lines in one read with the brief's `Say as` spellings, and lands in the open page;
 meanwhile the timeline says « Making the draft voice… » and the film plays with its captions. It is the
-same made-up person in every film, whatever the brief's voice. Make nothing for it and ask nothing about it.
+same made-up person in every film, whatever the brief's voice; with more than one speaker, each has the
+same reading moved higher or lower, so they can be told apart. Make nothing for it and ask nothing about it.
 
 It is a draft, never a take: it is not in the takes, the spend, the film or the export, and **Make the
 voice-over** stays the one place for the real voice. A script round keeps its written lengths; on a board
@@ -670,7 +716,7 @@ and every shot lists what changed since then, field by field. The studio shows t
 - `transitionIn`: how the shot before cuts into this one, such as `{ "type": "fade", "seconds":
   0.4 }`; left out, a cut. See [Transitions](#transitions).
 - `vo`: the line as written. `say`: how the voice says it, when that differs and no Say line
-  covers it. `super`: the headline, on-screen text, 8 words or fewer, 1 s for every 3 words, with
+  covers it. `speaker`, or `lines` in place of `vo`: who says it, see [Who speaks](#who-speaks). `super`: the headline, on-screen text, 8 words or fewer, 1 s for every 3 words, with
   `headlines`, its three options, and `accent`, the words of it in the brand colour. `caption`: a
   short phrase under the picture, 3 words or fewer, or none. `sfx`.
 - `allow`: `{ "<check id>": "why it stays" }`, a check kept open on purpose; see the checks below.
@@ -1139,7 +1185,10 @@ out of their box; the checks name one that is not.
 A new take replaces every line at once and is the one played; earlier takes stay, and « Use this » on
 one plays it again, for nothing (`--use <n>`). When a line's words change, the Voice-over card says
 « Words changed », the changed line loses its cut, the timeline says « Older words in the voice-over »,
-and Make again is the filled button. Never make one line on its own to patch a take.
+and Make again is the filled button. Never make one line on its own to patch a take. With more than one
+speaker all of this is per person (`speakers.mjs`), and their lines are laid as one track (`scene.mjs`).
+No video model here takes a voice, so a person who speaks on camera is a silent clip under their line;
+`voice/<speaker>-take<n>-<shot>-<k>.mp3` is that line alone, for a model that does.
 
 The animatic, with Sound on, loads every line before it plays. With a take that says the board's words,
 it plays the take as one track, from the cut of the shot where play starts. With no take, one older
@@ -1175,11 +1224,13 @@ the server:
 ```bash
 node <skill>/scripts/clip.mjs .storyboard/<video> --round 3 --shot A-shift--door [--model <id>] [--still <file in generated/>] [--sound on|off]
 node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 [--variant A-shift] [--model <id>] [--use <n>]
+node <skill>/scripts/voice.mjs .storyboard/<video> --round 3 --speaker mara [--use <file in voice-takes/> | --voice <name>]
 node <skill>/scripts/music.mjs .storyboard/<video> --round 3 [--variant A-shift] [--model <id>] [--count 1-3]
 ```
 
 Without `--model`, each makes with the model picked for its step. These cost nothing and send
-nothing to Atlas Cloud: `clip.mjs ... --use <file in clips/>` chooses the take a shot plays, and
+nothing to Atlas Cloud: `clip.mjs ... --use <file in clips/>` chooses the take a shot plays, `voice.mjs
+... --speaker mara` with `--use` or `--voice` picks one person's take or voice, and
 `pick-model.mjs .storyboard/<video> --round 3 --step voice|picture|clip|music --model <id>` picks
 a step's model, as the column heads do.
 
@@ -1279,7 +1330,8 @@ frame; then the clips and VO made so far, and
 the images each picture prompt names, in order, each person's approved look copied in as
 `look-<id>.png`; `script.md`, the A/V script with timecodes, each shot's kind, composition and way in;
 and `voice-over.mp3`, the take the board plays, the voice track to lay down whole, with each shot's cut
-beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand. A motion shot's start PNG is its
+beside it as `<nn>-<shot id>.voice.mp3`, to place a line by hand, and with more than one speaker each line
+alone as `<nn>-<shot id>.<speaker>-<n>.mp3`. A motion shot's start PNG is its
 still. A filmed shot that matches into motion graphics gets `<nn>-<shot id>.end.png`, their first
 frame, the end image Make the clip sends (`matchEnd` in `board.mjs` is the one rule for both):
 `shots.md` names it on the video tool's line and says the clip, trimmed from its start, must end on

@@ -1,7 +1,7 @@
 # Reads each job's text in the draft voice, one after another with one load of the model, for draft.mjs:
 # the voice of a short clip, so every script has the same one. Memory is given back as it ends.
 # Run: <cache>/venv/bin/python draft.py <model folder> <clip> <jobs.json>
-#   jobs.json: [{ "text", "seed", "out" }]. out: a 48 kHz mono WAV.
+#   jobs.json: [{ "text", "seed", "out", "clip" }], clip another voice's for that job alone. out: a 48 kHz mono WAV.
 import json
 import os
 import sys
@@ -21,7 +21,7 @@ def main():
         todo = json.load(file)
     for job in todo:
         mx.random.seed(job['seed'])
-        parts = [np.array(part.audio).reshape(-1) for part in model.generate(job['text'], ref_audio=clip)]
+        parts = [np.array(part.audio).reshape(-1) for part in model.generate(job['text'], ref_audio=job.get('clip', clip))]
         sf.write(job['out'], np.concatenate(parts), model.sample_rate)
         mx.clear_cache()
 

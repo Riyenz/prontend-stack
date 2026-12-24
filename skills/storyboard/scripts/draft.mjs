@@ -24,7 +24,8 @@ import { audioSeconds, evenTake, hearTake, planCuts, wordsInCut } from './take.m
 //
 // The model is VoxCPM2 (Apache-2.0), 3.2 GB, run by mlx-audio on Apple silicon. Its voice comes from
 // draft-voice.mp3, a clip with neutral words: from a description alone it is another person for other
-// words. Nothing is downloaded but by `node draft.mjs --install`; until then the studio reads the lines
+// words. On a board with more than one speaker each has a voice of their own, that clip moved lower or higher
+// (speakers.mjs's tones), and reads their lines in one go; the lines are then laid as the paid ones are. Nothing is downloaded but by `node draft.mjs --install`; until then the studio reads the lines
 // in the browser's voice.
 
 const SELF = fileURLToPath(import.meta.url)
@@ -94,11 +95,14 @@ function jobRuns(videoDir, round) {
   return true
 }
 
-// The boards of a built round with a line that nothing recorded says yet, neither its take nor a draft.
+// The reads a built round still needs, { variant, lines, tone }: a board's with a line that nothing recorded
+// says yet, neither its take nor a draft, one a speaker when it has more than one.
 function silentBoards(built) {
   return (built?.boards ?? []).flatMap((board) => {
     const shots = board.labels.map(label => built.shots[label]).filter(shot => shot.vo)
-    return shots.some(shot => !shot.voice && !shot.draft) ? [{ variant: board.variant, lines: shots.map(shot => shot.spoken) }] : []
+    if (!shots.some(shot => !shot.voice && !shot.draft)) return []
+    if (!board.speakers) return [{ variant: board.variant, lines: shots.map(shot => shot.spoken), tone: 0 }]
+    return board.speakers.map(({ tone, lines }) => ({ variant: board.variant, tone, lines: lines.map(({ label, k }) => built.shots[label].lines[k].spoken) }))
   })
 }
 
@@ -106,7 +110,7 @@ function silentBoards(built) {
 // returns at once: true while one is being made. again tries one that failed before.
 export function wantDrafts(videoDir, round, { again = false, built = readBuiltBoard(join(videoDir, `${round}.html`)) } = {}) {
   if (jobRuns(videoDir, round)) return true
-  const failed = ({ lines }) => Date.now() - (readJson(failedFile(videoDir, draftKey(lines)))?.at ?? 0) < RETRY_MS
+  const failed = ({ lines, tone }) => Date.now() - (readJson(failedFile(videoDir, draftKey(lines, tone)))?.at ?? 0) < RETRY_MS
   const silent = silentBoards(built).filter(board => again || !failed(board))
   if (!silent.length || draftMissing()) return false
   mkdirSync(join(videoDir, DRAFT_DIR), { recursive: true })
@@ -126,7 +130,7 @@ export function draftsNow(videoDir, round) {
   const boards = (built?.boards ?? []).flatMap((board) => {
     const shots = board.labels.map(label => [label, built.shots[label]]).filter(([, shot]) => shot.draft)
     if (!shots.length) return []
-    return [[board.variant, { followsVoice: board.followsVoice, subtitles: board.draftSubtitles, shots: Object.fromEntries(shots.map(([label, { draft, voSeconds, over, meter }]) => [label, { draft, voSeconds, over, meter }])) }]]
+    return [[board.variant, { followsVoice: board.followsVoice, subtitles: board.draftSubtitles, shots: Object.fromEntries(shots.map(([label, { draft, voSeconds, over, meter, lines }]) => [label, { draft, voSeconds, over, meter, ...(lines ? { lines } : {}) }])) }]]
   })
   return { making, boards: Object.fromEntries(boards) }
 }
@@ -142,7 +146,7 @@ async function makeDrafts(videoDir, round) {
   alive()
   const dir = join(videoDir, DRAFT_DIR)
   const tried = new Set()
-  const missing = () => silentBoards(readBuiltBoard(join(videoDir, `${round}.html`))).map(board => ({ ...board, key: draftKey(board.lines) }))
+  const missing = () => silentBoards(readBuiltBoard(join(videoDir, `${round}.html`))).map(board => ({ ...board, key: draftKey(board.lines, board.tone) }))
   const fail = (key, error) => writeJson(failedFile(videoDir, key), { error: String(error?.message ?? error), at: Date.now() })
   try {
     for (;;) {
@@ -168,7 +172,7 @@ async function makeDrafts(videoDir, round) {
   }
 }
 
-// One read per board, all with one load of the model; one that does not say its lines is read once more
+// One read per board or speaker, all with one load of the model; one that does not say its lines is read once more
 // with another seed.
 async function readBoards(dir, boards, fail) {
   const work = mkdtempSync(join(tmpdir(), 'storyboard-draft-'))
@@ -176,7 +180,7 @@ async function readBoards(dir, boards, fail) {
     let left = boards
     for (const [index, seed] of SEEDS.entries()) {
       if (!left.length) return
-      const jobs = left.map(({ key, lines }) => ({ text: draftText(lines), seed, out: join(work, `${key}-${seed}.wav`) }))
+      const jobs = left.map(({ key, lines, tone }) => ({ text: draftText(lines), seed, out: join(work, `${key}-${seed}.wav`), ...(tone ? { clip: clipAt(work, tone) } : {}) }))
       try { await runModel(work, jobs) }
       catch (error) {
         for (const { key } of left) fail(key, error)
@@ -198,6 +202,15 @@ async function readBoards(dir, boards, fail) {
   finally {
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+// The draft voice's clip moved by a number of semitones: all of the voice moves, not only its pitch, so it
+// is heard as another person.
+function clipAt(work, tone) {
+  const file = join(work, `clip${tone}.wav`)
+  const rate = 2 ** (tone / 12)
+  if (!existsSync(file)) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', CLIP, '-af', `aresample=48000,asetrate=${Math.round(48000 * rate)},aresample=48000,atempo=${(1 / rate).toFixed(5)}`, '-ac', '1', file])
+  return file
 }
 
 // The lines as one text, each ended as a sentence, so the voice rests between two. On one line: at a line

@@ -26,14 +26,16 @@ const canned = name => readFileSync(fileURLToPath(new URL(`./atlas-fake/${name}`
 // mode changes back; 'broke' (or 'balance'), a 402 on submit, as an account with no credit left;
 // 'quota', a 429 on submit, as a key whose weekly limit is used up; 'down', a 500 on the balance that
 // echoes the key it was sent. state.image, state.audio, state.words and state.check (what the check
-// finds, such as { teeth: true }) change what comes back from then on.
+// finds, such as { teeth: true }) change what comes back from then on. state.voices has the sound of each
+// voice by name, { audio, seconds, words }, for a scene read by more than one; one with fails is a job that
+// fails, and speech-to-text hears the voice whose take is as long as the file sent.
 export async function startAtlasFake({ port = 0, key = FAKE_KEY, image = canned('picture.png'), video = canned('clip.mp4'), audio = canned('voice.mp3'), lastFrame = null, words = [], costs = {}, balance = '22.830000', balanceMs = 0, check = true, failure = { error: 'The fake job failed.' } } = {}) {
   const requests = []
   const uploads = []
   const predictions = new Map()
   // Each fake's job ids are its own, as Atlas Cloud's are, so two tests never share one in a ledger.
   const run = randomBytes(3).toString('hex')
-  const state = { mode: 'ok', image, audio, words, costs, balance, balanceMs, check: {} }
+  const state = { mode: 'ok', image, audio, words, costs, balance, balanceMs, check: {}, voices: {} }
   const server = createServer(async (request, response) => {
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
@@ -51,6 +53,8 @@ export async function startAtlasFake({ port = 0, key = FAKE_KEY, image = canned(
     if (url.pathname === '/outputs/clip.mp4') return file('video/mp4', video)
     if (url.pathname === '/outputs/last.png') return file('image/png', lastFrame)
     if (url.pathname === '/outputs/line.wav') return file(state.audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg', state.audio)
+    const spoken = state.voices[/^\/outputs\/voice-(\w+)\.wav$/.exec(url.pathname)?.[1]]
+    if (spoken) return file('audio/wav', spoken.audio)
     if (/^\/outputs\/[\w-]+\.png$/.test(url.pathname)) return file('image/png', state.image)
     // The Public API's balance: amounts as six-decimal strings, errors as { error, request_id }. A key
     // it refuses comes back in the message, so a test can see that nothing passes it on.
@@ -89,15 +93,20 @@ export async function startAtlasFake({ port = 0, key = FAKE_KEY, image = canned(
     if (request.method === 'GET' && predictions.has(polled)) {
       const prediction = predictions.get(polled)
       prediction.polls++
-      if (state.mode === 'failed') return send(200, { code: 200, data: { id: polled, status: 'failed', outputs: [], ...failure } })
+      if (state.mode === 'failed' || state.voices[prediction.json.voice]?.fails) return send(200, { code: 200, data: { id: polled, status: 'failed', outputs: [], ...failure } })
       if (prediction.polls < 2 || ['hold', 'slow'].includes(state.mode)) return send(200, { code: 200, data: { id: polled, status: 'processing', outputs: [] } })
       const cost = prediction.cost === undefined ? {} : { cost: prediction.cost }
-      if (prediction.kind === 'audio' && prediction.json.audio_url) return send(200, { code: 200, data: { id: polled, status: 'completed', outputs: [], stt_result: { text: state.words.map(item => item.text).join(' '), words: state.words }, ...cost } })
-      const outputs = prediction.kind === 'audio' ? [`${base}/outputs/line.wav`] : prediction.kind === 'image' ? [`${base}/outputs/${polled}.png`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
+      if (prediction.kind === 'audio' && prediction.json.audio_url) return send(200, { code: 200, data: { id: polled, status: 'completed', outputs: [], stt_result: { text: heardIn(prediction.json.audio_url).map(item => item.text).join(' '), words: heardIn(prediction.json.audio_url) }, ...cost } })
+      const outputs = prediction.kind === 'audio' ? [state.voices[prediction.json.voice] ? `${base}/outputs/voice-${prediction.json.voice}.wav` : `${base}/outputs/line.wav`] : prediction.kind === 'image' ? [`${base}/outputs/${polled}.png`] : [`${base}/outputs/clip.mp4`, ...(prediction.json.return_last_frame && lastFrame ? [`${base}/outputs/last.png`] : [])]
       return send(200, { code: 200, data: { id: polled, status: 'completed', outputs, error: null, ...cost } })
     }
     send(404, { code: 404, msg: 'not found', data: null })
   })
+  // A take goes up as an MP3 at 160 kbit/s, so its size says how long it is.
+  const heardIn = (url) => {
+    const long = (uploads[Number(/(\d+)\.png$/.exec(url)?.[1]) - 1]?.length ?? 0) / 20000
+    return Object.values(state.voices).filter(voice => voice.words).sort((a, b) => Math.abs(a.seconds - long) - Math.abs(b.seconds - long))[0]?.words ?? state.words
+  }
   await new Promise(done => server.listen(port, '127.0.0.1', done))
   const base = `http://127.0.0.1:${server.address().port}`
   return { base, key, requests, uploads, predictions, state, close: () => new Promise(done => server.close(done)) }

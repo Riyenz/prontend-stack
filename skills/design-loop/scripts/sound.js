@@ -24,6 +24,7 @@ for (const type of ['play', 'pause', 'ended']) {
 // The voice-over of a board as a step: made while its take says the board's words.
 function voiceOverStep(board) {
   if (!voiceShots(board).length) return stepOf('none', { line: 'No shot has a narrator line.' });
+  if (board.speakers) return voicesStep(board);
   const played = playedTake(board);
   const job = jobStep({ label: board.variant }, 'voice', Boolean(played));
   if (job) return job;
@@ -47,6 +48,7 @@ function soundSentence() {
   const voice = voiceOverStep(board);
   const music = musicLeft(board);
   const makeVoice = voice.needed && !voice.done;
+  if (board.speakers && (makeVoice || voice.state === 'stale')) return 'Make ' + voicesWords(board, speakersToMake(board)) + (music ? (music === 'pick' ? ' and pick' : ' and') + ' the music' : '') + ', then play the board.';
   if (makeVoice && music) return (music === 'pick' ? 'Make the voice-over and pick the music' : 'Make the voice-over and music') + ', then play the board with them.';
   if (makeVoice) return 'Make the voice-over, then play the board with it.';
   if (voice.state === 'stale') return 'Make the voice-over again: some of its words changed.' + (music ? ' Then ' + music + ' the music.' : '');
@@ -68,7 +70,7 @@ function timingPill(board) {
   if (played && !played.stale) return null;
   const draft = !played && draftPlays(board);
   const pill = element('span', 'board-pill board-timing', played ? 'Older words in the voice-over' : !draft ? 'Estimated timing' : board.followsVoice ? 'Draft timing' : 'Draft voice');
-  pill.title = draft ? (board.followsVoice ? 'Each shot lasts as long as its line in a free draft voice, until the voice-over is made in Sound & voice' : 'A free draft voice reads the lines, until the voice-over is made in Sound & voice. The shots keep their written lengths') : played ? 'Some words changed since ' + played.name + '. Sound & voice makes it again' : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
+  pill.title = draft ? (board.followsVoice ? 'Each shot lasts as long as its line in a free draft voice, until the voice-over is made in Sound & voice' : 'A free draft voice reads the lines, until the voice-over is made in Sound & voice. The shots keep their written lengths') : played ? (board.speakers ? 'Some voices are not made as they are now. Sound & voice makes them' : 'Some words changed since ' + played.name + '. Sound & voice makes it again') : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
   return pill;
 }
 
@@ -93,6 +95,7 @@ function renderSoundView() {
 
 function voiceOverCard(board) {
   const step = voiceOverStep(board);
+  if (board.speakers) return voicesCard(board, step);
   const card = element('section', 'music-card');
   card.id = 'sound-voice';
   card.dataset.state = step.state;
@@ -101,7 +104,7 @@ function voiceOverCard(board) {
   const title = element('h3', 'music-title', 'Voice-over');
   title.id = 'voice-card-title';
   const words = element('div');
-  words.append(title, element('p', 'music-hint', step.needed ? BOARD.voice.name + ' reads every line in one go, so they sound alike.' : step.line));
+  words.append(title, element('p', 'music-hint', step.needed ? (board.voice ?? BOARD.voice).name + ' reads every line in one go, so they sound alike.' : step.line));
   head.append(words, statePill(step));
   card.append(head);
   if (!step.needed) return card;
@@ -187,7 +190,7 @@ function voiceMakePart(board, step) {
     if (!studioKnown() || atlasReady(takeCost(board))) makeTake(board.variant);
   });
   make.id = 'voice-make';
-  make.title = 'Read every narrator line in one take with ' + BOARD.voice.name + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
+  make.title = 'Read every narrator line in one take with ' + (board.voice ?? BOARD.voice).name + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
   const buttons = element('div', 'music-buttons');
   // The list adds nothing to the tiles until a try failed.
   const tries = board.attempts.length > boardTakes(board).length ? takesButton(null, 'voice') : null;
@@ -233,5 +236,5 @@ document.addEventListener('studio:cost', function onSoundCost() {
 });
 // A note on a narrator's line, from the Notes list: Sound & voice shows it, or the script while it is open.
 document.addEventListener('studio:prompt', function onLinePrompt(event) {
-  if (event.detail.kind === 'vo' && BOARD_VIEWS.includes('sound') && !['script', 'sound'].includes(boardView)) setView('sound');
+  if (isLineKind(event.detail.kind) && BOARD_VIEWS.includes('sound') && !['script', 'sound'].includes(boardView)) setView('sound');
 });
