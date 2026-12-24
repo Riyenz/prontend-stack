@@ -1613,6 +1613,40 @@ function clipSettings(shot) {
   return settings;
 }
 
+// What would waste a clip of the shot if it were made now, in words that go after its name: a start image
+// that is the grey sketch, graphics that would hide the clip, a note not sent or not answered yet.
+function clipDoubts(shot) {
+  const open = notes.pins.filter(function isOpen(pin) {
+    return pin.label === shot.label && !pin.approve && !['round', 'answered', 'not-done'].includes(noteStanding(pin)?.state);
+  });
+  const start = startImageFor(shot);
+  const hides = shot.composition?.hides;
+  return [
+    start.ready && !start.still && shot.still === 'frame' && !shot.realUI && builtJoin(shot).type !== 'match' ? 'starts from the grey sketch, not a made picture' : null,
+    hides === 'stand-in' ? 'still shows a stand-in in its graphics, which would hide the clip' : hides === 'covered' ? 'has graphics that cover the whole clip' : null,
+    open.some(function isUnsent(pin) { return !pin.sent; }) ? 'has a note not sent yet' : open.length ? 'has a note ' + agentName() + ' has not answered' : null,
+  ].filter(Boolean);
+}
+
+// "Shot 3 has a note not sent yet. Shot 5 ...": one line by a button that makes clips of shots, which it
+// never stops. shots is a function, as notes and answers come while it shows.
+function doubtLine(shots) {
+  const line = element('p', 'board-step-note clip-doubts');
+  line.dataset.tone = 'warn';
+  line.setAttribute('role', 'status');
+  line.sayDoubts = function sayDoubts() {
+    const words = shots().map(function wordsOf(shot) { return [shot.n, clipDoubts(shot)]; }).filter(function some([, doubts]) { return doubts.length; }).map(function sentence([n, doubts]) { return 'Shot ' + n + ' ' + listWords(doubts) + '.'; }).join(' ');
+    line.hidden = !words;
+    if (line.textContent !== words) line.textContent = words;
+  };
+  line.sayDoubts();
+  return line;
+}
+
+function refreshDoubts() {
+  for (const line of document.querySelectorAll('.clip-doubts')) line.sayDoubts();
+}
+
 // Make clip, or Make another once the shot has a take, on the model picked, with its price.
 function clipButton(shot, step, start) {
   const model = clipModel();
@@ -1624,7 +1658,7 @@ function clipButton(shot, step, start) {
   button.disabled = !seconds;
   button.addEventListener('click', function onClip() { makeClip(shot.label, start.still, null, Boolean(start.own)); });
   const short = seconds ? null : element('p', 'board-step-note', model.name + '\'s clips are too short for this shot. Pick another model.');
-  return [actions(button), ...[short].filter(Boolean), spendNote(button)];
+  return [actions(button), ...[short].filter(Boolean), doubtLine(function thisShot() { return [shot]; }), spendNote(button)];
 }
 
 // The take the animatic plays, as a small poster with its name, length and model; a click plays it on
@@ -2890,6 +2924,8 @@ function setView(view) {
   if (view === 'export') renderFilmView();
   if (view === 'reel') renderReelView();
   if (BOARD.stage === 'concepts') renderIdeaTabs();
+  // The week shows while a Make button does, so it waits for the view's own.
+  renderStepSpend();
   renderSafe();
   drawRest();
   try { history.replaceState(null, '', stateHash() + viewHash()); }

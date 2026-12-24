@@ -586,7 +586,7 @@ function clipCell(shot) {
   const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { const now = startImageFor(shot); makeClip(shot.label, now.still, null, Boolean(now.own)); });
   button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '');
   button.disabled = !seconds;
-  cell.append(button);
+  cell.append(button, doubtLine(function thisShot() { return [shot]; }));
   if (!seconds) cell.append(element('p', 'make-line', model.name + '\'s clips are too short for this shot. Pick another model.'));
   cell.append(...footage.parts);
   return cell;
@@ -814,7 +814,9 @@ function renderMakeView() {
     top.append(models);
   }
   // A phone's step bar has no room for the week: it says it here.
-  top.append(...[all && actions, makeAllLimit(), phone ? spendLineFor([]) : null].filter(Boolean));
+  // Make all makes the missing pictures first, so a shot that only lacks its picture is no doubt.
+  const doubts = all && doubtLine(function allShots() { return makeAllItems().filter(function isClip(item) { return item.kind === 'clip' && item.state === 'planned'; }).map(function shotOf(item) { return BOARD.shots[item.label]; }); });
+  top.append(...[all && actions, doubts, makeAllLimit(), phone ? spendLineFor([]) : null].filter(Boolean));
   const table = element('table', 'make-table');
   if (!phone) {
     const head = element('thead');
