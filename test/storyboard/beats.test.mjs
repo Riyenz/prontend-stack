@@ -302,9 +302,11 @@ assert.equal(await phone.evaluate(() => getComputedStyle(document.querySelector(
 assert.ok(await sideways(phone) <= 0, 'no sideways scroll')
 const label = await phone.evaluate(() => getComputedStyle(document.querySelector('.beats-row td[data-kind="vo"]'), '::before').content)
 assert.equal(label, '"Voice-over"', 'each field named on the card')
-// A tap on a cell opens its note right under it, the caret in it; its number then sits on the cell.
+// A tap on a line edits it, and Leave a note instead opens its note right under the cell, the caret in it;
+// its number then sits on the cell.
 const phoneVoice = phone.locator('.beats-shot[data-shot="A-water--remind"] .beats-row td[data-kind="vo"]')
 await phoneVoice.locator('.prompt-text').tap()
+await phoneVoice.getByRole('button', { name: 'Leave a note instead' }).tap()
 assert.equal(await phone.evaluate(() => [promptEditor?.label, promptEditor?.kind, document.activeElement?.closest('form.prompt-note') ? 'caret in the note' : document.activeElement?.tagName].join()), 'A-water--remind,vo,caret in the note')
 assert.ok(under(await phoneVoice.boundingBox(), await phone.locator('form.prompt-note').boundingBox()), 'the note opens under the tapped cell')
 await phone.keyboard.type('Shorter.')

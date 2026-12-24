@@ -12,6 +12,7 @@ import { pictureKey } from './media.mjs'
 import { lengthenOwn } from './own.mjs'
 import { CAST_SIZE } from './people.mjs'
 import { castPrompt } from './picture.mjs'
+import { keepWords, latestWords, wordsAt, wordsKept } from './words.mjs'
 
 // A broken board or frame, or a file of the video the user likes in one, keeps a round from being built; rule breaks build, and verify.mjs fails on them.
 const BLOCKING = /is taken from the video the user likes|learned\.json: |not valid JSON|no shots|no <variant>|belongs to no shot|has no frame, while|no "Output|there is none|is not an object|needs an id|needs a duration|is used twice|not a valid SVG|no viewBox/
@@ -23,11 +24,21 @@ const BLOCKING = /is taken from the video the user likes|learned\.json: |not val
 // run one at a time, each reading what the others saved.
 // A round that can go to Ready to post with a caption missing is not built for the agent, who writes them;
 // a quiet build is the studio's own, so it goes on and prints what is missing.
+// The user's own words (words.mjs) go into the boards first, whatever an agent wrote there from an older
+// copy, and once more when they changed another line while it was built.
 export async function buildRound(roundDir, { browser, quiet = false } = {}) {
-  return withRoundLock(dirname(roundDir), basename(roundDir), () => build(roundDir, { browser, quiet }))
+  return withRoundLock(dirname(roundDir), basename(roundDir), async () => {
+    for (let tries = 0; ; tries++) {
+      const words = keepWords(roundDir)
+      const built = await build(roundDir, { browser, quiet, words })
+      if (!built.blocking.length && latestWords(dirname(roundDir)) > words.latest && tries < 3) continue
+      if (!built.blocking.length && !quiet) wordsKept(roundDir, words.latest)
+      return { ...built, words: words.lines }
+    }
+  })
 }
 
-async function build(roundDir, { browser, quiet }) {
+async function build(roundDir, { browser, quiet, words }) {
   const own = !browser
   browser ??= await launchChromium()
   let result
@@ -70,6 +81,7 @@ async function build(roundDir, { browser, quiet }) {
   }
   // A person's look is made with the same models: what one option costs on each.
   if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
+  result.board.words = { at: words.at }
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules, quiet })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }
@@ -106,4 +118,13 @@ export function readBuiltBoard(htmlFile) {
   if (!line) return null
   const board = JSON.parse(line[1])
   return board?.shots ? board : null
+}
+
+// The same, built again first when the user changed words since: a voice is never paid for old words.
+export async function readFreshBoard(roundDir) {
+  const htmlFile = `${roundDir}.html`
+  const board = readBuiltBoard(htmlFile)
+  if (!board || (board.words?.at ?? 0) >= wordsAt(dirname(roundDir), basename(roundDir))) return board
+  await buildRound(roundDir, { quiet: true })
+  return readBuiltBoard(htmlFile)
 }

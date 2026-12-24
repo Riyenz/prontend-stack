@@ -871,7 +871,7 @@ function goToRound(file) {
 // pictures, voices or clips being made, holds the tab on this round until it ends: moving would cancel
 // it. Jobs build their round quietly, so only a round the agent builds waits.
 function holdsRound() {
-  return Boolean(editor) || Boolean(promptEditor) || Boolean(document.querySelector('dialog[open]')) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
+  return Boolean(editor) || Boolean(promptEditor) || (BOARD !== null && wordsBusy()) || Boolean(document.querySelector('dialog[open]')) || !copyDialog.hidden || !finalDialog.hidden || Boolean(generating) || (BOARD !== null && boardBusy()) || (DESIGN && designBusy());
 }
 
 function followPendingRound() {
@@ -3188,9 +3188,9 @@ function sendName(out, short) {
   if (!out.isFresh || (IMPROVE && ROUND === 'now')) return null;
   const count = countNotes(out);
   const implicit = Boolean(out.pick) && out.pick !== notes.pick;
-  if (short) return count === 1 ? 'Send note' : count ? 'Send notes' : implicit ? null : 'Send pick';
+  if (short) return count ? 'Send ' + noteWord(out, count) : implicit ? null : 'Send pick';
   const from = out.pick ? 'from ' + variantMark(out.pick.variant) : isOlderRound() ? 'from ' + placeName(HERE) : '';
-  const what = count ? 'Send ' + count + (count === 1 ? ' note' : ' notes') : implicit ? '' : 'Send pick';
+  const what = count ? 'Send ' + count + ' ' + noteWord(out, count) : implicit ? '' : 'Send pick';
   return what ? what + ' · ' + (from ? 'next round ' + from : 'another round') : 'Next round ' + from;
 }
 
@@ -3610,7 +3610,7 @@ function agentMessage(picked) {
   if (picked.pick) lines.push(pickLine(picked.pick));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
   if (IMPROVE) lines.push(...reviewLines(picked));
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', nextStep(picked));
+  lines.push(...(BOARD ? wordLines(picked) : []), ...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', nextStep(picked));
   return lines.join('\n') + '\n';
 }
 
@@ -3639,7 +3639,7 @@ function finalMessage(group, picked) {
   for (const screen of withText) lines.push('Text layer: ' + ROUND + '/' + screen.label + '.text.json, exported as final/' + screen.label + '.with-text.png');
   const alsoText = withText.length ? ' The export also writes ' + withText.map(function finalName(screen) { return 'final/' + screen.label + '.with-text.png'; }).join(' and ') + ', the image with its text layer: give ' + (withText.length === 1 ? 'its path' : 'their paths') + ' too.' : '';
   const first = picked.pins.length && picked.pins.every(isTextPin) && !picked.general ? 'Apply any notes above to the text file in place first, and compose again.' : 'Apply any notes above as a new round first.';
-  lines.push(...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText + (IMPROVE ? improveFinalLine(group) : ''));
+  lines.push(...(BOARD ? wordLines(picked) : []), ...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', 'Next: use the ' + WORDS.skill + ' skill. ' + first + ' Then take ' + group.name + ' in ' + ROUND + ' as final: ' + WORDS.finalSteps + alsoText + (IMPROVE ? improveFinalLine(group) : ''));
   return lines.join('\n') + '\n';
 }
 
@@ -3782,11 +3782,17 @@ async function postToAgent(text) {
 
 // The general note and the pins not sent yet.
 function unsentNotes() {
-  return { general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
+  // A storyboard's script comes after this one, with the words changed in it.
+  return { words: typeof unsentWords === 'function' ? unsentWords() : [], general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
 }
 
 function countNotes(picked) {
-  return picked.pins.length + (picked.general ? 1 : 0);
+  return picked.pins.length + (picked.general ? 1 : 0) + (picked.words?.length ?? 0);
+}
+
+// What a count of them is called: words changed in a storyboard's script are changes, not notes.
+function noteWord(picked, count) {
+  return (picked.words?.length ? 'change' : 'note') + (count === 1 ? '' : 's');
 }
 
 // Marks what goes as sent, with the send's id and each note's name in the message, so the status bar
@@ -3796,6 +3802,7 @@ function markSent(picked) {
   for (const pin of picked.pins) Object.assign(pin, { sent: true, send, ref: 'pin ' + pinNumber(pin) });
   if (picked.general) Object.assign(picked.general, { sent: true, send, ref: 'general' });
   if (picked.pick) Object.assign(picked.pick, { sent: true, send, ref: 'pick' });
+  if (picked.words?.length) tellWords();
   return send;
 }
 
@@ -3905,6 +3912,7 @@ async function sendNotes(goBack, confirmed) {
     return;
   }
   closeNote(true);
+  if (BOARD && !await wordsSettled()) return;
   const picked = outgoing(goBack);
   const count = countNotes(picked);
   if (!count && !picked.pick && !goBack) {
@@ -3921,7 +3929,7 @@ async function sendNotes(goBack, confirmed) {
   const send = markSent(picked);
   saveNotes();
   renderRounds();
-  const parts = [count ? count + (count === 1 ? ' note' : ' notes') : '', picked.pick ? decisionName(picked.pick) : ''].filter(Boolean);
+  const parts = [count ? count + ' ' + noteWord(picked, count) : '', picked.pick ? decisionName(picked.pick) : ''].filter(Boolean);
   const amount = parts.length ? parts.join(' and ') + (picked.isFresh ? '' : ' again') : 'a request to continue from ' + roundLabel(HERE);
   const textOnly = picked.pins.length > 0 && picked.pins.every(isTextPin) && !picked.general && !picked.pick;
   const expect = textOnly ? { send, next: HERE } : { send, next: nextRoundName() + '.html' };
@@ -3960,6 +3968,11 @@ function openStepView(view) {
 // files, the notes that go with it, where it goes, and on an older round a warning. byKey, from key F,
 // opens only a primary whose key is F. false when there is nothing to open.
 function openPrimary(byKey, kind) {
+  // The words a click on the button has just left are saved first, and counted.
+  if (BOARD && wordsPending.size) {
+    wordsSaving.then(function onSaved() { openPrimary(byKey, kind); });
+    return true;
+  }
   const group = groups[currentGroup];
   const action = kind ? { kind, key: null } : primaryAction();
   // Now on the canvas: the step's action is for a variant, so F says so.
@@ -4008,10 +4021,11 @@ function openPrimary(byKey, kind) {
     item.title = files ? (LOOP.primaries[action.kind]?.pins ? screen : FOLDER + '/final/' + screen.split(',')[0]) : screen.label;
     return item;
   }));
-  const count = countNotes(unsentNotes());
+  const fresh = unsentNotes();
+  const count = countNotes(fresh);
   const finalNotes = document.getElementById('final-notes');
   finalNotes.hidden = !count;
-  finalNotes.textContent = count + (count === 1 ? ' new note goes' : ' new notes go') + ' with it.';
+  finalNotes.textContent = count + ' new ' + noteWord(fresh, count) + (count === 1 ? ' goes' : ' go') + ' with it.';
   setConfirmReach(words.verb);
   finalDialog.hidden = false;
   document.getElementById('final-confirm').focus();
@@ -4026,7 +4040,7 @@ function openSendConfirm(picked) {
   primaryChoice = { kind: 'send' };
   const count = countNotes(picked);
   document.getElementById('final-title').textContent = (sendName(picked) ?? 'Send') + '?';
-  document.getElementById('final-next').textContent = 'Your agent builds ' + placeName(nextRoundName() + '.html') + ' from ' + placeName(HERE) + (picked.pick ? ', ' + variantName(picked.pick.variant) + ' only' : '') + (count ? ', with ' + (count === 1 ? 'your note' : 'your ' + count + ' notes') : '') + '.';
+  document.getElementById('final-next').textContent = 'Your agent builds ' + placeName(nextRoundName() + '.html') + ' from ' + placeName(HERE) + (picked.pick ? ', ' + variantName(picked.pick.variant) + ' only' : '') + (count ? ', with your ' + (count === 1 ? '' : count + ' ') + noteWord(picked, count) : '') + '.';
   for (const id of ['final-list-title', 'final-screens', 'final-notes']) document.getElementById(id).hidden = true;
   setConfirmReach('Send');
   finalDialog.hidden = false;
@@ -4075,6 +4089,7 @@ async function sendPrimary() {
   const choice = primaryChoice;
   if (!choice) return;
   closePrimary();
+  if (BOARD && !await wordsSettled()) return;
   if (choice.kind === 'send') {
     await sendNotes(false, true);
     followPendingRound();
@@ -4105,7 +4120,7 @@ async function sendPrimary() {
   saveNotes();
   renderRounds();
   document.dispatchEvent(new CustomEvent('studio:pick'));
-  await deliver(text, what + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '', expect);
+  await deliver(text, what + (count ? ' with ' + count + ' ' + noteWord(fresh, count) : ''), '', expect);
   followPendingRound();
 }
 
@@ -4117,13 +4132,14 @@ async function saveHandoff() {
   const group = groups[currentGroup];
   if (!group) return;
   closeNote(true);
+  if (BOARD && !await wordsSettled()) return;
   const fresh = unsentNotes();
   const count = countNotes(fresh);
   const text = finalMessage(group, fresh);
   const send = markSent(fresh);
   saveNotes();
   renderRounds();
-  await deliver(text, 'the files of ' + variantName(group.name) + ' for another editor' + (count ? ' with ' + count + (count === 1 ? ' note' : ' notes') : ''), '', { send, next: null });
+  await deliver(text, 'the files of ' + variantName(group.name) + ' for another editor' + (count ? ' with ' + count + ' ' + noteWord(fresh, count) : ''), '', { send, next: null });
   followPendingRound();
 }
 
