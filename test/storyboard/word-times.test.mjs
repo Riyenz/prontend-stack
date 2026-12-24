@@ -266,7 +266,8 @@ assert.ok(far(soundOffs(record.lines)).length >= 20, `as heard, ${far(soundOffs(
 // With the aligner off, the build says so and how to set it up, and the take keeps its times.
 const off = build('leafy', 'round-2', { PRONTEND_ALIGNER: 'none' })
 assert.ok(off.includes('the subtitles follow the words as heard') && off.includes(INSTALL), off)
-assert.equal(readFileSync(takeFile, 'utf8'), `${JSON.stringify(record, null, 2)}\n`, 'with the aligner off, the take as it was')
+// The build also looks once for lines the take leaves out, and keeps that it found none (take-check.mjs).
+assert.equal(readFileSync(takeFile, 'utf8'), `${JSON.stringify({ ...record, missing: [] }, null, 2)}\n`, 'with the aligner off, the take as it was')
 ok('with the word aligner off, the build says the subtitles follow the words as heard and how to set it up, and leaves the take as it was')
 
 if (!missing) {
@@ -276,7 +277,7 @@ if (!missing) {
   assert.deepEqual(refitted.lines.map(line => line.words.map(item => item.word)), record.lines.map(line => line.words.map(item => item.word)), 'the words kept, each in its line')
   const refitOffs = soundOffs(refitted.lines)
   assert.deepEqual(far(refitOffs), [], 'every word\'s start and end within 50 ms of its sound, leafy.app and 3.99 from the start of their first word said to the end of their last')
-  assert.deepEqual({ ...refitted, lines: refitted.lines.map(({ words, ...line }) => line), words: { by: refitted.words.by } }, { ...record, lines: record.lines.map(({ words, ...line }) => line), words: { by: record.words.by } }, 'nothing else in the record changed')
+  assert.deepEqual({ ...refitted, lines: refitted.lines.map(({ words, ...line }) => line), words: { by: refitted.words.by } }, { ...record, missing: [], lines: record.lines.map(({ words, ...line }) => line), words: { by: record.words.by } }, 'nothing else in the record changed')
   const once = readFileSync(takeFile, 'utf8')
   build('leafy', 'round-2')
   assert.equal(readFileSync(takeFile, 'utf8'), once, 'fitted once: the next build leaves it as it is')
