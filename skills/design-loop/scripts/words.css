@@ -1,0 +1,32 @@
+/* A storyboard's words changed in place, with words.js: the words of a line, how it is said and a
+   headline, ringed while they are typed, and what shows under them. It takes viewer.css's and board.css's
+   tokens, light and dark, and writes no colour of its own. On a phone every target is 44 px or more, and
+   the typed text 16 px, so iPhone Safari does not zoom in on it. */
+.words-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; width: 100%; }
+.words-body { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.words-body > * { margin: 0; }
+.words-play:disabled { opacity: .35; cursor: default; }
+[data-words][contenteditable] { border-radius: 4px; cursor: text; transition: box-shadow 120ms ease-out; }
+[data-words][contenteditable]:hover { box-shadow: 0 0 0 4px var(--chrome-3); background: var(--chrome-3); }
+[data-words][contenteditable]:focus { outline: none; background: var(--chrome); box-shadow: 0 0 0 4px var(--chrome), 0 0 0 6px var(--selected); }
+.words-line .prompt-text { align-self: center; }
+.beats-cell .words-line .prompt-text { padding-top: 4px; }
+.words-said { display: block; margin-top: 2px; }
+.words-said:empty { min-height: 1.45em; }
+.words-under { display: grid; gap: 6px; font-size: 12px; line-height: 1.45; }
+.words-under:empty { display: none; }
+.words-under > * { margin: 0; }
+.words-hint, .words-was, .words-making { color: var(--text-2); }
+.words-lost { color: var(--board-warn); font-weight: 600; }
+.words-under .text-button { min-height: 28px; padding: 0; margin-right: 12px; font-size: 12px; color: var(--text); }
+.words-under .board-fit { max-width: 320px; }
+/* While words are typed: their fit is under them, and Leave a note instead stands for the cell's note button. */
+.words-body:has([data-editing]) .words-under { margin-top: 6px; }
+.beats-body:has([data-editing]) > .board-fit, .beats-cell:has([data-editing]) > .beats-add { display: none; }
+
+@media (max-width: 700px) {
+  .words-under .text-button { min-height: 44px; font-size: 13px; }
+  .words-under { font-size: 13px; }
+  [data-words][contenteditable], .beats-cell .prompt-text[contenteditable], .sound-line .prompt-text[contenteditable] { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { [data-words][contenteditable] { transition: none; } }

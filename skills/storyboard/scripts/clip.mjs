@@ -5,7 +5,7 @@ import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/
 import { GENERATED_DIR, readBuiltRound, readResults } from '../../blockout/scripts/generated.mjs'
 import { launchChromium } from '../../design-loop/scripts/chromium.mjs'
 import { matchEnd, matchStart, motionPrompt } from './board.mjs'
-import { buildRound, readBuiltBoard } from './build.mjs'
+import { buildRound, readFreshBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
 import { CLIPS_DIR, clipShown, keepFailure, nextClipNumber, readClips, writeClipUse } from './media.mjs'
@@ -41,7 +41,8 @@ if (!options.shot) fail('Name the shot with --shot.')
 if (options.sound !== undefined && !['on', 'off'].includes(options.sound)) fail('--sound is on or off.')
 
 const htmlFile = join(videoDir, `${round}.html`)
-const board = readBuiltBoard(htmlFile)
+// Built again first when the user changed words since: a clip is never paid for old ones.
+const board = await readFreshBoard(join(videoDir, round))
 if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFile)}. Build it with round.mjs first.`)
 const label = options.shot
 const shot = board.shots[label]

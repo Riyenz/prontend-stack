@@ -16,6 +16,7 @@
 // made before the board; voices.test.mjs and voices-studio.test.mjs: a voice for each person in the story;
 // talking.test.mjs and talking-studio.test.mjs: someone who says the line on camera;
 // missing-line.test.mjs: a take with a line missing or cut short, and the warning before its film;
+// words.test.mjs: a line, a headline and how a line is said, changed in the studio;
 // word-times.test.mjs: word times fitted to
 // the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
 // table, the word times, the safe zones, the checks and every take kept; motion.test.mjs: motion
@@ -553,6 +554,7 @@ await import('./voices-studio.test.mjs')
 await import('./missing-line.test.mjs')
 await import('./talking.test.mjs')
 await import('./talking-studio.test.mjs')
+await import('./words.test.mjs')
 await import('./word-times.test.mjs')
 await import('./beats.test.mjs')
 await import('./motion.test.mjs')

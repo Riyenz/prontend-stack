@@ -29,9 +29,11 @@ mock.state.voices = VOICES
 const added = { ATLASCLOUD_API_BASE: mock.base, PRONTEND_ATLAS_FAKE_KEY: MOCK_KEY, ATLASCLOUD_POLL_MS: '20', ATLASCLOUD_KEYCHAIN: 'storyboard-test-no-such-item', WHISPER_CLI: 'none', PRONTEND_ALIGNER: 'none', PRONTEND_DRAFT_VOICE: 'none' }
 const lab = name => join(repo, '.storyboard', name)
 const node = (script, ...args) => execFileSync(process.execPath, [join(scripts, script), ...args], { cwd: repo, env: { ...process.env, ...added }, encoding: 'utf8' })
+// Not execFileSync: the fake Atlas is in this process.
+const make = (script, ...args) => promisify(execFile)(process.execPath, [join(scripts, script), ...args], { cwd: repo, env: { ...process.env, ...added } })
 const sent = () => [...mock.predictions.values()].filter(prediction => prediction.kind === 'video').map(prediction => prediction.json)
-function drawn(name, shots, brief = BRIEF) {
-  lateBus(lab(name), { frames: true, shots: shots.map(shot => ({ ...shot, approved: true })) })
+function drawn(name, shots, brief = BRIEF, approved = true) {
+  lateBus(lab(name), { frames: true, shots: shots.map(shot => ({ ...shot, approved })) })
   writeFileSync(join(lab(name), 'brief.md'), brief)
   mkdirSync(join(lab(name), 'generated'), { recursive: true })
   for (const { id } of shots) {
@@ -43,6 +45,8 @@ function drawn(name, shots, brief = BRIEF) {
 }
 drawn('late-bus', SHOTS.map(shot => ({ talk: { ...shot, onCamera: 'mara' }, answer: { ...shot, onCamera: true } })[shot.id] ?? shot))
 drawn('ugc', SHOTS.map(({ lines, speaker, cast, ...shot }) => ({ ...shot, vo: shot.vo ?? 'You are late again.' })), BRIEF.replace('Type: short drama', 'Type: UGC').replace(/^Voice (name )?(Mara|Ben).*\n/gm, ''))
+// The same with nothing locked, for a line changed in the studio; its clips are made below.
+drawn('words', SHOTS.map(shot => (shot.id === 'answer' ? { ...shot, onCamera: true } : shot)), BRIEF, false)
 await startStudio(added)
 
 const browser = await launchChromium()
@@ -114,8 +118,7 @@ ok('Make all makes the voices, then each clip once, the speaking ones from their
 
 // ---- Veo 3.1: the clip says the line, its own voice is the shot's, and Sound & voice says so.
 node('pick-model.mjs', '.storyboard/late-bus', '--round', '1', '--step', 'speaking', '--model', 'google/veo3.1/image-to-video')
-// Not execFileSync: the fake Atlas is in this process.
-await promisify(execFile)(process.execPath, [join(scripts, 'clip.mjs'), '.storyboard/late-bus', '--round', '1', '--shot', 'A-stop--answer'], { cwd: repo, env: { ...process.env, ...added } })
+await make('clip.mjs', '.storyboard/late-bus', '--round', '1', '--shot', 'A-stop--answer')
 await page.context().close()
 page = await open('late-bus', 'sound')
 assert.equal(await page.evaluate(() => BOARD.shots['A-stop--answer'].speech.by), 'clip')
@@ -140,6 +143,28 @@ const heard = await open('late-bus', 'sound', PHONE)
 await shoot(heard, 'own-voice-sound-phone', '.sound-line:last-child')
 await heard.context().close()
 ok('a clip that speaks for itself: said so beside its line, its own voice in the animatic; and a phone')
+
+// ---- A line changed in Sound & voice: its clip is out at once and after the build, and the film says so before it is made.
+await make('voice.mjs', '.storyboard/words', '--round', '1')
+await make('clip.mjs', '.storyboard/words', '--round', '1', '--shot', 'A-stop--answer')
+page = await open('words', 'sound')
+assert.equal(await page.evaluate(() => clipToPlay(BOARD.shots['A-stop--answer'])?.file), 'answer-clip-1.mp4')
+const line = page.locator('.sound-line[data-shot="A-stop--answer"] [data-words="line"][contenteditable]')
+await line.click()
+assert.match(await words(page.locator('.sound-line[data-shot="A-stop--answer"] .words-under')), /this shot's clip/)
+await page.keyboard.press('ControlOrMeta+A')
+await page.keyboard.type('From the last stop of all.')
+await page.keyboard.press('Enter')
+const out = () => { const shot = BOARD.shots['A-stop--answer']; return shot.vo === 'From the last stop of all.' && !clipToPlay(shot) && shot.clips[0].odd === 'older words' }
+await page.waitForFunction(out)
+await page.waitForFunction(() => !wordsMoved() && document.body.dataset.ready === 'true', null, { timeout: 40000 })
+assert.ok(await page.evaluate(out), 'and once the round is built')
+assert.ok((await page.evaluate(() => filmMissing(currentBoard()))).some(text => /^Shot 3's clip is out, older words, so it shows its start picture$/.test(text)))
+await page.evaluate(() => openShotMake('A-stop--answer'))
+await page.getByText('older words', { exact: false }).first().waitFor()
+await shoot(page, 'older-words-desktop', '.board-step[data-own="A-stop--answer"]')
+await page.context().close()
+ok('a line changed in the studio puts its clip out at once, and the film says so before it is made')
 
 // ---- Every line said in its clip.
 node('pick-model.mjs', '.storyboard/ugc', '--round', '1', '--step', 'speaking', '--model', 'google/veo3.1/image-to-video')

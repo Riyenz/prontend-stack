@@ -130,9 +130,10 @@ function footageSource(shot, { videoDir, records, picture }) {
     // speaks on camera is silent: the voice is the voice-over's, or its own, laid as one (talking.mjs).
     return { source: { type: 'clip', file: clip.src, lead, sound: shot.speech?.by === 'clip' || clip.speech ? false : clip.own ? clip.own.sound : shot.clipSound }, line: null }
   }
-  const held = `Shot ${shot.n} has no clip yet, so it shows its start picture`
+  const none = `Shot ${shot.n}${shot.clips[0]?.odd ? `'s clip is out, ${shot.clips[0].odd},` : ' has no clip yet,'}`
+  const held = `${none} so it shows its start picture`
   if (picture && PICTURE.test(picture) && existsSync(join(videoDir, 'generated', picture))) return { source: { type: 'picture', file: `generated/${picture}` }, line: held }
-  if (shot.still === 'frame') return { source: { type: 'sketch' }, line: `Shot ${shot.n} has no clip yet, so it shows its start frame` }
+  if (shot.still === 'frame') return { source: { type: 'sketch' }, line: `${none} so it shows its start frame` }
   const made = records.find(record => record.label === shot.label)
   if (made) return { source: { type: 'picture', file: `generated/${made.file}` }, line: held }
   if (shot.oldPicture?.sameSketch) return { source: { type: 'picture', file: shot.oldPicture.src }, line: held }

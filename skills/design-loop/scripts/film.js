@@ -515,8 +515,8 @@ function handoffSection() {
 // lines on the graphics and the voice.
 function filmMissing(board) {
   const held = board.labels.map(function shotOf(label) { return BOARD.shots[label]; }).filter(function noClip(shot) { return shot.kind !== 'motion' && !hasClip(shot); }).map(function heldLine(shot) {
-    if (chosenPicture(shot)) return 'Shot ' + shot.n + ' has no clip yet, so it shows its start picture';
-    if (shot.still === 'frame') return 'Shot ' + shot.n + ' has no clip yet, so it shows its start frame';
+    if (chosenPicture(shot)) return 'Shot ' + shot.n + noClipWords(shot) + ' so it shows its start picture';
+    if (shot.still === 'frame') return 'Shot ' + shot.n + noClipWords(shot) + ' so it shows its start frame';
     return 'Shot ' + shot.n + ' has no clip or picture yet, so it shows its sketch';
   });
   return [...held, ...(board.film?.missing ?? [])];

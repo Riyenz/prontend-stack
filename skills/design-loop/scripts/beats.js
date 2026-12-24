@@ -7,7 +7,8 @@
 // note opens under the cell, and reaches the agent under "## Notes on the script", or for the
 // narrator's line "## Prompt notes", with the field to change. A saved note shows on its cell as its
 // number, which opens it. A click on a row, not on its words, opens the shot in the shot panel. On a
-// phone the rows are cards.
+// phone the rows are cards. A line, how it is said and a headline are changed where they are read
+// (words.js): a click or a tap on those words edits them.
 
 // The table's columns: { kind, head }, kind the prompt kind of a cell's notes.
 const BEAT_COLUMNS = ['time', 'part', 'picture', 'vo', 'headline', 'caption', 'sound'].map(function columnOf(kind) { return { kind, head: PROMPT_KINDS[kind].column }; });
@@ -16,10 +17,13 @@ const NOTE_ICON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><pat
 const PART_NAMES = { hook: 'Hook', logo: 'Logo beat', product: 'Product', end: 'End card', other: 'Other' };
 
 function renderScript() {
+  if (wordsHeld(scriptView)) return;
   const board = currentBoard();
+  const focused = scriptView.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   const kept = scriptView.querySelector('.beats-scroll');
   const left = kept ? kept.scrollLeft : 0;
   const top = scriptView.scrollTop;
+  const typing = holdPromptFocus();
   const head = element('div', 'beats-top');
   head.append(element('h2', 'beats-title', variantName(board.variant) + ' · Script'));
   const fit = fitButton(board);
@@ -49,6 +53,8 @@ function renderScript() {
   scriptView.replaceChildren(head, scroll, total, musicRow(board));
   scroll.scrollLeft = left;
   scriptView.scrollTop = top;
+  typing();
+  if (focused) scriptView.querySelector('[data-focus="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
   markScriptRow();
 }
 
@@ -100,7 +106,7 @@ function beatRow(shot) {
   row.addEventListener('click', function onClick(event) {
     const tap = tapped;
     tapped = null;
-    if (event.target.closest('button, a, input, .prompt-note')) return;
+    if (event.target.closest('button, a, input, .prompt-note, [contenteditable], .words-under')) return;
     if (tap) {
       const quote = selectedQuote(shot.label, tap.kind) || tap.quote;
       getSelection()?.removeAllRanges();
@@ -227,16 +233,10 @@ function pictureCellOf(shot) {
   return parts;
 }
 
-// The narrator's line, to select and quote; how it fits the shot; and how the voice says it, where
-// the brief's Say as list or the shot's say changes it.
+// The narrator's line, to hear, change and quote, and how it fits the shot (words.js).
 function voiceCellOf(shot) {
   if (!shot.vo) return [element('span', 'beats-none', 'No narrator')];
-  const parts = [...(shot.lines ? shot.lines.map(function lineOfTalk(line) { return namedLine(shot, line); }) : [makePromptText(shot.label, 'vo', shot.vo, 'Shot ' + shot.n + '\'s narrator line')]), fitBar(shot)];
-  if (shot.spoken && shot.spoken !== shot.vo) {
-    const said = element('p', 'beats-said', 'Said as: ' + shot.spoken);
-    said.title = 'How the voice reads the line. The script and the captions keep the words as written';
-    parts.push(said);
-  }
+  const parts = [...(shot.lines ? shot.lines.map(function lineOfTalk(line) { return namedLine(shot, line); }) : [lineWords(shot, null)]), fitBar(shot)];
   return parts;
 }
 
@@ -248,7 +248,7 @@ function namedLine(shot, line) {
   box.dataset.prompt = kind;
   const who = element('span', 'beats-who', line.name);
   if (kind !== 'vo') who.append(makePromptMarks(shot.label, kind));
-  box.append(who, makePromptText(shot.label, kind, line.vo, 'Shot ' + shot.n + ' · ' + line.name + '\'s line'));
+  box.append(who, lineWords(shot, line));
   return box;
 }
 
@@ -260,7 +260,7 @@ function ownLineKinds(shot) {
 // each a button that opens a note to use it.
 function headlineCell(shot) {
   if (!shot.super) return [element('span', 'beats-none', 'No headline')];
-  const parts = [accentText(shot.super, shot.accent)];
+  const parts = [headlineWords(shot, accentText(shot.super, shot.accent))];
   const others = (shot.headlines ?? []).filter(function isOther(line) { return line !== shot.super; });
   if (others.length) {
     const list = element('div', 'beats-options');

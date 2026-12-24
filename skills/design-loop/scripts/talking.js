@@ -48,6 +48,31 @@ function clipNotes(shot, clip, className) {
   });
 }
 
+// The clip that plays with someone saying the line in it, or null.
+function speakingClip(shot) {
+  const clip = shot.onCamera ? clipToPlay(shot) : null;
+  return clip && (clip.speech || shot.speech?.by === 'clip') ? clip : null;
+}
+
+// The sound of a line its own clip says, says the line or the shot, or null.
+function clipSound(shot, says) {
+  return shot.speech?.by === 'clip' && (!shot.lines || says.speaker === shot.onCamera.id) ? shot.voice : null;
+}
+
+// The words of a shot changed in the studio: a clip made to say the old ones plays no more, from now and not from
+// the build that comes. Real footage plays on, and says it may not be the line any more.
+function clipOutOfWords(shot) {
+  const played = speakingClip(shot);
+  for (const clip of shot.clips ?? []) if (clip.speech) Object.assign(clip, { stale: true, odd: 'older words' });
+  if (played?.speech) shot.clipChosen = null;
+  else if (played) shot.speech.fault = 'The line changed since your clip was added. Check that the clip says it.';
+}
+
+// "has no clip yet", or why the last one of someone who speaks is out, for what a film shows instead. film.mjs says the same.
+function noClipWords(shot) {
+  return shot.clips?.[0]?.odd ? '\'s clip is out, ' + staleWords(shot.clips[0]) + ',' : ' has no clip yet,';
+}
+
 // Why an older take plays no more, for its tag.
 function staleWords(clip) {
   return clip.odd ?? 'older prompt';

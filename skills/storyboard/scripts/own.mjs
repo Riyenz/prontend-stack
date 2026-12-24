@@ -224,7 +224,7 @@ function heldFit(own, need, { from, x, y, sound }) {
 // Makes a take of a shot from a file in own/, or fits the take again when it is one already. ask is
 // { shot, label, round, need, size, fit, take }: take the record to fit again, or null. A new take starts
 // on the subject, in the middle of the file, silent. Returns the take's record; the shot plays it.
-export async function makeOwnTake(videoDir, own, { shot, label, round: roundName, need, size, fit = null, take = null }, { signal, onShare = () => {}, choose = true } = {}) {
+export async function makeOwnTake(videoDir, own, { shot, label, round: roundName, need, size, fit = null, take = null, said = null }, { signal, onShare = () => {}, choose = true } = {}) {
   const dir = join(videoDir, CLIPS_DIR)
   mkdirSync(dir, { recursive: true })
   const held = heldFit(own, need, fit ?? centredOn(own, size))
@@ -247,6 +247,8 @@ export async function makeOwnTake(videoDir, own, { shot, label, round: roundName
       seconds, shotSeconds: need, cost: 0,
       own: { id: own.id, ...held, hasSound: own.sound, photo: own.photo, name: own.name, seconds: own.seconds },
       ...(own.stock ? { stock: own.stock } : {}),
+      // The line someone says in it on camera, as it was then (talking.mjs).
+      ...(said ? { said } : {}),
       lastFrame,
       created: take?.created ?? new Date().toISOString(),
       took: Math.round((Date.now() - started) / 100) / 10,
@@ -276,7 +278,7 @@ export async function lengthenOwn(videoDir, result) {
     const need = shotNeeds(result.board, shot.id)
     if (!own || need <= take.seconds + 0.05 || (!own.photo && own.seconds < need && take.seconds >= own.seconds - 0.05)) continue
     try {
-      await makeOwnTake(videoDir, own, { shot: shot.id, label: take.label, round: take.round, need, size: result.board.frame, fit: take.own, take })
+      await makeOwnTake(videoDir, own, { shot: shot.id, label: take.label, round: take.round, need, size: result.board.frame, fit: take.own, take, said: take.said })
       cut = true
     }
     // The take it has still plays, and the film check says where it runs out.

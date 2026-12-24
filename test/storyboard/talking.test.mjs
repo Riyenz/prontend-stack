@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { onCamera, speakingPrompt, speechStale } from '../../skills/storyboard/scripts/talking.mjs'
+import { changeWords, undoWords, wordsShown } from '../../skills/storyboard/scripts/words.mjs'
 import { MOCK_KEY, startMediaMock } from './atlas-media-mock.mjs'
 import { BEN, BRIEF, lateBus, MARA, NARRATOR, SHOTS, VOICES } from './late-bus.mjs'
 import { tonesIn } from './tone-take.mjs'
@@ -127,6 +128,21 @@ ok('a speaking shot waits for its voice, then Avatar 6 gets the picture and that
 }
 ok('on-camera.mjs: no one, or another speaker, whose clip is then to be made again')
 
+// ---- A line changed in the studio: the clip that says the old one plays nowhere, and is back with the old words.
+{
+  changeWords(lab('drama'), { round: 'round-1', variant: 'A-stop', shot: 'talk', k: 0, what: 'line', text: 'You are late, again.  And wet.', before: '' })
+  const paid = sent().length
+  const refused = await node('clip.mjs', '.storyboard/drama', '--round', '1', '--shot', 'A-stop--talk')
+  assert.match(refused.out, /Needs Mara's voice/, 'not made for the old words from a page built before the change')
+  assert.equal(sent().length, paid)
+  const talk = built('drama').shots['A-stop--talk']
+  assert.deepEqual([talk.clipChosen, talk.clips[0].odd], [null, 'older words'])
+  undoWords(lab('drama'), wordsShown(lab('drama'), 'round-1')[0].id)
+  await build('drama')
+  assert.equal(built('drama').shots['A-stop--talk'].clipChosen, 'talk-clip-1.mp4')
+}
+ok('a line changed in the studio puts the clip that says it out, before anything is paid for')
+
 // ---- Real footage of that person saying it: its sound is on from the start, and is the shot's.
 await run('on-camera.mjs', 'drama', '--shot', 'A-stop--answer', '--who', 'yes')
 await run('own-clip.mjs', 'drama', '--shot', 'A-stop--answer', '--file', join(repo, SPOKE))
@@ -134,6 +150,17 @@ await run('own-clip.mjs', 'drama', '--shot', 'A-stop--answer', '--file', join(re
   const { own, speech, voice, duration, clipChosen } = { ...built('drama').shots['A-stop--answer'], own: built('drama').shots['A-stop--answer'].clips[0].own }
   assert.deepEqual([own.sound, speech.by, speech.leftOut, voice.src], [true, 'clip', true, `clips/${clipChosen.replace('.mp4', '.voice.mp3')}`])
   assert.ok(Math.abs(duration - 2.8) < 0.11, `as long as the speech in it: ${duration}`)
+  // Its line changed in the studio: it plays on, and nothing is filmed with it before a warning.
+  const change = text => changeWords(lab('drama'), { round: 'round-1', variant: 'A-stop', shot: 'answer', k: 0, what: 'line', text, before: '' })
+  change('From the last stop of all.')
+  await build('drama')
+  assert.match(built('drama').shots['A-stop--answer'].speech.fault, /^The line changed since your clip was added/)
+  const refused = await node('render.mjs', '.storyboard/drama', '--round', '1', '--variant', 'A-stop', '--quality', 'final')
+  assert.notEqual(refused.code, 0)
+  assert.match(refused.out, /Shot 3: The line changed since your clip was added/)
+  await run('own-clip.mjs', 'drama', '--shot', 'A-stop--answer', '--take', built('drama').shots['A-stop--answer'].clipChosen, '--sound', 'on')
+  assert.equal(built('drama').shots['A-stop--answer'].speech.fault, null, 'saved again for the new line')
+  change('From the wrong stop.')
   await run('clip.mjs', 'drama', '--shot', 'A-stop--answer', '--use', 'none')
   assert.equal(built('drama').shots['A-stop--answer'].speech.by, 'voice', 'without it, the voice-over says the line again')
 }

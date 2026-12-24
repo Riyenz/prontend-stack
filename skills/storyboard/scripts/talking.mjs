@@ -175,7 +175,7 @@ export function clipVoice(videoDir, record, said) {
   let kept = null
   try { kept = JSON.parse(readFileSync(`${base}.json`, 'utf8')) }
   catch {}
-  if (kept?.said !== said || !existsSync(`${base}.mp3`)) kept = takeOut(videoDir, record, said, base)
+  if (kept?.said !== said || (kept.was ?? null) !== (record.said ?? null) || !existsSync(`${base}.mp3`)) kept = takeOut(videoDir, record, said, base)
   if (!kept) return null
   const src = `${CLIPS_DIR}/${kept.file}`
   return { src, seconds: kept.seconds, at: 0, file: kept.file, name: record.own ? record.name : 'The clip', took: null, take: src, words: kept.words, speech: kept.speech, fault: kept.fault }
@@ -208,8 +208,12 @@ function takeOut(videoDir, record, said, base) {
     writeFileSync(`${base}.${process.pid}.tmp`, readFileSync(join(work, 'even.mp3')))
     renameSync(`${base}.${process.pid}.tmp`, `${base}.mp3`)
     const told = words.map(word => word.word).join(' ')
-    const fault = !record.own && words.length && heardMatch(said, told) < 0.5 ? `This clip does not say the line: it says “${told}”.` : null
-    const voice = { file: `${base.split('/').pop()}.mp3`, said, seconds, speech: round3(speech), by: heard?.by ?? null, words, fault }
+    const fault = () => {
+      // Real footage was filmed for the words as they were, unless what is heard in it is nearer to the new ones.
+      if (record.own) return record.said && record.said !== said && !(words.length && heardMatch(said, told) > heardMatch(record.said, told)) ? 'The line changed since your clip was added. Check that the clip says it.' : null
+      return words.length && heardMatch(said, told) < 0.5 ? `This clip does not say the line: it says “${told}”.` : null
+    }
+    const voice = { file: `${base.split('/').pop()}.mp3`, said, was: record.said ?? null, seconds, speech: round3(speech), by: heard?.by ?? null, words, fault: fault() }
     writeFileSync(`${base}.json`, `${JSON.stringify(voice, null, 2)}\n`)
     return voice
   }
