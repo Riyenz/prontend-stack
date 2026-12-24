@@ -28,10 +28,11 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // phrase under the voice, one at most 3 words, or none. part is the shot's place in the video, a key
 // of PARTS; headlines the three options offered for super; allow keeps a check of checks.mjs open on
 // purpose, by its id, with the reason. start and end are the picture prompt's parts, { scene, set,
-// people, ... } (picture.mjs), or a sentence, as older boards wrote them.
+// people, ... } (picture.mjs), or a sentence, as older boards wrote them. stock is what to search free
+// stock video for, 2 to 5 plain words with no name.
 // speaker is who says the vo, the narrator when left out, and pause the seconds of quiet before it; a shot
 // with a talk in it has lines in their place, { speaker, vo, say, pause } each (speakers.mjs).
-const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative']
+const TEXT_FIELDS = ['beat', 'size', 'angle', 'move', 'action', 'vo', 'say', 'super', 'accent', 'caption', 'sfx', 'motion', 'audio', 'negative', 'stock']
 const PICTURE_FIELDS = ['start', 'end']
 const OTHER_FIELDS = ['id', 'kind', 'part', 'headlines', 'allow', 'duration', 'transitionIn', 'poster', 'realUI', 'still', 'clipSound', 'approved', 'continues', 'cast', 'follows', 'composition', 'subtitles', 'referenceImages', 'speaker', 'pause', 'lines']
 const LINE_FIELDS = ['speaker', 'vo', 'say', 'pause']

@@ -153,7 +153,10 @@ function fixFor(item, shot, result, plan) {
     }
     return paid(plan.voice ? 'Make the voice-over again' : 'Make the voice-over', voiceCost(takeText(result.brief.voice?.direction, plan.shots.map(each => result.shots[each.label]).filter(each => each.vo).map(each => each.spoken || each.vo)), model))
   }
-  const newClip = (what) => {
+  // Real footage is never answered with a clip to pay for: other seconds of it, or filming it again.
+  const footage = own.clips?.find(clip => clip.file === own.clipChosen)?.own
+  const newClip = (what, real) => {
+    if (footage) return { by: 'owner', text: real, cost: null }
     const model = findVideoModel(result.board.picks?.clip ?? DEFAULT_VIDEO_MODEL) ?? findVideoModel(DEFAULT_VIDEO_MODEL)
     const long = own.clipSeconds?.[model.id]
     return paid(`${what} on ${model.name}`, long ? clipRate(model, own.clipSound) * long : null)
@@ -165,9 +168,9 @@ function fixFor(item, shot, result, plan) {
     case 'film-voice-cut': return free(item.end && item.at >= plan.total - 0.2 ? 'Make the last shot longer, so the voice ends before the film does.' : 'Cut the line again from its take and give its shot the line\'s whole length.')
     case 'film-voice-over': return free('Make the first of the two shots as long as its line.')
     case 'film-blank': return free('Check the cut or the graphics at that moment, then render again.')
-    case 'film-clip-held': return own.voice && own.voice.seconds > shot.duration - item.short ? newClip('A longer clip') : free('End the shot where its clip ends.')
+    case 'film-clip-held': return own.voice && own.voice.seconds > shot.duration - item.short ? newClip('A longer clip', 'Film a longer one, or choose another clip.') : free('End the shot where its clip ends.')
     case 'film-still':
-    case 'film-open-still': return filmed ? newClip('A new clip that moves') : free('Add movement there, or give allow the reason it holds.')
+    case 'film-open-still': return filmed ? newClip('A new clip that moves', 'Choose seconds where something moves, or film it again.') : free('Add movement there, or give allow the reason it holds.')
     case 'film-sketch': return shot.kind === 'motion' ? free('Write its motion graphics.') : newClip('Make its clip')
     case 'film-open-silent': return free('Start the music or the voice at 0:00.')
     case 'film-open-empty': return free('Start on a frame that shows what the film is about.')

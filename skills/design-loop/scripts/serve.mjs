@@ -12,6 +12,7 @@ import { ATLAS_SCRIPT, atlasRoute, jobsNow, NAME, stopJobs } from './jobs.mjs'
 import { cacheFile, fileKey, labId, readConfig, readJson, readLabs, readToken, writeCacheFile, writeStudioScript } from './labs.mjs'
 import { chatState, claimQueued, markTaken, notesText, orcaCli, putBack, queuedNotes, queueNote, sendToChat, tellInbox, waitingInbox } from './listen.mjs'
 import { MAX_IMAGE_BYTES, MEDIA_DIR, MEDIA_FILE, MediaRefusal, readBytes, renderMotionStill, saveNoteImage } from './notes-media.mjs'
+import { ownRoute, ownRunning, stockRoute, stopOwn } from './own-route.mjs'
 import { reelRoute, stopStudies, studiesRunning, uploadRoute } from './reel-route.mjs'
 
 // Prontend Studio's server, for the phone. It serves every lab an agent built a round for, as
@@ -25,7 +26,8 @@ import { reelRoute, stopStudies, studiesRunning, uploadRoute } from './reel-rout
 // into a note, checks its first bytes, keeps it as <lab>/notes-media/<random id>.<ext> and serves it
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
 // the network off; api/upload takes a video in pieces (upload.mjs); api/reel studies one the user likes
-// for a storyboard's ideas (reel-route.mjs); and api/brand lists, saves, edits and removes the owner's
+// for a storyboard's ideas (reel-route.mjs); api/own makes a take of a shot from a video or photo of the
+// owner's or a free stock clip, and api/stock searches those (own-route.mjs); and api/brand lists, saves, edits and removes the owner's
 // rules in the repo's brand file (brand-file.mjs). The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
@@ -66,6 +68,8 @@ const FIX_UP = 'Open Tailscale on this Mac and sign in, then run start again.'
 const FILE = /^[\w-][\w.-]*$/
 const MEDIA = { '.zip': 'application/zip', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' }
 const MEDIA_FOLDERS = ['generated', 'clips', 'voice', 'voice-takes', 'draft-voice', 'final', 'cast', 'music']
+// What the studio picks a clip's seconds from, in own/: never the file as it came, which stays unserved.
+const OWN_VIEW = /^[0-9a-f]{12}-(?:view\.mp4|view\.jpg|strip\.jpg)$/
 // The renders of a storyboard's film, final/film-<quality>.mp4.
 const FILMS = ['draft', 'final']
 // What the server sends, by extension: the rounds, the media, and a storyboard's motion graphics, each
@@ -192,7 +196,7 @@ async function jobsRunning() {
   return readLabs().flatMap(lab => readStatus(lab.dir).jobs.filter(job => job.state === 'running').map(job => ({ ...job, folder: lab.folder, repo: lab.repo })))
 }
 
-const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post', reel: 'studying a video the user likes' }
+const JOB_WORDS = { generate: 'making a picture', clip: 'making a clip', voice: 'making the voice-over', music: 'making the music', cast: 'making a person\'s look', render: 'rendering the film', export: 'exporting a design', post: 'saving the files to post', reel: 'studying a video the user likes', own: 'adding the user\'s own clip' }
 
 function jobLine({ folder, repo, kind, round, label, variant, person, started }) {
   const seconds = Math.max(0, Math.round((Date.now() - started) / 1000))
@@ -476,7 +480,7 @@ async function serveForever() {
     console.log(`${new Date().toISOString()} stopped on ${signal}${runningJobs.size ? `, with ${runningJobs.size} ${runningJobs.size === 1 ? 'job' : 'jobs'} running` : ''}`)
     for (const server of servers) server.close()
     if (readJson(STATE_FILE, null)?.pid === process.pid) removeState()
-    await Promise.all([stopJobs(runningJobs), stopStudies()])
+    await Promise.all([stopJobs(runningJobs), stopStudies(), stopOwn()])
     process.exit(0)
   }
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit)
@@ -561,7 +565,7 @@ async function handle(request, response, { token, knownHost }) {
   if (!knownHost(request.headers.host) || (origin !== undefined && origin !== `http://${request.headers.host}`)) return reply(403, 'forbidden')
   const [, labPart = '', ...rest] = parts
   const reading = request.method === 'GET' || request.method === 'HEAD'
-  if (labPart === 'health') return json({ pid: process.pid, jobs: [...[...runningJobs].map(live => live.job), ...studiesRunning()] })
+  if (labPart === 'health') return json({ pid: process.pid, jobs: [...[...runningJobs].map(live => live.job), ...studiesRunning(), ...ownRunning()] })
   const labs = readLabs()
   const latestOf = lab => `/${token}/${lab.id}/${encodeURIComponent(lab.latest)}`
   if (!labPart && reading) return labs.length ? redirect(response, headers, latestOf(labs[0])) : reply(404, 'No lab has a round yet.')
@@ -575,6 +579,7 @@ async function handle(request, response, { token, knownHost }) {
   if (rest.length === 1 && first === 'inbox.js') return reply(200, `designLabInbox(${JSON.stringify({ served: true, mac: onMac(request), ...await labStatus(lab) })})\n`, 'text/javascript')
   if (rest.length === 1 && (first === 'rounds.js' || first === 'status.js' || (FILE.test(first) && first.endsWith('.html')))) return sendFile(request, response, headers, lab.dir, [first])
   if (rest.length === 2 && MEDIA_FOLDERS.includes(first) && FILE.test(second) && MEDIA[extname(second).toLowerCase()] && third === undefined) return sendFile(request, response, { ...headers, ...saveAs(request, second) }, lab.dir, [first, second])
+  if (rest.length === 2 && first === 'own' && OWN_VIEW.test(second)) return sendFile(request, response, headers, lab.dir, [first, second])
   // A note's images, as images alone: random names of the four kinds the upload takes.
   if (rest.length === 2 && first === MEDIA_DIR && MEDIA_FILE.test(second)) return sendFile(request, response, { ...headers, 'Content-Security-Policy': "default-src 'none'; sandbox" }, lab.dir, [first, second])
   if (first === 'motion' && rest.length >= 2 && rest.length <= MOTION_DEPTH && rest.slice(1).every(part => FILE.test(part)) && TYPES[extname(rest.at(-1)).toLowerCase()]) return sendFile(request, response, headers, lab.dir, rest)
@@ -616,7 +621,9 @@ async function fileRoute(request, response, parts, { token }) {
   // A Design's export, a PNG or a zip in final/, for Export to save, as for the film.
   if (action === 'final' && (request.method === 'GET' || request.method === 'HEAD') && FILE.test(extra ?? '') && ['.png', '.zip'].includes(extname(extra).toLowerCase())) return sendFile(request, response, { ...headers, 'Content-Disposition': `attachment; filename="${extra}"` }, lab.dir, ['final', extra])
   if (action === 'upload' && request.method === 'POST') return uploadRoute(request, reply, lab, extra)
+  if (action === 'stock' && request.method === 'POST') return stockRoute(request, extra, reply)
   if (extra !== undefined) return reply(404, 'not found')
+  if (action === 'own' && request.method === 'POST') return ownRoute(request, reply, lab)
   if (action === 'reel' && request.method === 'POST') return reelRoute(request, reply, lab, text => sendNote(lab, text))
   if (action === 'status' && request.method === 'GET') return json(await labStatus(lab))
   if (action === 'notes' && request.method === 'POST') return deliverNotes(request, reply, json, lab)
@@ -714,6 +721,9 @@ async function api(request, reply, json, lab, path) {
   if (path.length === 1 && first === 'still') return drawStill(request, reply, json, lab)
   if (first === 'upload' && path.length <= 2) return uploadRoute(request, reply, lab, second)
   if (path.length === 1 && first === 'reel') return reelRoute(request, reply, lab, text => sendNote(lab, text))
+  if (path.length === 1 && first === 'own') return ownRoute(request, reply, lab)
+  // A free stock source's key, as the Atlas Cloud one below: saved and removed on the Mac alone.
+  if (path.length === 2 && first === 'stock') return ['key', 'remove'].includes(second) && !onMac(request) ? reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json') : stockRoute(request, second, reply)
   if (path.length === 1 && first === 'brand') return askBrand(request, reply, lab)
   if (path.length === 1 && first === 'draft') return draftVoice(request, reply, json, lab)
   if (path.length === 1 && first !== 'notes') {

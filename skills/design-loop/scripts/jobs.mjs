@@ -58,13 +58,14 @@ const ARGS = {
   // A take of one clip: { round, label, model, still, sound }, model the video model's id, still a
   // file in generated/ or null, sound true or false to override the shot's clipSound. A page built
   // before models were picked sends pass, draft or final, and no model: the clip is made on the model
-  // picked for the video. { round, label, use }, use a take's file in clips/, plays that take, which
-  // costs nothing.
+  // picked for the video. ownFrame true lets it start from the last frame of real footage. { round, label,
+  // use }, use a take's file in clips/, plays that take, and 'none' goes back from real footage to what a
+  // model made; both cost nothing.
   clip(job, screenDir) {
     if (!NAME.test(String(job.round)) || !isLabel(job.label)) return null
-    if (job.use != null) return /^[\w.-]+\.mp4$/.test(String(job.use)) ? [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--use', job.use] : null
+    if (job.use != null) return job.use === 'none' || /^[\w.-]+\.mp4$/.test(String(job.use)) ? [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, '--use', job.use] : null
     if ((job.model != null && !/^[\w./-]+$/.test(String(job.model))) || (job.still != null && !/^[\w.-]+\.png$/.test(String(job.still))) || (job.sound != null && typeof job.sound !== 'boolean')) return null
-    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, ...(job.model ? ['--model', job.model] : []), ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : [])]
+    return [SCRIPTS.clip, screenDir, '--round', job.round, '--shot', job.label, ...(job.model ? ['--model', job.model] : []), ...(job.still ? ['--still', job.still] : []), ...(typeof job.sound === 'boolean' ? ['--sound', job.sound ? 'on' : 'off'] : []), ...(job.ownFrame === true ? ['--own-frame'] : [])]
   },
   // A take of a board's whole voice-over: { round, variant, model }, or with use a take's file, that
   // take to play, which costs nothing. On a board with more than one speaker, speaker is the id of the one

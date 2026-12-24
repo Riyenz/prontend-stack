@@ -81,7 +81,8 @@ there that ignores it all):
   concepts-before-<n>/   the concepts there before a new three replaced them
   reels/reel-<n>/   a video the user likes, from reel.mjs: source.<ext>, reel.json, its stills, and
                     learned.json, which you write. Study material: nothing in it goes in a board
-  uploads/          a video on its way in from the studio
+  uploads/          a video or photo on its way in from the studio
+  own/              real footage as it came, <id>.<ext> and .json, with a small copy for the studio
   round-1/          <variant>.board.json, the script, and cast.json   → round-1.html
   round-2/          copy of the round it builds on, then edited, with a frame per shot → round-2.html
   round-2-shots/    each frame as a PNG with its marks and a clean one, from verify.mjs
@@ -737,6 +738,9 @@ and every shot lists what changed since then, field by field. The studio shows t
   moved in the edit.
 - `still`: `frame` or `generate`, what the clip starts from, when the default is wrong.
 - `continues`: the clip starts from the last frame of the shot before's clip.
+- `stock`: 2 to 5 plain words to search free stock video for this shot, such as `"watering plants at
+  home"`: what is seen, with no name of a person, an app or a brand, since they go to the stock site.
+  Left out, the studio searches the plain words of `action`.
 - `approved`: locked; see above.
 
 ### The picture prompt
@@ -1082,6 +1086,41 @@ says a line sooner or later than its shot allows, the beat table's Time column s
 fit the voice », and Fit shots to the voice sends one note with every new length: « Fit shots to the
 voice: shot 1 (hook) 3 s → 2.4 s; … ». Apply it by setting each shot's `duration` to its new length;
 each voiced shot then runs from where its line starts in the take to where the next one starts.
+
+### Real footage
+
+A filmed shot can play the user's own video or photo, or a free stock clip, in place of a made one.
+It costs nothing, and it is a take like any other: beside the made ones, chosen with the same click,
+« Your clip » or « Pexels · <author> » where a made one names its model. The film, its check and the
+export treat it as a clip. Prices, counts and Make all leave the shot out, and its picture is « Not
+needed » unless another shot follows it.
+
+In the studio, a video or photo dropped on a shot, or « Film this yourself » on a shot with no clip:
+what happens, how to hold the phone, how long to film and whether sound matters, from the board, next
+to the frame, with a button that opens the phone's camera roll. The file is sent to this Mac and
+converted there, whatever the phone saved: HEVC, HDR, sideways, 60 fps. The user goes on meanwhile.
+« Trim and move » then picks the seconds, by dragging the shot's length along the video, moves the
+picture in the frame, and switches its own sound on, off at first. A shot that gets longer, once its
+voice is made, has its take cut again from the same second when the round is built.
+
+« Find a free clip » searches Pexels, whose licence allows ads with no credit; the source, author,
+page and licence are kept with the file, in `own/<id>.json`, and go in `shots.md`. The user turns it on
+once with a free key, pasted there on the Mac and kept in the Keychain item `pexels`. Never ask for it.
+
+The same from a file in chat:
+
+```bash
+node <skill>/scripts/own-clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --file <video or photo>
+node <skill>/scripts/own-clip.mjs .storyboard/<video> --round 3 --shot A-shift--door --take <file in clips/> [--from <seconds>] [--x 0-1] [--y 0-1] [--sound on|off]
+```
+
+`clip.mjs ... --use none` stops playing it, and the take stays.
+
+**Real people.** `own/` and `clips/` stay on this Mac, in the gitignored lab. Never send a file of
+theirs, a frame of one, or a clip made from one to an image or video model, as a reference image, a
+start picture or a look, unless the user asks for that file by name. A shot that `continues` real
+footage would start from its last frame, so `clip.mjs` refuses until the user presses that shot's own
+Make clip, or tells you to and you add `--own-frame`. Make all never does it.
 
 ### Subtitles
 

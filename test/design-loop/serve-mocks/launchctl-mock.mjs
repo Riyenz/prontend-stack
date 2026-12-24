@@ -17,7 +17,7 @@ const domain = `gui/${process.getuid()}`
 const args = process.argv.slice(2)
 appendFileSync(join(dir, 'runs.jsonl'), `${JSON.stringify(args)}\n`)
 const job = existsSync(jobFile) ? JSON.parse(readFileSync(jobFile, 'utf8')) : null
-const HOOKS = /^(MOCK_\w+|NODE_OPTIONS|ATLASCLOUD_API_BASE|ATLASCLOUD_POLL_MS|ATLASCLOUD_KEYCHAIN|PRONTEND_ATLAS|PRONTEND_ATLAS_FAKE_KEYCHAIN|PRONTEND_CANARY_LOG|PRONTEND_TAILSCALE_RETRY_MS|PRONTEND_DELIVER_MS)$/
+const HOOKS = /^(MOCK_\w+|NODE_OPTIONS|ATLASCLOUD_API_BASE|ATLASCLOUD_POLL_MS|ATLASCLOUD_KEYCHAIN|PRONTEND_ATLAS|PRONTEND_ATLAS_FAKE_KEYCHAIN|PRONTEND_CANARY_LOG|PRONTEND_STOCK_BASE|PRONTEND_TAILSCALE_RETRY_MS|PRONTEND_DELIVER_MS)$/
 
 function fail(code, message) {
   console.error(message)

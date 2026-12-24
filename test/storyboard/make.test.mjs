@@ -293,7 +293,7 @@ assert.equal(await pictureCard.locator('#result-download:visible').count(), 0, '
 assert.doesNotMatch(await pictureCard.innerText(), /so far|Generated \d/, 'no count line and no done line')
 // The order: the pictures, the model and How many, the button, the prompt's parts, then the fold.
 assert.deepEqual(await order(pictureCard), ['result', 'settings', 'button', 'parts', 'fold'])
-assert.deepEqual(await order(card(page, 'Moving clip')), ['settings', 'button', 'fold'])
+assert.deepEqual(await order(card(page, 'Moving clip')), ['settings', 'button', 'own-links', 'fold'])
 // The button says what How many and the model make, with the price, at once.
 const pictureWords = count => page.evaluate(count => { const model = modelChoice(pickedModel); return (model.about ? 'about ' : '') + money(model.prices['A-tour--end'] * count) }, count)
 await pictureCard.locator('#generate-count button[data-count="2"]').click()

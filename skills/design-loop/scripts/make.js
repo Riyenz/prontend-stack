@@ -63,10 +63,12 @@ function sum(shots, price) {
 }
 
 // What is left before every filmed shot of shots, by default the board's, has its clip, by hasClip:
-// { voiceOver, music, pictures, clips, cost, made, total, motion }, voiceOver whether the board has no
+// { voiceOver, music, pictures, clips, cost, made, coming, total, motion }, voiceOver whether the board has no
 // take of its voice-over yet, as one whose words changed is made again in Sound & voice, music what the
 // music needs, as musicLeft says, the others lists of shots,
-// including what is being made. Pictures count only for shots with no clip, and a picture that waits
+// including what is being made. coming lists the shots a video of the owner's is
+// on its way to, which nothing makes a clip for. Pictures count only for shots with no clip, and for real
+// footage whose picture another shot goes with, and a picture that waits
 // for the picture of the shot it continues from counts too. Each is priced on its step's model. made
 // and total count filmed shots; motion says whether any shot is motion graphics, which cost nothing
 // here: they render with the film.
@@ -75,11 +77,12 @@ function leftToMake(shots = boardShots()) {
   const voice = voiceOverStep(board);
   const voiceOver = voice.needed && !voice.done;
   const filmedShots = filmed(shots);
-  const clips = filmedShots.filter(function needsClip(shot) { return !hasClip(shot); });
-  const pictures = clips.filter(function needsPicture(shot) { const step = pictureStep(shot); return ['todo', 'failed', 'making', 'waiting'].includes(step.state) || Boolean(step.follows); });
+  const coming = filmedShots.filter(ownComing);
+  const clips = filmedShots.filter(function needsClip(shot) { return !hasClip(shot) && !ownComing(shot); });
+  const pictures = filmedShots.filter(function hasTo(shot) { return clips.includes(shot) || ((ownPlayed(shot) || ownComing(shot)) && pictureNeededBy(shot) && !chosenPicture(shot)); }).filter(function needsPicture(shot) { const step = pictureStep(shot); return ['todo', 'failed', 'making', 'waiting'].includes(step.state) || Boolean(step.follows); });
   const music = musicLeft(board);
   const cost = (voiceOver ? takeCost(board) : 0) + (music === 'make' ? musicPrice(board) : 0) + sum(pictures, picturePrice) + sum(clips, function clipCost(shot) { return clipPrice(shot); });
-  return { voiceOver, music, pictures, clips, cost, made: filmedShots.length - clips.length, total: filmedShots.length, motion: filmedShots.length < shots.length };
+  return { voiceOver, music, pictures, clips, cost, made: filmedShots.length - clips.length - coming.length, coming, total: filmedShots.length, motion: filmedShots.length < shots.length };
 }
 
 // "the voice-over, the music, 1 picture and 2 clips": what is left, in words.
@@ -98,7 +101,7 @@ function totalsWords() {
 // new take of changed words, are asked for and do not hold it.
 function makeDone() {
   const left = leftToMake();
-  return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length;
+  return !left.voiceOver && left.music !== 'make' && !left.pictures.length && !left.clips.length && !left.coming.length;
 }
 
 // The Make step's sentence in the step bar, the most useful part first: the voice-over to make again and
@@ -114,6 +117,7 @@ function makeSentence() {
   ];
   const words = leftWords(left);
   if (words) return [...asks, 'Left to make: ' + words + ', about ' + money(left.cost) + '.', ...(asks.length ? [] : [head])].join(' ');
+  if (left.coming.length) return [...asks, head, 'Adding your clip to shot ' + listWords(left.coming.map(function number(shot) { return String(shot.n); })) + '.'].join(' ');
   return [...asks, head, filmDone(currentBoard()) ? 'The film is rendered: check its posts in Ready to post.' : 'Check its posts in Ready to post, where the film renders.'].join(' ');
 }
 
@@ -135,7 +139,8 @@ function makeItem(label, kind, price) {
 }
 
 // What Make all covers: everything left for the rows checked, as leftToMake has it, but what it cannot
-// make, a clip on a model whose clips are too short for its shot or a picture no model can draw. What
+// make, a clip on a model whose clips are too short for its shot, one that would send a frame of real
+// footage to the model, or a picture no model can draw. What
 // is being made already is in it, started, so a clip can wait for its picture; the press pays only for
 // the planned.
 function makeAllItems() {
@@ -145,7 +150,7 @@ function makeAllItems() {
     ...(left.music === 'make' ? [makeItem(board.variant, 'music', musicPrice(board))] : []),
     ...(left.voiceOver && voiceShots(board).length ? [makeItem(board.variant, 'voice', takeCost(board))] : []),
     ...left.pictures.filter(function drawable(shot) { return GENERATED && Boolean(modelFor(shot.label)); }).map(function picture(shot) { return makeItem(shot.label, 'picture', picturePrice(shot)); }),
-    ...left.clips.filter(function longEnough(shot) { return clipPrice(shot) > 0; }).map(function clip(shot) { return makeItem(shot.label, 'clip', clipPrice(shot)); }),
+    ...left.clips.filter(function canBeMade(shot) { return clipPrice(shot) > 0 && !startsFromOwn(shot); }).map(function clip(shot) { return makeItem(shot.label, 'clip', clipPrice(shot)); }),
   ];
 }
 
@@ -192,7 +197,7 @@ function canStart(item) {
   if (item.kind === 'music' || item.kind === 'voice') return true;
   const shot = BOARD.shots[item.label];
   if (item.kind === 'picture') return !pictureWaits(shot) && !makeRun.picks.has(followedShot(shot)?.label);
-  return !hasClip(shot) && !lengthsComing() && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
+  return !hasClip(shot) && !ownComing(shot) && !lengthsComing() && !jobOf(item.label, 'picture') && !makeRun.picks.has(item.label) && startImageFor(shot).ready;
 }
 
 function startItem(item) {
@@ -222,7 +227,7 @@ function advanceMakeAll() {
   for (const item of makeRun.items.values()) {
     if (item.state !== 'planned') continue;
     if (jobs.has(item.key)) item.state = 'started';
-    else if (item.kind === 'clip' && hasClip(BOARD.shots[item.label])) item.state = 'made';
+    else if (item.kind === 'clip' && (hasClip(BOARD.shots[item.label]) || ownComing(BOARD.shots[item.label]))) item.state = 'made';
     else if (canStart(item)) {
       startItem(item);
       item.state = jobs.has(item.key) ? 'started' : 'over';
@@ -407,6 +412,7 @@ function pictureCell(shot) {
     cell.append(line);
     return cell;
   }
+  if (step.state === 'none') return cell;
   if ((step.state === 'blocked' && !step.waits) || step.state === 'ready') {
     cell.append(element('p', 'make-line', shot.continues ? (step.state === 'ready' ? 'Starts where shot ' + (shot.n - 1) + ' ends' : 'Needs shot ' + (shot.n - 1) + '\'s clip first') : step.line));
     return cell;
@@ -552,29 +558,37 @@ function clipCell(shot) {
     cell.append(progressRow(step.job));
     return cell;
   }
+  const footage = ownPart(shot);
+  cell.dataset.own = shot.label;
+  if (footage.alone) {
+    cell.append(...footage.parts);
+    return cell;
+  }
   const start = startImageFor(shot);
   const ends = matchEndLine(shot);
   if (ends) cell.append(element('p', 'make-line board-match-end', ends));
-  if (!start.ready) {
+  if (start.own) cell.append(element('p', 'make-line', start.text));
+  if (!start.ready && !start.own) {
     const fromClip = shot.continues || builtJoin(shot).type === 'match';
     const waits = makeRun?.items.get(jobKey(shot.label, 'clip'))?.state === 'planned';
     const line = waits ? 'Make all starts it once ' + (fromClip ? 'shot ' + (shot.n - 1) + '\'s clip' : 'its picture') + ' is made' : fromClip ? start.text.replace(/:.*$/, '') : 'Choose a picture first';
-    cell.append(element('p', 'make-line', line));
+    cell.append(element('p', 'make-line', line), ...footage.parts);
     return cell;
   }
   // Make all made more than one picture: a pick starts the clip.
   if (makeRun?.picks.has(shot.label)) {
-    cell.append(element('p', 'make-line make-pick-line', 'Pick a picture to make its clip'));
+    cell.append(element('p', 'make-line make-pick-line', 'Pick a picture to make its clip'), ...footage.parts);
     return cell;
   }
   const model = clipModel();
   const seconds = shot.clipSeconds[model.id];
   const name = step.state === 'failed' ? 'Try again' : played ? 'Make again' : 'Make clip';
-  const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { makeClip(shot.label, startImageFor(shot).still); });
+  const button = priceButton(name, clipPrice(shot, model), played ? 'quiet' : '', shot.label + ' clip', function onClip() { const now = startImageFor(shot); makeClip(shot.label, now.still, null, Boolean(now.own)); });
   button.title = model.name + (seconds ? ', a ' + seconds + ' s clip' : '');
   button.disabled = !seconds;
   cell.append(button, doubtLine(function thisShot() { return [shot]; }));
   if (!seconds) cell.append(element('p', 'make-line', model.name + '\'s clips are too short for this shot. Pick another model.'));
+  cell.append(...footage.parts);
   return cell;
 }
 
@@ -636,10 +650,10 @@ function columnActions(kind) {
 function columnPrice(kind, model) {
   const left = leftToMake(scopeShots());
   if (kind === 'picture') {
-    const shots = left.pictures.length ? left.pictures : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues; });
+    const shots = left.pictures.length ? left.pictures : scopeShots().filter(function drawsPicture(shot) { return shot.kind !== 'motion' && shot.still !== 'frame' && !shot.continues && !ownPlayed(shot); });
     return sum(shots, function price(shot) { return picturePrice(shot, model); });
   }
-  return sum(left.clips.length ? left.clips : filmed(scopeShots()), function price(shot) { return clipPrice(shot, model); });
+  return sum(left.clips.length ? left.clips : filmed(scopeShots()).filter(function isModels(shot) { return !ownPlayed(shot); }), function price(shot) { return clipPrice(shot, model); });
 }
 
 // A column head's settings: the Model, each with what the column's Make costs on it, and for the

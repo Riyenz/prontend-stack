@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { delimiter, join, relative } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { recordSend, withoutSendId } from './agent-status.mjs'
-import { labId, readJson, writeCacheFile } from './labs.mjs'
+import { changeLabs, labId, readJson } from './labs.mjs'
 
 // How a studio send reaches the agent that listens for its lab, never lost on the way.
 //
@@ -93,14 +93,12 @@ export function readListener(dir) {
 // Sets the lab's listening chat, or takes it away with null. The lab is in labs.json from its first
 // build. Returns whether it changed.
 export function writeListener(dir, listener) {
-  const labs = readJson('labs.json', {}).labs ?? {}
-  const lab = labs[labId(dir)]
-  if (!lab) return false
-  if (listener) lab.listener = listener
-  else if (lab.listener) delete lab.listener
-  else return false
-  writeCacheFile('labs.json', `${JSON.stringify({ labs }, null, 2)}\n`)
-  return true
+  return changeLabs((labs) => {
+    const lab = labs[labId(dir)]
+    if (!lab || (!listener && !lab.listener)) return false
+    if (listener) lab.listener = listener
+    else delete lab.listener
+  })
 }
 
 // The orca CLI: ORCA_CLI_COMMAND, as Orca sets it for its terminals, else orca on PATH, which the

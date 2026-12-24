@@ -55,12 +55,12 @@ function securityTool() {
   return stand && existsSync(stand) && realOr(stand) !== '/usr/bin/security' ? stand : null
 }
 
-function readKeychain() {
+export function readKeychain(item = KEYCHAIN_ITEM) {
   const tool = securityTool()
   if (process.platform !== 'darwin' || !tool) return ''
   for (const flag of ['-s', '-l']) {
     try {
-      const found = execFileSync(tool, ['find-generic-password', flag, KEYCHAIN_ITEM, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const found = execFileSync(tool, ['find-generic-password', flag, item, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
       if (found) return found
     }
     catch {}
@@ -242,25 +242,25 @@ export async function checkApiKey(key, { signal = AbortSignal.timeout(20000) } =
 // Saves the key in the Keychain item, over the one there (-U). security -i reads the command from
 // stdin, and -X takes the key as hex, so it is never in a process's arguments, where ps shows it,
 // and no character of it can break the command. Read back, so generate.mjs finds the same key.
-export async function saveApiKey(key) {
+export async function saveApiKey(key, item = KEYCHAIN_ITEM) {
   if (!isKeyShaped(key)) throw new Error('That is not an API key.')
-  const account = /^[\w.-]+$/.test(userInfo().username) ? userInfo().username : KEYCHAIN_ITEM
-  await security(['-i'], `add-generic-password -U -s ${KEYCHAIN_ITEM} -a ${account} -l ${KEYCHAIN_ITEM} -X ${Buffer.from(key, 'utf8').toString('hex')}\n`, key)
-  if (readKeychain() !== key) throw new Error(`The Keychain has another item named ${KEYCHAIN_ITEM} that comes first. Remove it in Keychain Access, then save the key again.`)
+  const account = /^[\w.-]+$/.test(userInfo().username) ? userInfo().username : item
+  await security(['-i'], `add-generic-password -U -s ${item} -a ${account} -l ${item} -X ${Buffer.from(key, 'utf8').toString('hex')}\n`, key)
+  if (readKeychain(item) !== key) throw new Error(`The Keychain has another item named ${item} that comes first. Remove it in Keychain Access, then save the key again.`)
 }
 
 // Deletes every Keychain item by that service name or label.
-export async function removeApiKey() {
+export async function removeApiKey(item = KEYCHAIN_ITEM) {
   for (const flag of ['-s', '-l']) {
-    for (let left = 10; left && readKeychainBy(flag); left--) await security(['delete-generic-password', flag, KEYCHAIN_ITEM])
+    for (let left = 10; left && readKeychainBy(flag, item); left--) await security(['delete-generic-password', flag, item])
   }
 }
 
-function readKeychainBy(flag) {
+function readKeychainBy(flag, item) {
   const tool = securityTool()
   if (!tool) return false
   try {
-    execFileSync(tool, ['find-generic-password', flag, KEYCHAIN_ITEM], { stdio: 'ignore' })
+    execFileSync(tool, ['find-generic-password', flag, item], { stdio: 'ignore' })
     return true
   }
   catch {
