@@ -228,7 +228,7 @@ body[data-board] .result-card[data-selected="true"] .result-check { display: non
 .board-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; min-width: 0; }
 .board-setting { display: grid; gap: 4px; min-width: 0; }
 .board-setting .count-switch { justify-self: start; }
-.board-sound, .board-camera { flex: none; align-self: flex-end; }
+.board-sound, .board-speaks { flex: none; align-self: flex-end; }
 /* "Using another tool? Copy the prompt and set 9:16 1080 x 1920": quiet, inside the fold. */
 .board-other-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 .board-other-tool .text-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-size: 12px; }
@@ -384,7 +384,7 @@ body[data-board] .note-adds { display: none; }
   .board-step .board-actions > .board-main { flex: 1 1 100%; justify-content: center; }
   .board-choice { grid-template-columns: minmax(0, 1fr); }
   .board-settings .board-setting:first-child { flex: 1 1 100%; }
-  .board-model-pick, .board-sound, .board-camera { height: 44px; }
+  .board-model-pick, .board-sound, .board-speaks { height: 44px; }
   .board-part .prompt-note-button { min-width: 44px; min-height: 44px; justify-content: flex-end; }
   .board-looks-link { display: inline-flex; align-items: center; min-height: 44px; }
   .board-use-look, .board-use-old, .board-clip-use { min-height: 44px; }

@@ -71,7 +71,7 @@ function cameraSetting(shot) {
   const busy = cameraKeeping !== null || boardBusy();
   if (shot.speakable.length === 1) {
     const on = Boolean(shot.onCamera);
-    const button = element('button', 'tool board-camera', 'Speaks on camera: ' + (on ? 'on' : 'off'));
+    const button = element('button', 'tool board-speaks', 'Speaks on camera: ' + (on ? 'on' : 'off'));
     button.type = 'button';
     button.disabled = busy;
     button.dataset.focus = shot.label + ' camera';
