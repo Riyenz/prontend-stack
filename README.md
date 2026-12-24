@@ -536,7 +536,10 @@ or export; the browser's voice where it can't be made; and one press on a phone.
 `voices-studio.test.mjs`, which can also run on their own, on a made-up drama of three voices, each a tone of its
 own: a take for each speaker, the lines laid in order with their pauses, as loud as each other; one person
 read again; a voice changed, shared or failed; the hand-off; and the card, the script and a note on one line,
-on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
+on a desktop and a phone. Then `words.test.mjs`, which can also run on its own: a line, how it is said and a
+headline changed in the studio, written to the board file and kept from an agent building meanwhile; the
+fit while typing, the new words in the draft voice and never the old audio, Undo, a paid voice out of date for its
+own speaker alone, and what Approve script then sends, on a desktop and a phone. Then `beats.test.mjs`, which can also run on its own,
 with a generic 5-shot ad reel: the script as a beat table, its columns, a row opening its shot, a note
 on a cell (its button on hover, the note under the cell with the caret in it, its number on the cell
 and its row in Notes, Add note quoting words selected, a tap on a phone) and the headline's other

@@ -91,6 +91,8 @@ there that ignores it all):
   clips/            <shot id>-clip-<n>.mp4, .json and -last.png, from clip.mjs; use.json, the take
                     each shot plays
   draft-voice/      the free draft voice, by the words it says, from draft.mjs, which runs by itself
+  words.json        the words the user changed in the studio, with what they were; words-kept.json, the
+                    rounds you built knowing them. The scripts write both
   voice-takes/      take-<n>.mp3 and .json, each a board's whole voice-over in one read, from voice.mjs;
                     use.json, the take each board plays. With more than one speaker,
                     <speaker>-take-<n>.mp3 a person, and scene-<key>.mp3, their lines laid as one track
@@ -326,7 +328,8 @@ out `size`, `angle` and `move`. The studio's Script view (key V) shows it as a b
 table, the way the reels were planned: a row a shot with its time, its part of the video (Hook,
 Logo beat, Product, End card or Other), its picture, the narrator's line, the headline with its
 accent words in the brand colour, the caption, on or off, and the sound. A click on a row opens the
-shot. Every cell takes a note: the mouse over a cell shows its note button, a tap on a cell opens its
+shot; a click or a tap on a line or a headline edits it ([Words the user changes](#words-the-user-changes)).
+Every cell takes a note: the mouse over a cell shows its note button, a tap on a cell opens its
 note, and **Add note** beside words selected in a cell quotes them. A note on a cell comes under
 `## Notes on the script`, or for the voice-over `## Prompt notes`, as `- Pin 4, Shot 3 (Turn) ·
 headline, on “isang tap”: …` with a `Field:` line naming the shot's field and board file; change that
@@ -334,6 +337,29 @@ field, at those words when it quotes some, in the next round and say in `brief.m
 Here the timing is settled: verify says per shot how long the VO takes to say at 2.5 words a second
 and how far it runs past the shot. Cut words or lengthen the shot; never ask the voice to read
 faster. The voice-over and the music wait for the approved script: they are made in the next step.
+
+### Words the user changes
+
+The user changes a line, a headline or « Said as » where they read it, in the script's table and in Sound &
+voice, in this step and every later one. Enter saves, Esc puts it back, and Undo goes back a change at a
+time. While they type, the studio shows whether the line fits its shot. The studio writes the words into the
+round's board file (`vo`, `say`, `super`, and in a talk that line of `lines` alone), builds the round again
+and has the draft voice say them. It never makes a paid voice, picture or clip. A locked shot is not edited
+until it is unlocked.
+
+Your message then has a section `## Words the user changed in the studio`, a line each,
+`- Shot 2, id tap-in, narrator line: “old” → “new”`, with where the old words still show. Approve script lists
+every change of the round. The board file has them already:
+
+- Copy the round's board as it is on disk now, not from what you read before. Keep each changed line word
+  for word, in every later round.
+- Change what else shows the old words: another shot's headline, a caption, a motion composition, the brief.
+  The subtitles follow the voice by themselves.
+
+They may change words while you build. `round.mjs` puts them into your board before it builds, when yours has
+older ones, and says so: `words: the user changed shot tap-in's line in the studio, "old" → "new"`. Read the
+board file again then, and follow through. When a line says that yours differs from theirs, keep yours only if
+they asked for it after.
 
 ### Who speaks
 
@@ -441,7 +467,7 @@ The same board with `"script": "approved"` beside `shots`, and still no frames: 
 sound yourself. The user makes both here with their buttons, each with its price, and listens. Wait
 for them.
 
-The view (key J) has two cards. **Voice-over**: each narrator line with ▶ for its cut and Note, the
+The view (key J) has two cards. **Voice-over**: each narrator line with ▶, its words to change in place, and Note, the
 takes with ▶ and « Use this », the Model, and « Make the voice-over · $0.030 », then « Make again ».
 It is [one take](#clips-and-vo) of the whole film, cut per shot. **Music** is the
 [music card](#music). The timeline under them plays the two together. These are the only places the
@@ -498,8 +524,8 @@ Act on it without asking again, and build the first board round from it, keeping
 every later round. Until both are made the button is « Skip sound », « Skip music » or « Skip
 voice-over », and the line ends with what is not made: go on without it, on the estimated timing. The
 user can still make it later in Sound & voice, which every later round keeps. Notes alone make another
-Sound & voice round: a changed line makes the take older than the words, so tell the user to press
-Make again.
+Sound & voice round: a changed line, yours or the user's own, makes the take older than the words, so tell
+the user to press Make again. Until then that line plays in the draft voice.
 
 A video from before this order has no `script` mark. It opens as it did, its lengths as written, and once
 built again its voice-over and music show in Sound & voice. Do not add the mark to one whose frames

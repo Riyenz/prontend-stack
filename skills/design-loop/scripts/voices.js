@@ -169,15 +169,7 @@ function sceneLines(board) {
       row.dataset.shot = shot.label;
       row.setAttribute('aria-current', String(shot.label === currentLabel()));
       const name = element('div', 'sound-line-name');
-      if (line.voice) {
-        const sounding = voiceSounds(line.voice.src);
-        const play = element('button', 'icon-button board-round', sounding ? '❚❚' : '▶');
-        play.type = 'button';
-        play.dataset.focus = shot.label + ' line ' + line.k;
-        play.setAttribute('aria-label', (sounding ? 'Pause' : 'Play') + ' ' + line.name + '\'s line in shot ' + shot.n);
-        play.addEventListener('click', function onPlay() { toggleVoice(line.voice.src); });
-        name.append(play);
-      }
+      name.append(linePlay(shot, line));
       const about = element('span', 'music-part-name voice-says', line.name);
       about.append(element('span', 'music-facts', 'Shot ' + shot.n + (line.voice ? ' · ' + boardSeconds(line.voice.seconds) : '')));
       name.append(about);
@@ -185,10 +177,8 @@ function sceneLines(board) {
       note.classList.add('music-note');
       note.title = 'A note on this line. Select words in it first to quote them';
       note.setAttribute('aria-label', 'Note on ' + line.name + '\'s line in shot ' + shot.n);
-      const text = element('div');
-      text.append(makePromptText(shot.label, kind, line.vo, 'Shot ' + shot.n + ' · ' + line.name + '\'s line'));
-      const extra = [line.spoken !== line.vo ? 'Read as: ' + line.spoken : null, line.pause ? boardSeconds(line.pause) + ' of quiet before it' : null].filter(Boolean);
-      if (extra.length) text.append(element('p', 'music-hint', extra.join(' · ')));
+      const text = lineWords(shot, line, { play: false });
+      if (line.pause) text.append(element('p', 'music-hint', boardSeconds(line.pause) + ' of quiet before it'));
       row.append(name, text, note, makePromptNotes(shot.label, kind));
       list.append(row);
     }

@@ -36,8 +36,11 @@ function boardSubtitles(board) {
 
 async function askDrafts() {
   clearTimeout(draftTimer);
+  // Words changed in this page: words.js hears of their build and their draft together.
+  if (wordsMoved()) return;
   if (!BOARD.boards.some(lineMissing)) return;
   const answer = studioKnown() ? await askStudioJson('/draft', { round: ROUND }) : null;
+  if (wordsMoved()) return;
   const now = answer?.making ? 'making' : 'off';
   const landed = takeDrafts(answer?.boards ?? {});
   if (now === 'making') draftTimer = setTimeout(askDrafts, DRAFT_POLL_MS);

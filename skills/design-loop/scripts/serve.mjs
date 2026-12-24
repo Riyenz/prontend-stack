@@ -27,7 +27,8 @@ import { reelRoute, stopStudies, studiesRunning, uploadRoute } from './reel-rout
 // back as an image only; api/still draws a held motion shot's moment with the note's box in red, with
 // the network off; api/upload takes a video in pieces (upload.mjs); api/reel studies one the user likes
 // for a storyboard's ideas (reel-route.mjs); api/own makes a take of a shot from a video or photo of the
-// owner's or a free stock clip, and api/stock searches those (own-route.mjs); and api/brand lists, saves, edits and removes the owner's
+// owner's or a free stock clip, and api/stock searches those (own-route.mjs); api/words writes the words the
+// owner changed into the round's board file and builds it again (words-build.mjs); and api/brand lists, saves, edits and removes the owner's
 // rules in the repo's brand file (brand-file.mjs). The key itself is saved and
 // removed only from a page served on 127.0.0.1, never over Tailscale. On 127.0.0.1 alone, file/<lab>/
 // takes the same Send from the lab's file pages when no inbox.mjs answers them, and every Make, Generate
@@ -631,6 +632,7 @@ async function fileRoute(request, response, parts, { token }) {
   if (action === 'still' && request.method === 'POST') return drawStill(request, reply, json, lab)
   if (action === 'brand' && request.method === 'POST') return askBrand(request, reply, lab)
   if (action === 'draft' && request.method === 'POST') return draftVoice(request, reply, json, lab)
+  if (action === 'words' && request.method === 'POST') return changeWords(request, reply, lab)
   if (request.method === 'POST') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(action)) return jobs.runJob(action, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -726,6 +728,7 @@ async function api(request, reply, json, lab, path) {
   if (path.length === 2 && first === 'stock') return ['key', 'remove'].includes(second) && !onMac(request) ? reply(403, JSON.stringify({ error: 'Save the key on your Mac.' }), 'application/json') : stockRoute(request, second, reply)
   if (path.length === 1 && first === 'brand') return askBrand(request, reply, lab)
   if (path.length === 1 && first === 'draft') return draftVoice(request, reply, json, lab)
+  if (path.length === 1 && first === 'words') return changeWords(request, reply, lab)
   if (path.length === 1 && first !== 'notes') {
     const jobs = await jobsNow()
     if (jobs.JOBS.includes(first)) return jobs.runJob(first, request, reply, { screenDir: lab.dir, cwd: lab.repo, running: runningJobs })
@@ -805,6 +808,19 @@ async function draftVoice(request, reply, json, lab) {
   if (!NAME.test(round ?? '')) return reply(400, 'bad request')
   const { draftsNow } = await import('../../storyboard/scripts/draft.mjs')
   return json(draftsNow(lab.dir, round))
+}
+
+// The words the owner changes in a storyboard round, a line, how it is said or a headline, and where they
+// stand: words-build.mjs's wordsAnswer answers.
+async function changeWords(request, reply, lab) {
+  let ask = null
+  try { ask = JSON.parse(await readBody(request, 16384)) }
+  catch {}
+  const change = ask?.what !== undefined
+  if (!NAME.test(String(ask?.round)) || (change && !(['line', 'said', 'headline'].includes(ask.what) && typeof ask.text === 'string' && NAME.test(String(ask.variant)) && NAME.test(String(ask.shot)) && Number.isInteger(ask.k) && ask.k >= 0))) return reply(400, 'bad request')
+  const { wordsAnswer } = await import('../../storyboard/scripts/words-build.mjs')
+  const { status, answer } = await wordsAnswer(lab.dir, ask)
+  return reply(status, JSON.stringify(answer), 'application/json')
 }
 
 // Send, Pick and Final from a served page, or a file page through file/: { round, text }, the message the

@@ -22,7 +22,7 @@ const videoDir = dirname(roundDir)
 const round = basename(roundDir)
 startMaking(videoDir, round, { total: countShots(roundDir), unit: 'shots' })
 process.on('exit', code => code && finishMaking(videoDir, round, { built: false }))
-const { blocking, result, htmlFile, bytes, studioWarnings } = await buildRound(roundDir)
+const { blocking, result, htmlFile, bytes, studioWarnings, words } = await buildRound(roundDir)
 if (blocking.length) {
   console.error(`Not built:\n  ${blocking.join('\n  ')}`)
   process.exit(1)
@@ -36,7 +36,7 @@ if (wantDrafts(videoDir, round, { again: true })) console.log('  The draft voice
 // The lengths the shots take from the voice-over, for the frames and the compositions drawn next.
 for (const board of result.board.boards.filter(item => item.followsVoice && item.take)) console.log(`  ${board.variant} plays each shot for its line: ${board.labels.map(label => `${result.board.shots[label].id} ${result.board.shots[label].duration} s`).join(', ')}`)
 for (const board of result.board.boards.filter(item => item.followsVoice && !item.take && item.draftSubtitles)) console.log(`  ${board.variant} plays each shot for its line in the draft voice, until the voice-over is made: ${board.labels.map(label => `${result.board.shots[label].id} ${result.board.shots[label].duration} s`).join(', ')}`)
-for (const line of [...result.problems, ...result.warnings, ...studioWarnings, ...result.brandNotes]) console.log(`  ${line}`)
+for (const line of [...words, ...result.problems, ...result.warnings, ...studioWarnings, ...result.brandNotes]) console.log(`  ${line}`)
 if (result.problems.length) console.log(`  ${result.problems.length} problems: verify.mjs fails until they are fixed`)
 
 // The shots in the round's boards, for the status bar: "making round 4 · 6 shots".

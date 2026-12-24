@@ -956,7 +956,7 @@ function narratorCard(shot) {
       card.append(says);
     }
   }
-  if (shot.spoken && shot.spoken !== shot.vo) card.append(element('p', 'board-note', 'Read as: ' + shot.spoken));
+  if (shot.spoken && shot.spoken !== shot.vo) card.append(element('p', 'board-note', 'Said as: ' + shot.spoken));
   if (BOARD.stage === 'concepts') return card;
   const play = element('button', 'icon-button board-round', '▶');
   play.type = 'button';

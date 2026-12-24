@@ -169,6 +169,8 @@ function setPromptText(box, label, kind, text) {
 
 // The first place of each quote in the text, merged where they overlap, as <mark>.
 function markPromptText(box) {
+  // Words being typed stay as they are.
+  if (box.dataset.editing) return;
   const text = promptSources.get(box) ?? '';
   const quotes = promptNotesOn(box.dataset.label, box.dataset.prompt).map(function quoteOf(pin) { return pin.quote; });
   if (promptEditor && promptEditor.label === box.dataset.label && promptEditor.kind === box.dataset.prompt) quotes.push(promptEditor.quote);

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { atlasClient, jobRecord, outputsOf, reportedCost } from '../../blockout/scripts/atlas.mjs'
 import { alignerMissing, byLine, FITTED, INSTALL, placeWords, saidWords, timeHeard } from './align.mjs'
-import { buildRound, readBuiltBoard } from './build.mjs'
+import { buildRound, readFreshBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, measureLufs, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
 import { useKey, writeVoiceName } from './speakers.mjs'
@@ -42,7 +42,7 @@ const job = startJob(`Usage: node voice.mjs <video folder> --round <n> [--varian
 const { options, videoDir, round, say, fail, cancel } = job
 
 const htmlFile = join(videoDir, `${round}.html`)
-const board = readBuiltBoard(htmlFile)
+const board = await readFreshBoard(join(videoDir, round))
 if (!board) fail(`No built storyboard round at ${relative(process.cwd(), htmlFile)}. Build it with round.mjs first.`)
 const voiceModel = findVoiceModel(options.model ?? board.voice.model ?? VOICE_MODEL.id)
 if (!voiceModel) fail(`The storyboard does not know the voice model ${options.model}.`)

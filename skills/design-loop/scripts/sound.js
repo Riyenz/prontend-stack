@@ -77,6 +77,7 @@ function timingPill(board) {
 // ---- The view.
 
 function renderSoundView() {
+  if (wordsHeld(soundView)) return;
   const board = currentBoard();
   const top = soundView.scrollTop;
   const focused = soundView.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
@@ -127,7 +128,7 @@ function toggleVoice(src) {
   else playAudio(src, 0);
 }
 
-// Each narrator line, a row: its shot and length, ▶ once it is recorded, its words to select, and Note.
+// Each narrator line, a row: its shot and length, ▶, its words to change or select (words.js), and Note.
 function voiceLines(board) {
   const list = element('div', 'music-line');
   for (const shot of voiceShots(board)) {
@@ -135,15 +136,7 @@ function voiceLines(board) {
     row.dataset.shot = shot.label;
     row.setAttribute('aria-current', String(shot.label === currentLabel()));
     const name = element('div', 'sound-line-name');
-    if (shot.voice) {
-      const sounding = voiceSounds(shot.voice.src);
-      const play = element('button', 'icon-button board-round', sounding ? '❚❚' : '▶');
-      play.type = 'button';
-      play.dataset.focus = shot.label + ' line';
-      play.setAttribute('aria-label', (sounding ? 'Pause' : 'Play') + ' the line of shot ' + shot.n);
-      play.addEventListener('click', function onPlay() { toggleVoice(shot.voice.src); });
-      name.append(play);
-    }
+    name.append(linePlay(shot, null));
     const about = element('span', 'music-part-name', 'Shot ' + shot.n);
     about.append(element('span', 'music-facts', (shot.voice ? '' : 'about ') + boardSeconds(shot.voice?.seconds ?? shot.voSeconds)));
     name.append(about);
@@ -151,9 +144,7 @@ function voiceLines(board) {
     note.classList.add('music-note');
     note.title = 'A note on this line. Select words in it first to quote them';
     note.setAttribute('aria-label', 'Note on the line of shot ' + shot.n);
-    const text = element('div');
-    text.append(makePromptText(shot.label, 'vo', shot.vo, 'Shot ' + shot.n + ' · The narrator\'s line'));
-    if (shot.spoken && shot.spoken !== shot.vo) text.append(element('p', 'music-hint', 'Read as: ' + shot.spoken));
+    const text = lineWords(shot, null, { play: false });
     row.append(name, text, note, makePromptNotes(shot.label, 'vo'));
     list.append(row);
   }
