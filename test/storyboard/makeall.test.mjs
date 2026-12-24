@@ -69,9 +69,10 @@ await page.waitForSelector('body[data-ready="true"]')
 
 // What a node says, as on screen. A job's progress draws the table again, so a cell read as it is
 // replaced is read again from the page.
+// What a clip cell offers besides (own.test.mjs) is left out.
 async function words(locator) {
   for (;;) {
-    const text = await locator.evaluate(node => node.isConnected ? node.innerText.replace(/\s+/g, ' ').trim() : null)
+    const text = await locator.evaluate(node => node.isConnected ? node.innerText.replace(/\s+/g, ' ').replace(' Film this yourself Find a free clip', '').trim() : null)
     if (text !== null) return text
   }
 }

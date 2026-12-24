@@ -141,9 +141,10 @@ const cell = (target, id, kind) => row(target, id).locator(`.make-cell[data-kind
 const pill = (target, id, kind) => cell(target, id, kind).locator('.make-pill').textContent()
 // What a node says, as on screen. A job's progress draws the table again, so a cell read as it is
 // replaced is read again from the page.
+// What a clip cell offers besides (own.test.mjs) is left out.
 async function words(locator) {
   for (;;) {
-    const text = await locator.evaluate(node => node.isConnected ? node.innerText.replace(/\s+/g, ' ').trim() : null)
+    const text = await locator.evaluate(node => node.isConnected ? node.innerText.replace(/\s+/g, ' ').replace(' Film this yourself Find a free clip', '').trim() : null)
     if (text !== null) return text
   }
 }
@@ -192,8 +193,8 @@ assert.equal(await page.locator('.make-cell[data-kind="clip"] .make-pass').count
 await cell(page, 'live', 'clip').locator('.takes-open').click()
 assert.deepEqual(await page.locator('#takes-panel .takes-item').evaluateAll(items => items.map(item => item.querySelector('.takes-top').innerText.replace(/\s+/g, ' ').trim() + ' | ' + item.querySelector('.takes-facts').textContent.split(' · ')[0])), ['Clip 2 | Kling 3.0 Pro', 'Clip 1 Chosen ✓ | Seedance 2.0'])
 await page.keyboard.press('Escape')
-assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first Film this yourself Find a free clip', 'a clip needs a chosen picture')
-assert.equal(await cell(page, 'end', 'clip').locator('button').count(), 0)
+assert.equal(await words(cell(page, 'end', 'clip')), 'Not made Choose a picture first', 'a clip needs a chosen picture')
+assert.equal(await cell(page, 'end', 'clip').locator('.board-main').count(), 0)
 ok('the cells: Not made with Make and its price; Chosen ✓ with the pictures and the takes, the chosen one ringed, each take with its model in the takes list; one Make clip, or Make again; Uses the app screen; Choose a picture first')
 
 // ---- The heads keep their Model, and How many for the pictures, and make nothing: Make all, in the
