@@ -6,7 +6,7 @@ import { MEDIA_PATH } from '../../design-loop/scripts/notes-media.mjs'
 import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
 import { readTakes, readUse, takesFor } from './media.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
-import { clipSeconds, CLIP_MARGIN, DEFAULT_VOICE, HOOK_CLIP, isHook, MUSIC_PARTS, VOICE_NAMES } from './video-models.mjs'
+import { clipSeconds, DEFAULT_VOICE, HOOK_MOST, isHook, MUSIC_PARTS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
 // one panel, and one generated clip later. A shot's frame is <variant>--<id>.svg or .scene.json next
@@ -558,8 +558,9 @@ const DURATION = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b|\b\d+-second\b/i
 // What breaks the rules in one timed shot, as { problems, warnings }. stage is "concepts" or "round";
 // drawn says the shot has a frame of its own; regions are its frame's regions, by id.
 // model is the video model picked for the video's clips. startsOnGraphics says the shot matches out of
-// motion graphics, so its clip starts from their last frame, not a still.
-export function checkShot(shot, { stage, drawn, regions = [], brief, model = null, startsOnGraphics = false }) {
+// motion graphics, so its clip starts from their last frame, not a still. joinSeconds is the length of
+// the join into the next shot.
+export function checkShot(shot, { stage, drawn, regions = [], brief, model = null, startsOnGraphics = false, joinSeconds = 0 }) {
   const models = [model].filter(Boolean)
   const problems = []
   const warnings = []
@@ -596,10 +597,10 @@ export function checkShot(shot, { stage, drawn, regions = [], brief, model = nul
   if (shot.caption && !regionIds.has('caption')) warnings.push('layout: the shot has a caption, but its frame has no #caption region: draw where the caption sits, so the checks can see it')
   if (shot.still === 'frame' && !shot.realUI) warnings.push('prompt: still is "frame", so the grey frame itself would be the start image. That suits only a real screenshot; use "generate"')
   if (shot.realUI && shot.start) warnings.push('prompt: the shot starts from a real app screen, which a picture model would redraw and bend, so it is never sent to one and its start prompt is not used. Drop start, and make the shot motion graphics: the real screen moves in the edit')
-  if (isHook(shot) && shot.duration + CLIP_MARGIN > HOOK_CLIP[1]) warnings.push(`timing: the hook runs ${seconds(shot.duration)}, and a hook clip is ${HOOK_CLIP[0]} to ${HOOK_CLIP[1]} s. Split it into shorter shots`)
+  if (isHook(shot) && shot.duration > HOOK_MOST) warnings.push(`timing: the hook runs ${seconds(shot.duration)}, over ${HOOK_MOST} s. Split it into shorter shots`)
   for (const each of models) {
-    const clip = clipSeconds(each, shot.duration, { hook: isHook(shot) })
-    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}, too long for ${each.name}'s longest clip of ${Math.max(...each.durations)} s with room to cut; split it, or pick another model`)
+    const clip = clipSeconds(each, shot.duration, joinSeconds)
+    if (clip === null) problems.push(`the shot is ${seconds(shot.duration)}${joinSeconds ? ` and ${seconds(joinSeconds)} of the join after it` : ''}, too long for ${each.name}'s longest clip of ${Math.max(...each.durations)} s; split it, or pick another model`)
     if (shot.end && !each.end) problems.push(`${each.name} takes no end frame; drop end, or pick a model that takes one`)
     if (shot.negative && !each.negative) warnings.push(`prompt: ${each.name} has no negative prompt, so negative is not sent. Say what you want instead`)
     if (shot.clipSound === true && !each.audio) warnings.push(`prompt: ${each.name} makes no sound, so clipSound does nothing on it`)

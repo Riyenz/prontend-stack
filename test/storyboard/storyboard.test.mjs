@@ -10,7 +10,8 @@
 // with or without a helper, across a restart, each failure in plain words, annotating and on a phone;
 // makeview.test.mjs: the Make view and its film; large.test.mjs: a picture or clip opened large; makeall.test.mjs: one press of Make all;
 // make-notes.test.mjs: every kind of note from the Make view, sent to the chat that listens;
-// count.test.mjs: one count of the clips made, for every place;
+// count.test.mjs: one count of the clips made, for every place; cheaper.test.mjs: clips as long as the
+// film shows them, and the line before one that would be wasted;
 // voice.test.mjs: the voice-over as one take, cut per shot; sound.test.mjs: the order, with the sound
 // made before the board; word-times.test.mjs: word times fitted to
 // the take's sound, and older takes refitted on their next build; beats.test.mjs: the script as a beat
@@ -123,15 +124,16 @@ assert.equal(clipRate(klingStd, false), 0.0714)
 assert.equal(clipRate(seedance2, true), 0.09)
 assert.equal(reportedCost({ cost: '0.3213' }), 0.3213, 'Atlas sends the cost as text')
 assert.equal(reportedCost({ cost: null }), undefined)
-// A clip is the shot's length and a little room to cut, rounded up to a length the model makes; a hook
-// asks 4 to 5 s.
-assert.equal(clipSeconds(seedance2, 4), 5, 'a 4 s shot gets 5 s: 4 s leaves no room to cut')
-assert.equal(clipSeconds(klingStd, 3), 4)
+// A clip is what the film shows of it, the shot and the join after it, rounded up to a length the model makes.
+assert.equal(clipSeconds(seedance2, 4), 4, 'a 4 s shot pays for 4 s')
+assert.equal(clipSeconds(klingStd, 3), 3)
+assert.equal(clipSeconds(klingStd, 5, 0.4), 6, 'a fade after it plays its end')
+assert.equal(clipSeconds(klingStd, 2.6, 0.4), 3, 'only as much as the fade needs')
 assert.equal(clipSeconds(klingStd, 2.5), 3)
-assert.equal(clipSeconds(wan, 2), 3)
-assert.equal(clipSeconds(wan, 2, { hook: true }), 4, 'a hook is made 4 s at least')
-assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 8), null, 'too long with room to cut')
-ok('models: Kling 3.0 Std unless another is picked; each request in the model\'s own fields; Kling\'s price with sound; clips sized to the shot with room to cut and hooks 4 to 5 s')
+assert.equal(clipSeconds(wan, 2), 2)
+assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 8), 8)
+assert.equal(clipSeconds(findVideoModel('google/veo3.1/image-to-video'), 8, 0.4), null, 'too long with its fade')
+ok('models: Kling 3.0 Std unless another is picked; each request in the model\'s own fields; Kling\'s price with sound; clips as long as the film shows them and no longer')
 
 // ---- Build and check the fixture rounds.
 for (const round of ['concepts', 'round-1', 'round-2']) {
@@ -421,7 +423,7 @@ assert.equal(final.code, 0, final.out)
 const generateVideo = mock.requests.filter(request => request.path === '/api/v1/model/generateVideo').map(request => JSON.parse(request.body))
 assert.equal(generateVideo.length, 1)
 assert.equal(generateVideo[0].model, 'bytedance/seedance-2.0/image-to-video')
-assert.equal(generateVideo[0].duration, 5, 'a 4-second shot gets a 5-second clip: its length and room to cut')
+assert.equal(generateVideo[0].duration, 4, 'a 4-second shot gets a 4-second clip')
 assert.equal(generateVideo[0].return_last_frame, true)
 assert.equal(generateVideo[0].prompt, board2.shots['A-tour--live'].prompts.motion)
 const voice = await run('voice.mjs', ['.storyboard/video', '--round', '3'], env)
@@ -433,7 +435,7 @@ assert.equal(audio[0].text, takeText(brief.voice.direction, spoken3))
 assert.equal(audio[0].text.split('\n').at(-1), 'Try Ack me free.', 'the spoken URL')
 const record = JSON.parse(readFileSync(join(videoDir, 'clips/live-clip-1.json'), 'utf8'))
 assert.deepEqual([record.fake, record.estimate], [true, 0], 'a job the fake made costs nothing in its record')
-assert.equal(ledgerJob(record.prediction).estimate, 0.45, 'the ledger keeps its estimate')
+assert.equal(ledgerJob(record.prediction).estimate, 0.36, 'the ledger keeps its estimate')
 assert.equal(record.start.kind, 'frame')
 assert.ok(existsSync(join(videoDir, 'clips', record.lastFrame)))
 for (const dir of ['clips', 'voice', 'voice-takes']) {
@@ -460,7 +462,7 @@ await page.click('.board-block[data-shot="A-tour--live"]')
 await page.click('#board-tab-make')
 const clipCard = page.locator('.board-step', { has: page.locator('h3', { hasText: 'Moving clip' }) })
 assert.equal(await clipCard.locator('.board-step-state').textContent(), 'Chosen ✓')
-assert.match(await clipCard.locator('.board-poster').textContent(), /^Clip 1 · 5 sSeedance 2\.0 · plays in the animatic$/)
+assert.match(await clipCard.locator('.board-poster').textContent(), /^Clip 1 · 4 sSeedance 2\.0 · plays in the animatic$/)
 assert.match(await clipCard.locator('.board-poster').getAttribute('title'), /live-clip-1\.mp4, ≈ \$0\.000$/, 'the price stays out of the card: the estimate, which the fake\'s record keeps at 0')
 await page.evaluate(() => { playhead = BOARD.shots['A-tour--live'].in })
 await page.keyboard.press('Space')
@@ -493,7 +495,7 @@ const sections = shotsMd.split(/\n(?=## \d)/).slice(1)
 const videoLines = sections.map(section => section.match(/^> Set in the video tool: .+$/gm) ?? [])
 assert.ok(videoLines.every(found => found.length <= 1), 'one line a shot')
 const liveSection = sections.find(section => section.includes('clips/live-clip-1.mp4'))
-assert.match(liveSection, /^> Set in the video tool: Seedance 2\.0 \(bytedance\/seedance-2\.0\/image-to-video\): 5 s clip, trimmed to 4 s, sound off, no end frame$/m, 'the model of the take the film plays')
+assert.match(liveSection, /^> Set in the video tool: Seedance 2\.0 \(bytedance\/seedance-2\.0\/image-to-video\): 4 s clip, sound off, no end frame$/m, 'the model of the take the film plays')
 assert.match(liveSection, /^Clips made: clips\/live-clip-1\.mp4 \(Clip 1, Seedance 2\.0, the one the film plays\)$/m)
 assert.ok(videoLines.filter((found, index) => found.length && sections[index] !== liveSection).every(([line]) => line.startsWith('> Set in the video tool: Kling 3.0 Std (kwaivgi/kling-v3.0-std/image-to-video): ')), 'a shot with no take names the model picked')
 assert.doesNotMatch(shotsMd, /^> (Draft|Final|Preview)\b/m)
@@ -538,6 +540,7 @@ await import('./brand.test.mjs')
 await import('./brand-ask.test.mjs')
 await import('./count.test.mjs')
 await import('./spend.test.mjs')
+await import('./cheaper.test.mjs')
 await import('./voice.test.mjs')
 await import('./sound.test.mjs')
 await import('./draft.test.mjs')

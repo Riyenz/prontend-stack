@@ -2969,6 +2969,7 @@ function renderNotes() {
   renderNotesHint();
   renderPromptNotes();
   renderPins();
+  if (typeof refreshDoubts === 'function') refreshDoubts();
   fit();
 }
 

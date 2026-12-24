@@ -9,7 +9,7 @@ import { buildRound, readBuiltBoard } from './build.mjs'
 import { shotPngs } from './frames.mjs'
 import { startJob } from './job.mjs'
 import { CLIPS_DIR, clipShown, keepFailure, nextClipNumber, readClips, writeClipUse } from './media.mjs'
-import { clipRate, clipSeconds, DEFAULT_VIDEO_MODEL, findVideoModel, videoRequest } from './video-models.mjs'
+import { clipRate, DEFAULT_VIDEO_MODEL, findVideoModel, videoRequest } from './video-models.mjs'
 
 // Makes a take of one shot's clip on Atlas Cloud: its start image and its motion prompt to the
 // image-to-video model named with --model, else the one picked for the video's clips in the studio
@@ -45,9 +45,10 @@ if (shot.kind === 'motion') fail(`Shot ${shot.n} is motion graphics, ${shot.comp
 if (!shot.drawn || !shot.prompts?.motion) fail(`Shot ${shot.n} has no frame or no motion prompt yet in ${round}.`)
 const model = findVideoModel(options.model ?? board.picks?.clip ?? DEFAULT_VIDEO_MODEL)
 if (!model) fail(`The storyboard does not know the video model ${options.model}.`)
-const seconds = clipSeconds(model, shot.duration, { hook: shot.hook })
+// The length the round's button shows and prices.
+const seconds = shot.clipSeconds[model.id]
 const sound = options.sound === undefined ? shot.clipSound === true : options.sound === 'on'
-if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, too long for ${model.name}'s longest clip of ${Math.max(...model.durations)} s with room to cut. Split the shot, or pick another clip model.`)
+if (!seconds) fail(`Shot ${shot.n} is ${shot.duration} s, too long for ${model.name}'s longest clip of ${Math.max(...model.durations)} s. Split the shot, or pick another clip model.`)
 
 const labels = board.boards.find(item => item.labels.includes(label)).labels
 const before = board.shots[labels[labels.indexOf(label) - 1]] ?? null

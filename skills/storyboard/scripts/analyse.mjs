@@ -22,7 +22,7 @@ import { plainShot } from './plain.mjs'
 import { copyProblems, readLearned, reelInUse, reelShots, reelShown } from './reels.mjs'
 import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
-import { clipSeconds, CLIP_MARGIN, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, HOOK_CLIP, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
+import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
 
 // Reads one storyboard round the way round.mjs packs it and verify.mjs and export.mjs check it: the
 // brief, every board with its shots timed, each shot's frame as drawn (a blockout SVG or 3D scene,
@@ -233,7 +233,7 @@ export async function analyseRound(roundDir, browser) {
       }
       // A filmed shot that matches out of motion graphics starts from their last frame: it needs no start prompt.
       const startsOnGraphics = timed[index - 1]?.kind === 'motion' && shot.kind !== 'motion' && shot.transitionIn.type === 'match'
-      const checked = checkShot(shot, { stage, drawn, regions, brief, model, startsOnGraphics })
+      const checked = checkShot(shot, { stage, drawn, regions, brief, model, startsOnGraphics, joinSeconds: timed[index + 1]?.transitionIn.seconds ?? 0 })
       for (const line of checked.problems) say(line)
       for (const line of checked.warnings) warnings.push(`${line}  (${label})`)
       const oldShot = oldTimed?.get(shot.id)
@@ -309,7 +309,7 @@ export async function analyseRound(roundDir, browser) {
         hook,
         // The clip's length on each model, by id, the shortest it takes that covers the shot, or null
         // when its clips are too short: what a Make on the model picked asks for and costs.
-        clipSeconds: Object.fromEntries(VIDEO_MODELS.map(each => [each.id, clipSeconds(each, shot.duration, { hook })])),
+        clipSeconds: Object.fromEntries(VIDEO_MODELS.map(each => [each.id, clipSeconds(each, shot.duration, timed[index + 1]?.transitionIn.seconds ?? 0)])),
         prompts,
         parts: startParts,
         promptCheck,
@@ -412,8 +412,6 @@ export async function analyseRound(roundDir, browser) {
       ease: TRANSITION_EASE,
       motionKit: brief.motionKit,
       hyperframes: brief.hyperframes,
-      clipMargin: CLIP_MARGIN,
-      hookClip: HOOK_CLIP,
       cast: castShown(cast.people, looks, id => Object.values(shotsOut).filter(shot => shot.cast.includes(id)).map(shot => shot.label), videoDir),
       // The film's music bed: its takes, the one that plays, how loud and from where, the brief's Music:
       // file that plays while no take is chosen and the gain that evens it, every try made, how the

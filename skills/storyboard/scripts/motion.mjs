@@ -127,10 +127,15 @@ export async function renderComposition(browser, { videoDir, shot, size, folders
   const frames = { first: name('first.png'), key: name('key.png'), last: name('last.png') }
   const stillFile = name(overlay ? 'key.png' : 'key.jpg')
   const record = join(videoDir, name('render.json'))
+  const marked = marksStandIn(html, shot.id)
   const placed = { file, src: where.src, project: where.project, html, frames }
   if (existsSync(record) && [...Object.values(frames), stillFile].every(each => existsSync(join(videoDir, each)))) {
     const kept = JSON.parse(readFileSync(record, 'utf8'))
-    return { found: true, problems: kept.problems, warnings: kept.warnings, composition: { ...placed, ...kept.composition }, still: dataUrl(join(videoDir, stillFile)) }
+    if (overlay && kept.composition.covers === undefined) {
+      kept.composition.covers = await coversFootage(browser, html, Object.values(frames).map(each => join(videoDir, each)))
+      writeFileSync(record, `${JSON.stringify(kept, null, 2)}\n`)
+    }
+    return { found: true, problems: kept.problems, warnings: [...kept.warnings, ...hiddenWarning(file, marked, kept.composition)], composition: { ...placed, ...kept.composition, hides: hiddenBy(marked, kept.composition) }, still: dataUrl(join(videoDir, stillFile)) }
   }
 
   mkdirSync(framesDir, { recursive: true })
@@ -226,6 +231,7 @@ export async function renderComposition(browser, { videoDir, shot, size, folders
         transparent: read.transparent,
         backdrop: read.backdrop ? `#${read.backdrop.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}` : '#ffffff',
         effects: read.effects,
+        ...(overlay ? { covers: await coversFootage(browser, html, Object.values(frames).map(each => join(videoDir, each))) } : {}),
       }
       still = dataUrl(join(videoDir, stillFile))
     }
@@ -235,7 +241,52 @@ export async function renderComposition(browser, { videoDir, shot, size, folders
   }
   await context.close()
   if (composition) writeFileSync(record, `${JSON.stringify({ composition, problems, warnings }, null, 2)}\n`)
-  return { found: true, problems, warnings, composition: composition && { ...placed, ...composition }, still }
+  return { found: true, problems, warnings: [...warnings, ...hiddenWarning(file, marked, composition)], composition: composition && { ...placed, ...composition, hides: hiddenBy(marked, composition) }, still }
+}
+
+// ---- What a composition shows in place of its shot's clip.
+
+// Whether a composition marks a stand-in for a shot's clip: an element with data-stand-in, or, in a
+// composition that several shots play, data-stand-in="<shot id>".
+export function marksStandIn(html, id) {
+  return [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<[a-z][^>]*?\sdata-stand-in(?:\s*=\s*["']?([^"'\s>]*))?/gi)].some(([, named]) => !named || named === id)
+}
+
+// Whether graphics over footage hide all of it: at the first, poster and last frames no part lets it
+// through, and they play no video of their own, as a cut-out of the clip would be.
+async function coversFootage(browser, html, files) {
+  if (/<video\b/i.test(html)) return false
+  const page = await browser.newPage()
+  try {
+    return await page.evaluate(async (urls) => {
+      for (const url of urls) {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0, 64, 64)
+        if (context.getImageData(0, 0, 64, 64).data.some((value, index) => index % 4 === 3 && value < 250)) return false
+      }
+      return true
+    }, files.map(dataUrl))
+  }
+  finally {
+    await page.close()
+  }
+}
+
+// 'stand-in' or 'covered' when the clip would not be seen, else null.
+function hiddenBy(marked, composition) {
+  return marked ? 'stand-in' : composition?.covers ? 'covered' : null
+}
+
+function hiddenWarning(file, marked, composition) {
+  const by = hiddenBy(marked, composition)
+  if (!by) return []
+  return [by === 'stand-in'
+    ? `stand-in: ${file} still shows a stand-in marked data-stand-in, so the film shows it and not the shot's clip. Once the clip is made, put the clip in its place and take the mark off`
+    : `stand-in: ${file} covers the whole frame, so the film never shows the shot's clip under it. Let the footage through, or mark the stand-in with data-stand-in until the clip is in`]
 }
 
 function dataUrl(file) {

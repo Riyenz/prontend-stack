@@ -769,6 +769,12 @@ the storyboard adds. One composition a shot, `motion/<shot id>.html`, at the Out
   assets. The build refuses a load from anywhere else, so the studio, the phone link and the export
   find the same files; the studio server serves those folders and no dotfile.
 - On a footage + motion shot the page is see-through: no background on `html`, `body` or the root.
+- **A stand-in for the clip is marked.** While a composition shows anything in place of the shot's clip, a
+  photo, a sketch or a cut-out of an older clip, that element has `data-stand-in`, or
+  `data-stand-in="<shot id>"` in a composition several shots play. The studio then says so by Make clip,
+  and each build says so too, as the film would show the stand-in and not the clip the user paid for.
+  Once the clip is chosen, put it in and take the mark off. Graphics that cover the whole frame with no
+  video of their own are caught without a mark.
 - Its `<audio>` elements, but the voice-over's and the music (`data-audio-group="voiceover"` or
   `"music"`, or `id="music"`), are its sound effects: the animatic plays them in step under the
   Sound switch, and the film mixes them in.
@@ -917,8 +923,12 @@ model picked in the Clip column, and the next shot's first frame as its end imag
 matches into motion graphics. Every clip is a take: there is no draft and no final, and each take
 keeps the model it was made on. The newest take is chosen as it lands; Use on an older one, or a click
 on its poster, chooses that one instead, for nothing. Every model takes the same prompt with its own
-fields, and the shortest length it takes that covers the shot and a quarter second more, room to cut
-in the edit: a 4 s shot is made 5 s. The hook is made 4 to 5 s. The price on each button follows. A
+fields, and the shortest length it takes that covers what the film shows of it: the shot, and the join into the
+next one where there is a fade, dip, push or zoom, as the clip still plays under it. A 4 s shot is made 4 s,
+or 5 s before a fade. The price on each button is for that length, the one sent. Before
+a clip is paid for, a line by the button says what is not ready, « Shot 3 has a note not sent yet. »: a start
+from the grey sketch, graphics that would hide the clip, or a note on the shot not sent or not answered. It
+stops nothing; Make all names every such shot in one line. A
 model whose clips are too short for a shot greys its button and says so: pick another model.
 
 | Model | Id | Price a second | Lengths | Notes |
