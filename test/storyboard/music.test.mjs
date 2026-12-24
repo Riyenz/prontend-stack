@@ -397,10 +397,13 @@ ok('both themes: the card is the chrome colour of each, light and dark, take 2 r
 
 // ---- The animatic: take 2 from 0:00 under the voice, dipping while the narrator speaks.
 await page.evaluate(() => setView('board'))
+// Each sample: the film's second and the volume the last frame gave the music for it, then the music's own second and
+// the film's, both now. A frame that takes long, as when a shot's 3D set comes up on a busy Mac, leaves playhead
+// behind until the next, while the music plays on.
 await page.evaluate(() => {
   window.musicSamples = []
   const sample = () => {
-    if (playing?.music) window.musicSamples.push([playhead, musicAudio.volume, musicAudio.paused, musicAudio.currentTime])
+    if (playing?.music) window.musicSamples.push([playhead, musicAudio.volume, musicAudio.paused, musicAudio.currentTime, boardNow()])
     if (window.musicSamples.length < 400) requestAnimationFrame(sample)
   }
   requestAnimationFrame(sample)
@@ -431,7 +434,8 @@ const up = 10 ** ((even + gain) / 20)
 assert.ok(steady.some(([at, volume]) => at > 4 && at < 5.5 && Math.abs(volume - down) < 1e-3), 'down while shot 3\'s line is said')
 assert.ok(steady.some(([at, volume]) => at > 1.7 && at < 1.95 && volume > down * 1.05 && volume < up / 2), 'on its way back up between lines, slowly, as the carve comes back')
 assert.ok(steady.every(([, , paused]) => !paused), 'the music plays the whole time')
-assert.ok(steady.every(([at, , , second]) => Math.abs(second - at) < 0.35), 'the music\'s second follows the film\'s')
+const apart = Math.max(...steady.map(([, , , second, film]) => Math.abs(second - film)))
+assert.ok(apart < 0.35, `the music's second follows the film's, ${apart.toFixed(3)} s apart at most`)
 ok(`the animatic: take 2 plays from 0:00, evened by ${even} dB and at Loud, ${(20 * Math.log10(up)).toFixed(0)} dB, ${dip} dB lower while the narrator speaks and back up over ${MUSIC_RELEASE} s, in step with each line's words within a frame over ${steady.length} frames`)
 
 // One Sound switch for the voice and the music: off silences both, and no Music switch sits beside it.
