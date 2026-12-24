@@ -23,6 +23,7 @@ import { copyProblems, readLearned, reelInUse, reelShots, reelShown } from './re
 import { draftScene, readSpeakers, speakersShown, takenScene } from './speakers.mjs'
 import { cardsOf, handCutWords, linePhrases, refitTakes, subtitleBoxShown, subtitleState, subtitleTrack } from './subtitles.mjs'
 import { hearTake, localSpeech } from './take.mjs'
+import { checkTakes } from './take-check.mjs'
 import { voiceChoices, voiceSounds } from './voice-list.mjs'
 import { clipSeconds, DEFAULT_DIRECTION, DEFAULT_VIDEO_MODEL, DEFAULT_VOICE, findVideoModel, findVoiceModel, isHook, MUSIC_PARTS, musicModelChoices, SPEECH_MODEL, takeText, VIDEO_MODELS, videoModelChoices, videoMusicModel, VOICE_MODEL, VOICE_MODELS } from './video-models.mjs'
 
@@ -90,6 +91,7 @@ export async function analyseRound(roundDir, browser) {
   // asks for subtitles, else only if they were heard before. Words heard before they were timed from
   // the take's sound are timed first, once, and a line of such a take cut through a word is cut again.
   warnings.push(...refitTakes(videoDir))
+  checkTakes(videoDir)
   const hear = brief.subtitles ? hearTake : () => null
   const takes = readTakes(videoDir).map(take => handCutWords(videoDir, take, hear))
   const speakerTakes = readSpeakerTakes(videoDir)

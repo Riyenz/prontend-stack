@@ -1058,6 +1058,17 @@ starts. Listen to it, and make another take if a word is cut off. ». A word tha
 measured length replaces the 2.5 words a second estimate in the timing; a shot with no line has no
 cut.
 
+**A line the voice left out.** A voice model sometimes skips a line or stops short in one. `take-check.mjs`
+compares the words asked for with the words heard and with where the take has sound, and the take says it in
+plain words where it is: « Mara's last line is missing from this take. Press Again to make it again. », or « …
+is cut short: “…” is not said. ». Such a take is never done: its pill is Not finished, a missing line gets no
+cut, so no neighbour's words fill it, and the free draft voice reads it in the animatic. A take made before
+this check gets it on its next build. When you join a take by hand and put the free draft voice in it for a
+line, for its timing, write `"standIn": true` on that line in the take's `.json`, or on the take: it is not
+finished either. The film warns before it is made: Ready to post says what is missing over Render anyway,
+Approve and send asks for a second press, and `render.mjs --quality final` stops with the same words unless
+`--anyway` is there. Add `--anyway` only when the user says to.
+
 **Word times.** The take's `.json` keeps each line's words, `lines[].words`, each `{ word, start,
 end }` in seconds from the start of its cut: the words as heard, timed from the take's sound
 (`align.mjs`). Speech-to-text times a word a tenth of a second off or worse and mishears some, so the

@@ -13,6 +13,7 @@ import { evenGain, measureLufs, MUSIC_DIR } from './media.mjs'
 import { folderStamp, projectRoot } from './motion.mjs'
 import { carveBed } from './music-carve.mjs'
 import { subtitleBoxShown } from './subtitles.mjs'
+import { voiceFaults } from './take-check.mjs'
 
 // The whole film of a final board, as a HyperFrames project in <video folder>/final/film/, rendered on
 // this Mac at no cost to final/film-draft.mp4 or final/film-final.mp4. Each shot shows the best it has:
@@ -152,8 +153,10 @@ function voiceTrack(board, shots, missing) {
     if (board.byLine) return { cuts: speaking.map(shot => ({ file: shot.voice.src, at: shot.in })) }
     return { take: { file: take.src, at: speaking[0].in - speaking[0].voice.at } }
   }
-  if (take.scene) missing.push('A voice is not made with the words as they are now, so each line plays on its own. Make the voices in Sound & voice before the final')
-  else missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
+  // What the voice left out is said on its own, before the film is made (take-check.mjs's voiceFaults).
+  const faulty = voiceFaults(board).length > 0
+  if (!faulty && take.scene) missing.push('A voice is not made with the words as they are now, so each line plays on its own. Make the voices in Sound & voice before the final')
+  else if (!faulty) missing.push(`The words changed since ${take.name}, so each line plays on its own. Make a new take before the final`)
   for (const shot of speaking.filter(item => !item.voice)) missing.push(take.scene ? `Shot ${shot.n} is silent until the voice of everyone in it is made` : `Shot ${shot.n}'s line is not in ${take.name}, so it is silent`)
   return { cuts: speaking.filter(shot => shot.voice).map(shot => ({ file: shot.voice.src, at: shot.in })) }
 }

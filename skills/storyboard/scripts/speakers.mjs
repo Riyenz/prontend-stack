@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { firstLineOf } from '../../design-loop/scripts/brand-file.mjs'
 import { paragraph, spokenLine } from './board.mjs'
-import { attemptName, draftKey, readDraft, TAKES_DIR } from './media.mjs'
+import { attemptName, draftKey, faultNow, readDraft, TAKES_DIR } from './media.mjs'
 import { layScene } from './scene.mjs'
 import { DEFAULT_VOICE, takeText, VOICE_NAMES } from './video-models.mjs'
 import { isLower, voiceSounds } from './voice-list.mjs'
@@ -100,8 +100,9 @@ function saidIn(take, lines) {
 //
 // lines are boardLines', each with cut, its line in its speaker's take. A speaker is { id, name, voice,
 // sounds, direction, own, lines, takes, take, needs, tone }: take the one that plays, needs 'take' with none
-// yet, 'words' when it does not say the words now, 'voice' when it was made in another voice, else null, and
-// tone how far their draft voice is moved from the draft voice's own. scene says more than one speaks.
+// yet, 'fault' when it leaves out a line or part of one, or has the free draft voice in it (take-check.mjs),
+// 'words' when it does not say the words now, 'voice' when it was made in another voice, else null, and tone
+// how far their draft voice is moved from the draft voice's own. scene says more than one speaks.
 export function readSpeakers(board, { cast, brief, text, takes, use }) {
   const lines = boardLines(board.shots, { cast, brief })
   if (!lines?.length) return null
@@ -118,7 +119,7 @@ export function readSpeakers(board, { cast, brief, text, takes, use }) {
     const take = mine.find(item => item.file === use[useKey(board.variant, speaker.id)]) ?? mine[0] ?? null
     const said = saidIn(take, speaker.lines)
     speaker.lines.forEach((line, index) => { line.cut = said[index] })
-    Object.assign(speaker, { voice, sounds: voiceSounds(voice), direction, own, takes: mine, take, needs: !take ? 'take' : said.some(cut => !cut) ? 'words' : take.voice !== voice ? 'voice' : null })
+    Object.assign(speaker, { voice, sounds: voiceSounds(voice), direction, own, takes: mine, take, needs: !take ? 'take' : faultNow(take, speaker.lines.map(line => line.spoken)) ? 'fault' : said.some(cut => !cut) ? 'words' : take.voice !== voice ? 'voice' : null })
   }
   giveTones(speakers)
   return { lines, speakers, scene, ...checkSpeakers(board.variant, lines, speakers, scene) }
@@ -203,7 +204,7 @@ export function speakersShown({ speakers }, variant, { attempts, secondsOf }) {
       seconds: Math.round(speaker.lines.reduce((sum, line) => sum + (line.cut?.seconds ?? secondsOf(line)), 0) * 10) / 10,
       lines: speaker.lines.map(line => ({ label: `${variant}--${line.shot}`, k: line.k })),
       take: speaker.take?.src ?? null,
-      takes: speaker.takes.map(take => ({ file: take.file, src: take.src, name: attemptName(take), voice: take.voice, seconds: take.seconds, took: take.took, note: take.note, warnings: take.warnings, stale: saidIn(take, speaker.lines).some(cut => !cut) })),
+      takes: speaker.takes.map(take => ({ file: take.file, src: take.src, name: attemptName(take), voice: take.voice, seconds: take.seconds, took: take.took, note: take.note, warnings: take.warnings, fault: faultNow(take, speaker.lines.map(line => line.spoken)), stale: saidIn(take, speaker.lines).some(cut => !cut) })),
     }
   })
 }

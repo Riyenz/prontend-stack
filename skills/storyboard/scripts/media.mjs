@@ -7,6 +7,7 @@ import { GENERATED_DIR } from '../../blockout/scripts/generated.mjs'
 import { withRoundLock } from '../../design-loop/scripts/studio.mjs'
 import { MUSIC_LEVELS, MUSIC_LUFS } from './board.mjs'
 import { CAST_DIR } from './people.mjs'
+import { faultWords, isStandIn } from './take-check.mjs'
 
 // What the models made for a video, kept by shot id, so a shot keeps its clips and voice from round
 // to round while it stays the same:
@@ -133,7 +134,9 @@ export function nextClipNumber(videoDir, id) {
 }
 
 // A take as the storyboard reads it: { file, src, number, variant, voice, seconds, created, took, cost,
-// by, note, warnings, lines }, lines in shot order, each { shot, said, src, seconds, at, words, cut },
+// by, note, warnings, fault, missing, standIn, lines }, fault what it leaves out in plain words (take-check.mjs),
+// missing the lines left out, { shot, k, said }, which are not in lines, standIn whether an agent put the free
+// draft voice in it for a line, lines in shot order, each { shot, said, src, seconds, at, words, cut, unsaid },
 // at where its cut starts in the take, in seconds, and words its words timed from there; cut, for a
 // take cut by hand, { from, to }, where its line was cut from the whole take. by is 'words' or
 // 'pauses', how it was cut (take.mjs).
@@ -152,8 +155,20 @@ export function takeOf(record) {
     note: record.note ?? null,
     warnings: record.warnings ?? [],
     words: record.words?.by ?? null,
-    lines: record.lines.map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null, words: line.words ?? [], cut: line.cut ?? null })),
+    fault: faultWords(record),
+    missing: record.missing ?? [],
+    standIn: isStandIn(record),
+    lines: heldLines(record).map(line => ({ shot: line.shot, said: line.said, src: `${VOICE_DIR}/${line.file}`, seconds: line.seconds, at: line.from ?? null, words: line.words ?? [], cut: line.cut ?? null, unsaid: line.unsaid ?? null })),
   }
+}
+
+// A take made before missing lines were looked for has a cut for one too, of its neighbour's words: it never plays.
+const heldLines = ({ lines, missing = [] }) => lines.filter(line => !missing.some(lost => lost.shot === line.shot && lost.k === line.k && lost.said === line.said))
+
+// A take's fault while it is about words the script still has, said each line as the voice reads it now.
+export function faultNow(take, said) {
+  const now = line => said.includes(line.said)
+  return take.fault && (take.standIn || take.missing.some(now) || take.lines.some(line => line.unsaid && now(line))) ? take.fault : null
 }
 
 // Every take of the voice-over, newest first. A take voice.mjs made has its .json in voice-takes/. One
@@ -200,7 +215,7 @@ export function readSpeakerTakes(videoDir) {
 
 export function speakerTake(record) {
   const take = takeOf(record)
-  return { ...take, speaker: record.speaker, lufs: record.lufs ?? null, lines: take.lines.map((line, index) => ({ ...line, k: record.lines[index].k ?? 0, to: record.lines[index].to })) }
+  return { ...take, speaker: record.speaker, lufs: record.lufs ?? null, lines: heldLines(record).map((line, index) => ({ ...take.lines[index], k: line.k ?? 0, to: line.to })) }
 }
 
 // Where a line was cut from a whole take by hand, from its record's "cut at 0.00 to 1.68 s": { from, to }
@@ -355,6 +370,7 @@ export function takeShown(take, lines) {
     by: take.by,
     note: take.note,
     warnings: take.warnings,
+    fault: take.scene ? null : faultNow(take, lines.map(line => line.spoken)),
     stale: takeStale(take, lines),
     words: take.words,
     lines: Object.fromEntries(take.lines.map(line => [line.shot, { src: line.src, seconds: line.seconds, at: line.at, said: line.said, words: line.words ?? [] }])),

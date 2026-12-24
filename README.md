@@ -169,7 +169,8 @@ video (key N). The step bar walks the video through Idea, Script, Sound & voice,
 script round, Approve script approves the whole script and opens Sound & voice (key J): the
 voice-over, one take of every line, and the music, each with its model, price, takes and notes, and
 the only place either is made again. In a story with more than one speaker each person has a
-voice of their own, picked by ear from 30, and one press makes them all and lays the talk in order. Approve sound there has the agent draw the frames, timed to the
+voice of their own, picked by ear from 30, and one press makes them all and lays the talk in order. A take that leaves a line out says which, and the film
+warns before it is made with one. Approve sound there has the agent draw the frames, timed to the
 voice. In a board round, Approve this shot (key A) locks one shot while you change
 the others, and verify fails a later round that changes it; Approve frames locks them all and moves
 the video to Make, where each shot's picture and clip are made, and the Export view renders

@@ -7,6 +7,7 @@ import { buildRound, readBuiltBoard } from './build.mjs'
 import { startJob } from './job.mjs'
 import { keepFailure, measureLufs, nextNumber, readTakes, takeOf, takeShown, TAKES_DIR, takesFor, VOICE_DIR, writeUse } from './media.mjs'
 import { useKey, writeVoiceName } from './speakers.mjs'
+import { lineFaults, missingLines } from './take-check.mjs'
 import { audioSeconds, cutsInSpeech, evenTake, hearTake, heardMatch, planCuts, strayWords, wordsInCut, wordsOfAtlas } from './take.mjs'
 import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, VOICE_NAMES, voiceCost } from './video-models.mjs'
 
@@ -20,10 +21,11 @@ import { findVoiceModel, SPEECH_MODEL, speechCost, takeText, VOICE_MODEL, VOICE_
 // the lines on it (align.mjs), for free; the take is then cut after each line's last word into
 // voice/<shot id>-take<n>.mp3, one per line (take.mjs says how, and the .json and the result say when
 // a line runs into the next). Each cut is checked to hold its own line, whole, and no word of
-// another. The new take is the one the board plays, and the round is built again: each cut's length
-// replaces its line's estimate in the timing, the animatic plays the cuts and the timeline shows the
-// words. A take that fails keeps its .json, with the error, so the studio lists it and counts what it
-// cost.
+// another. A line the voice left out (take-check.mjs) gets no cut: the take says which in its missing, as a
+// line it stopped short in has unsaid, and the voice-over is not done until it is made again. The new take
+// is the one the board plays, and the round is built again: each cut's length replaces its line's
+// estimate in the timing, the animatic plays the cuts and the timeline shows the words. A take that fails
+// keeps its .json, with the error, so the studio lists it and counts what it cost.
 // It costs money each run: run it only when the user presses Make in the studio's Sound & voice, or Make all, or asks.
 // --use picks an earlier take for the board to play instead, which costs nothing.
 //
@@ -86,13 +88,13 @@ async function makeSpeakers() {
     const own = linesOf(item)
     const record = await readTake(atlas, own, { voice: item.voice, direction: item.direction, speaker: { id: item.id, name: item.name } })
     writeUse(videoDir, useKey(variant, item.id), record.file)
-    for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: `${item.name}: ${line}` })
-    say('result', { result: record, speaker: item.id })
+    for (const line of notesOf(record)) say('status', { text: `${item.name}: ${line}` })
+    say('result', { result: record, speaker: item.id, fault: takeOf(record).fault })
     return record
   }))
   const files = made.flatMap(({ value }) => value ? [value.file, ...value.lines.map(cut => cut.file)] : [])
   if (files.length) await buildRound(join(videoDir, round), { quiet: true })
-  if (!options.json) for (const { value } of made) if (value) console.log(`${value.speaker.name}: ${relative(process.cwd(), join(takesDir, value.file))}`)
+  if (!options.json) for (const { value } of made) if (value) console.log([`${value.speaker.name}: ${relative(process.cwd(), join(takesDir, value.file))}`, takeOf(value).fault].filter(Boolean).join('\n'))
   const failed = made.flatMap(({ reason }, index) => reason ? [{ name: todo[index].name, reason }] : [])
   if (cancel.signal.aborted) fail(files.length ? 'Cancelled. The voices that were done are kept.' : 'Cancelled. Nothing was saved.')
   if (failed.length) fail(failed.map(({ name, reason }) => `${name}: ${reason.message}`).join('\n'))
@@ -151,16 +153,22 @@ async function makeTake() {
   catch (error) { fail(cancel.signal.aborted ? 'Cancelled. Nothing was saved.' : error.message) }
   const { file } = record
   writeUse(videoDir, variant, file)
-  for (const line of [record.note, ...record.warnings].filter(Boolean)) say('status', { text: line })
+  for (const line of notesOf(record)) say('status', { text: line })
   const shown = takeShown(takeOf(record), current)
   say('result', { result: record, shown })
   await buildRound(join(videoDir, round), { quiet: true })
   if (!options.json) {
     console.log(relative(process.cwd(), join(takesDir, file)))
     for (const cut of record.lines) console.log(`  ${relative(process.cwd(), join(videoDir, VOICE_DIR, cut.file))}  ${cut.seconds.toFixed(1)} s`)
-    for (const line of [record.note, ...record.warnings].filter(Boolean)) console.log(line)
+    for (const line of notesOf(record)) console.log(line)
   }
   say('done', { files: [file, ...record.lines.map(cut => cut.file)] })
+}
+
+// What to say of a take: what it leaves out, which hides nothing else, else how it was cut.
+function notesOf(record) {
+  const { fault } = takeOf(record)
+  return fault ? [fault] : [record.note, ...record.warnings].filter(Boolean)
 }
 
 function openAtlas() {
@@ -178,18 +186,17 @@ function openAtlas() {
 // One take: own lines, { shot, label, n, k, line, said, cut }, cut the file name of its cut in take n, read
 // in one go in this voice, and cut after each. speaker, { id, name }, is whose they are on a board with more
 // than one. Its record, kept beside it. Throws when it fails, with the try kept, or when cancelled.
-async function readTake(atlas, own, { voice, direction, speaker = null }) {
+async function readTake(atlas, asked, { voice, direction, speaker = null }) {
   const workDir = join(videoDir, '.build', 'voice')
   mkdirSync(workDir, { recursive: true })
   const started = Date.now()
   const prefix = speaker ? `${speaker.id}-take-` : 'take-'
-  const said = own.map(line => line.said)
-  const text = takeText(direction, said)
+  const text = takeText(direction, asked.map(line => line.said))
   const number = reserveTake(prefix)
   const file = `${prefix}${number}.mp3`
   const recordFile = join(takesDir, `${prefix}${number}.json`)
   const about = { round, variant, ...(speaker ? { speaker } : {}), voice, model: voiceModel.id, direction, text, characters: text.length, estimate: voiceCost(text, voiceModel) }
-  if (!speaker) say('status', { text: `Reading ${own.length} ${own.length === 1 ? 'line' : 'lines'} in one take with ${voice}` })
+  if (!speaker) say('status', { text: `Reading ${asked.length} ${asked.length === 1 ? 'line' : 'lines'} in one take with ${voice}` })
   const whose = speaker ? `${speaker.name}'s voice` : 'the voice-over'
   let prediction
   let heard
@@ -207,17 +214,23 @@ async function readTake(atlas, own, { voice, direction, speaker = null }) {
     // as said, placed on the take's sound (align.mjs); as heard when this Mac cannot place them.
     say('status', { text: 'Timing each word' })
     heard = hearTake(even) ?? await askAtlas(atlas, join(takesDir, file))
+    // Only the lines the take holds are placed and cut, so none gets its neighbour's words.
+    const faults = heard?.words ? lineFaults(even, asked.map(line => line.said), heard.words) : []
+    const lost = new Set(faults.filter(fault => fault.unsaid === null).map(fault => fault.index))
+    const own = asked.map((line, index) => ({ ...line, index, unsaid: faults.find(fault => fault.index === index)?.unsaid })).filter(line => !lost.has(line.index))
+    if (!own.length) throw new Error(`${voiceModel.name} sent a take with none of the lines in it. Make another.`)
+    const said = own.map(line => line.said)
     const placed = placeSaid(even, said)
     if (heard?.words && placed) heard = { ...heard, words: timeHeard(heard.words, placed), fitted: FITTED }
     say('status', { text: 'Cutting the take after each line' })
     const plan = planCuts(even, said, placed ?? heard?.words)
     const byCut = heard?.words ? plan.cuts.map(cut => wordsInCut(heard.words, cut)) : []
-    const cuts = own.map(({ shot, label, k, line, said, cut: cutName }, index) => {
+    const cuts = own.map(({ shot, label, k, line, said, unsaid, cut: cutName }, index) => {
       const { from, to } = plan.cuts[index]
       const cut = cutName(number)
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', even, '-af', `atrim=${from}:${to},asetpts=N/SR/TB`, '-b:a', '160k', join(videoDir, VOICE_DIR, cut)])
       const words = heard?.words ? { heard: byCut[index].length ? byCut[index].map(item => item.word).join(' ') : null, words: byCut[index] } : {}
-      return { shot, ...(speaker ? { k } : {}), label, line, said, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words }
+      return { shot, ...(speaker ? { k } : {}), label, line, said, file: cut, from, to, seconds: round3(audioSeconds(join(videoDir, VOICE_DIR, cut))), ...words, ...(unsaid ? { unsaid } : {}) }
     })
     const warnings = cuts.flatMap((cut, index) => heard?.words && heardMatch(cut.said, cut.heard ?? '') < 0.5 ? [`Shot ${own[index].n}'s cut may not hold its own line: it says "${cut.heard ?? 'nothing'}".`] : [])
     // A cut that holds a word of another line fails its check, however well the rest matches.
@@ -244,7 +257,8 @@ async function readTake(atlas, own, { voice, direction, speaker = null }) {
       ...(speaker ? { lufs: measureLufs(join(takesDir, file)) } : {}),
       cut: plan.by,
       note: plan.note,
-      checked: Boolean(heard?.words) && !warnings.length,
+      checked: Boolean(heard?.words) && !warnings.length && !faults.length,
+      missing: missingLines(asked, lost),
       // What heard the words: whisper-cli or whisper on this Mac, or Seed ASR on Atlas Cloud, and what
       // that cost, and fitted when they were timed from the take's sound. Each line's words are timed
       // from the start of its cut.

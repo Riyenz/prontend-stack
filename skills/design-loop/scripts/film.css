@@ -18,6 +18,10 @@ body[data-board-view="export"] .film-view { display: flex; }
 .film-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; }
 .film-progress .board-progress-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
 .film-progress-line { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.film-warning { display: grid; justify-items: start; gap: 6px; padding: 14px 16px; border: 1px solid var(--board-warn); border-radius: var(--radius); font-size: 13px; line-height: 1.45; }
+.film-warning h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.film-warning p { margin: 0; }
+.film-warning .tool { margin-top: 4px; }
 .film-failed { margin: 0; color: var(--text); font-size: 13px; }
 .film-empty { display: grid; gap: 4px; padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius); font-size: 13px; }
 .film-empty-title { margin: 0; font-size: 14px; font-weight: 650; }

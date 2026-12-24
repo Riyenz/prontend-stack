@@ -21,7 +21,7 @@ for (const type of ['play', 'pause', 'ended']) {
 
 // ---- Where the sound stands.
 
-// The voice-over of a board as a step: made while its take says the board's words.
+// The voice-over of a board as a step: made while its take says the board's words, all of them.
 function voiceOverStep(board) {
   if (!voiceShots(board).length) return stepOf('none', { line: 'No shot has a narrator line.' });
   if (board.speakers) return voicesStep(board);
@@ -29,6 +29,7 @@ function voiceOverStep(board) {
   const job = jobStep({ label: board.variant }, 'voice', Boolean(played));
   if (job) return job;
   if (!played) return stepOf('todo');
+  if (played.fault) return stepOf('fault', { line: played.fault });
   return played.stale ? stepOf('stale', { done: true, line: 'Some words changed since this take. Make it again to hear them.' }) : stepOf('made', { done: true });
 }
 
@@ -48,6 +49,7 @@ function soundSentence() {
   const voice = voiceOverStep(board);
   const music = musicLeft(board);
   const makeVoice = voice.needed && !voice.done;
+  if (voice.state === 'fault') return 'Make ' + (board.speakers ? voicesWords(board, speakersToMake(board)) : 'the voice-over') + ' again: part of it is missing.' + (music ? ' Then ' + music + ' the music.' : '');
   if (board.speakers && (makeVoice || voice.state === 'stale')) return 'Make ' + voicesWords(board, speakersToMake(board)) + (music ? (music === 'pick' ? ' and pick' : ' and') + ' the music' : '') + ', then play the board.';
   if (makeVoice && music) return (music === 'pick' ? 'Make the voice-over and pick the music' : 'Make the voice-over and music') + ', then play the board with them.';
   if (makeVoice) return 'Make the voice-over, then play the board with it.';
@@ -69,8 +71,8 @@ function timingPill(board) {
   const played = playedTake(board);
   if (played && !played.stale) return null;
   const draft = !played && draftPlays(board);
-  const pill = element('span', 'board-pill board-timing', played ? 'Older words in the voice-over' : !draft ? 'Estimated timing' : board.followsVoice ? 'Draft timing' : 'Draft voice');
-  pill.title = draft ? (board.followsVoice ? 'Each shot lasts as long as its line in a free draft voice, until the voice-over is made in Sound & voice' : 'A free draft voice reads the lines, until the voice-over is made in Sound & voice. The shots keep their written lengths') : played ? (board.speakers ? 'Some voices are not made as they are now. Sound & voice makes them' : 'Some words changed since ' + played.name + '. Sound & voice makes it again') : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
+  const pill = element('span', 'board-pill board-timing', filmWarnings(board).length ? 'Voice not finished' : played ? 'Older words in the voice-over' : !draft ? 'Estimated timing' : board.followsVoice ? 'Draft timing' : 'Draft voice');
+  pill.title = filmWarnings(board).length ? filmWarnings(board).join(' ') : draft ? (board.followsVoice ? 'Each shot lasts as long as its line in a free draft voice, until the voice-over is made in Sound & voice' : 'A free draft voice reads the lines, until the voice-over is made in Sound & voice. The shots keep their written lengths') : played ? (board.speakers ? 'Some voices are not made as they are now. Sound & voice makes them' : 'Some words changed since ' + played.name + '. Sound & voice makes it again') : 'Until the voice-over is made in Sound & voice, each line takes as long as its words usually do';
   return pill;
 }
 
@@ -168,7 +170,7 @@ function voiceTakesPart(board) {
   part.setAttribute('aria-label', 'Takes of the voice-over');
   const list = element('div', 'music-take-list');
   for (const each of takes) {
-    list.append(takeTile({ focus: 'voice', id: each.file, name: each.name, facts: [each.seconds ? boardSeconds(each.seconds) : null, each.voice, each.stale ? 'older words' : null], chosen: each.src === board.take, playing: voiceSounds(each.src), onPlay: function onPlay() { toggleVoice(each.src); }, onUse: function onUse() { pickTake(board, each.src); } }));
+    list.append(takeTile({ focus: 'voice', id: each.file, name: each.name, facts: [each.seconds ? boardSeconds(each.seconds) : null, each.voice, each.fault ? 'not finished' : each.stale ? 'older words' : null], chosen: each.src === board.take, playing: voiceSounds(each.src), onPlay: function onPlay() { toggleVoice(each.src); }, onUse: function onUse() { pickTake(board, each.src); } }));
   }
   part.append(element('h4', 'music-label', 'Takes'), list);
   return part;
@@ -186,7 +188,7 @@ function voiceMakePart(board, step) {
   const settings = element('div', 'make-settings');
   settings.append(setting('Model', stepModelPicker('voice', function price(model) { return takeCost(board, model); })));
   const some = Boolean(playedTake(board));
-  const make = priceButton(step.state === 'failed' ? 'Try again' : some ? 'Make again' : 'Make the voice-over', takeCost(board), some && step.state !== 'stale' ? 'quiet' : 'primary', 'voice make', function onMake() {
+  const make = priceButton(step.state === 'failed' ? 'Try again' : some ? 'Make again' : 'Make the voice-over', takeCost(board), some && !['stale', 'fault'].includes(step.state) ? 'quiet' : 'primary', 'voice make', function onMake() {
     if (!studioKnown() || atlasReady(takeCost(board))) makeTake(board.variant);
   });
   make.id = 'voice-make';

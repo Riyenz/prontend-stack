@@ -18,6 +18,9 @@ function speakersLeft(board) {
   return board.speakers.filter(function isLeft(speaker) { return speaker.needs; });
 }
 
+// Whether a line, or part of one, is missing from the take someone plays: their row says which, with Again.
+function isFaulty(speaker) { return speaker.needs === 'fault'; }
+
 // Who the main button makes: everyone who needs it, or on a board that plays an older take of every line, all.
 function speakersToMake(board) {
   const left = speakersLeft(board);
@@ -46,6 +49,7 @@ function voicesStep(board) {
   // A take of every line made before the board had speakers, which still says its words.
   if (played && !played.scene && !played.stale) return stepOf('made', { done: true, line: played.name + ' reads every line. Make the voices to give each person their own.' });
   if (left.some(function isNew(speaker) { return speaker.needs === 'take'; })) return stepOf('todo');
+  if (left.some(isFaulty)) return stepOf('fault');
   return stepOf('stale', { done: true, ...(left.some(function isReworded(speaker) { return speaker.needs === 'words'; }) ? {} : { pill: 'New voice' }) });
 }
 
@@ -71,7 +75,7 @@ function voicesCard(board, step) {
   return card;
 }
 
-const VOICE_NEEDS = { take: 'Not made yet', words: 'Words changed', voice: 'New voice, not made yet' };
+const VOICE_NEEDS = { take: 'Not made yet', words: 'Words changed', voice: 'New voice, not made yet', fault: 'Not finished' };
 
 function speakerRow(board, speaker, step, again) {
   const row = element('li', 'voice-person');
@@ -107,8 +111,8 @@ function speakerRow(board, speaker, step, again) {
   };
   if (speaker.takes.length > 1) buttons.append(opens('takes', speaker.takes.length + ' takes'));
   buttons.append(opens('voice', 'Change voice'));
-  if (!speaker.needs) {
-    const button = priceButton('Again', speakersCost([speaker]), 'quiet', speaker.id + ' again', function onAgain() { pressVoices(board, speaker); });
+  if (!speaker.needs || isFaulty(speaker)) {
+    const button = priceButton('Again', speakersCost([speaker]), speaker.needs ? 'primary' : 'quiet', speaker.id + ' again', function onAgain() { pressVoices(board, speaker); });
     button.title = 'Read ' + speaker.name + '\'s lines again. Everyone else stays as they are';
     button.setAttribute('aria-label', 'Make ' + speaker.name + '\'s voice again, ' + money(speakersCost([speaker])));
     button.disabled = Boolean(step.job);
@@ -121,8 +125,9 @@ function speakerRow(board, speaker, step, again) {
     failed.dataset.tone = 'error';
     row.append(failed);
   }
-  const notes = [speaker.takes.find(function isPlayed(take) { return take.src === speaker.take; })].filter(Boolean).flatMap(function notesOf(take) { return [take.note, ...take.warnings].filter(Boolean); });
-  if (notes.length && !speaker.needs) row.append(element('p', 'voice-failed board-step-note', notes.join(' ')));
+  const played = speaker.takes.find(function isPlayed(take) { return take.src === speaker.take; });
+  const notes = !played ? [] : isFaulty(speaker) ? [played.fault] : speaker.needs ? [] : [played.note, ...played.warnings].filter(Boolean);
+  if (notes.length && !making) row.append(element('p', 'voice-failed board-step-note', notes.join(' ')));
   if (voiceOpen?.id === speaker.id && !step.job) row.append(voiceOpen.what === 'takes' ? speakerTakes(board, speaker) : voiceList(board, speaker));
   return row;
 }
@@ -145,7 +150,8 @@ function voicesMake(board, step, again) {
   const buttons = element('div', 'music-buttons');
   const left = speakersLeft(board);
   const priced = [...again];
-  if (left.length) {
+  // Someone whose take is not finished has Again in their row; the one button is for the others.
+  if (!left.every(isFaulty)) {
     const make = priceButton('Make ' + voicesWords(board, left), speakersCost(left), step.state === 'made' ? 'quiet' : 'primary', 'voice make', function onMake() { pressVoices(board, null); });
     make.id = 'voice-make';
     make.title = 'Read each person\'s lines in one go, in their own voice' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
@@ -202,7 +208,7 @@ function speakerTakes(board, speaker) {
   const list = element('div', 'voice-list');
   const tiles = element('div', 'music-take-list');
   for (const take of speaker.takes) {
-    tiles.append(takeTile({ focus: speaker.id, id: take.file, name: take.name, facts: [take.seconds ? boardSeconds(take.seconds) : null, take.voice, take.stale ? 'older words' : null], chosen: take.src === speaker.take, playing: voiceSounds(take.src), onPlay: function onPlay() { toggleVoice(take.src); }, onUse: function onUse() { keepVoice(board, speaker, { use: take.file }, speaker.name + ' plays ' + take.name.toLowerCase() + '.'); } }));
+    tiles.append(takeTile({ focus: speaker.id, id: take.file, name: take.name, facts: [take.seconds ? boardSeconds(take.seconds) : null, take.voice, take.fault ? 'not finished' : take.stale ? 'older words' : null], chosen: take.src === speaker.take, playing: voiceSounds(take.src), onPlay: function onPlay() { toggleVoice(take.src); }, onUse: function onUse() { keepVoice(board, speaker, { use: take.file }, speaker.name + ' plays ' + take.name.toLowerCase() + '.'); } }));
   }
   list.append(tiles);
   return list;
@@ -303,7 +309,8 @@ function makeVoices(board, speaker, batch = null) {
       const made = board.speakers.find(function isIt(each) { return each.id === event.speaker; });
       if (!made) return;
       const { file, voice, seconds, took, note, warnings, take } = event.result;
-      Object.assign(made, { needs: null, failed: null, take: 'voice-takes/' + file, takes: [{ file, src: 'voice-takes/' + file, name: 'Take ' + take, voice, seconds, took, note, warnings, stale: false }, ...made.takes] });
+      Object.assign(made, { needs: event.fault ? 'fault' : null, failed: null, take: 'voice-takes/' + file, takes: [{ file, src: 'voice-takes/' + file, name: 'Take ' + take, voice, seconds, took, note, warnings, fault: event.fault ?? null, stale: false }, ...made.takes] });
+      if (event.fault) this.done = event.fault;
     },
   });
 }

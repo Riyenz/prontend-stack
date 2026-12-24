@@ -8,18 +8,21 @@ import { checkFilm, printCheck } from './film-check.mjs'
 import { findingLines } from './film-findings.mjs'
 import { FILM_DIR, filmStamp, filmStills, FINAL_DIR, hyperframesVersion, mediaSeconds, planFilm, QUALITIES, renderFilm, writeProject } from './film.mjs'
 import { startJob } from './job.mjs'
+import { voiceFaults } from './take-check.mjs'
 
 // Renders the whole film of one board on this Mac, at no cost: the HyperFrames project in
 // final/film/, then final/film-<quality>.mp4 with film-<quality>.json beside it, its record, which keeps
 // the stamp of what it was made of and the start pictures it was given. draft is
-// quick, to watch the cut; final is full quality, to post. --picture <label>=<file in generated/>
+// quick, to watch the cut; final is full quality, to post. A final stops before anything is rendered when a
+// line is missing from the voice, cut short or in the free draft voice, unless --anyway says the user wants it
+// as it is. --picture <label>=<file in generated/>
 // names the start picture a shot with no clip shows, as the studio shows it. Run it when the user
 // presses Render in the studio's Export step, or asks. Once the film can be watched, film-check.mjs
 // checks the file, and what it finds goes into the record, to the studio, and to the agent: printed here
 // when it ran the render, or sent as a note when the studio did and an agent listens.
 
-const job = startJob(`Usage: node render.mjs <video folder> --round <n> --variant <board> --quality draft|final [--picture <label>=<file>]... [--json]
-  e.g. node render.mjs .storyboard/acme-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true } })
+const job = startJob(`Usage: node render.mjs <video folder> --round <n> --variant <board> --quality draft|final [--anyway] [--picture <label>=<file>]... [--json]
+  e.g. node render.mjs .storyboard/acme-demo --round 4 --variant A-tour --quality draft`, { variant: { type: 'string' }, quality: { type: 'string' }, picture: { type: 'string', multiple: true }, anyway: { type: 'boolean' } })
 const { options, videoDir, round, say, fail, cancel } = job
 if (!options.variant || !QUALITIES[options.quality]) fail('Name the board with --variant and the render with --quality draft or --quality final.')
 const roundDir = join(videoDir, round)
@@ -37,6 +40,9 @@ try {
   status('Reading the round', 0)
   const result = await analyseRound(roundDir, browser)
   if (!result.board.boards.some(item => item.variant === options.variant)) fail(`No board ${options.variant} in ${round}: ${result.board.boards.map(item => item.variant).join(', ')}`)
+  const faults = voiceFaults(result.board.boards.find(item => item.variant === options.variant))
+  if (faults.length && quality === 'final' && !options.anyway) fail(`The film is not made: its voice is not finished. ${faults.join(' ')} To render it as it is, press Render anyway in the studio, or add --anyway.`)
+  if (faults.length) say('status', { text: faults.join(' ') })
   const plan = planFilm(result, options.variant, { videoDir, round, pictures })
   // What the film is made of, before the render: a later build compares the board with it.
   const stamp = filmStamp(plan, videoDir)
@@ -62,7 +68,7 @@ try {
     hyperframesFrom: found.from,
     music: plan.music.file,
     musicLine: plan.music.line,
-    missing: [...plan.held, ...plan.missing],
+    missing: [...faults, ...plan.held, ...plan.missing],
     stills: await filmStills(join(finalDir, file), plan, cancel.signal),
     stamp,
     pictures,

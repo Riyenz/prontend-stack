@@ -46,13 +46,38 @@ function filmPictures(board) {
   return pictures;
 }
 
+// What is wrong with the voice the film would have, in plain words: a line missing or cut short, or the free
+// draft voice in it. Said over the film before one is made, as render.mjs refuses it without anyway. The same
+// reading as take-check.mjs's voiceFaults.
+function filmWarnings(board) {
+  const played = playedTake(board);
+  const takes = board.speakers && (!played || played.scene) ? board.speakers.map(function takeOf(speaker) { return speaker.takes.find(function isPlayed(take) { return take.src === speaker.take; }); }) : [played];
+  return takes.map(function faultOf(take) { return take?.fault; }).filter(Boolean);
+}
+
+function filmWarning(board) {
+  const warnings = filmWarnings(board);
+  if (!warnings.length) return null;
+  const box = element('section', 'film-warning');
+  box.setAttribute('role', 'alert');
+  box.append(element('h3', '', 'The voice is not finished'));
+  for (const line of warnings) box.append(element('p', '', line));
+  const open = element('button', 'tool primary', 'Open Sound & voice');
+  open.type = 'button';
+  open.dataset.focus = 'open sound';
+  open.addEventListener('click', function onOpenSound() { setView('sound'); });
+  box.append(open);
+  return box;
+}
+
 // after runs once the film is in and checked, with how many things its check left open, as Approve and
 // send does when the film comes first. The film lands first and plays; its check lands after it.
 function renderFilm(after) {
   const board = currentBoard();
   const pictures = filmPictures(board);
   const quality = FILM_QUALITY;
-  const command = 'render.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --quality ' + quality + Object.entries(pictures).map(function pictureArg([label, file]) { return ' --picture ' + label + '=' + file; }).join('');
+  const anyway = filmWarnings(board).length > 0;
+  const command = 'render.mjs ' + FOLDER + ' --round ' + ROUND + ' --variant ' + board.variant + ' --quality ' + quality + (anyway ? ' --anyway' : '') + Object.entries(pictures).map(function pictureArg([label, file]) { return ' --picture ' + label + '=' + file; }).join('');
   const message = ['Render the film of ' + variantName(board.variant) + ' in ' + roundLabel(ROUND + '.html'), '', 'Video folder: ' + FOLDER, 'Round: ' + ROUND + ' (' + FOLDER + '/' + ROUND + '.html)', '', 'Next: use the storyboard skill. Run ' + command + '. It renders the film on this Mac at no cost and builds the round again, so Ready to post plays it.'].join('\n');
   startJob({
     label: board.variant,
@@ -60,7 +85,7 @@ function renderFilm(after) {
     quality,
     model: { name: 'HyperFrames' },
     path: '/render',
-    body: { round: ROUND, variant: board.variant, quality, pictures },
+    body: { round: ROUND, variant: board.variant, quality, pictures, ...(anyway ? { anyway } : {}) },
     what: 'film render',
     doing: 'Rendering the film',
     expected: board.total * 8 + 20,
@@ -397,7 +422,7 @@ function filmBeside(board, record) {
     event.preventDefault();
     saveFilm(board, record);
   });
-  const again = element('button', 'tool film-again', 'Render again');
+  const again = element('button', 'tool film-again', filmWarnings(board).length ? 'Render anyway' : 'Render again');
   again.type = 'button';
   again.dataset.focus = 'again';
   again.disabled = Boolean(job);
@@ -438,15 +463,16 @@ function filmBeside(board, record) {
 }
 
 // Before any render: what the film needs, and Render film.
-function filmEmpty(job) {
+function filmEmpty(board, job) {
+  const anyway = filmWarnings(board).length > 0;
   const empty = element('div', 'film-empty');
   empty.append(element('p', 'film-empty-title', 'The film needs a render first.'), element('p', 'film-empty-text', 'It renders on this Mac with HyperFrames, at no cost. Then it is here to download.'));
-  const button = element('button', 'tool primary film-render');
+  const button = element('button', anyway ? 'tool film-render' : 'tool primary film-render');
   button.type = 'button';
   button.dataset.focus = 'render';
   button.disabled = Boolean(job);
   button.title = 'Render the film at full quality' + (studioKnown() ? '' : '. The studio isn\'t set up on this Mac, so this copies a message for your agent');
-  button.append(element('span', 'label', 'Render film'));
+  button.append(element('span', 'label', anyway ? 'Render anyway' : 'Render film'));
   button.addEventListener('click', function onRender() { renderFilm(); });
   const actions = element('div', 'film-actions');
   actions.append(button);
@@ -504,12 +530,13 @@ function renderFilmView() {
   const top = element('div', 'film-top');
   top.append(element('h2', 'make-title', 'The film'));
   const parts = [top];
+  parts.push(...[filmWarning(board)].filter(Boolean));
   const job = jobOf(board.variant, 'render');
   if (job && !job.landed) parts.push(filmProgress(job));
   const ended = jobEnds.get(jobKey(board.variant, 'render'));
   if (ended && !job) parts.push(element('p', 'film-failed', 'The last render stopped: ' + ended.text));
   if (record) parts.push(filmCard(board, record));
-  else parts.push(filmEmpty(job));
+  else parts.push(filmEmpty(board, job));
   const missing = filmMissing(board);
   const list = element('section', 'film-missing');
   list.append(element('h3', '', missing.length ? 'What the film shows for now' : 'Nothing missing'));

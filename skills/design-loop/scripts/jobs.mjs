@@ -83,11 +83,11 @@ const ARGS = {
     return [SCRIPTS.model, screenDir, '--round', job.round, '--step', job.step, '--model', job.model]
   },
   // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
-  // shot with no clip shows, by label, a file in generated/.
+  // shot with no clip shows, by label, a file in generated/. anyway renders a voice with a line missing.
   render(job, screenDir) {
     const pictures = Object.entries(job.pictures ?? {})
     if (!NAME.test(String(job.round)) || !NAME.test(String(job.variant)) || !['draft', 'final'].includes(job.quality) || typeof job.pictures !== 'object' || pictures.some(([label, file]) => !isLabel(label) || !/^[\w.-]+\.(?:png|jpe?g|webp)$/i.test(String(file)))) return null
-    return [SCRIPTS.render, screenDir, '--round', job.round, '--variant', job.variant, '--quality', job.quality, ...pictures.flatMap(([label, file]) => ['--picture', `${label}=${file}`])]
+    return [SCRIPTS.render, screenDir, '--round', job.round, '--variant', job.variant, '--quality', job.quality, ...(job.anyway === true ? ['--anyway'] : []), ...pictures.flatMap(([label, file]) => ['--picture', `${label}=${file}`])]
   },
   // A person's look: { round, person, model, count } makes options, { round, person, approve } approves
   // one, a file in cast/, and { round, person, fromPicture } approves a picture made, a file in

@@ -1013,6 +1013,7 @@ const STEP_PILLS = {
   ready: ['Ready ✓', 'ok'],
   none: ['Not needed', 'muted'],
   stale: ['Words changed', 'error'],
+  fault: ['Not finished', 'error'],
   earlier: ['Earlier picture', 'muted'],
 };
 
@@ -1313,7 +1314,7 @@ function useTake(board, picked) {
 
 // How the take was cut, when not at its pauses, and a line a check heard in the wrong cut.
 function takeNote(played) {
-  const lines = played ? [played.note, ...(played.warnings ?? [])].filter(Boolean) : [];
+  const lines = played && !played.fault ? [played.note, ...(played.warnings ?? [])].filter(Boolean) : [];
   return lines.length ? element('p', 'board-step-note board-take-note', lines.join(' ')) : null;
 }
 
@@ -1953,6 +1954,7 @@ function makeTake(variant, batch = null) {
       if (!event.shown) return;
       board.takes = [event.shown, ...boardTakes(board).filter(function isOther(item) { return item.src !== event.shown.src; })];
       useTake(board, event.shown);
+      if (event.shown.fault) this.done = event.shown.fault;
     },
   });
 }

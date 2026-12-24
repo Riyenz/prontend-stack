@@ -29,6 +29,8 @@ const ASK_EVERY_MS = 1500;
 const ASK_AGAIN_MS = 10000;
 // A press that waits for the film to render first: the board's variant.
 let readyFilmWait = null;
+// The voice's faults a first press of Approve and send showed, joined: the next press sends the film as it is.
+let readyWarned = null;
 let readyView = null;
 let readyBuilt = '';
 let readySizer = null;
@@ -192,8 +194,14 @@ function readyAction() {
     return { kind: 'post', label: 'Waiting for the captions', short: 'Waiting for captions', title: writingLine().text, key: null, sent: false, disabled: true };
   }
   if (phase === 'emptied') return { kind: 'post', label: 'Approve and send to ' + agent, short: 'Approve and send', title: readyLine().text, key: null, sent: false, disabled: true };
+  if (readyFaults() && readyWarned === readyFaults()) return { kind: 'post', label: 'Send it anyway', short: 'Send anyway', title: 'Send the film to ' + agent + ' with its voice not finished', key: null, sent: false };
   const label = phase === 'approved' ? 'Send ' + placeName(HERE) + ' to ' + agent : 'Approve and send to ' + agent;
   return { kind: 'post', label, short: phase === 'approved' ? 'Send ' + placeName(HERE) : 'Approve and send', title: 'Save each place\'s files and captions to ' + FOLDER + '/final and send them to ' + agent + ', who posts them', key: null, sent: false };
+}
+
+// What is wrong with the voice of the storyboard on screen, as one line; '' with nothing.
+function readyFaults() {
+  return BOARD ? filmWarnings(currentBoard()).join(' ') : '';
 }
 
 // The step bar's line in the view: { chip, state, text }, the chip a state once the press went.
@@ -213,6 +221,7 @@ function readyLine() {
     if (record?.took) return { chip: agent + ' has it', state: '', text: 'Waiting for ' + agent + '\'s reply.' };
     return { chip: 'Sent ' + clockTime(readySent.at), state: 'sent', text: 'Waiting for ' + agent + '\'s reply.' };
   }
+  if (readyFaults()) return { chip: 'Voice not finished', state: 'not-done', text: readyFaults() };
   if (phase === 'approved') {
     const later = readySent && readySent.round !== ROUND;
     return { chip: 'Captions approved', state: '', text: later ? placeName(HERE, true) + ' is new: send its files with them.' : 'Send the files of ' + variantName(readyVariant()) + ' with them.' };
@@ -646,6 +655,12 @@ async function approveAndSend() {
     return;
   }
   const board = BOARD ? currentBoard() : null;
+  if (readyFaults() && readyWarned !== readyFaults()) {
+    readyWarned = readyFaults();
+    renderStep();
+    filmView.querySelector('.film-warning')?.scrollIntoView({ block: 'center' });
+    return;
+  }
   if (board && !filmDone(board) && studioKnown()) {
     readyFilmWait = board.variant;
     if (!jobOf(board.variant, 'render')) {

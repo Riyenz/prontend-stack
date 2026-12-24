@@ -6,6 +6,7 @@ import { matchEnd, matchStart, seconds, timecode } from './board.mjs'
 import { shotPngs } from './frames.mjs'
 import { readOwn } from './own.mjs'
 import { subtitleBox } from './subtitles.mjs'
+import { voiceFaults } from './take-check.mjs'
 import { findVideoModel } from './video-models.mjs'
 
 // Exports the final board of a round into <video folder>/final/: for each shot, its start frame as a
@@ -105,8 +106,14 @@ console.log(relative(process.cwd(), join(finalDir, 'shots.md')))
 console.log(relative(process.cwd(), join(finalDir, 'script.md')))
 if (subtitles) console.log(relative(process.cwd(), join(finalDir, 'subtitles.json')))
 
-// What shots.md says of the voice-over: the take to lay down, or that there is none yet.
+// What shots.md says of the voice-over: the take to lay down with what is wrong in it, or that there is none yet.
 function voiceOver() {
+  const faults = voiceFaults(board)
+  for (const line of faults) console.error(line)
+  return (faults.length ? `Do not post this voice-over: ${faults.join(' ')}\n\n` : '') + voiceOverWords()
+}
+
+function voiceOverWords() {
   if (!board.labels.some(label => result.shots[label].vo)) return ''
   if (!take) {
     console.error('No voice-over yet: make one in the studio\'s Make view, then export again.')
