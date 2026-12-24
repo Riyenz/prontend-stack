@@ -100,6 +100,8 @@ there that ignores it all):
   music/            take-<n>.mp3 and .json, the film's music from music.mjs; use.json, the take that
                     plays, how loud and from which second
   models.json       the model picked in the studio for the voice, the music, the pictures and the clips
+  told-as.json      how the user chose to have the video told, over the brief's « Told as: », with the clips
+                    that played under each kind. The scripts write it
   on-camera.json    who speaks on camera, by shot id, where the user said so in the studio
   motion/           <shot id>.html, a HyperFrames composition per motion shot, and all it loads
   motion/frames/    each composition's still and first and last frames, from round.mjs
@@ -133,6 +135,7 @@ Ask what you cannot read from the repo, a few questions at a time, and write the
 # Acme app demo, 30 s
 
 Type: app demo
+Told as: voice-over
 Output: 1920x1080
 Length: 30 s
 Audience: owners of small shops and cafes in the Philippines, watching on Facebook with the sound off at first
@@ -157,6 +160,8 @@ Subject Phone: a black phone in a clear case, its screen dark.
 
 - **Output** is the video's size, `1920x1080`, `1080x1920` or `1080x1080`. Every frame is drawn
   at it. **Length** is the target runtime; verify says when a board runs long or short.
+- **Told as** is how the whole video is told, exactly one of `voice-over`, `ugc` or `drama`; see
+  [How it is told](#how-it-is-told). `Type:` stays free words.
 - **Look** is one paragraph every start-frame prompt opens with: light, palette, lens, texture.
   Write it once; never restyle a shot in its own prompt.
 - **Subject `<Label>`:** fixes how a product or a thing looks. Every prompt that names the label
@@ -212,6 +217,41 @@ For an app demo, take the real screens now: from the repo's own screenshot scrip
 the user. Copy them to `screens/` and name what each shows. A real screen is shown as it is, never
 redrawn by a model.
 
+### How it is told
+
+Write `Told as:` in every new `brief.md`, before the concepts and so before anything is paid for: what the user
+asked for, or else what you think fits the message. Never ask about it in chat. The studio shows the three beside
+the ideas with yours chosen, and the user changes it there or leaves it.
+
+- `voice-over`: a narrator speaks over the pictures and nobody's lips move. One narrator reads every line unless
+  the script names others. No shot speaks on camera.
+- `ugc`: one person talks to the camera. Every filmed shot with a line speaks on camera. Name them once, and the
+  lines that name nobody are theirs too, so their voice goes on over the app's screens.
+- `drama`: people talk to each other, each with a voice of their own. A filmed shot speaks on camera when exactly
+  one person in its `cast` has a line in it; a line of anyone else, or of the narrator, plays over the picture. Give
+  every line its `speaker` and every shot its `cast`. Two people who talk in one shot are a problem at the script
+  round: give the answer a shot of its own.
+
+So do not set `onCamera` on every shot any more. Set it only where one shot differs from the kind; it wins, and
+the user's own « Speaks on camera » wins over both.
+
+What the user chooses in the studio is kept in `told-as.json` and wins over the line. If you write `brief.md` from an
+older copy, the next build puts theirs back and prints `told: …`. When they ask you in chat for another kind, run
+
+```bash
+node <skill>/scripts/told-as.mjs .storyboard/<video> --round <n|concepts> --as voice-over|ugc|drama
+```
+
+not an edit of the line; `--look` prints what each other kind would do to what is made, and changes nothing. In the
+Script view they change it with Change, after it says what stays, which clips no longer fit and about what those cost.
+No clip is deleted, and changing it back plays the same ones again. When the script does not suit the new kind, your
+next message has `Told as:` with why: change the script for it, and keep what is made and still fits. In a video that
+has the line, a clip in which nobody speaks does not play on a shot that speaks on camera, nor one with moving lips
+where nobody does.
+
+A brief from before this line works as it did: `Type:` UGC or talking counts as `ugc`, and nothing else is guessed. Do
+not add the line to a video under way unless the user asks for a kind.
+
 ## 2. Concepts
 
 Three concepts in `concepts/`, each a board with 4 to 6 shots of `id`, `beat`, `duration` and a
@@ -224,6 +264,9 @@ studio, which sends a `Pick:` line, such as `Pick: concept 2 (B Tour)`, with `Ne
 round-1 as the A/V script of the picked concept` ([The pick](../design-loop/SKILL.md#the-pick)). Act
 on it without asking again. A note on another concept, such as « take the hook from A », means mix
 them: write the script from the picked concept and take that part from the other.
+
+The message has a `Told as:` line too. When it says the ideas were written as another kind, adapt the picked idea in
+the script round. Do not make new ideas first.
 
 ### Start from a video the user likes
 
@@ -270,7 +313,7 @@ three concepts take its shape: how it opens, its parts, its pace, its way with t
    the stills with the parts under them, « What we keep » and « What we change ». Make no ideas yet.
    The user turns off what they don't want kept, then presses Make 3 ideas like this, which sends you
    the lines under `Keep:` and `Do not keep:`. Chat works the same: say what you would keep, and ask.
-4. **Write three concepts in its shape**, with the user's own product, facts and brand from `brief.md`,
+4. **Write three concepts in its shape**, told as the message's `Told as:` says, with the user's own product, facts and brand from `brief.md`,
    each a different way into the message. Move the boards already in `concepts/` to
    `concepts-before-<n>/` first. Follow every `Keep:` line but where the brief says otherwise, and none
    of the `Do not keep:` ones. Each board says what it kept, which the studio shows over the idea:
@@ -396,7 +439,8 @@ beside its `vo`; a talk goes in `lines`, in place of `vo`, as many as the shot h
 ### Speaks on camera
 
 Someone in the picture who says the line needs a clip that says it: a voice laid over a face that does not
-speak looks wrong. Say so on the shot, with the line where every line is:
+speak looks wrong. How the video is [told](#how-it-is-told) sets it for every shot. Where one shot differs, say so on
+it:
 
 ```json
 { "id": "sorry", "cast": ["ben"], "vo": "I ran here.", "speaker": "ben", "onCamera": true }
@@ -406,13 +450,16 @@ speak looks wrong. Say so on the shot, with the line where every line is:
 
 - `onCamera` is `true`, or the speaker's id where more than one person has a line in the shot. One person
   speaks on camera a shot: give the answer a shot of its own.
-- With `Type:` UGC or talking in `brief.md`, every filmed shot with a line speaks on camera unless it says
-  `false`, but for a real app screen, and in a board with a cast a shot that has none of them in it. For a drama or
-  any other type, set it on each shot.
-- The user changes it in the shot's Clip card, « Speaks on camera ». That is kept in `on-camera.json` and wins
+- `ugc` leaves out a real app screen, and in a board with a cast a shot that has none of them in it. So does `Type:`
+  UGC or talking in a brief with no `Told as:`. Any other brief with no `Told as:` has nobody speak on camera until
+  a shot says so.
+- The user sees it under each line in the Script view, « Mara says it on camera » or « Plays over the picture », and
+  changes it there or in the shot's Clip card, « Speaks on camera ». Before a clip is paid for, and beside Make all, the
+  studio says when someone in the picture has the line and nobody says it on camera. Their choice is kept in `on-camera.json` and wins
   over the board, so read it before you wonder why a shot does otherwise.
 - The start picture is the person facing the camera, or turned to whoever they talk to, mouth closed, face
-  clear and large enough to read. `motion` is what they do while they talk, not that they talk.
+  clear and large enough to read: frame a medium shot or closer. With `Told as:` in the brief the build adds the face
+  and the mouth to the picture prompt. `motion` is what they do while they talk, not that they talk.
 
 The clip is made on HeyGen Avatar 6, whatever the other clips are made on: it gets the picture and that person's
 own cut of the voice-over, so the voice is the same all through. See [On camera](#on-camera).
@@ -1087,7 +1134,7 @@ shots with » in the Clip column's head (`--step speaking`):
 node <skill>/scripts/on-camera.mjs .storyboard/<video> --round 3 --shot A-shift--door --who yes|no|<speaker id>
 ```
 
-sets it from chat, for nothing. Use it, not `onCamera` in the board, on a shot the user has approved: the shot stays
+sets it from chat, for nothing; `--set <label>=<who>`, once a shot, does many in one build. Use it, not `onCamera` in the board, on a shot the user has approved: the shot stays
 locked as it was. Build the round first if it was built before this.
 
 **Motion shots have nothing to make.** Their Make tab says « Motion graphics · plays live here.

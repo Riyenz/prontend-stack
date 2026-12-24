@@ -12,6 +12,8 @@ import { pictureKey } from './media.mjs'
 import { lengthenOwn } from './own.mjs'
 import { CAST_SIZE } from './people.mjs'
 import { castPrompt } from './picture.mjs'
+import { CAMERA_FILE } from './talking.mjs'
+import { keepTold, TOLD_FILE } from './told.mjs'
 import { keepWords, latestWords, wordsAt, wordsKept } from './words.mjs'
 
 // A broken board or frame, or a file of the video the user likes in one, keeps a round from being built; rule breaks build, and verify.mjs fails on them.
@@ -25,18 +27,25 @@ const BLOCKING = /is taken from the video the user likes|learned\.json: |not val
 // A round that can go to Ready to post with a caption missing is not built for the agent, who writes them;
 // a quiet build is the studio's own, so it goes on and prints what is missing.
 // The user's own words (words.mjs) go into the boards first, whatever an agent wrote there from an older
-// copy, and once more when they changed another line while it was built.
+// copy, and once more when they changed another line while it was built. How they chose to have the video told
+// (told.mjs) goes back into brief.md the same way.
 export async function buildRound(roundDir, { browser, quiet = false } = {}) {
   return withRoundLock(dirname(roundDir), basename(roundDir), async () => {
     for (let tries = 0; ; tries++) {
       const words = keepWords(roundDir)
+      const told = keepTold(dirname(roundDir))
+      const picked = settingsNow(dirname(roundDir))
       const built = await build(roundDir, { browser, quiet, words })
-      if (!built.blocking.length && latestWords(dirname(roundDir)) > words.latest && tries < 3) continue
+      if (!built.blocking.length && (latestWords(dirname(roundDir)) > words.latest || settingsNow(dirname(roundDir)) !== picked) && tries < 3) continue
       if (!built.blocking.length && !quiet) wordsKept(roundDir, words.latest)
-      return { ...built, words: words.lines }
+      return { ...built, words: [...told, ...words.lines] }
     }
   })
 }
+
+// What the user set in the studio for how the video is told and who speaks on camera: changed while a round is built,
+// it is built again with it.
+const settingsNow = videoDir => [TOLD_FILE, CAMERA_FILE].map(name => (existsSync(join(videoDir, name)) ? readFileSync(join(videoDir, name), 'utf8') : '')).join('\n')
 
 async function build(roundDir, { browser, quiet, words }) {
   const own = !browser
@@ -82,6 +91,9 @@ async function build(roundDir, { browser, quiet, words }) {
   // A person's look is made with the same models: what one option costs on each.
   if (generated) result.board.castPrices = Object.fromEntries(MODELS.map(model => [model.id, estimatePrice(model, CAST_SIZE, castPrompt(result.board.cast[0] ?? { name: 'Mara', look: 'a woman in her 30s' }, result.brief))]))
   result.board.words = { at: words.at }
+  // The kind the agent wrote the round for, which a choice after it does not change.
+  const { told } = result.board
+  told.written = quiet ? readBuiltBoard(`${roundDir}.html`)?.told?.written ?? null : told.as
   const modules = Object.values(result.board.shots).some(shot => shot.set) ? liveModules() : ''
   const { htmlFile, bytes, warnings = [] } = writeStudioRound({ designDir: videoDir, repo: repoDir, round, folder, screen: screenPage(result.screens), step, canvas, prompts, generated, board: result.board, modules, quiet })
   return { blocking: [], result, htmlFile, bytes, studioWarnings: warnings }

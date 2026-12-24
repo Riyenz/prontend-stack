@@ -7,6 +7,7 @@ import { toolSettingIn } from '../../blockout/scripts/prompt.mjs'
 import { readSpeakerTakes, readTakes, readUse, takesFor } from './media.mjs'
 import { PART_KEYS, sourceParts } from './picture.mjs'
 import { PAUSE_MOST } from './scene.mjs'
+import { readTold } from './told.mjs'
 import { clipSeconds, DEFAULT_VOICE, HOOK_MOST, isHook, MUSIC_PARTS, VOICE_NAMES } from './video-models.mjs'
 
 // A storyboard round holds one <variant>.board.json per board: its shots in play order. Each shot is
@@ -249,7 +250,7 @@ export function timecode(seconds) {
 export const seconds = value => `${Math.round(value * 10) / 10} s`
 
 // What brief.md says that a board needs: the frame size from the Output line, the target Length in
-// seconds, the Motion kit and HyperFrames version, whether
+// seconds, how it is Told, the Motion kit and HyperFrames version, whether
 // subtitles show (unless "Subtitles: off"), the Display font, the Look paragraph, each Subject's
 // fixed description, and
 // for the VO the Voice paragraph (how the voice speaks), the Voice name and each "Say <word>: <spoken>"
@@ -263,6 +264,7 @@ export function readBrief(videoDir) {
   const subjects = []
   for (const [, label, description] of text.matchAll(/^[\s>*_-]*subject\s+([\w][\w-]*)[*_]*\s*:[*_]*\s*(.+)$/gim)) subjects.push({ label, description: flat(description) })
   const words = sayFor(videoDir, linesHeard(videoDir))
+  const told = readTold(videoDir, text)
   return {
     exists: Boolean(text),
     output: readOutputSizes(videoDir)[0] ?? null,
@@ -271,6 +273,10 @@ export function readBrief(videoDir) {
     say: words.say,
     brandSay: words,
     type: field('type'),
+    // How the video is told, voice-over, ugc or drama, or null for one that does not say (told.mjs).
+    told: told.as,
+    toldBy: told.by,
+    toldProblem: told.problem,
     price: field('price'),
     brand: brandColours(field('brand colou?rs?')),
     // Motion graphics are built with the repo's own kit, such as .claude/skills/app-demo-3d, at the

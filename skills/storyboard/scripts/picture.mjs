@@ -57,8 +57,9 @@ export function shotReferences(people, followed, noteImages = []) {
 // The parts of a shot's picture prompt, [{ key, head, text }], every part in PARTS's order, empty ones
 // included. text is the shot's start or end; people the cast in the shot, in order; followed the shot it
 // continues from, { label, n }, or null; band where the caption goes, in words, such as "top centre";
-// hook whether the shot is the hook.
-export function pictureParts(shot, text, { brief, people = [], followed = null, band = null, hook = false }) {
+// hook whether the shot is the hook. speaks is the name of who says the line on camera in a video that says how it is
+// told: the clip moves the lips in this picture, so it needs a clear face with the mouth closed.
+export function pictureParts(shot, text, { brief, people = [], followed = null, band = null, hook = false, speaks = null }) {
   const source = sourceParts(text) ?? {}
   const references = shotReferences(people, followed)
   const numberOf = item => references.indexOf(item) + 2
@@ -76,7 +77,7 @@ export function pictureParts(shot, text, { brief, people = [], followed = null, 
     use: [sentence(source.use), sentence(brief.look ?? NO_LOOK), LAYOUT_LINE, shotReference ? `Reference ${numberOf(shotReference)} is the moment before: keep the same place, light and colours.` : ''],
     scene: [sentence(source.scene)],
     set: [sentence(source.set), source.set || hasPeople ? sentence(brief.placesLook ?? DEFAULT_PLACES) : ''],
-    people: [...castLines, sentence(source.people), ...subjects, hasPeople ? sentence(brief.peopleLook ?? DEFAULT_PEOPLE) : ''],
+    people: [...castLines, sentence(source.people), ...subjects, speaks ? `${speaks}'s face is clear and large in the frame, ${brief.told === 'ugc' ? 'looking into the lens' : 'seen from the front or three-quarters'}, mouth closed.` : '', hasPeople ? sentence(brief.peopleLook ?? DEFAULT_PEOPLE) : ''],
     composition: [sentence(source.composition), band ? `Keep the ${band} plain and empty for the edit.` : ''],
     camera: [sentence(source.camera || framingWords(shot.size, shot.angle))],
     light: [sentence(source.light)],

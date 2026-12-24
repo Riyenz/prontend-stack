@@ -3608,6 +3608,7 @@ function messageHead(title) {
 function agentMessage(picked) {
   const lines = messageHead('Design notes from the ' + WORDS.skill + ' studio.');
   if (picked.pick) lines.push(pickLine(picked.pick));
+  if (BOARD) lines.push(...toldLines(picked));
   if (isOlderRound()) lines.push('Go back: build the next round from ' + ROUND + ', not from ' + newestRound().replace(/\.html$/, '') + ', the latest.');
   if (IMPROVE) lines.push(...reviewLines(picked));
   lines.push(...(BOARD ? wordLines(picked) : []), ...noteLines(picked), ...promptNoteLines(picked), ...scriptNoteLines(picked), ...musicNoteLines(picked), ...generatedNoteLines(picked), ...textNoteLines(picked), ...referenceNote(picked), '', nextStep(picked));
@@ -3783,16 +3784,16 @@ async function postToAgent(text) {
 // The general note and the pins not sent yet.
 function unsentNotes() {
   // A storyboard's script comes after this one, with the words changed in it.
-  return { words: typeof unsentWords === 'function' ? unsentWords() : [], general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
+  return { words: typeof unsentWords === 'function' ? unsentWords() : [], told: typeof unsentTold === 'function' ? unsentTold() : null, general: notes.general?.sent ? null : notes.general, pins: notes.pins.filter(function isUnsent(pin) { return !pin.sent; }) };
 }
 
 function countNotes(picked) {
-  return picked.pins.length + (picked.general ? 1 : 0) + (picked.words?.length ?? 0);
+  return picked.pins.length + (picked.general ? 1 : 0) + (picked.words?.length ?? 0) + (picked.told ? 1 : 0);
 }
 
 // What a count of them is called: words changed in a storyboard's script are changes, not notes.
 function noteWord(picked, count) {
-  return (picked.words?.length ? 'change' : 'note') + (count === 1 ? '' : 's');
+  return (picked.words?.length || picked.told ? 'change' : 'note') + (count === 1 ? '' : 's');
 }
 
 // Marks what goes as sent, with the send's id and each note's name in the message, so the status bar
@@ -3803,6 +3804,7 @@ function markSent(picked) {
   if (picked.general) Object.assign(picked.general, { sent: true, send, ref: 'general' });
   if (picked.pick) Object.assign(picked.pick, { sent: true, send, ref: 'pick' });
   if (picked.words?.length) tellWords();
+  if (picked.told) notes.told = picked.told;
   return send;
 }
 
@@ -4008,7 +4010,7 @@ function openPrimary(byKey, kind) {
   const words = LOOP.primaries[action.kind];
   const about = result ? resultName(result.file) + ' of ' + variantName(group.name) + ', by ' + result.name + '. ' : '';
   document.getElementById('final-title').textContent = fillWords(words.ask, group.name);
-  document.getElementById('final-next').textContent = about + fillWords(words.next, group.name);
+  document.getElementById('final-next').textContent = about + fillWords(words.next, group.name) + (BOARD && action.kind === 'pick' ? toldAsk() : '');
   // Make variants and Rethink it list the pins they send, as files are for an export.
   const files = action.kind === 'final' && WORDS.skill === 'blockout' ? exportFiles(group) : IMPROVE && LOOP.primaries[action.kind]?.pins ? keptPinItems() : null;
   const listed = Boolean(files) || (action.kind === 'final' && !BOARD);
@@ -4090,6 +4092,7 @@ async function sendPrimary() {
   if (!choice) return;
   closePrimary();
   if (BOARD && !await wordsSettled()) return;
+  if (BOARD && choice.kind === 'pick') useTold();
   if (choice.kind === 'send') {
     await sendNotes(false, true);
     followPendingRound();

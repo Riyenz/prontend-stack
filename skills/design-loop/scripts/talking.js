@@ -4,7 +4,7 @@
 // has the rules; BOARD gives each shot onCamera, who speaks or null, speakable, who could, and speech, what their clip
 // follows: the voice-over, or its own voice.
 
-// The label of the shot whose pick is being kept.
+// The label of the shot whose pick is being kept, or 'told' while how the video is told is (told.js).
 let cameraKeeping = null;
 
 function speakingModel() {
@@ -120,17 +120,22 @@ function cameraSetting(shot) {
 }
 
 // Keeps who speaks: the studio writes it and builds the round again, which the page then opens.
-async function keepCamera(shot, who) {
-  const command = 'on-camera.mjs ' + FOLDER + ' --round ' + ROUND + ' --shot ' + shot.label + ' --who ' + (who === true ? 'yes' : who === false ? 'no' : who);
+function keepCamera(shot, who) {
+  return keepCameras({ [shot.label]: who });
+}
+
+// The same for many shots in one build: { <label>: who }.
+async function keepCameras(shots) {
+  const command = 'on-camera.mjs ' + FOLDER + ' --round ' + ROUND + Object.entries(shots).map(function setOf([label, who]) { return ' --set ' + label + '=' + (who === true ? 'yes' : who === false ? 'no' : who); }).join('');
   if (!studioKnown()) {
     showToast('The studio isn\'t set up on this Mac: ask your agent to run ' + command);
     renderBoard();
     return;
   }
   stopPlaying();
-  cameraKeeping = shot.label;
+  cameraKeeping = Object.keys(shots)[0];
   renderBoard();
-  const ended = await runInStudio('/camera', { round: ROUND, label: shot.label, who }, { signal: new AbortController().signal, onEvent: function ignore() {} });
+  const ended = await runInStudio('/camera', { round: ROUND, shots }, { signal: new AbortController().signal, onEvent: function ignore() {} });
   cameraKeeping = null;
   if (ended) showToast('Could not keep that: ' + keyFree(ended.text ?? '').split('\n')[0]);
   else lengthsChanged = true;

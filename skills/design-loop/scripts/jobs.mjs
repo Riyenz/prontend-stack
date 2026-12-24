@@ -23,6 +23,7 @@ const SCRIPTS = {
   music: script('../../storyboard/scripts/music.mjs'),
   model: script('../../storyboard/scripts/pick-model.mjs'),
   camera: script('../../storyboard/scripts/on-camera.mjs'),
+  told: script('../../storyboard/scripts/told-as.mjs'),
   design: script('../../blockout/scripts/design.mjs'),
   post: script('./post.mjs'),
 }
@@ -84,10 +85,24 @@ const ARGS = {
     return [SCRIPTS.model, screenDir, '--round', job.round, '--step', job.step, '--model', job.model]
   },
   // Who speaks on camera in a shot: { round, label, who }, who a speaker's id, true for its one speaker or
-  // false for no one. It costs nothing.
+  // false for no one; or { round, shots }, shots { <label>: who } for many at once. It costs nothing.
   camera(job, screenDir) {
+    if (job.shots != null) {
+      const shots = typeof job.shots === 'object' ? Object.entries(job.shots) : []
+      if (!NAME.test(String(job.round)) || !shots.length || shots.some(([label, who]) => !isLabel(label) || !(typeof who === 'boolean' || /^[a-z0-9-]+$/.test(String(who))))) return null
+      return [SCRIPTS.camera, screenDir, '--round', job.round, ...shots.flatMap(([label, who]) => ['--set', `${label}=${who === true ? 'yes' : who === false ? 'no' : who}`])]
+    }
     if (!NAME.test(String(job.round)) || !isLabel(job.label) || !(typeof job.who === 'boolean' || /^[a-z0-9-]+$/.test(String(job.who)))) return null
     return [SCRIPTS.camera, screenDir, '--round', job.round, '--shot', job.label, '--who', job.who === true ? 'yes' : job.who === false ? 'no' : job.who]
+  },
+  // How the video is told: { round, as }, as voice-over, ugc or drama, with pick when an idea was used with it
+  // untouched; { round, undo }; or { round, look }, what each other kind would change. It costs nothing.
+  told(job, screenDir) {
+    if (!NAME.test(String(job.round))) return null
+    const base = [SCRIPTS.told, screenDir, '--round', job.round]
+    if (job.look === true) return [...base, '--look']
+    if (job.undo === true) return [...base, '--undo']
+    return ['voice-over', 'ugc', 'drama'].includes(job.as) ? [...base, '--as', job.as, ...(job.pick === true ? ['--pick'] : [])] : null
   },
   // The whole film of a board: { round, variant, quality, pictures }, pictures the start picture each
   // shot with no clip shows, by label, a file in generated/. anyway renders a voice with a line missing.
@@ -164,7 +179,7 @@ function keepUpload(own, screenDir) {
 // Jobs that send nothing to Atlas Cloud, so they need no key: picking a take to play, approving a look
 // or a picture made as one, rendering the film on this Mac, picking a step's model, the music's take,
 // how loud it is, or a file of the user's own, a Design's edits and Export, and Ready to post's files.
-const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || (kind === 'voice' && job.voice != null) || kind === 'render' || kind === 'model' || kind === 'camera' || kind === 'design' || kind === 'post' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
+const keyless = (kind, job) => (kind === 'music' ? ['use', 'level', 'own'].some(field => field in job) : Boolean(job.use)) || (kind === 'voice' && job.voice != null) || kind === 'render' || kind === 'model' || kind === 'camera' || kind === 'told' || kind === 'design' || kind === 'post' || (kind === 'cast' && (job.approve != null || job.fromPicture != null))
 
 // A job from the studio as JSON. Once it is a job this can run, the answer starts at once with a
 // started line, so the page knows its press arrived; then it runs the script with --json and streams

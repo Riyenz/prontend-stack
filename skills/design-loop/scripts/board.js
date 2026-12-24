@@ -1621,7 +1621,7 @@ function clipSoundOn(shot) {
 
 function clipSettings(shot) {
   const settings = element('div', 'board-settings');
-  settings.append(...[cameraSetting(shot)].filter(Boolean), setting('Make the next ones with', stepModelPicker(shot.onCamera ? 'speaking' : 'clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
+  settings.append(...[unsaidLine(shot) ?? cameraSetting(shot)].filter(Boolean), setting('Make the next ones with', stepModelPicker(shot.onCamera ? 'speaking' : 'clip', function price(model) { return clipPrice(shot, model); }, shot.label + ' clip model')));
   if (shot.clipSound === true && !shot.onCamera && BOARD.models.some(function hasSound(model) { return model.audio; })) {
     const on = clipSoundOn(shot);
     const sound = element('button', 'tool board-sound', 'Clip sound: ' + (on ? 'on' : 'off'));

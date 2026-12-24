@@ -163,9 +163,9 @@ const STORYBOARD = [
     now: 'Add notes for new ideas, or use the one on screen to get its script.',
     label: 'Use idea A',
     short: 'Use A',
-    confirm: ['Use idea A Pain?', 'Your agent writes its A/V script, timed, and you move on to Script.', null, 'Use and copy'],
+    confirm: ['Use idea A Pain?', 'Your agent writes its A/V script, timed, and you move on to Script. It is told as a voice-over.', null, 'Use and copy'],
     toast: 'Couldn\'t reach your agent. The message is copied: paste it in its chat.',
-    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: concepts (.storyboard/script/concepts.html)\nPick: concept 1 (A Pain)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/script/brief.md, then build and check round-1.\n',
+    message: 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/script\nRound: concepts (.storyboard/script/concepts.html)\nPick: concept 1 (A Pain)\nTold as: voice-over\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/script/brief.md, then build and check round-1.\n',
     sent: 'Sent · your agent writes the script of A Pain. This tab moves to it.',
   },
   {

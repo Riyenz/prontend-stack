@@ -31,13 +31,22 @@ export function speakerOf(raw, cast = []) {
   return { id: id || `speaker-${createHash('sha1').update(name).digest('hex').slice(0, 6)}`, name }
 }
 
+// Who says a line of a board, as { id, name }, from its speaker as written. A video told as ugc is one person's:
+// with one named in the board, the lines that name no one are theirs too, so their voice goes on over the app's screens.
+export function whoSays(shots, { cast, brief }) {
+  const named = brief.told === 'ugc' ? new Map(shots.flatMap(shot => shot.lines ?? []).map(line => speakerOf(line.speaker, cast)).filter(({ id }) => id !== NARRATOR.id).map(person => [person.id, person])) : null
+  const one = named?.size === 1 ? [...named.values()][0] : null
+  return raw => (one && !String(raw ?? '').trim() ? one : speakerOf(raw, cast))
+}
+
 // Every line of a board in play order: { shot, k, speaker, vo, spoken, pause }, k its place in its shot. null
 // for a board that names no speaker.
 export function boardLines(shots, { cast, brief }) {
   if (!shots.some(shot => shot.lines)) return null
   const known = new Map()
+  const says = whoSays(shots, { cast, brief })
   const who = (raw) => {
-    const speaker = speakerOf(raw, cast)
+    const speaker = says(raw)
     if (!known.has(speaker.id)) known.set(speaker.id, speaker)
     return known.get(speaker.id)
   }

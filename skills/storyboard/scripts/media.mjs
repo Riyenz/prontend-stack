@@ -94,11 +94,14 @@ export function readClipUse(videoDir) {
 
 // Picks the take a shot plays. Clips made side by side finish together, so each reads and writes the
 // picks while it holds their lock, and none is lost.
-export function writeClipUse(videoDir, id, file) {
+export const writeClipUse = (videoDir, id, file) => writeClipPicks(videoDir, { [id]: file })
+
+// The same for many shots, { <shot id>: file }.
+export function writeClipPicks(videoDir, picks) {
   const dir = join(videoDir, CLIPS_DIR)
   return withRoundLock(dir, USE_FILE, () => {
     const path = join(dir, USE_FILE)
-    writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readClipUse(videoDir), [id]: file }, null, 2)}\n`)
+    writeFileSync(`${path}.tmp`, `${JSON.stringify({ ...readClipUse(videoDir), ...picks }, null, 2)}\n`)
     renameSync(`${path}.tmp`, path)
   })
 }

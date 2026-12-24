@@ -26,6 +26,8 @@ function renderScript() {
   const typing = holdPromptFocus();
   const head = element('div', 'beats-top');
   head.append(element('h2', 'beats-title', variantName(board.variant) + ' · Script'));
+  const how = toldHead();
+  if (how) head.append(how);
   const fit = fitButton(board);
   if (fit) head.append(fit);
   const table = element('table', 'beats-table');
@@ -236,7 +238,7 @@ function pictureCellOf(shot) {
 // The narrator's line, to hear, change and quote, and how it fits the shot (words.js).
 function voiceCellOf(shot) {
   if (!shot.vo) return [element('span', 'beats-none', 'No narrator')];
-  const parts = [...(shot.lines ? shot.lines.map(function lineOfTalk(line) { return namedLine(shot, line); }) : [lineWords(shot, null)]), fitBar(shot)];
+  const parts = [...(shot.lines ? shot.lines.map(function lineOfTalk(line) { return namedLine(shot, line); }) : [lineWords(shot, null), saidWhere(shot, null)]), fitBar(shot)].filter(Boolean);
   return parts;
 }
 
@@ -248,7 +250,7 @@ function namedLine(shot, line) {
   box.dataset.prompt = kind;
   const who = element('span', 'beats-who', line.name);
   if (kind !== 'vo') who.append(makePromptMarks(shot.label, kind));
-  box.append(who, lineWords(shot, line));
+  box.append(...[who, lineWords(shot, line), saidWhere(shot, line)].filter(Boolean));
   return box;
 }
 

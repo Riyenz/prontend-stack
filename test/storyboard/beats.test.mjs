@@ -312,7 +312,10 @@ assert.ok(under(await phoneVoice.boundingBox(), await phone.locator('form.prompt
 await phone.keyboard.type('Shorter.')
 await phone.keyboard.press('Enter')
 const endCaption = phone.locator('.beats-shot[data-shot="A-water--end"] .beats-row td[data-kind="caption"] .beats-caption')
-await endCaption.scrollIntoViewIfNeeded()
+// The kept note draws the table again, which would take the cell away under a slower scroll.
+await phone.locator('form.prompt-note').waitFor({ state: 'detached' })
+await phone.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+await endCaption.evaluate(cell => cell.scrollIntoView({ block: 'center' }))
 await selectWords(endCaption, 'leafy')
 await phone.locator('.prompt-quote').waitFor({ state: 'visible' })
 await phone.locator('.prompt-quote').tap()

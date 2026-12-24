@@ -402,10 +402,11 @@ async function sendReelIdeas() {
   const kept = reelKept();
   const dropped = reel.learned.keep.filter(function isOff(line) { return !kept.includes(line); });
   const bullets = function bullets(lines) { return lines.map(function bullet(line) { return '- ' + line; }); };
+  useTold();
   const lines = messageHead('Ideas from a video, from the storyboard studio.');
-  lines.push('Video the user likes: ' + FOLDER + '/reels/' + reel.id, '', 'Keep:', ...bullets(kept));
+  lines.push('Video the user likes: ' + FOLDER + '/reels/' + reel.id, 'Told as: ' + toldNow() + (told.by === 'user' ? ', the user\'s own choice' : ''), '', 'Keep:', ...bullets(kept));
   if (dropped.length) lines.push('', 'Do not keep:', ...bullets(dropped));
-  lines.push('', 'Change:', ...bullets(reel.learned.change), '', 'Next: use the storyboard skill, Start from a video the user likes: write 3 new concepts in ' + FOLDER + '/concepts/ in this shape, from the brief\'s own product, facts and brand' + (BOARD.reelOnly ? '' : ', after moving the boards there to a concepts-before-<n>/ folder') + '. Give each "like": { "reel": "' + reel.id + '", "kept": [...] }, log it in brief.md, then build and check concepts again.');
+  lines.push('', 'Change:', ...bullets(reel.learned.change), '', 'Next: use the storyboard skill, Start from a video the user likes: write 3 new concepts in ' + FOLDER + '/concepts/ in this shape, told as ' + toldKind(toldNow()).a + ', from the brief\'s own product, facts and brand' + (BOARD.reelOnly ? '' : ', after moving the boards there to a concepts-before-<n>/ folder') + '. Give each "like": { "reel": "' + reel.id + '", "kept": [...] }, log it in brief.md, then build and check concepts again.');
   const send = markSent({ pins: [], general: null, pick: null });
   keepReelChoice({ sent: ideasHere() });
   await deliver(lines.join('\n') + '\n', 'your ask for three ideas', '', { send, next: 'concepts.html' });

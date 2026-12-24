@@ -199,7 +199,11 @@ list of checks has each with its moment, a still, and whether your agent mends i
 costs, and a press goes to that moment.
 Each round lists what changed since the last. In a board round the studio can make a shot's clip on Atlas Cloud: a
 cheap draft on Kling 3.0, a final on Seedance 2.0, each priced on its button, played in the
-animatic in the shot's place. Where someone speaks on camera, set per shot or by a UGC or talking brief, the clip
+animatic in the shot's place. In the Idea step you choose how the whole video is told: a voice-over, where a
+narrator speaks over the pictures; UGC, one person who talks to the camera; or a drama, people who talk to each
+other. One is chosen already, and the script, the pictures and the clips follow it. The script says under each line who says
+it on camera, and you can change that there, or the whole kind, which first says what stays and what it would cost.
+Where someone speaks on camera, the clip
 is made on HeyGen Avatar 6 from their picture and their own line of the voice-over, so they say it in the film; Veo 3.1
 can speak the line itself, and that shot then plays the clip's own voice. When you say final, it exports each start frame as a clean PNG,
 `shots.md` with every prompt and the tool settings beside it, and `script.md`. Files live in
@@ -541,6 +545,9 @@ own: a take for each speaker, the lines laid in order with their pauses, as loud
 read again; a voice changed, shared or failed; the hand-off; and the card, the script and a note on one line,
 on a desktop and a phone. `talking.test.mjs` and `talking-studio.test.mjs`, on the same drama, have a person who speaks on
 camera: who, the line sent to the model, a clip that speaks for itself, and the studio's switch, picker and Make all.
+`told.test.mjs` and `told-studio.test.mjs`, which can also run on their own, have how a video is told: who speaks in each
+kind, the choice over an agent's older brief, a change after clips are made and back again, and the studio's choice, script and
+word before a clip is paid for, on a desktop and a phone.
 Then `words.test.mjs`, which can also run on its own: a line, how it is said and a
 headline changed in the studio, written to the board file and kept from an agent building meanwhile; the
 fit while typing, the new words in the draft voice and never the old audio, Undo, a paid voice out of date for its

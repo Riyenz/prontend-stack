@@ -6,14 +6,17 @@ import { alignerMissing, placeWords, saidWords, timeHeard } from './align.mjs'
 import { hasFootage, motionPrompt } from './board.mjs'
 import { CLIPS_DIR } from './media.mjs'
 import { OWN_DIR } from './own.mjs'
-import { NARRATOR, speakerOf } from './speakers.mjs'
+import { NARRATOR, speakerOf, whoSays } from './speakers.mjs'
 import { audioSeconds, heardMatch, hearTake, pausesIn } from './take.mjs'
+import { findSpeakingModel } from './video-models.mjs'
 
 // Someone in the picture who says the line, in place of a voice over the picture.
 //
 // Who does is « Speaks on camera » in the studio (on-camera.mjs keeps it in <video folder>/on-camera.json, by
-// shot id), else the shot's onCamera in its board, else the kind of video: a UGC or talking one has whoever has
-// a line in the picture say it.
+// shot id), else the shot's onCamera in its board, else how the video is told (told.mjs): in a voice-over no one does;
+// in a ugc one whoever has a line in the picture says it; in a drama the one person in the picture who has a line, by
+// name, does, and a line of someone else, or the narrator, plays over it. A brief from before that line has only its
+// Type:, where UGC or talking counts as ugc.
 //
 // Their clip is made on a model of SPEAKING_MODELS, picked for all such shots of the video. By default it
 // follows the voice-over: the model gets the shot's start picture and the line as the voice-over has it,
@@ -27,7 +30,7 @@ import { audioSeconds, heardMatch, hearTake, pausesIn } from './take.mjs'
 // is a clip as any other, and plays as it always did. said is the shot's words then.
 
 export const CAMERA_FILE = 'on-camera.json'
-const TALKING = /\bugc\b|\btalking\b/i
+export const TALKING = /\bugc\b|\btalking\b/i
 // The quiet a shot keeps after its speech, in seconds.
 export const AIR = 0.35
 // A lip is seen to be off from about here, in seconds. The shots' lengths are rounded to 0.1 s, so a line may move that much
@@ -49,48 +52,57 @@ export function readCamera(videoDir) {
   catch { return {} }
 }
 
-export function writeCamera(videoDir, id, who) {
+// Keeps who speaks in some shots, { <shot id>: who }.
+export function writeCamera(videoDir, picks) {
   const file = join(videoDir, CAMERA_FILE)
-  writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...readCamera(videoDir), [id]: who }, null, 2)}\n`)
+  writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...readCamera(videoDir), ...picks }, null, 2)}\n`)
   renameSync(`${file}.tmp`, file)
 }
 
-// Who speaks on camera in each shot of a board: { byShot, problems }, byShot by shot id { who, people }, people
-// everyone who could, { id, name }, and who the one who does, or null.
+// Who speaks on camera in each shot of a board: { byShot, problems }, byShot by shot id { who, people, seen, set }, people
+// everyone who could, { id, name }, who the one who does, or null, seen the named people in the picture who have a
+// line, and set whether the shot has a setting of its own, 'user' or 'board', else null.
 export function onCamera(shots, { brief, cast, picked }) {
   const problems = []
-  const talking = TALKING.test(brief.type ?? '')
+  const told = brief.told ?? (TALKING.test(brief.type ?? '') ? 'ugc' : null)
+  const says = whoSays(shots, { cast, brief })
   const named = shots.some(shot => shot.lines)
   const casted = shots.some(shot => shot.cast?.length)
   const byShot = new Map()
   for (const shot of shots) {
     if (!shot.vo || !hasFootage(shot)) {
       if (shot.onCamera) problems.push(`${shot.id}: onCamera needs a filmed shot with a line. Take it out, or give the shot a vo`)
-      byShot.set(shot.id, { who: null, people: [] })
+      byShot.set(shot.id, { who: null, people: [], seen: [], set: null })
       continue
     }
     // With one person in the picture and no name on the line, it is them.
     const alone = shot.cast.length === 1 ? cast.find(person => person.id === shot.cast[0])?.name : null
-    const people = [...new Map((shot.lines ?? [{}]).map(line => speakerOf(line.speaker, cast)).map(person => [person.id, person.id === NARRATOR.id && alone ? { ...person, name: alone } : person])).values()]
+    const people = [...new Map((shot.lines ?? [{}]).map(line => says(line.speaker)).map(person => [person.id, person.id === NARRATOR.id && alone ? { ...person, name: alone } : person])).values()]
+    const heard = people.filter(person => person.id !== NARRATOR.id)
+    const seen = heard.filter(person => shot.cast.includes(person.id))
     const one = () => {
       if (people.length === 1) return people[0]
-      const seen = people.filter(person => person.id !== NARRATOR.id)
-      const shown = seen.filter(person => shot.cast.includes(person.id))
-      return seen.length === 1 ? seen[0] : shown.length === 1 ? shown[0] : null
+      return heard.length === 1 ? heard[0] : seen.length === 1 ? seen[0] : null
     }
     const choose = want => (want === true ? one() : typeof want === 'string' ? people.find(person => person.id === speakerOf(want, cast).id) ?? null : null)
     let who = null
-    if (Object.hasOwn(picked, shot.id) && (picked[shot.id] === false || choose(picked[shot.id]))) who = choose(picked[shot.id])
+    let set = null
+    if (Object.hasOwn(picked, shot.id) && (picked[shot.id] === false || choose(picked[shot.id]))) {
+      set = 'user'
+      who = choose(picked[shot.id])
+    }
     else if (shot.onCamera !== undefined) {
+      set = 'board'
       who = choose(shot.onCamera)
       if (shot.onCamera && !who) problems.push(shot.onCamera === true ? `${shot.id}: onCamera is true, but ${people.map(person => person.name).join(' and ')} speak in it. Say who is in the picture, such as "onCamera": "${people[0].id}"` : `${shot.id}: onCamera is "${shot.onCamera}", who says no line in it`)
     }
-    else if (talking && shot.still !== 'frame' && (!casted || shot.cast.length)) {
+    else if (told === 'ugc' && shot.still !== 'frame' && (!casted || shot.cast.length)) {
       // A narrator beside named people is nobody in the picture.
       const person = one()
       who = person && !(named && person.id === NARRATOR.id) ? person : null
     }
-    byShot.set(shot.id, { who, people })
+    else if (told === 'drama' && shot.still !== 'frame') who = seen.length === 1 ? seen[0] : null
+    byShot.set(shot.id, { who, people, seen: shot.still === 'frame' ? [] : seen, set })
   }
   return { byShot, problems }
 }
@@ -99,12 +111,17 @@ export function onCamera(shots, { brief, cast, picked }) {
 // sound on, of someone who speaks on camera.
 export const speaksItself = (record, who) => Boolean(who && record && (record.speech?.by === 'clip' || (record.own?.sound && record.own.hasSound)))
 
+// Whether a clip was made with someone in it saying a line: with the voice-over's sound, or told the line in its prompt.
+export const madeSpeaking = record => Boolean(record.speech || findSpeakingModel(record.model)?.speaks === 'sound' || (record.sound && /["“«]/.test(record.prompt ?? '')))
+
 // Why a clip no longer goes with its shot as to who says what, in words, or null. now is
 // { who, said, sound }: who speaks on camera, the shot's words, and lineSound's plan, or undefined before the
-// voices are laid, when only the words are compared.
-export function speechStale(record, { who, said, sound, seconds }) {
+// voices are laid, when only the words are compared. In a video that says how it is told, a clip nobody speaks in is
+// out where someone does, and the other way round, but for real footage, whose sound is the user's to turn on; an older
+// video plays it on, and says so beside it.
+export function speechStale(record, { who, said, sound, seconds, told }) {
   const { speech } = record
-  if (!speech) return null
+  if (!speech) return !told || record.own || Boolean(who) === madeSpeaking(record) ? null : who ? 'nobody speaks in it' : 'made speaking'
   if (!who) return 'made speaking'
   if (speech.who !== who.id) return 'someone else speaks'
   if (speech.said !== said) return 'older words'

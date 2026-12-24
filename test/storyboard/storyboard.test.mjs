@@ -15,6 +15,7 @@
 // voice.test.mjs: the voice-over as one take, cut per shot; sound.test.mjs: the order, with the sound
 // made before the board; voices.test.mjs and voices-studio.test.mjs: a voice for each person in the story;
 // talking.test.mjs and talking-studio.test.mjs: someone who says the line on camera;
+// told.test.mjs and told-studio.test.mjs: a voice-over, UGC or a drama, chosen in the Idea step;
 // missing-line.test.mjs: a take with a line missing or cut short, and the warning before its film;
 // words.test.mjs: a line, a headline and how a line is said, changed in the studio;
 // word-times.test.mjs: word times fitted to
@@ -522,7 +523,7 @@ assert.equal(await concepts.locator('#final-title').textContent(), 'Use idea B T
 await concepts.click('#final-confirm')
 await concepts.waitForFunction(() => document.getElementById('toast').textContent === 'Couldn\'t reach your agent. The message is copied: paste it in its chat.')
 const conceptMessage = await concepts.evaluate(() => navigator.clipboard.readText())
-assert.equal(conceptMessage, 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: concepts (.storyboard/video/concepts.html)\nPick: concept 2 (B Tour)\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/video/brief.md, then build and check round-1.\n')
+assert.equal(conceptMessage, 'Design notes from the storyboard studio.\n\nVideo folder: .storyboard/video\nRound: concepts (.storyboard/video/concepts.html)\nPick: concept 2 (B Tour)\nTold as: voice-over\n\nNext: build round-1 as the A/V script of the picked concept, applying any notes above. Use the storyboard skill: log the pick in .storyboard/video/brief.md, then build and check round-1.\n')
 await concepts.context().close()
 ok('concepts: Use idea follows the concept on screen and copies the pick, with the script round next')
 
@@ -554,6 +555,8 @@ await import('./voices-studio.test.mjs')
 await import('./missing-line.test.mjs')
 await import('./talking.test.mjs')
 await import('./talking-studio.test.mjs')
+await import('./told.test.mjs')
+await import('./told-studio.test.mjs')
 await import('./words.test.mjs')
 await import('./word-times.test.mjs')
 await import('./beats.test.mjs')
